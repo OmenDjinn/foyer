@@ -19,16 +19,19 @@ export component SlateFill inherits Rectangle {
         opacity-mask: @linear-gradient(90deg, transparent 66%, black 98.5%); }
 }
 
-/// The big panel, 889.8 x 482.8 at (194.5, 110.7) in the middle of the window. What you put into it lies in the page's own coordinates: what
+/// The big panel, 889.8 x 482.8 at (194.5, 110.7) in the middle of the window; the settings take a wider one (`left`, `broad`). What you put into it lies in the page's own coordinates: what
 /// you measure on a frame is what you write (children start at x 0 of a 1280 wide page).
 export component BigPanel inherits Rectangle {
     /// 0 to 1: the whole page comes in without a swing
     in property <float> strength: 1;
     /// false while a step of the list changes the rows: the mirror image is drawn from what is inside
     in property <bool> mirror: true;
-    x: Look.ox + 194.5 * Lco.px;
+    /// where it begins and how wide it is, in the page's coordinates
+    in property <length> left: 194.5 * Lco.px;
+    in property <length> broad: 889.8 * Lco.px;
+    x: Look.ox + root.left;
     y: 110.7 * Lco.px;
-    width: 889.8 * Lco.px;
+    width: root.broad;
     height: 482.8 * Lco.px;
     visible: root.strength > 0;
     opacity: root.strength;
@@ -41,5 +44,5 @@ export component BigPanel inherits Rectangle {
         reflection-offset: 1.4 * Lco.px;
         reflection-opacity: 0.19;
     }
-    Rectangle { x: -194.5 * Lco.px; y: -110.7 * Lco.px; width: 1280 * Lco.px; height: 720 * Lco.px; @children }
+    Rectangle { x: -root.left; y: -110.7 * Lco.px; width: 1280 * Lco.px; height: 720 * Lco.px; @children }
 }

@@ -19,6 +19,10 @@ const BUILTIN: &str = include_str!("builtin.slint");
 /// time (`shrink` in nxe/nxe/components/overlay.slint), then the window hides and the game goes on.
 const GUIDE_CLOSE_MS: u32 = 400;
 
+/// What the console needs to begin with the black once it was told, and a little more: a guide that goes too early shows the
+/// bare game (1.51).
+const DARK_SLACK: std::time::Duration = std::time::Duration::from_millis(50);
+
 /// One menu row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
@@ -956,17 +960,30 @@ impl Style {
         );
     }
 
+    /// A time of the guide by the user's motion setting (none without motion).
+    fn moved(&self, time: std::time::Duration) -> std::time::Duration {
+        match self.ui.get_global_property("Motion", "scale") {
+            Ok(Value::Number(n)) if n > 0.0 => time.mul_f64(n.min(4.0)),
+            _ => std::time::Duration::ZERO,
+        }
+    }
+
+    /// How long the overlay stays when the console comes next: the guide until the console has made everything dark
+    /// (1.51), a pause menu for its closing animation.
+    pub fn dark_time(&self) -> std::time::Duration {
+        if self.guide.is_none() {
+            return self.close_time();
+        }
+        match self.moved(lco_core::guide_sound::GOES_DARK) {
+            std::time::Duration::ZERO => std::time::Duration::ZERO,
+            t => t + DARK_SLACK,
+        }
+    }
+
     /// How long the style's closing animation runs.
     pub fn close_time(&self) -> std::time::Duration {
         if self.guide.is_some() {
-            // of the user's motion setting (none without motion)
-            let scale = match self.ui.get_global_property("Motion", "scale") {
-                Ok(Value::Number(n)) if n > 0.0 => n,
-                _ => return std::time::Duration::ZERO,
-            };
-            return std::time::Duration::from_secs_f64(
-                f64::from(GUIDE_CLOSE_MS) / 1000.0 * scale.min(4.0),
-            );
+            return self.moved(std::time::Duration::from_millis(GUIDE_CLOSE_MS as u64));
         }
         match self.ui.get_property("close-time") {
             Ok(Value::Number(ms)) if ms > 0.0 => {

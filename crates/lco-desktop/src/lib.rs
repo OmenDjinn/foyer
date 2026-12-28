@@ -1,6 +1,7 @@
 //! lco-desktop: everything lutris-console asks of the desktop session.
 //!
 //! * [`activate`]: bring our window to the front (KWin scripting over D-Bus, with fallbacks).
+//! * [`curtain`]: a black sheet over one screen, above a game in full screen, under which a window can change places.
 //! * [`power`]: sleep, restart, shut down, log out (logind and `org.kde.Shutdown`).
 //! * [`inputplumber`]: the game controllers InputPlumber manages (player order, on/off, bluetooth power-off) and the choices kept across restarts.
 //! * [`layer_shell`]: can this desktop draw the overlay over games (one read of the Wayland registry).
@@ -31,6 +32,7 @@
 pub mod activate;
 pub(crate) mod atomic;
 mod bus;
+pub mod curtain;
 pub mod evdev_ioctl;
 pub mod gyro;
 pub mod hot;

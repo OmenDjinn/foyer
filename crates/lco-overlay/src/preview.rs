@@ -335,11 +335,10 @@ impl Preview {
         let now = captures::clock()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
-        let size = self.pics.sizes.notice;
+        let sizes = self.pics.sizes;
         let rows = self.told.list.iter().map(|t| {
-            let picture = t.picture.as_deref().zip(size);
-            let picture =
-                picture.and_then(|(p, (w, h))| crate::globals::drawn(p, Shape::Fill(w, h)));
+            let picture = t.picture.as_deref().zip(sizes.notice);
+            let picture = picture.and_then(|(p, size)| crate::globals::drawn(p, sizes.game(size)));
             crate::globals::told_value(t, &notices::when_text(t.at, now), picture)
         });
         let (unseen, quiet) = (self.told.unseen, self.told.quiet);

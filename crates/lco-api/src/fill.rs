@@ -46,6 +46,8 @@ pub struct LcoState {
     pub starting: bool,
     /// `Lco.returning` (1.9): that moment comes after a game
     pub returning: bool,
+    /// `Lco.arriving` (1.51): the console comes in over a running game (`"dark"`, `"in"`)
+    pub arriving: String,
 }
 
 impl Default for LcoState {
@@ -65,6 +67,7 @@ impl Default for LcoState {
             overlay: false,
             starting: false,
             returning: false,
+            arriving: String::new(),
         }
     }
 }
@@ -1652,6 +1655,7 @@ impl ApiState {
         h.set("Lco", "overlay", &l.overlay);
         h.set("Lco", "starting", &l.starting);
         h.set("Lco", "returning", &l.returning);
+        h.set("Lco", "arriving", &l.arriving);
         h.know_features(&l.features);
     }
 

@@ -40,6 +40,47 @@ fn the_sizes_of_a_theme_are_read_and_go_with_the_window() {
 }
 
 #[test]
+fn a_theme_with_square_covers_shows_all_of_an_upright_one() {
+    let t = |s: &str| Sizes::of_theme(&s.parse::<toml::Table>().unwrap());
+    let s = t("[covers]\nshape = \"square\"\n[overlay.pictures]\ntile = [64, 64]\n");
+    assert_eq!((s.squares, s.tile), (true, Some((64, 64))));
+    assert_eq!(s.at(2.0).game((9, 9)), Shape::Whole(9, 9));
+    for upright in ["", "[covers]\nshape = \"upright\"", "covers = \"square\""] {
+        assert_eq!(t(upright).game((9, 9)), Shape::Fill(9, 9), "{upright}");
+    }
+
+    let of = |w, h| {
+        // white, with a black line at the top and at the foot
+        let i = RgbImage::from_fn(w, h, |_, y| {
+            Rgb([if y < h / 10 || y >= h - h / 10 {
+                0
+            } else {
+                250
+            }; 3])
+        });
+        cut(i.into(), Shape::Whole(200, 200))
+    };
+    let i = of(600, 900);
+    assert_eq!(i.dimensions(), (200, 200));
+    for (x, y, want) in [(100, 5, 0), (100, 195, 0), (100, 100, 250), (40, 100, 250)] {
+        assert!(
+            near(i.get_pixel(x, y)[0], want),
+            "{x} {y}: {:?}",
+            i.get_pixel(x, y)
+        );
+    }
+    // 133 of the 200 are the cover: beside it is the same once more, darker
+    let beside = i.get_pixel(10, 100)[0];
+    assert!((90..=130).contains(&beside), "{beside}");
+    // hardly upright, square and wide ones are cut as ever
+    for (w, h) in [(570, 600), (300, 300), (460, 215)] {
+        let i = of(w, h);
+        assert_eq!(i.dimensions(), (200, 200));
+        assert!(near(i.get_pixel(3, 100)[0], 250), "{w} x {h}");
+    }
+}
+
+#[test]
 fn a_large_picture_stands_for_the_small_copy_and_is_drawn_from_the_cover() {
     let (d, s) = store();
     let (cover, small) = (d.path().join("cover.png"), d.path().join("small.png"));

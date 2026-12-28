@@ -2744,6 +2744,7 @@ mod tests {
             ("Lco", "features", rows(vec![s("saves"), s("modes")])),
             ("Lco", "returning", b(true)),
             ("Lco", "starting", b(true)),
+            ("Lco", "arriving", s("in")),
         ]
     }
 
@@ -4086,10 +4087,10 @@ mod tests {
         }
         assert_eq!(
             got.len(),
-            454,
-            "the groups have 23 members, Frames 52, E3-4c 40, E3-5a 67, E3-5b.1 77 more, E3-5b.2 16 Library leftovers, E3-5b.2b part 1 23 (Nav 13, Lco 10), part 2 25 (Motion 13, System 5, Session 4, Dialog 2, Toasts 1), part 3 22 (Input 9, Themes 8, five tokens) and the guide's tabs from `push_profile`, E3-5b.2c part 1 39 more (Actions 9, GuideMenu 7, TextEntry 16, seven leftovers), part 2 Avatar 12 more, 1.25 Share 3 more (GuideMenu share, share-name, all-tabs), 2c.2b Forms.current 1 more, 2c.2c Channels list, current and start 3 more, E3-5f.5 Extensions installed, host-state and host-note 3 more, E3-5f.6 last-error 1 more, 1.26 PadTest.highlight 1 and Calibration 18 more, 1.27 GuideMenu tab-list, tab-kinds and tab-empty 3 more, 1.29 GuideMenu tab-start 1 more, 1.33 GamePage mods-state, mods-text, mods-detail and mods-id 4 more, 1.37 Calibration.written and written-text 2 more, 1.40 GamePage.mods-button 1 more, 1.41 Profile fact-line and card 2 more, 1.43 Input pad-battery-bars, pad-battery-text and pad-charging 3 more, 1.49 Library tabs and active-tab, GuideMenu.cards, Toasts history, unseen and quiet, Themes and Params font-scale, GamePage.play-label and TextEntry.type-grid 10 more"
+            455,
+            "the groups have 23 members, Frames 52, E3-4c 40, E3-5a 67, E3-5b.1 77 more, E3-5b.2 16 Library leftovers, E3-5b.2b part 1 23 (Nav 13, Lco 10), part 2 25 (Motion 13, System 5, Session 4, Dialog 2, Toasts 1), part 3 22 (Input 9, Themes 8, five tokens) and the guide's tabs from `push_profile`, E3-5b.2c part 1 39 more (Actions 9, GuideMenu 7, TextEntry 16, seven leftovers), part 2 Avatar 12 more, 1.25 Share 3 more (GuideMenu share, share-name, all-tabs), 2c.2b Forms.current 1 more, 2c.2c Channels list, current and start 3 more, E3-5f.5 Extensions installed, host-state and host-note 3 more, E3-5f.6 last-error 1 more, 1.26 PadTest.highlight 1 and Calibration 18 more, 1.27 GuideMenu tab-list, tab-kinds and tab-empty 3 more, 1.29 GuideMenu tab-start 1 more, 1.33 GamePage mods-state, mods-text, mods-detail and mods-id 4 more, 1.37 Calibration.written and written-text 2 more, 1.40 GamePage.mods-button 1 more, 1.41 Profile fact-line and card 2 more, 1.43 Input pad-battery-bars, pad-battery-text and pad-charging 3 more, 1.49 Library tabs and active-tab, GuideMenu.cards, Toasts history, unseen and quiet, Themes and Params font-scale, GamePage.play-label and TextEntry.type-grid 10 more, 1.51 Lco.arriving 1 more"
         );
-        assert_eq!(puts.len(), 454);
+        assert_eq!(puts.len(), 455);
         assert!(sp.pending.borrow().is_empty());
         // what `Services` hands over is what Live put
         assert_eq!(sp.pads().items[1].battery, 40);
@@ -5099,8 +5100,8 @@ mod tests {
             put += 1;
         }
         assert_eq!(
-            put, 78,
-            "48 members of part 1-2, 22 of part 3, 3 of Input in 1.43, 1 in 1.44, 3 of Toasts and 1 of Themes in 1.49"
+            put, 79,
+            "48 members of part 1-2, 22 of part 3, 3 of Input in 1.43, 1 in 1.44, 3 of Toasts and 1 of Themes in 1.49, 1 of Lco in 1.51"
         );
     }
 

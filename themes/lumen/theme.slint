@@ -100,6 +100,18 @@ export component Theme inherits Window {
     // fast at first and then ever slower
     property <float> nearer: comes-back.running ? Math.pow(Math.max(0, 1 - comes-back.t / 480ms), 3) : 0;
 
+    // ---- from a running game to here (1.51): the game has gone dark, and out of that black comes the row, then the picture, then what
+    // is said about it. Any other page, and Home under a menu, comes as one
+    comes-in := Timeline { length: 400ms; scale: Motion.scale; }
+    property <string> arriving: Lco.arriving;
+    changed arriving => { if (root.arriving == "in") { comes-in.play(); } else { comes-in.rewind(); } }
+    property <bool> in-parts: root.home && Nav.layer == "none";
+    // (black until the clock runs, which begins a moment after the word)
+    property <float> row-in: root.arriving == "" ? 1 : comes-in.at(0ms, 120ms);
+    property <float> picture-in: root.arriving == "" ? 1 : 1 - Math.pow(1 - comes-in.at(50ms, 350ms), 2);
+    property <float> words-in: root.arriving == "" ? 1 : 1 - Math.pow(1 - comes-in.at(170ms, 400ms), 2);
+    property <float> page-in: root.arriving == "" ? 1 : 1 - Math.pow(1 - comes-in.at(30ms, 230ms), 2);
+
     // ---- where we are
     property <bool> home: Nav.route == "home" && Nav.page == "";
     property <bool> about-game: Nav.route == "game" || Nav.route == "details";
@@ -159,7 +171,8 @@ export component Theme inherits Window {
             hold: Nav.route == "splash";
             nearer: root.nearer;
         }
-        if root.full && (root.home || (Nav.leaving == "home" && Nav.leaving-page == "")) : Door { width: root.width; height: root.height; gone: !root.home; transform-scale: 1 + 0.1 * root.nearer; HomeScreen { width: parent.width; height: parent.height; } }
+        if root.full && root.in-parts && root.picture-in < 1 : Rectangle { width: root.width; height: root.height; background: black; opacity: 1 - root.picture-in; }
+        if root.full && (root.home || (Nav.leaving == "home" && Nav.leaving-page == "")) : Door { width: root.width; height: root.height; gone: !root.home; transform-scale: 1 + 0.1 * root.nearer; HomeScreen { width: parent.width; height: parent.height; row-in: root.in-parts ? root.row-in : 1; words-in: root.in-parts ? root.words-in : 1; } }
         if root.full && (Nav.route == "library" || Nav.leaving == "library") : LibraryScreen { width: root.width; height: root.height; }
         if root.full && (Nav.route == "collection" || Nav.leaving == "collection") : CollectionScreen { width: root.width; height: root.height; }
         if root.full && (Nav.route == "hidden" || Nav.leaving == "hidden") : HiddenScreen { width: root.width; height: root.height; }
@@ -212,10 +225,11 @@ export component Theme inherits Window {
     /// what lies behind the prompts is a picture or a list: the foot of the window goes dark there, under the menus and over the pages
     property <bool> foot: root.arranges || root.covered || (root.home && Nav.layer != "none") || ((root.home || Nav.route == "game") && Here.pushed > Here.lift + 60) || Nav.zone == "next" || Nav.zone == "over";
     if root.full && Nav.route != "splash" && Nav.layer != "main-menu" : Prompts {
-        width: root.width; height: root.height; strength: root.told;
+        width: root.width; height: root.height; strength: root.told * (root.in-parts ? root.words-in : 1);
         // Start on the page of the downloads is for all of them, and the app says what it does now ("Pause all", "Resume all", "Clear the done ones")
         word(h) => { return h.glyph == "start" && Nav.page == "downloads" && Nav.layer == "none" && Downloads.all-text != "" ? Downloads.all-text : h.label; }
     }
+    if root.full && !root.in-parts && root.page-in < 1 : Rectangle { width: root.width; height: root.height; background: black; opacity: 1 - root.page-in; }
     // the start that waits for a button may wait for long: a notice lies over it then
     property <bool> late: Params.flag("boot-wait");
     if root.full && !root.late : Toast { width: root.width; height: root.height; }

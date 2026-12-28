@@ -281,6 +281,21 @@
         }
       }
     },
+    "covers": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.50: which covers of the games this theme draws",
+      "properties": {
+        "shape": {
+          "enum": [
+            "upright",
+            "square"
+          ],
+          "default": "upright",
+          "description": "upright: the cover as a shop has it, 2 to 3. square: Game.cover, Game.tile and MediaSet.cover are squares: SteamGridDB's square cover of the game, else all of the upright one on a blurred copy of itself. The guide over a game has the same ones, and Artwork.kinds has \"square\" in place of \"wide\" and \"cover\""
+        }
+      }
+    },
     "gallery": {
       "type": "object",
       "additionalProperties": false,
@@ -353,7 +368,7 @@
     },
     "motion": {
       "type": "object",
-      "description": "1.9: times in ms as designed, before the user's motion setting (Motion.focus-ms ... and the ready values Motion.focus ...), and curves by name. Integers only: the hosts do not read a float. Extra keys of the NXE host: start_ms (how long Lco.starting stays true after the console starts, as designed) and toast_ms (how long a notice stays).",
+      "description": "1.9: times in ms as designed, before the user's motion setting (Motion.focus-ms ... and the ready values Motion.focus ...), and curves by name. Integers only: the hosts do not read a float. Extra keys of the NXE host: start_ms (how long Lco.starting stays true after the console starts, as designed), arrive_ms (1.51: how long Lco.arriving is \"in\") and toast_ms (how long a notice stays).",
       "properties": {
         "focus_ms": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 150 },
         "move_ms": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 200 },
@@ -363,6 +378,7 @@
         "stagger_ms": { "type": "integer", "minimum": 0, "maximum": 2000, "default": 100 },
         "hero_ms": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 500 },
         "start_ms": { "type": "integer", "minimum": 0, "maximum": 20000, "default": 2100, "description": "how long the start (Lco.starting) is played, as designed" },
+        "arrive_ms": { "type": "integer", "minimum": 1, "maximum": 3000, "description": "1.51: this theme comes out of the black itself when the user goes from a running game to the app, and this is how long it takes (Lco.arriving). Left out: the app lets its black fade away over the theme" },
         "toast_ms": { "type": "integer", "minimum": 500, "maximum": 60000, "default": 5000, "description": "how long a notice stays" },
         "focus_curve": { "$ref": "#/$defs/curve", "default": "out-quad" },
         "panel_curve": { "$ref": "#/$defs/curve", "default": "out-quad" },

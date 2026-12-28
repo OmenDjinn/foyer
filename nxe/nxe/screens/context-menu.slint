@@ -1,40 +1,125 @@
-// The menu of a game, a category, a preset ...: a message box with its name in the title line and its rows at the bottom. "More options" of a
-// game's menu (1.39, `GuideMenu.menu-id`) opens as a small menu at its row; B closes that one first (the host sees to it).
-import { Actions, ActionItem, GuideMenu, Lco, Library, Nav } from "@lco/api.slint";
-import { MenuLayer } from "../components/overlay.slint";
-import { SmallMenu } from "../guide/small-menu.slint";
+// The options of a game, a category, a preset ...: plates beside the thing, or in the middle with its name over them. "More options" of a game's
+// menu (1.39, `GuideMenu.menu-id`) is a second plate beside the first; B closes that one first (the host sees to it). A row that opens a
+// menu of its own (Save backups ..., the list of collections) leaves the first plate standing: its rows come beside it (submenu, add-to-category).
+import { Actions, ActionItem, GuideMenu, Lco, Nav } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Look } from "../components/look.slint";
+import { Stand } from "../components/overlay.slint";
+import { Ask, Beside, PlateBox, PlateRow, PlateWay } from "../components/plates.slint";
 
-export component Screen inherits MenuLayer {
+export component Screen inherits Page {
     layer: "context-menu";
-    title: Actions.menu-title;
-    body: Actions.menu-subtitle;
-    items: Actions.menu;
-    small-id: root.on-top ? GuideMenu.menu-id : "";
-    small-part: more.part;
-    small-step(d) => { more.step(d); }
-    small-take => { root.pick(more.at); }
-    invoked(id) => {
-        Actions.invoke-menu(id);
-    }
-    // the row of the small menu that opened a menu of its own (Save backups ...): B there comes back to it
+    zone: root.small ? "guide-menu" : "menu";
+    own-shoulder: true;
+    /// drawn: open, or still going (the root keeps it visible that long)
+    out property <bool> there: root.stands || first.way > 0 || second.way > 0;
+    /// "More options" is open
+    property <bool> small: root.on-top && GuideMenu.menu-id != "";
+    /// it is in front, or what one of its rows has opened
+    property <bool> stands: root.on-top || root.under;
+    property <bool> under: Ask.up && (Nav.layer == "submenu" || Ask.chooses);
+    first := PlateWay { on: root.stands; }
+    second := PlateWay { on: root.small; }
+
+    // what is drawn: while it goes, and under another layer, the app has other rows
+    property <[ActionItem]> rows;
+    property <string> head;
+    property <[ActionItem]> more-rows;
+    property <[ActionItem]> new-items: Actions.menu;
+    property <string> new-title: Actions.menu-title;
+    property <[ActionItem]> new-more: GuideMenu.menu-items;
+    changed new-items => { root.copy(); }
+    changed new-title => { if (root.on-top && root.head != Actions.menu-title) { root.copy(); box.jump(0); } }
+    changed new-more => { if (root.small) { root.more-rows = GuideMenu.menu-items; } }
+    function copy() { if (root.on-top) { root.rows = Actions.menu; root.head = Actions.menu-title; } }
+
+    // the row of the second plate that opened a menu of its own (Save backups ...): B there comes back to it
     property <int> from: 0;
-    property <string> top-layer: Nav.layer;
-    changed top-layer => { if (root.top-layer != "context-menu" && root.top-layer != "submenu") { root.from = 0; } }
-    changed small-id => { if (root.small-id != "") { more.start(root.from); root.from = 0; } }
-    function pick(i: int) {
-        if (i >= GuideMenu.menu-items.length || !GuideMenu.menu-items[i].enabled) { return; }
-        root.from = i;
-        root.choose();
-        Actions.invoke-menu(GuideMenu.menu-items[i].id);
+    changed small => { if (root.small) { root.place(); root.more-rows = GuideMenu.menu-items; more.jump(root.from); root.from = 0; } }
+    changed under => { if (root.under) { root.place(); } }
+    property <string> now: Nav.layer;
+    changed now => {
+        // everything over the page has gone, or what the menu was opened over is in front again
+        if (root.now == "none" || root.now == "main-menu" || root.now == "filter") { Ask.up = false; root.from = 0; }
+        // the guide's menus are about nothing on the page
+        if (root.now == "main-menu" || root.now == "filter") { Ask.nowhere(); }
+        if (root.now == "none") { Stand.any = false; }
     }
-    more := SmallMenu {
-        x: 0px; y: 0px;
-        open: root.small-shown;
-        items: GuideMenu.menu-items;
-        row-y: root.small-y;
-        right: 878.7 * Lco.px; floor: 606 * Lco.px; ceiling: 102 * Lco.px;
+    // a page that said a place and opened nothing: the next page's menu has nothing to do with it
+    property <string> at-route: Nav.route;
+    changed at-route => { Ask.nowhere(); }
+
+    // ---- where it stands: a page has said it right before (Ask.at)
+    property <bool> by: false;
+    property <length> x0;
+    property <length> x1;
+    property <length> y0;
+    property <length> px: root.by ? Beside.first(root.x0, root.x1, box.wide) : (Look.w - box.wide) / 2;
+    property <length> py: root.by ? Beside.high(root.y0, box.tall) : Beside.middle(box.tall);
+    focused => {
+        root.copy();
+        if (!Ask.up || Ask.x0 >= 0px) {
+            root.by = Ask.x0 >= 0px; root.x0 = Ask.x0; root.x1 = Ask.x1; root.y0 = Ask.y;
+            Ask.nowhere();
+            Ask.up = true;
+            root.from = 0;
+            box.jump(0);
+        }
+        Ask.by = root.by;
+    }
+
+    /// what a row opens stands beside it
+    function place() { Ask.first-x = root.px; Ask.first-w = box.wide; Ask.row-y = root.py + box.at; }
+    function take() {
+        root.place();
+        if (root.small) {
+            if (more.current >= GuideMenu.menu-items.length || !GuideMenu.menu-items[more.current].enabled) { return; }
+            root.from = more.current;
+            Actions.invoke-menu(GuideMenu.menu-items[more.current].id);
+            return;
+        }
+        if (box.current >= root.rows.length || !root.rows[box.current].enabled) { return; }
+        Actions.invoke-menu(root.rows[box.current].id);
+    }
+    function step(d: int, held: bool) { if (root.small) { more.step(d, held); } else { box.step(d, held); } }
+    up => { root.step(-1, root.repeating); }
+    down => { root.step(1, root.repeating); }
+    wheel(d) => { root.step(d, true); }
+    // the second plate lies to the side: Right goes into it, Left out of it
+    right => { if (!root.small && !root.repeating && box.current < root.rows.length && root.rows[box.current].has-submenu) { root.take(); } }
+    left => { if (root.small && !root.repeating) { GuideMenu.menu-close(); } }
+    shoulder(d) => { if (root.small) { more.page(d); } else { box.page(d); } }
+    trigger(d) => { if (root.small) { more.end(d > 0); } else { box.end(d > 0); } }
+    activate => { root.take(); }
+    options => { Nav.close-layer(); }
+
+    if root.on-top : TouchArea { clicked => { Nav.close-layer(); } }
+    box := PlateBox {
+        x: root.px - (root.by ? (root.px >= root.x0 ? first.off : -first.off) : 0px); y: root.py;
+        opacity: first.way;
+        shown: root.there;
+        count: root.rows.length;
+        head: root.by ? "" : root.head;
+        named: true;
+        row-of(i) => { return PlateRow.of(root.rows[i]); }
+        group-of(i) => { return root.rows[i].group; }
+        empty: Lco.tr("Nothing here yet");
+        on: root.on-top && !root.small;
+        open: root.small || root.under;
         moved => { Lco.sound("list-click"); }
-        chosen(i) => { root.pick(i); }
-        pressed-outside => { GuideMenu.menu-close(); }
+        chosen => { root.take(); }
+    }
+    more := PlateBox {
+        property <length> px: Beside.x(self.wide);
+        x: self.px + (self.px >= Ask.first-x ? -second.off : second.off); y: Beside.y(self.tall, self.pad);
+        opacity: second.way;
+        visible: second.way > 0;
+        shown: root.small || second.way > 0;
+        count: root.more-rows.length;
+        row-of(i) => { return PlateRow.of(root.more-rows[i]); }
+        group-of(i) => { return root.more-rows[i].group; }
+        on: root.small;
+        moved => { Lco.sound("list-click"); }
+        chosen => { root.take(); }
     }
 }

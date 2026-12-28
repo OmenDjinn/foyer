@@ -3,7 +3,7 @@
 //! lutris_steamgrid/heroes.py); here they are asked for, kept in a folder and unpacked, all off the window's thread.
 //! The games' logos, which lie on those pictures as they do in Steam, come the same way.
 //! So do the large upright covers: Lutris keeps them at 264x352, a third of what a box is drawn with; and the wide
-//! ones, into which the box in front turns.
+//! ones, into which the box in front turns. A theme that shows the games as squares gets square ones.
 //! SPDX-License-Identifier: GPL-3.0-only
 use crate::data::{self, Art};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
@@ -50,7 +50,11 @@ pub enum Kind {
     Cover {
         /// where the mod keeps the covers that were chosen with it, in full size
         originals: PathBuf,
+        /// they are shown as squares ([`data::square_cover`]): these are for the games that have no square one
+        squares: bool,
     },
+    /// Asked for as the covers are, but whatever Lutris has.
+    Square,
     /// asked for with the banner that Lutris has (Ask.cover)
     Wide {
         originals: PathBuf,
@@ -87,6 +91,12 @@ pub enum Said {
 /// The large cover of a game in `dir`, if it is there.
 pub fn cover_file(dir: &Path, id: i64, slug: &str, mark: &str) -> Option<PathBuf> {
     let p = dir.join(format!("{}-{mark}.jpg", name(id, slug)));
+    p.is_file().then_some(p)
+}
+
+/// The square cover of a game in `dir`, if it is there.
+pub fn square_file(dir: &Path, id: i64, slug: &str) -> Option<PathBuf> {
+    let p = dir.join(format!("{}.jpg", name(id, slug)));
     p.is_file().then_some(p)
 }
 
@@ -149,11 +159,39 @@ pub fn find_program(path: &str) -> Option<PathBuf> {
 pub struct Program {
     pub path: PathBuf,
     pub cache: Option<PathBuf>,
+    /// What is chosen is chosen for this name only, and what is chosen without one does not count. An older mod does not know
+    /// that: it has the same pictures for all.
+    pub look: Option<String>,
+}
+
+impl Program {
+    pub(crate) fn command(&self) -> Command {
+        let mut c = Command::new(&self.path);
+        if let Some(d) = &self.cache {
+            c.env("XDG_CACHE_HOME", d);
+        }
+        match &self.look {
+            Some(l) => c.env("STEAMGRID_LOOK", l),
+            None => c.env_remove("STEAMGRID_LOOK"),
+        };
+        c
+    }
+    /// It notes what was chosen until now for its name, if that is new, and ends: nothing is asked for.
+    pub fn begin(&self, out: &Path) {
+        let mut c = self.command();
+        c.arg("--out").arg(out);
+        c.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if let Err(e) = c.status() {
+            tracing::warn!("{}: {e}", self.path.display());
+        }
+    }
 }
 
 impl Kind {
     fn covers(&self) -> bool {
-        matches!(self, Kind::Cover { .. })
+        matches!(self, Kind::Cover { .. } | Kind::Square)
     }
     fn ending(&self) -> &'static str {
         if *self == Kind::Logo { "png" } else { "jpg" }
@@ -296,7 +334,10 @@ impl Shared {
             let made = match self.kind {
                 Kind::Hero | Kind::Wide { .. } => unpack(&file).map(Said::Picture),
                 Kind::Logo => logo(&file).map(Said::Picture),
-                Kind::Cover { .. } => data::cover(&file)
+                Kind::Cover { squares: false, .. } => data::cover(&file)
+                    .map(Said::Cover)
+                    .ok_or_else(|| "no picture".to_string()),
+                Kind::Cover { .. } | Kind::Square => data::square_cover(&file)
                     .map(Said::Cover)
                     .ok_or_else(|| "no picture".to_string()),
             };
@@ -370,7 +411,7 @@ impl Shared {
         std::fs::create_dir_all(&self.dir)
             .map_err(|e| tracing::warn!("{}: {e}", self.dir.display()))
             .ok()?;
-        let mut c = Command::new(&p.path);
+        let mut c = p.command();
         c.arg("--out")
             .arg(&self.dir)
             .arg("--width")
@@ -379,6 +420,7 @@ impl Shared {
                 Kind::Logo => LOGO_WIDTH.to_string(),
                 Kind::Wide { .. } => WIDE_WIDTH.to_string(),
                 Kind::Cover { .. } => COVER_WIDTH.to_string(),
+                Kind::Square => data::SQUARE.to_string(),
             })
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -386,12 +428,12 @@ impl Shared {
         match &self.kind {
             Kind::Hero => &mut c,
             Kind::Logo => c.args(["--kind", "logo"]),
-            Kind::Cover { originals } => c.args(["--kind", "cover", "--originals"]).arg(originals),
+            Kind::Square => c.args(["--kind", "square"]),
+            Kind::Cover { originals, .. } => {
+                c.args(["--kind", "cover", "--originals"]).arg(originals)
+            }
             Kind::Wide { originals } => c.args(["--kind", "wide", "--originals"]).arg(originals),
         };
-        if let Some(d) = &p.cache {
-            c.env("XDG_CACHE_HOME", d);
-        }
         // SAFETY: nice only changes this process' priority; it is called between fork and exec and allocates nothing
         unsafe {
             c.pre_exec(|| {
@@ -412,6 +454,7 @@ impl Shared {
             Kind::Hero => "wide pictures",
             Kind::Logo => "logos",
             Kind::Cover { .. } => "large covers",
+            Kind::Square => "square covers",
             Kind::Wide { .. } => "wide covers",
         }
     }

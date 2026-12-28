@@ -78,7 +78,7 @@ impl Live {
     /// Only for a theme with a list: it goes into the list and pops up, as `how` says.
     pub(super) fn notice_came(self: &Rc<Live>, t: Told, how: Comes) {
         // what is told of a game has the game's picture
-        let picture = t.picture.clone().or_else(|| self.game_files(&t.key).0);
+        let picture = t.picture.clone().or_else(|| self.small_of(&t.key));
         let t = Told {
             at: lco_base::clock::now(),
             picture,
@@ -202,7 +202,8 @@ impl Live {
     }
 
     fn notice_shape(&self) -> Option<Shape> {
-        self.guide_sizes().notice.map(|(w, h)| Shape::Fill(w, h))
+        let sizes = self.guide_sizes();
+        sizes.notice.map(|n| sizes.game(n))
     }
 
     /// The picture of a notice as large as the theme draws it; it comes a moment later when it is not made yet.

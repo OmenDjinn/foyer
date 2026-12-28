@@ -30,6 +30,7 @@ pub mod config;
 pub mod cover_colours;
 pub mod downloads;
 pub mod form_level;
+pub mod form_order;
 pub mod frames_page;
 pub mod game_halt;
 pub mod guide;

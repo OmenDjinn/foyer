@@ -369,6 +369,17 @@ impl Worker {
 const ASK_BACK: i32 = -2;
 /// How long the close waits for a rumble to stop.
 const RUMBLE_WAIT: Duration = Duration::from_millis(1500);
+/// How long the way to the console waits for a button to come up: everything is black meanwhile (1.51).
+const HELD_WAIT: Duration = Duration::from_millis(1200);
+
+/// The overlay is hidden since `waited`: may it end? Not with a button down, so that no release reaches the game half-way
+/// (behind the console the game stays paused, and that waits for so long only), nor while a pad rumbles or a clip is being
+/// written (`saved`; the way to the console has waited for that before it began).
+fn may_end(console: bool, held: bool, rumbling: bool, saved: bool, waited: Duration) -> bool {
+    (!held || (console && waited >= HELD_WAIT))
+        && (!rumbling || waited >= RUMBLE_WAIT)
+        && (console || saved)
+}
 /// How long the end waits for the last controller order. It takes some milliseconds, unless InputPlumber hangs.
 const ORDER_WAIT: Duration = Duration::from_secs(2);
 
@@ -596,6 +607,12 @@ fn finish_naming(
     }
     *current = menu.rebuild(None, *current);
     show(ui, menu, &status);
+}
+
+/// Home was held: the console comes, with the sound of that.
+fn held_home() -> i32 {
+    sound::play(lco_core::guide_sound::HOME);
+    EXIT_TO_CONSOLE
 }
 
 fn write_or_close(code: i32, request: lco_core::guide::GuideRequest) -> Option<i32> {
@@ -1042,6 +1059,9 @@ fn run(a: Args) -> anyhow::Result<i32> {
     let close_time = ui.close_time();
     // what leaves the guide for something else hides at once; the pause menu always takes its close time
     let hasty = if guide { Duration::ZERO } else { close_time };
+    // 1.51: but for the console, which makes the screen dark first: until then the overlay stays as it is
+    let dark_time = ui.dark_time();
+    let mut console_told = false;
     let mut phase = Phase::Open;
     let mut acts = Vec::new();
     let mut current: usize = 0;
@@ -1171,16 +1191,26 @@ fn run(a: Args) -> anyhow::Result<i32> {
         if let Phase::Closing { at, code, hidden } = &mut phase
             && now >= *at
         {
-            if !*hidden {
-                surf.hide();
-                *hidden = true;
-            }
             let share_busy = share.as_ref().is_some_and(|s| s.busy());
-            if !pads.any_held()
-                && (!worker.rumbling() || now >= *at + RUMBLE_WAIT)
-                && share::may_exit(share_busy, now.saturating_duration_since(*at))
-            {
-                break *code;
+            let saved = share::may_exit(share_busy, now.saturating_duration_since(*at));
+            if *code == EXIT_TO_CONSOLE && !console_told {
+                // the console makes the screen dark at that word and comes when this process has ended: it is said once
+                // nothing is worked on here any more
+                if saved {
+                    sound::console_next();
+                    console_told = true;
+                    *at = now + dark_time;
+                }
+            } else {
+                if !*hidden {
+                    surf.hide();
+                    *hidden = true;
+                }
+                let console = *code == EXIT_TO_CONSOLE;
+                let waited = now.saturating_duration_since(*at);
+                if may_end(console, pads.any_held(), worker.rumbling(), saved, waited) {
+                    break *code;
+                }
             }
         }
         let mut wake: Vec<Instant> = Vec::new();
@@ -1478,7 +1508,7 @@ fn run(a: Args) -> anyhow::Result<i32> {
                 if let Some(nb) = naming.as_mut() {
                     match act {
                         Act::ComboTap => leave = Some(0),
-                        Act::ComboHold => leave = Some(EXIT_TO_CONSOLE),
+                        Act::ComboHold => leave = Some(held_home()),
                         _ => {
                             let step = nb.act(&ui, act, false);
                             finish_naming(&ui, &mut menu, &saver, &mut naming, step, &mut current);
@@ -1517,7 +1547,7 @@ fn run(a: Args) -> anyhow::Result<i32> {
                                 ui_picks.push(ASK_BACK)
                             }
                             Act::ComboTap => leave = Some(0),
-                            Act::ComboHold => leave = Some(EXIT_TO_CONSOLE),
+                            Act::ComboHold => leave = Some(held_home()),
                             _ => {}
                         }
                     } else {
@@ -1535,7 +1565,7 @@ fn run(a: Args) -> anyhow::Result<i32> {
                                 ui.key("start", false)
                             }
                             Act::ComboTap | Act::Back => leave = Some(0),
-                            Act::ComboHold => leave = Some(EXIT_TO_CONSOLE),
+                            Act::ComboHold => leave = Some(held_home()),
                             _ => {
                                 let k = key_name(act);
                                 if !k.is_empty() {
@@ -1572,7 +1602,7 @@ fn run(a: Args) -> anyhow::Result<i32> {
                         focus(&ui, &menu, current, cell);
                     }
                     Act::ComboTap => leave = Some(0),
-                    Act::ComboHold => leave = Some(EXIT_TO_CONSOLE),
+                    Act::ComboHold => leave = Some(held_home()),
                     // Start on the Controller order page opens Controller settings (the console's page)
                     Act::Start if menu.page == menu::Page::Controllers => {
                         sound::play("accept");
@@ -2064,10 +2094,17 @@ fn run(a: Args) -> anyhow::Result<i32> {
                 if code == 0 {
                     sound::play("close");
                 }
-                ui.set("open", slint_interpreter::Value::Bool(false));
-                // a plain close (B, the guide button, outside) shrinks; whatever leaves for the console or another
-                // program hides at once
-                let shrink = if code == 0 { close_time } else { hasty };
+                let console = code == EXIT_TO_CONSOLE;
+                if !(console && guide) {
+                    ui.set("open", slint_interpreter::Value::Bool(false));
+                }
+                // a plain close (B, the guide button, outside) shrinks; the console's black comes over the open guide;
+                // whatever leaves for another program hides at once
+                let shrink = match code {
+                    0 => close_time,
+                    _ if console => Duration::ZERO,
+                    _ => hasty,
+                };
                 phase = Phase::Closing {
                     at: Instant::now() + shrink,
                     code,
@@ -2162,19 +2199,24 @@ fn run(a: Args) -> anyhow::Result<i32> {
             }
             if hold {
                 match &mut phase {
-                    // the hold while it shrinks: it goes to the console at once
+                    // the hold while it shrinks: it goes to the console, as soon as that has made it dark
                     Phase::Closing { at, code, .. } => {
-                        *code = EXIT_TO_CONSOLE;
-                        *at = (*at).min(Instant::now() + hasty);
+                        if *code != EXIT_TO_CONSOLE {
+                            *code = held_home();
+                            *at = Instant::now();
+                        }
                     }
                     _ => {
                         let code = match &phase {
                             Phase::Working(w) => w.ch.on_hold(),
                             _ => EXIT_TO_CONSOLE,
                         };
-                        ui.set("open", slint_interpreter::Value::Bool(false));
+                        held_home();
+                        if !guide {
+                            ui.set("open", slint_interpreter::Value::Bool(false));
+                        }
                         phase = Phase::Closing {
-                            at: Instant::now() + hasty,
+                            at: Instant::now(),
                             code,
                             hidden: false,
                         };
@@ -2241,6 +2283,21 @@ fn run(a: Args) -> anyhow::Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_held_button_keeps_the_console_waiting_only_so_long() {
+        let ms = Duration::from_millis;
+        for console in [false, true] {
+            assert!(may_end(console, false, false, true, ms(0)));
+            assert!(!may_end(console, true, false, true, ms(1100)));
+            // back to the game it waits for as long as it takes
+            assert_eq!(may_end(console, true, false, true, ms(1200)), console);
+            assert!(!may_end(console, false, true, true, ms(1400)));
+            assert!(may_end(console, false, true, true, ms(1500)));
+            // a clip that is still written: the way to the console waited for it before it became dark
+            assert_eq!(may_end(console, false, false, false, ms(0)), console);
+        }
+    }
 
     /// A worker without its thread: what the main loop keeps about the jobs it sent.
     fn bare_worker() -> (Worker, mpsc::Receiver<Job>) {

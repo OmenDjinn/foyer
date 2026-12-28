@@ -109,6 +109,8 @@ pub struct LcoWords {
     pub returning: bool,
     /// `Lco.starting`
     pub starting: bool,
+    /// `Lco.arriving`
+    pub arriving: String,
 }
 
 impl Default for LcoWords {
@@ -124,6 +126,7 @@ impl Default for LcoWords {
             features: vec![],
             returning: false,
             starting: false,
+            arriving: String::new(),
         }
     }
 }
@@ -139,6 +142,7 @@ family!(LcoWords, LcoPart, push_lco_part, push_lco_words, LCO_MEMBERS, "Lco";
     Features(Vec<String>) list features "features",
     Returning(bool) set returning "returning",
     Starting(bool) set starting "starting",
+    Arriving(String) set arriving "arriving",
 );
 
 // ---- Motion (part 2)

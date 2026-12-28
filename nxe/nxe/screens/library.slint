@@ -1,5 +1,6 @@
 // Part "pages": the game library as a row of slates (memo 1.2, 3.5, look 5.9): what was played last, what there is to show, how lists are grouped.
 // What other pages take from here: PageSlates (coming and going), PageName (its title), Working (a page that loads), GameFacts (what is known about a game).
+import { Ask } from "../components/plates.slint";
 import { Library, Collection, Game, Field, Nav, Lco, Session, Input, Motion } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { Timeline } from "@lco/motion.slint";
@@ -174,6 +175,6 @@ export component Screen inherits Page {
     trigger(d) => { root.wake(); if (slates.current == 0) { games.end(d > 0); } else if (slates.current == 1) { shows.end(d > 0); } else { modes.end(d > 0); } }
     activate => { root.act(); }
     secondary => { if (slates.current == 0 && Library.recent.length > 0 && !doors.deaf) { Session.launch(Library.recent[games.current].key, ""); } }
-    options => { if (slates.current == 0 && Library.recent.length > 0) { Nav.open-layer("context-menu", Library.recent[games.current].key); } }
+    options => { if (slates.current == 0 && Library.recent.length > 0) { Ask.at(games.bar-x, games.bar-x + games.bar-w, games.bar-y); Nav.open-layer("context-menu", Library.recent[games.current].key); } }
     view => { Nav.open-layer("filter", ""); }
 }

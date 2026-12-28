@@ -250,8 +250,15 @@ pub fn run(o: Options) -> anyhow::Result<Ended> {
                         .push(now.duration_since(last).as_secs_f32() * 1000.0);
                 }
             }
+            let log = log.upgrade();
+            // 1.51: behind the black it is drawn before that goes
+            if matches!(state, slint::RenderingState::AfterRendering)
+                && let Some(l) = &log
+            {
+                l.arrival_drawn();
+            }
             // the record of the memory counts the frames as well
-            let log = log.upgrade().filter(|l| l.frames_are_logged());
+            let log = log.filter(|l| l.frames_are_logged());
             if before && let Some(l) = &log {
                 l.frame_begins();
             }

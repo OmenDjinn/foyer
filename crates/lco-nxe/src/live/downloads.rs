@@ -188,7 +188,7 @@ impl Live {
                         let plain = format!("{name} could not be downloaded: {}", r.error);
                         (plain, t)
                     };
-                    let picture = self.files_of(&r.art).0;
+                    let picture = self.small_of(&r.art);
                     toasts.push((plain, Told { picture, ..t }));
                     if r.state == dl::State::Done {
                         mods_done.extend(r.nexus.clone());

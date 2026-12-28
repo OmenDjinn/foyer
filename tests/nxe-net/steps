@@ -45,7 +45,6 @@
 2500 shot n12-settings-dashboard
 # the looks of the profile corner (theme.toml `corner`): the choices with the preview of the one under the cursor
 600 Down
-600 Down
 600 A
 600 Down
 600 Down
@@ -223,9 +222,10 @@
 600 Down
 600 Down
 600 Down
+600 Down
+600 Down
 2000 shot n50b-game-as-xbox
-600 Down
-600 Down
+600 Up
 800 A
 2000 shot n51-game-layouts-pick
 800 A
@@ -302,7 +302,7 @@
 3500 shot n67-pm-game3
 800 B
 # ---- stage 3, S11 (the Settings drill-down): the top list (the pages level), a group, a page's rows, a row's choices (left
-# with B, and with A on the chosen one), Right on a toggle (put back with Left at once), the shoulder turning a page, B out of
+# with B, and with A on the chosen one), A on a switch (put back with A at once), the shoulder turning a page, B out of
 # a page and out of a group. "go settings ." is Settings with no page: the pages list is the first thing it shows.
 1500 go settings .
 2500 shot n68-settings-top
@@ -326,9 +326,10 @@
 600 Down
 600 Down
 600 Down
-600 Right
+600 Down
+600 A
 1500 shot n75-settings-nudge
-600 Left
+600 A
 600 RB
 1500 shot n76-settings-next-page
 600 B
@@ -453,7 +454,6 @@
 500 Down
 500 Down
 500 Down
-500 Down
 2500 shot n89-captures
 # ---- 2026-12-22 (Theme API 1.30, Downloads): the queue page over three seeded records (seed_downloads.py; the engine is
 # /bin/true, found and never started), the second row in front, then Settings -> Downloads
@@ -566,6 +566,12 @@
 1000 shot n100c-game-more-hide
 600 B
 1000 shot n100d-game-more-closed
+# "Add to collection" is a second plate too, and B leads back to the first
+400 Up
+600 A
+1500 shot n100e-game-collections
+600 B
+1000 shot n100f-game-collections-back
 600 B
 # ---- 2026-12-24 (Theme API 1.42): the Captures panel of Home and its page. The older captures come in here
 # (seed_captures.py --more): 11 videos and 5 screenshots from now on

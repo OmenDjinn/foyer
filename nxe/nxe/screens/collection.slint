@@ -7,6 +7,7 @@ import { BigPanel } from "../components/big.slint";
 import { RowList, ListRow } from "../components/list.slint";
 import { PageHeader, TextTitle, TextHead, TextBody, TextPage } from "../components/text.slint";
 import { Doors } from "../components/doors.slint";
+import { Ask } from "../components/plates.slint";
 import { Look } from "../components/look.slint";
 import { PageName, Working, GameFacts } from "library.slint";
 
@@ -147,7 +148,7 @@ export component GamesPage inherits Page {
     trigger(d) => { root.wake(); list.end(d > 0); }
     activate => { root.act(); }
     secondary => { if (root.rows > 0) { Library.cycle-sort(); } }
-    options => { if (root.rows > 0 && !root.on-name) { Nav.open-layer("context-menu", root.now.key); } else { Nav.open-layer("context-menu", ""); } }
+    options => { if (root.rows > 0) { Ask.at(Look.ox + list.bar-x, Look.ox + list.bar-x + list.bar-w, list.bar-y); } if (root.rows > 0 && !root.on-name) { Nav.open-layer("context-menu", root.now.key); } else { Nav.open-layer("context-menu", ""); } }
     view => { if (root.filters) { Nav.open-layer("filter", ""); } }
 }
 

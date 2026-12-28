@@ -1,12 +1,73 @@
-// A menu of a menu: a tall page.
-import { Actions, Library } from "@lco/api.slint";
-import { TallMenu } from "../components/tall.slint";
+// A menu of a menu (Save backups, Graphics modes, SteamGrid): a second plate beside the game's options, in line with the row it was opened from.
+// A page can open one by itself too (Mods, Nexus Mods): then it stands beside what the page says, or in the middle with its name over it.
+import { Actions, ActionItem, Lco, Nav } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Look } from "../components/look.slint";
+import { Ask, Beside, PlateBox, PlateRow, PlateWay } from "../components/plates.slint";
 
-export component Screen inherits TallMenu {
+export component Screen inherits Page {
     layer: "submenu";
-    title: Actions.menu-title;
-    items: Actions.menu;
-    invoked(id) => {
-        Actions.invoke-menu(id);
+    zone: "menu";
+    own-shoulder: true;
+    out property <bool> there: root.on-top || comes.way > 0;
+    comes := PlateWay { on: root.on-top; }
+    // what is drawn: while it goes, the app has other rows
+    property <[ActionItem]> rows;
+    property <string> head;
+    property <[ActionItem]> new-items: Actions.menu;
+    property <string> new-title: Actions.menu-title;
+    changed new-items => { root.copy(); }
+    // another title while it shows is another list (a game's modes, then the ones to remove): the cursor starts at its top
+    changed new-title => { if (root.on-top && root.head != Actions.menu-title) { root.copy(); box.jump(0); } }
+    function copy() { if (root.on-top) { root.rows = Actions.menu; root.head = Actions.menu-title; } }
+    // a question of its own (put this backup back?) lies over it: after that it is where it was
+    property <bool> open: false;
+    property <string> now: Nav.layer;
+    changed now => { if (root.now == "none" || root.now == "context-menu" || root.now == "main-menu") { root.open = false; } }
+    /// the game's options stand beside it; else it is beside a thing of the page, or in the middle
+    property <bool> second: false;
+    property <bool> by: false;
+    property <length> x0;
+    property <length> x1;
+    property <length> y0;
+    property <length> px: root.second ? Beside.x(box.wide) : root.by ? Beside.first(root.x0, root.x1, box.wide) : (Look.w - box.wide) / 2;
+    focused => {
+        root.copy();
+        if (!root.open) {
+            root.open = true;
+            root.second = Ask.up;
+            root.by = !Ask.up && Ask.x0 >= 0px;
+            if (root.by) { root.x0 = Ask.x0; root.x1 = Ask.x1; root.y0 = Ask.y; }
+            Ask.nowhere();
+            box.jump(0);
+        }
+        if (!root.second) { Ask.by = root.by; }
+    }
+    function take() { if (box.current < root.rows.length && root.rows[box.current].enabled) { Actions.invoke-menu(root.rows[box.current].id); } }
+    up => { box.step(-1, root.repeating); }
+    down => { box.step(1, root.repeating); }
+    wheel(d) => { box.step(d, true); }
+    left => { if (root.second && !root.repeating) { Nav.close-layer(); } }
+    shoulder(d) => { box.page(d); }
+    trigger(d) => { box.end(d > 0); }
+    activate => { root.take(); }
+    options => { Nav.close-layer(); }
+
+    if root.on-top : TouchArea { clicked => { Nav.close-layer(); } }
+    box := PlateBox {
+        x: root.px + (!root.second && !root.by ? 0px : root.px >= (root.second ? Ask.first-x : root.x0) ? -comes.off : comes.off);
+        y: root.second ? Beside.y(self.tall, self.pad) : root.by ? Beside.high(root.y0, self.tall) : Beside.middle(self.tall);
+        opacity: comes.way;
+        shown: root.there;
+        count: root.rows.length;
+        signs: true;
+        head: root.head;
+        named: !root.second && !root.by;
+        row-of(i) => { let it = root.rows[i]; return { text: it.label, value: it.hint, off: !it.enabled, icon: it.checked ? "check" : it.icon, opens: it.has-submenu ? 1 : 0 }; }
+        group-of(i) => { return root.rows[i].group; }
+        empty: Lco.tr("Nothing here yet");
+        on: root.on-top;
+        moved => { Lco.sound("list-click"); }
+        chosen => { root.take(); }
     }
 }

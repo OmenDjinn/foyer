@@ -2,7 +2,7 @@
 //! A stand-in for the app, for trying the NXE theme before the app has it. Lutris' data is read; only favourites, categories and hidden games are written (organize.rs). SPDX-License-Identifier: GPL-3.0-only
 use crate::avatar_host::{Asked, AvatarHost, list, push};
 use crate::data::{self, Row};
-use crate::heroes::{Ask, Heroes, Kind, Program, Said, find_program};
+use crate::heroes::{Ask, Cover, Heroes, Kind, Program, Said, find_program};
 use crate::organize;
 use lco_audio::{
     Audio, Cmd,
@@ -13,6 +13,7 @@ use lco_avatar::host::Asker;
 use lco_avatar::look::Stage;
 use lco_core::categories::{Flag, Writer};
 use lco_core::guide_menu::MORE_ROW;
+use lco_core::guide_pictures::square_covers;
 use lco_core::guide_sound::CAPTURE;
 use lco_core::launch::Launcher;
 use lco_core::paths::LutrisPaths;
@@ -34,6 +35,7 @@ use std::time::{Duration, Instant};
 
 mod access;
 mod answers;
+mod arrival;
 mod art;
 mod attract;
 mod avatars;
@@ -79,6 +81,7 @@ mod order;
 mod org;
 mod overlay;
 mod own_memory;
+mod own_pictures;
 mod pads;
 mod page;
 mod playing;
@@ -312,6 +315,8 @@ pub struct Live {
     ended: RefCell<Vec<u32>>,
     /// the running game paused or muted while the guide or the console is in front
     halt: halt::Halt,
+    /// 1.51: the way from a game to the console
+    arrival: arrival::Arrival,
     launching: RefCell<Option<Launching>>,
     coming: RefCell<Vec<playing::Coming>>,
     focused: Cell<bool>,
@@ -327,6 +332,9 @@ pub struct Live {
     /// the large covers, and their folder
     covers: OnceCell<Heroes>,
     covers_dir: PathBuf,
+    /// the square covers, and their folder: for a theme that shows the games as squares (1.50, `[covers] shape`)
+    squares: OnceCell<Heroes>,
+    squares_dir: Option<PathBuf>,
     /// the rows are made anew after some have come
     covers_timer: Timer,
     /// the game whose wide picture is to stand behind the horizon, 0 = none
@@ -768,6 +776,10 @@ impl Live {
             .cloned()
             .unwrap_or_default()
     }
+    /// The theme shows the games as squares: `Game.cover` and what the guide shows are square (1.50).
+    fn square_covers(&self) -> bool {
+        self.squares_dir.is_some()
+    }
     fn list(&self, k: &str) -> Vec<toml::Table> {
         self.toml
             .get(k)
@@ -864,6 +876,7 @@ impl Live {
             .map_or_else(LutrisPaths::discover, |w| w.paths.clone());
         let audio = Audio::start(lco_audio::AudioConfig::from_env(Some(home)));
         let launcher = Launcher::resolve("").map_err(|e| e.to_string());
+        let own = own_pictures::Folders::of(at, square_covers(&toml));
         let live = Rc::new(Live {
             c: c.as_weak(),
             home: home.into(),
@@ -877,6 +890,8 @@ impl Live {
             wanted: Default::default(),
             leaving: Cell::new(false),
             sound_names: crate::manifest::sound_names(&toml),
+            squares: OnceCell::new(),
+            squares_dir: own.squares.clone(),
             toml,
             own_params,
             blank,
@@ -946,6 +961,7 @@ impl Live {
             steam_starting: Default::default(),
             ended: Default::default(),
             halt: Default::default(),
+            arrival: Default::default(),
             launching: Default::default(),
             coming: Default::default(),
             focused: Cell::new(true),
@@ -959,7 +975,7 @@ impl Live {
             stopping: Default::default(),
             heroes: OnceCell::new(),
             covers: OnceCell::new(),
-            covers_dir: at.covers.clone(),
+            covers_dir: own.covers.clone(),
             covers_timer: Timer::default(),
             hero: Cell::new(0),
             hero_shown: Cell::new(0),
@@ -1051,12 +1067,16 @@ impl Live {
             .map(|path| Program {
                 path,
                 cache: Some(at.helper_cache.clone()),
+                look: None,
             });
-        if let Some(p) = &program {
+        // for what the theme has of its own: all but the covers of Lutris
+        let of_theme = program.clone().map(|p| own.program(p));
+        if let Some(p) = &of_theme {
             let dirs = crate::choose::Dirs {
                 thumbs: at.choose.clone(),
-                heroes: at.heroes.clone(),
-                logos: at.logos.clone(),
+                heroes: own.heroes.clone(),
+                logos: own.logos.clone(),
+                squares: live.squares_dir.clone(),
                 originals: live.paths.cache_dir.join("steamgrid"),
             };
             live.art_menu.set(dirs, p.clone());
@@ -1090,21 +1110,34 @@ impl Live {
         let _ = live.covers.set(Heroes::new(
             Kind::Cover {
                 originals: live.paths.cache_dir.join("steamgrid"),
+                squares: live.square_covers(),
             },
-            at.covers.clone(),
-            program.clone(),
+            own.covers.clone(),
+            if live.square_covers() {
+                of_theme.clone()
+            } else {
+                program.clone()
+            },
             |id, said| post(move |h| h.cover_said(id, said)),
         ));
+        if let Some(dir) = &live.squares_dir {
+            let _ = live.squares.set(Heroes::new(
+                Kind::Square,
+                dir.clone(),
+                of_theme.clone(),
+                |id, said| post(move |h| h.square_said(id, said)),
+            ));
+        }
         let _ = live.heroes.set(Heroes::new(
             Kind::Hero,
-            at.heroes.clone(),
-            program.clone(),
+            own.heroes.clone(),
+            of_theme.clone(),
             |id, said| post(move |h| h.hero_said(id, said)),
         ));
         let _ = live.logos.set(Heroes::new(
             Kind::Logo,
-            at.logos.clone(),
-            program.clone(),
+            own.logos.clone(),
+            of_theme,
             |id, said| post(move |h| h.logo_said(id, said)),
         ));
         let _ = live.wides.set(Heroes::new(
@@ -1962,13 +1995,19 @@ impl Live {
     }
     fn read_library(&self) {
         let have: BTreeSet<i64> = self.art.borrow().keys().copied().collect();
-        match data::load(&self.paths, &self.covers_dir, &have) {
+        let from = data::Covers {
+            large: &self.covers_dir,
+            squares: self.squares_dir.as_deref(),
+        };
+        match data::load(&self.paths, from, &have) {
             Ok((mut l, games)) => {
                 for r in l.iter_mut().rev() {
-                    if let (Some(c), Some(covers)) = (r.no_large.take(), self.covers.get()) {
+                    let covers = self.squares.get().or(self.covers.get());
+                    if let (Some(c), Some(covers)) = (r.no_large.take(), covers) {
                         covers.ask(
                             Ask {
-                                cover: Some(c),
+                                // a square one does not go by it
+                                cover: (!self.square_covers()).then_some(c),
                                 ..ask_of(r)
                             },
                             true,
@@ -3565,9 +3604,9 @@ impl Live {
     fn close_layer(&self) {
         let gone = self.layers.borrow_mut().pop();
         let top = self.layers.borrow().last().map(|l| l.0.clone());
-        // the menu it was opened from has the same rows to itself again
+        // the menu it was opened from has the same rows to itself again (a list that is not about a game, "Games in ...", has no key)
         if let Some((l, key)) = gone
-            && l == "submenu"
+            && (l == "submenu" || l == "add-to-category" && !key.is_empty())
             && top.as_deref() == Some("context-menu")
         {
             let of = |m| key.strip_prefix(m);

@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 /// theme: the console has no sound of that name where the theme has none, and then nothing is heard.
 pub const CAPTURE: &str = "capture";
 
+/// The sound of a theme for the way from a game to the console by a button (1.51, a `[[slot]]` of that name; "back" stands in for it).
+pub const HOME: &str = "home";
+
 /// The longest slot name that is taken.
 const MAX_SLOT: usize = 40;
 
@@ -56,6 +59,18 @@ const LAYOUTS_SAVED: &[u8] = b"layouts\tsaved";
 /// keeps it apart from a slot name, so a console from before this drops it.
 pub fn is_layouts_saved(data: &[u8]) -> bool {
     data == LAYOUTS_SAVED
+}
+
+/// How long the picture of a game takes to go dark when the console comes next, as designed (1.51): the overlay stays in front
+/// of it for as long.
+pub const GOES_DARK: std::time::Duration = std::time::Duration::from_millis(150);
+
+const CONSOLE_NEXT: &[u8] = b"console\tnext";
+
+/// The overlay goes and the console comes next (1.51): said when that is chosen, so that the game's picture goes dark while
+/// the overlay is still in front of it. The tab keeps it apart from a slot name, so a console from before this drops it.
+pub fn is_console_next(data: &[u8]) -> bool {
+    data == CONSOLE_NEXT
 }
 
 /// A press in the guide over a game that the console carries out while the guide stays (1.49: the card of the song,
@@ -239,6 +254,11 @@ impl SoundSender {
         self.sock.send_to(LAYOUTS_SAVED, &self.path).is_ok()
     }
 
+    /// Tells the console that it comes next ([`is_console_next`]). False when it could not be sent.
+    pub fn send_console_next(&self) -> bool {
+        self.sock.send_to(CONSOLE_NEXT, &self.path).is_ok()
+    }
+
     /// Hands a press on to the console ([`parse_press`]). False for an id it would not take, or when it could not be sent.
     pub fn send_press(&self, id: &str) -> bool {
         let msg = format!("press\t{id}");
@@ -291,6 +311,24 @@ mod tests {
         let mut buf = [0u8; 128];
         let n = rx.recv(&mut buf).unwrap();
         assert_eq!(parse_set(&buf[..n]), Some(("pad k", 3)));
+    }
+
+    #[test]
+    fn the_word_that_the_console_is_next_is_no_other_datagram() {
+        assert!(is_console_next(CONSOLE_NEXT));
+        assert_eq!(parse_slot(CONSOLE_NEXT), None);
+        assert_eq!(parse_soft(CONSOLE_NEXT), None);
+        assert_eq!(parse_set(CONSOLE_NEXT), None);
+        assert_eq!(parse_press(CONSOLE_NEXT), None);
+        assert!(!is_layouts_saved(CONSOLE_NEXT));
+        assert!(!is_console_next(b"console") && !is_console_next(b"home"));
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("s.sock");
+        let (rx, _) = bind(&p).unwrap();
+        assert!(SoundSender::to(p).unwrap().send_console_next());
+        let mut buf = [0u8; 128];
+        let n = rx.recv(&mut buf).unwrap();
+        assert!(is_console_next(&buf[..n]));
     }
 
     #[test]

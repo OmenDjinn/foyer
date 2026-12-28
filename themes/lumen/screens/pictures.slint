@@ -11,15 +11,15 @@ import { Busy, Touch } from "../components/parts.slint";
 
 export component Screen inherits Sheet {
     route: "pictures";
-    zone: root.count == 0 ? "note" : root.section == 2 ? "icon" : "grid";
+    zone: root.count == 0 ? "note" : root.section == 1 ? "icon" : "grid";
     own-search: true;
     own-shoulder: true;
     title: Artwork.title != "" ? Artwork.title : Lco.tr("Pictures");
     line: Artwork.title != "" ? Lco.tr("Pictures") : "";
 
-    /// the order of the tabs: the wide picture behind, the wide cover, the name as a picture, the tall cover
-    property <int> section: Artwork.kind == "wide" ? 1 : Artwork.kind == "logo" ? 2 : Artwork.kind == "cover" ? 3 : 0;
-    pure function kind-at(i: int) -> string { return i == 1 ? "wide" : i == 2 ? "logo" : i == 3 ? "cover" : "hero"; }
+    /// the order of the tabs: the wide picture behind, the name as a picture, the cover
+    property <int> section: Artwork.kind == "logo" ? 1 : Artwork.kind == "square" ? 2 : 0;
+    pure function kind-at(i: int) -> string { return i == 1 ? "logo" : i == 2 ? "square" : "hero"; }
     property <int> count: Artwork.items.length;
     property <bool> saving: Artwork.state == "saving";
     property <bool> loading: Artwork.state == "loading";
@@ -31,9 +31,9 @@ export component Screen inherits Sheet {
     nothing-sign: Artwork.state == "no-key" ? "info" : Artwork.state == "error" ? "warning" : "images";
 
     // ---- the shape of the kind, in design pixels
-    property <int> cols: root.section == 0 ? 3 : root.section == 1 ? 4 : root.section == 2 ? 5 : 7;
+    property <int> cols: root.section == 0 ? 3 : root.section == 1 ? 5 : 7;
     property <float> cw: (Look.wide - (root.cols - 1) * 24) / root.cols;
-    property <float> ch: root.section == 0 ? root.cw * 0.323 : root.section == 1 ? root.cw * 0.467 : root.section == 2 ? root.cw : root.cw * 1.5;
+    property <float> ch: root.section == 0 ? root.cw * 0.323 : root.cw;
 
     changed section => { cells.jump(0); }
     function bump() { if (!root.repeating) { Lco.sound("bump"); } }
@@ -46,20 +46,20 @@ export component Screen inherits Sheet {
     up => { root.step(0, -1); }
     down => { root.step(0, 1); }
     wheel(d) => { cells.step(0, d); }
-    shoulder(d) => { root.turn(Math.mod(root.section + d + 4, 4)); }
+    shoulder(d) => { root.turn(Math.mod(root.section + d + 3, 3)); }
     trigger(d) => { if (root.count > 0) { cells.jump(d > 0 ? root.count - 1 : 0); Lco.sound("move"); cells.moved(cells.current); } else { root.bump(); } }
     activate => { root.choose(); }
     secondary => { if (!root.saving) { Artwork.reset(Artwork.kind); } else { root.bump(); } }
     // where the name lies on the wide picture
-    tertiary => { if (!root.saving && root.count > 0 && root.section == 2 && Artwork.game-key != "") { Nav.open-layer("logo", Artwork.game-key); } else { root.bump(); } }
+    tertiary => { if (!root.saving && root.count > 0 && root.section == 1 && Artwork.game-key != "") { Nav.open-layer("logo", Artwork.game-key); } else { root.bump(); } }
 
     tabs := Tabs {
         x: Look.ox + Look.left * Look.u - self.lead;
         y: Look.oy + 160 * Look.u;
         width: Look.wide * Look.u + 2 * self.lead;
-        count: 4;
+        count: 3;
         current: root.section;
-        name(i) => { return i == 0 ? Lco.tr("Wide picture") : i == 1 ? Lco.tr("Wide cover") : i == 2 ? Lco.tr("Name") : Lco.tr("Cover"); }
+        name(i) => { return i == 0 ? Lco.tr("Wide picture") : i == 1 ? Lco.tr("Name") : Lco.tr("Cover"); }
         pressed(i) => { root.turn(i); }
     }
     if (root.saving || root.loading) && root.count > 0 : Busy { x: Look.ox + 1700 * Look.u; y: Look.oy + 80 * Look.u; size: 44; }
@@ -90,7 +90,7 @@ export component Screen inherits Sheet {
                 clip: true;
                 background: Look.card;
                 if cell.here && Artwork.items[cell.i].has-image : Image {
-                    property <length> edge: root.section == 2 ? 24 * Look.u : 0px;
+                    property <length> edge: root.section == 1 ? 24 * Look.u : 0px;
                     x: self.edge;
                     y: self.edge;
                     width: parent.width - 2 * self.edge;

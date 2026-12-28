@@ -1,4 +1,55 @@
-// The categories of a game: a tall page, a check at each one the game is in.
+// The categories of a game, a check at each one the game is in: opened from the game's options it is a second plate beside them (`Plates`). Every
+// other list of this layer (the games of a collection, one part of a rule) is a tall page (`Screen`).
+import { Choice, Lco, Nav, Picker } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
 import { Chooser } from "../components/tall.slint";
+import { Ask, Beside, PlateBox, PlateWay } from "../components/plates.slint";
 
-export component Screen inherits Chooser { layer: "add-to-category"; }
+export component Screen inherits Chooser { layer: Ask.chooses ? "(plates)" : "add-to-category"; }
+
+export component Plates inherits Page {
+    layer: Ask.chooses ? "add-to-category" : "(none)";
+    zone: Picker.multi ? "picker-multi" : "picker";
+    own-back: true;
+    own-shoulder: true;
+    out property <bool> there: root.on-top || comes.way > 0;
+    comes := PlateWay { on: root.on-top; }
+    // what is drawn while it goes: the app may already have another list
+    property <[Choice]> rows;
+    property <[Choice]> new-rows: Picker.items;
+    changed new-rows => { if (root.on-top) { root.rows = Picker.items; } }
+    // the name of a new one is typed over it: after that it is where it was
+    property <bool> open: false;
+    property <string> now: Nav.layer;
+    changed now => { if (root.now == "none" || root.now == "context-menu") { root.open = false; } }
+    focused => { root.rows = Picker.items; if (!root.open) { root.open = true; box.jump(Picker.selected); } }
+    function take() {
+        if (box.current >= root.rows.length || !root.rows[box.current].enabled) { return; }
+        if (Picker.multi) { Picker.toggle-id(root.rows[box.current].id); } else { Picker.pick-id(root.rows[box.current].id); }
+    }
+    up => { box.step(-1, root.repeating); }
+    down => { box.step(1, root.repeating); }
+    wheel(d) => { box.step(d, true); }
+    left => { if (!root.repeating) { Picker.cancel(); } }
+    shoulder(d) => { box.page(d); }
+    trigger(d) => { box.end(d > 0); }
+    activate => { root.take(); }
+    options => { if (Picker.multi) { Picker.done(); } }
+    back => { Picker.cancel(); }
+
+    if root.on-top : TouchArea { clicked => { Picker.cancel(); } }
+    box := PlateBox {
+        property <length> px: Beside.x(self.wide);
+        x: self.px + (self.px >= Ask.first-x ? -comes.off : comes.off); y: Beside.y(self.tall, self.pad);
+        opacity: comes.way;
+        shown: root.there;
+        count: root.rows.length;
+        signs: true;
+        row-of(i) => { let c = root.rows[i]; return { text: c.label, value: c.shown, off: !c.enabled, icon: c.checked ? "check" : c.mixed ? "mixed" : c.icon }; }
+        group-of(i) => { return ""; }
+        empty: Picker.empty-text;
+        on: root.on-top;
+        moved => { Lco.sound("list-click"); }
+        chosen => { root.take(); }
+    }
+}

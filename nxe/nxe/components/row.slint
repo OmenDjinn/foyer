@@ -48,6 +48,8 @@ component Track inherits Rectangle {
     public function jump(i: int) { row.jump(i); root.lit = i; }
     public function deal-out() { row.deal-out(); }
     public function fold() { row.fold(); }
+    /// the right edge of the panel in front
+    out property <length> front-edge: row.front-x + row.panel-w + root.grows * (root.current == root.place-a ? root.open-a : root.current == root.place-b ? root.open-b : root.current == root.place-c ? root.open-c : 0);
     /// only the front one is there, its sign still as it was (big) or small like those behind it
     public function folded(big: bool) { row.folded(); root.lit = big ? root.current : -1; }
     changed moving => { if (!root.moving) { root.quick = false; if (root.live) { root.pop(); } } }
@@ -301,6 +303,7 @@ export component Row inherits Rectangle {
     /// the names: how far they still have to go (Names.left)
     in property <float> names-left: 0;
     out property <int> current: root.other ? two.current : one.current;
+    out property <length> front-edge: root.other ? two.front-edge : one.front-edge;
     /// a row of boxes: the name in front stands behind the counter (figures have theirs in a bubble)
     out property <bool> named: root.kind == "games";
     out property <float> position: root.other ? two.position : one.position;

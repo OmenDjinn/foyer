@@ -19,6 +19,10 @@ export component Screen inherits Page {
     // (a game starts: the door it stands in fades it alone, half of it in 60 ms)
     opacity: Nav.route == "splash" ? 1 : self.shown;
 
+    /// how much of the line above and the row, and of what lies under them, has come: the way here out of a game (theme.slint)
+    in property <float> row-in: 1;
+    in property <float> words-in: 1;
+
     property <Channel> here: Channels.list[Here.tab];
     out property <ChannelItem> front: root.here.items[root.here.at];
     property <string> what: root.front.has-game ? "game" : root.front.id == "tip:welcome" ? "welcome" : root.front.id == "page:library" ? "shelf" : root.front.id != "" ? "door" : "";
@@ -209,8 +213,9 @@ export component Screen inherits Page {
         height: root.height;
         // (its words and the cards of the menu are not read through each other: they go before those are there, and come once they have gone)
         property <bool> covered: root.under-menu || root.over == "main-menu";
-        opacity: self.covered ? 0 : 1;
-        animate opacity { duration: Motion.dur(self.covered ? 50 : 120); delay: self.covered ? 0ms : Motion.dur(80); easing: ease-out; }
+        property <float> seen: self.covered ? 0 : 1;
+        opacity: self.seen * root.words-in;
+        animate seen { duration: Motion.dur(self.covered ? 50 : 120); delay: self.covered ? 0ms : Motion.dur(80); easing: ease-out; }
         hub := Hub {
             width: root.width; height: root.height;
             key: root.key;
@@ -228,6 +233,7 @@ export component Screen inherits Page {
         width: root.width;
         height: root.height;
         visible: !hub.over;
+        opacity: root.row-in;
         TopBar {
             x: 0px;
             y: -root.push * Look.u;

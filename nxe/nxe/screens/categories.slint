@@ -7,6 +7,7 @@ import { BigPanel } from "../components/big.slint";
 import { RowList, ListRow } from "../components/list.slint";
 import { PageHeader, TextHead, TextBody } from "../components/text.slint";
 import { Doors } from "../components/doors.slint";
+import { Ask } from "../components/plates.slint";
 import { Look } from "../components/look.slint";
 import { PageName } from "library.slint";
 
@@ -111,6 +112,6 @@ export component Screen inherits Page {
     trigger(d) => { root.wake(); list.end(d > 0); }
     activate => { root.act(); }
     secondary => { if (root.organizer && root.i >= 0 && root.m.can-rename) { Manage.rename(root.m.id); } else if (!root.rules && !root.organizer && root.i >= 0 && root.c.can-rename) { Actions.invoke-on("collection.rename", "collection", root.c.id); } }
-    options => { Nav.open-layer("context-menu", root.rules ? root.n.id : root.organizer ? root.m.id : root.c.id); }
+    options => { Ask.at(Look.ox + list.bar-x, Look.ox + list.bar-x + list.bar-w, list.bar-y); Nav.open-layer("context-menu", root.rules ? root.n.id : root.organizer ? root.m.id : root.c.id); }
     back => { Rules.cancel(); }
 }

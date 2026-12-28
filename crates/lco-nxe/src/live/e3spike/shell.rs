@@ -323,6 +323,7 @@ pub(super) fn part_of(g: &str, p: &str, v: &Value) -> Option<Part> {
             "features" => LcoPart::Features(list(v, text)?),
             "returning" => LcoPart::Returning(b(v)?),
             "starting" => LcoPart::Starting(b(v)?),
+            "arriving" => LcoPart::Arriving(s(v)?),
             _ => return None,
         }),
         "Motion" => Part::Motion(match p {

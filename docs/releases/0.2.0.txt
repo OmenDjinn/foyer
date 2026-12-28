@@ -1,6 +1,6 @@
 - First public version of Foyer, a controller-driven console screen for Linux.
 - It shows and starts your Lutris games and has an in-game guide, clips and downloads.
-- It has two looks, NXE and Lumen: Settings, Customization, Theme.
+- It has two looks, NXE and Lumen: Settings, Customization, Theme. Each has its own covers, backgrounds and logos.
 - Needs KDE Plasma 6 on Wayland and Vulkan. Plasma 5 is not supported.
 - Every part is available on Arch Linux and CachyOS. Elsewhere some parts are missing.
 - By default a game is paused when you leave it. Online games may disconnect.

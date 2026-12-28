@@ -43,11 +43,11 @@ impl Live {
     /// How large the theme's guide draws its pictures, in pixels of this screen.
     pub(super) fn guide_sizes(&self) -> Sizes {
         let scale = self.c().map_or(1.0, |c| c.window().scale_factor());
-        Sizes::of(&self.table("overlay")).at(self.px() as f32 * scale)
+        Sizes::of_theme(&self.toml).at(self.px() as f32 * scale)
     }
 
-    /// The files the pictures of a game are made of: its large cover, else Lutris' own, and the wide picture of its page. A game that
-    /// is only Steam's has Steam's.
+    /// The files the pictures of a game's card are made of: its large cover (a card is upright, so not first the square one), else
+    /// Lutris' own (for a theme with square covers only if it has nothing else), and the wide picture of its page. A game that is only Steam's has Steam's.
     pub(super) fn game_files(&self, key: &str) -> Files {
         let l = self.rows.borrow();
         let Some(r) = l.iter().find(|r| r.key == key) else {
@@ -56,11 +56,31 @@ impl Live {
                 _ => (None, None),
             };
         };
-        let own = self.lutris_cover(r.id);
-        let mark = data::mark(own.as_deref());
-        let large = crate::heroes::cover_file(&self.covers_dir, r.id, &r.slug, &mark);
+        let own = self.own_cover(r.id);
+        let there = |d: &Path| crate::heroes::cover_file(d, r.id, &r.slug, &own.mark);
+        let square = || crate::heroes::square_file(self.squares_dir.as_deref()?, r.id, &r.slug);
+        let large = there(&self.covers_dir).or_else(square);
         let wide = self.heroes.get().and_then(|h| h.kept(r.id, &r.slug));
-        (large.or(own), wide)
+        (large.or(own.file), wide)
+    }
+
+    /// The file for a small square place, as a notice has it: the square cover, for a theme that shows those.
+    fn game_small(&self, key: &str) -> Option<PathBuf> {
+        let square = || {
+            let dir = self.squares_dir.as_deref()?;
+            let l = self.rows.borrow();
+            let r = l.iter().find(|r| r.key == key)?;
+            crate::heroes::square_file(dir, r.id, &r.slug)
+        };
+        square().or_else(|| self.game_files(key).0)
+    }
+
+    /// The same for what a notice tells of: a game, or the address of a mod's picture.
+    pub(super) fn small_of(&self, art: &str) -> Option<PathBuf> {
+        if art.contains("://") {
+            return nexus::kept_picture(art);
+        }
+        self.game_small(art)
     }
 
     /// The files for what a download names: a game, or the address of a mod's picture.
@@ -239,6 +259,8 @@ impl Live {
         let file = c.picture.as_deref();
         let of_file = || file.and_then(|p| self.made_picture(p, c.shape(sizes.card)));
         let art = match c.kind.as_str() {
+            // (a square cover would lose its sides here)
+            gc::PLAYING | gc::GAME if self.square_covers() => of_file().or_else(of_game),
             // (a game that is only Steam's is not among the values)
             gc::PLAYING | gc::GAME => of_game().or_else(of_file),
             _ => of_file(),

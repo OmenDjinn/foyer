@@ -574,22 +574,11 @@ impl Live {
         let button =
             |id: &str, label: &str, help: &str| self.row(id, "button", label, &[("help", s(help))]);
         let info = |id: &str, label: &str, t: &str| self.row(id, "info", label, &[("text", s(t))]);
+        let flag = |id: &str, label: &str, on: bool, help: &str| {
+            self.row(id, "toggle", label, &[("flag", b(on)), ("help", s(help))])
+        };
         match id {
             "sound-console" => vec![
-                self.pick(
-                    "sounds",
-                    "Sounds",
-                    &[
-                        ("on", "On", "The sounds of steps, pages, menus and notices."),
-                        (
-                            "off",
-                            "Off",
-                            "The console is silent. Music and games are not touched.",
-                        ),
-                    ],
-                    usize::from(!self.sounds_on()),
-                    "The sounds of steps, pages and menus.",
-                ),
                 self.slider(
                     "volume",
                     "Volume",
@@ -600,6 +589,12 @@ impl Live {
                     "sound-test",
                     "Play a sound",
                     "So that you hear how loud they are.",
+                ),
+                flag(
+                    "sounds",
+                    "Sounds",
+                    self.sounds_on(),
+                    "The sounds of steps, pages, menus and notices. Music and games are not touched.",
                 ),
             ],
             "sound-music" => {
@@ -616,16 +611,6 @@ impl Live {
                     }
                 };
                 vec![
-                    self.pick(
-                        "music",
-                        "Background music",
-                        &[
-                            ("on", "On", "Music behind the dashboard. It stops while a game runs or other music plays."),
-                            ("off", "Off", "No music, unless a game's theme plays."),
-                        ],
-                        usize::from(!self.music_on()),
-                        "Behind the dashboard and the menus.",
-                    ),
                     info("music-what", "What plays", what),
                     self.slider(
                         "music-volume",
@@ -633,7 +618,17 @@ impl Live {
                         self.music_volume() as f64,
                         "Of the background music and the games' themes. Left and right change it.",
                     ),
-                    button("music-folder", "Open your files", "Where your own music goes."),
+                    button(
+                        "music-folder",
+                        "Open your files",
+                        "Where your own music goes.",
+                    ),
+                    flag(
+                        "music",
+                        "Background music",
+                        self.music_on(),
+                        "Music behind the dashboard. It stops while a game runs or other music plays.",
+                    ),
                 ]
             }
             "sound-themes" => {
@@ -686,11 +681,6 @@ impl Live {
     }
     pub(super) fn sound_choose(self: &Rc<Live>, id: &str, i: usize) {
         match id {
-            "sounds" | "music" => {
-                self.keep(id, toml::Value::Boolean(i == 0));
-                self.gates();
-                self.music_play();
-            }
             "game-themes-mode" => {
                 self.keep("game-themes", toml::Value::Boolean(i > 0));
                 self.keep("game-themes-online", toml::Value::Boolean(i > 1));

@@ -7,16 +7,31 @@ use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-/// The sections of the page: the program's name for one, and ours. What lies over the hero is SteamGridDB's "logo".
-pub const KINDS: [(&str, &str); 4] = [
+/// The sections of the page: the program's name for one, and ours. What lies over the hero is SteamGridDB's "logo". No theme has all
+/// of them ([`kinds`]), so "Cover" is there once.
+pub const KINDS: [(&str, &str); 5] = [
     ("hero", "Hero"),
     ("wide", "Wide cover"),
     ("logo", "Icon"),
     ("cover", "Cover"),
+    ("square", "Cover"),
 ];
+
+/// The sections there are, each with its place in [`KINDS`]. A theme that shows square covers has those, and not the two covers of
+/// Lutris, which it does not show.
+pub fn kinds(squares: bool) -> impl Iterator<Item = (usize, (&'static str, &'static str))> {
+    KINDS
+        .into_iter()
+        .enumerate()
+        .filter(move |(_, k)| match k.0 {
+            "wide" | "cover" => !squares,
+            "square" => squares,
+            _ => true,
+        })
+}
 
 pub fn label(kind: &str) -> &str {
     KINDS.iter().find(|k| k.0 == kind).map_or(kind, |k| k.1)
@@ -28,6 +43,8 @@ pub struct Dirs {
     pub thumbs: PathBuf,
     pub heroes: PathBuf,
     pub logos: PathBuf,
+    /// the square covers, for a theme that shows them
+    pub squares: Option<PathBuf>,
     /// where the mod keeps what it downloads in full size
     pub originals: PathBuf,
 }
@@ -51,9 +68,9 @@ pub enum Want {
         kind: &'static str,
         pick: i64,
     },
-    /// the highest rated ones, of all four
+    /// the highest rated ones, of all kinds there are
     Auto,
-    /// back to what it was before anybody chose; none: all four
+    /// back to what it was before anybody chose; none: all of them
     Reset(Option<&'static str>),
 }
 
@@ -129,7 +146,7 @@ impl Chooser {
         let mut s = self.shared.lock();
         s.last += 1;
         let no = s.last;
-        let line = line(no, game, want);
+        let line = line(no, game, want, self.shared.dirs.squares.as_deref());
         // it may have ended since the last wish
         for _ in 0..2 {
             if s.stdin.is_none() {
@@ -154,10 +171,13 @@ impl Drop for Chooser {
     }
 }
 
-fn line(no: u64, game: &Game, want: &Want) -> serde_json::Value {
+fn line(no: u64, game: &Game, want: &Want, squares: Option<&Path>) -> serde_json::Value {
     let mut v = serde_json::json!({"n": no, "game": {
         "id": game.id.to_string(), "slug": game.slug, "name": game.name, "service": game.service, "appid": game.appid,
     }});
+    if let Some(d) = squares {
+        v["squares"] = d.to_string_lossy().into();
+    }
     match want {
         Want::List { kind, page } => {
             v["do"] = "list".into();
@@ -205,12 +225,13 @@ impl Shared {
     }
     fn run(&self) -> Option<(Child, ChildStdin, ChildStdout)> {
         let p = &self.program;
-        for d in [&self.dirs.thumbs, &self.dirs.heroes, &self.dirs.logos] {
+        let all = [&self.dirs.thumbs, &self.dirs.heroes, &self.dirs.logos];
+        for d in all.into_iter().chain(&self.dirs.squares) {
             std::fs::create_dir_all(d)
                 .map_err(|e| tracing::warn!("{}: {e}", d.display()))
                 .ok()?;
         }
-        let mut c = Command::new(&p.path);
+        let mut c = p.command();
         c.args(["--kind", "choose", "--out"])
             .arg(&self.dirs.thumbs)
             .args(["--width", &WIDTH.to_string(), "--heroes"])
@@ -222,9 +243,6 @@ impl Shared {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        if let Some(d) = &p.cache {
-            c.env("XDG_CACHE_HOME", d);
-        }
         // SAFETY: nice only changes this process' priority; it is called between fork and exec and allocates nothing
         unsafe {
             c.pre_exec(|| {

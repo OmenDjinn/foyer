@@ -122,12 +122,7 @@ component Words inherits Rectangle {
         // (it goes while the small window comes)
         opacity: root.small ? 0 : 1;
         animate opacity { duration: root.small ? Motion.dur(350) : 0ms; easing: ease-in-out; }
-        Image {
-            property <float> cw: self.source.width;
-            property <float> ch: self.source.height;
-            width: 100%; height: 100%; source: root.face.game.cover; image-fit: fill;
-            source-clip-x: 0; source-clip-width: self.cw; source-clip-height: Math.min(self.cw, self.ch); source-clip-y: Math.max(0, (self.ch - self.cw) / 5);
-        }
+        Image { width: 100%; height: 100%; source: root.face.game.cover; image-fit: cover; }
         if Look.contrast : Rectangle { border-radius: Look.corner * Look.u; border-width: Look.edge-w; border-color: Look.edge; }
     }
     // the trailer, where the settings want it in a small window: in the place of the cover, on the same two lines

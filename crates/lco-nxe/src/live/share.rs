@@ -1343,22 +1343,17 @@ impl Live {
                     ],
                 ));
             };
-        let onoff = |b: bool| if b { "on" } else { "off" };
-        add(
-            self,
-            "share-recording",
-            "Background recording",
-            pick(&[("on", "On"), ("off", "Off")], onoff(cfg.share_recording)),
-            "Keeps the last minutes of the game you are playing, so you can save a clip after the moment has passed.",
-        );
         if let Some((_, name, _)) = self.share_game() {
             let own = cfg.share_for.get(&name).map(String::as_str).unwrap_or("");
             add(
                 self,
                 "share-game",
                 &format!("For {name}"),
-                pick(&[("", "As above"), ("on", "On"), ("off", "Off")], own),
-                "Only this game.",
+                pick(
+                    &[("", "As for every game"), ("on", "On"), ("off", "Off")],
+                    own,
+                ),
+                "Background recording of this game only.",
             );
         }
         let keep: Vec<(String, String)> = sh::KEEP_CHOICES
@@ -1453,13 +1448,22 @@ impl Live {
             ),
             &self.share_sound_help(&cfg),
         );
-        add(
-            self,
-            "share-mic",
-            "Microphone",
-            pick(&[("off", "Off"), ("on", "On")], onoff(cfg.share_mic)),
-            "Adds your voice to the sound of the clip.",
-        );
+        for (id, label, on, help) in [
+            (
+                "share-recording",
+                "Background recording",
+                cfg.share_recording,
+                "Keeps the last minutes of the game you are playing, so you can save a clip after the moment has passed.",
+            ),
+            (
+                "share-mic",
+                "Microphone",
+                cfg.share_mic,
+                "Adds your voice to the sound of the clip.",
+            ),
+        ] {
+            out.push(self.row(id, "toggle", label, &[("flag", b(on)), ("help", s(help))]));
+        }
         let (p, v) = sh::user_dirs();
         out.push(self.row(
             "share-where",
@@ -1543,7 +1547,6 @@ impl Live {
     pub(super) fn captures_choose(self: &Rc<Live>, id: &str, i: usize) {
         let name = self.share_game().map(|g| g.1);
         let ok = match id {
-            "share-recording" => self.shared.share_edit(|c| c.share_recording = i == 0),
             "share-game" => match (name, ["", "on", "off"].get(i)) {
                 (Some(g), Some(v)) => self.shared.share_edit(|c| {
                     if v.is_empty() {
@@ -1581,9 +1584,21 @@ impl Live {
             "share-sound" => self
                 .shared
                 .share_edit(|c| c.share_sound = ["all", "game", "none"][i.min(2)].into()),
-            "share-mic" => self.shared.share_edit(|c| c.share_mic = i == 1),
             _ => return,
         };
+        self.captures_set(ok);
+    }
+
+    /// A switch of the page: Background recording or Microphone.
+    pub(super) fn captures_flag(self: &Rc<Live>, id: &str, on: bool) {
+        let ok = self.shared.share_edit(|c| match id {
+            "share-recording" => c.share_recording = on,
+            _ => c.share_mic = on,
+        });
+        self.captures_set(ok);
+    }
+
+    fn captures_set(self: &Rc<Live>, ok: bool) {
         if !ok {
             self.toast("It could not be saved.");
         }

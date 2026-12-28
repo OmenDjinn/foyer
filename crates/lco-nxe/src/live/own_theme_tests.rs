@@ -87,6 +87,7 @@ fn empty(p: &Path) {
     std::fs::write(p, "").unwrap();
 }
 
+/// `more`: keys for the top, then tables; one that begins with `[motion]` adds to the table that is there.
 fn write_theme(d: &Path, more: &str) {
     for f in [
         "overlay/overlay.slint",
@@ -181,6 +182,11 @@ fn write_theme(d: &Path, more: &str) {
         default = "rows"
         options = [{ id = "rows", label = "Rows" }, { id = "none", label = "None" }]
         "##;
+    let (motion, more) = match more.strip_prefix("[motion]\n") {
+        Some(m) => (format!("[motion]\n{m}"), ""),
+        None => ("[motion]".to_string(), more),
+    };
+    let toml = toml.replace("[motion]", &motion);
     let first = if more.starts_with('[') {
         0
     } else {
@@ -930,6 +936,103 @@ fn the_menu_of_a_game_gives_back_what_was_chosen() {
         l.back();
         assert_eq!((l.top().params.as_str(), chosen().as_str()), ("2", "2"));
     }
+}
+
+/// The list of collections lies over the menu of its game: B leads back to that menu, with its rows as they are by then. A list
+/// that is about no game ("Games in ...") leaves the menu under it as it was.
+#[test]
+fn back_in_the_list_of_collections_leads_to_the_menu_of_the_game() {
+    for own in [true, false] {
+        let r = rig(own);
+        let l = &r.live;
+        *l.rows.borrow_mut() = games();
+        l.remake();
+        let menu = || forms::items_of(&r.get("Actions", "menu"));
+        for (params, comes) in [("4", true), ("", false)] {
+            l.open_layer("context-menu", "4");
+            assert!(!menu().is_empty());
+            l.open_layer("add-to-category", params);
+            l.put("Actions", "menu", rows(vec![]));
+            l.back_pressed();
+            assert_eq!(text(&r.get("Nav", "layer")), "context-menu", "{own}");
+            assert_eq!(!menu().is_empty(), comes, "{own} {params:?}");
+            l.back_pressed();
+            assert_eq!(text(&r.get("Nav", "layer")), "none", "{own}");
+        }
+    }
+}
+
+/// Each theme has its own pictures: it begins with those that NXE has, and then neither gets what the other one does.
+#[test]
+fn every_theme_has_pictures_of_its_own() {
+    use super::own_pictures::{Folders, forget};
+    let tmp = tempfile::tempdir().unwrap();
+    let d = |n: &str| tmp.path().join(n);
+    let start = |id: Option<&str>| crate::live::Start {
+        home: d("home"),
+        files: d("files"),
+        themes: vec![],
+        theme_id: id.map(Into::into),
+        theme_dir: None,
+        version: "0".into(),
+        trial: true,
+        writer: None,
+        heroes: d("heroes"),
+        covers: d("covers"),
+        logos: d("logos"),
+        wide: d("wide"),
+        choose: d("choose"),
+        helper_cache: d("helper"),
+        facts: d("facts"),
+        config: d("config.toml"),
+        launch: None,
+    };
+    let put = |p: &Path, t: &str| {
+        // as the mod does: another file in its place
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p.with_extension("new"), t).unwrap();
+        std::fs::rename(p.with_extension("new"), p).unwrap();
+    };
+    let read = |p: &Path| std::fs::read_to_string(p).unwrap_or_default();
+    put(&d("heroes/1-a.jpg"), "one");
+    put(&d("heroes/.tmp-x"), "half");
+    put(&d("logos/1-a.none"), "");
+
+    let nxe = Folders::of(&start(None), false);
+    assert_eq!((&nxe.heroes, &nxe.logos), (&d("heroes"), &d("logos")));
+    assert_eq!(
+        (nxe.covers, nxe.squares, nxe.look),
+        (d("covers"), None, None)
+    );
+
+    let own = Folders::of(&start(Some("lumen")), true);
+    assert_eq!(own.heroes, d("themes/lumen/heroes"));
+    assert_eq!(own.covers, d("themes/lumen/covers"));
+    assert_eq!(own.squares, Some(d("themes/lumen/squares")));
+    assert_eq!(own.look.as_deref(), Some("lumen"));
+    let mine = own.heroes.join("1-a.jpg");
+    assert_eq!(read(&mine), "one");
+    assert!(own.logos.join("1-a.none").is_file() && !own.heroes.join(".tmp-x").exists());
+
+    put(&d("heroes/1-a.jpg"), "two");
+    put(&d("heroes/2-b.jpg"), "new");
+    Folders::of(&start(Some("lumen")), true);
+    assert_eq!(read(&mine), "one");
+    assert!(!own.heroes.join("2-b.jpg").exists());
+    put(&mine, "three");
+    assert_eq!(read(&d("heroes/1-a.jpg")), "two");
+    // another one begins with what NXE has now, and one that draws Lutris' covers has the same as NXE
+    let other = Folders::of(&start(Some("other")), false);
+    assert_eq!(read(&other.heroes.join("1-a.jpg")), "two");
+    assert_eq!((other.covers, other.squares), (d("covers"), None));
+
+    for n in ["1-a-m1.jpg", "1-a-m2.none", "11-b-m1.jpg"] {
+        put(&own.covers.join(n), "");
+    }
+    forget(&own.covers, 1);
+    let left: Vec<_> = std::fs::read_dir(&own.covers).unwrap().flatten().collect();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].file_name(), "11-b-m1.jpg");
 }
 
 /// Each theme lays its pages out in its own way: the logo places of NXE are none of another theme, and the other way round.

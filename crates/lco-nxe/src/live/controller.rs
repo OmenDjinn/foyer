@@ -302,6 +302,7 @@ impl Live {
             }
         }
         self.overlay_focus();
+        self.arrival_focus(on);
         if on {
             self.halt.asked.set(false);
         }

@@ -11,6 +11,8 @@ export component FormFactsPanel inherits Rectangle {
     out property <bool> told: Forms.facts.length > 0 || Forms.facts-foot != "";
     /// where the value of a fact begins
     in property <length> at: 160 * Lco.px;
+    /// a narrow panel: what a fact is stands over its value, both as wide as the panel
+    in property <bool> narrow: false;
     height: root.told ? box.preferred-height : 0px;
     visible: root.told;
     Well { width: 100%; height: 100%; }
@@ -22,9 +24,9 @@ export component FormFactsPanel inherits Rectangle {
         }
         for f in Forms.facts : Rectangle {
             height: v.y + v.height + 7 * Lco.px;
-            Txt { x: 0px; baseline: 17 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.03; color: Look.counter-in; cast: false; text: f.label; width: Math.min(self.text-width, root.at - 24 * Lco.px); }
+            Txt { x: 0px; baseline: 17 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.03; color: Look.counter-in; cast: false; text: f.label; width: Math.min(self.text-width, root.narrow ? parent.width : root.at - 24 * Lco.px); }
             v := Txt {
-                x: root.at - 14 * Lco.px; baseline: 17 * Lco.px; cap: 14.2 * Lco.px; pitch: 22 * Lco.px; spacing: 0.03; wrap: word-wrap; cast: false;
+                x: root.narrow ? 0px : root.at - 14 * Lco.px; baseline: (root.narrow ? 38 : 17) * Lco.px; cap: 14.2 * Lco.px; pitch: 22 * Lco.px; spacing: 0.03; wrap: word-wrap; cast: false;
                 color: f.kind == "bad" ? #ff8b7d : Look.head-value; text: f.value; width: parent.width - self.x;
             }
         }

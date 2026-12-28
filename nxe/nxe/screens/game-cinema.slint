@@ -1,5 +1,6 @@
 // Part "pages": a game's page, layout "Cinema": the trailer (or the picture) fills the screen, with the game's logo, a line of buttons and a strip of
 // facts over it. Details, news and pictures open in the same place; Back comes back to the front. An empty one has no button. Options is the game's menu.
+import { Ask } from "../components/plates.slint";
 import { Library, Actions, Nav, Lco, Input, Motion, Online, GamePage, Field } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { Doors } from "../components/doors.slint";
@@ -86,6 +87,12 @@ export component Screen inherits Page {
             x: 98 * Lco.px; y: 446 * Lco.px; height: 44 * Lco.px; alignment: start;
             for t in 6 : Rectangle {
                 visible: root.there(t) && b.text != "";
+                // where Options stands, the last one: its menu opens beside it
+                property <length> at: 98 * Lco.px + self.x;
+                property <length> end: self.at + b.width;
+                changed at => { if (t == 5) { root.ask-x0 = self.at; } }
+                changed end => { if (t == 5) { root.ask-x1 = self.end; } }
+                init => { if (t == 5) { root.ask-x0 = self.at; root.ask-x1 = self.end; } }
                 width: self.visible ? b.width + 10 * Lco.px : 0px;
                 b := Btn {
                     x: 0px; y: 0px; text: root.name(t); on: root.open-view == 0 && root.button == t; off: t == 0 && (Actions.game.length == 0 || !Actions.game[0].enabled);
@@ -227,6 +234,7 @@ export component Screen inherits Page {
         if (i >= 0 && i < root.shots) { root.go(i); root.look(i); }
     }
     function run(i: int) {
+        if (Actions.game.length > i && Actions.game[i].id == "game.menu") { root.ask(); }
         if (Actions.game.length > i) { Actions.invoke(Actions.game[i].id, Library.selected.game.key); }
     }
     function act() {
@@ -237,6 +245,10 @@ export component Screen inherits Page {
         else if (root.open-view == 2) { root.read(root.card); }
         else { root.look(root.card); }
     }
+    property <length> ask-x0: 98 * Lco.px;
+    property <length> ask-x1: 220 * Lco.px;
+    /// the game's options stand beside the button Options; Details, News and Pictures have no such button
+    function ask() { if (root.open-view == 0) { Ask.at(root.ask-x0, root.ask-x1, 446 * Lco.px); } }
     function step(d: int) {
         root.wake();
         if (root.looking >= 0) { root.look-on(d); }
@@ -277,5 +289,5 @@ export component Screen inherits Page {
         else if (root.reading >= 0) { root.reading = -1; }
         else if (root.open-view > 0) { Lco.sound("back"); root.open(0); }
     }
-    options => { Nav.open-layer("context-menu", Library.selected.game.key); }
+    options => { root.ask(); Nav.open-layer("context-menu", Library.selected.game.key); }
 }

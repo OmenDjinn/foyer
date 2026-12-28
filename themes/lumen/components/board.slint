@@ -345,8 +345,14 @@ component Card inherits Rectangle {
     Rectangle {
         border-radius: parent.border-radius;
         clip: true;
-        if root.large && root.item.has-game : Image {
-            width: 100%; height: 100%; source: root.item.game.has-cover ? root.item.game.cover : root.item.game.tile; image-fit: cover;
+        // a cover is a square and the card is wide: all of it at the right, over its own small picture, which is out of focus at this size
+        if root.large && root.item.has-game : Image { width: 100%; height: 100%; source: root.item.game.tile; image-fit: cover; }
+        if root.large && root.item.has-game && root.item.game.has-cover : Rectangle {
+            background: #04060cb8;
+            Image {
+                x: parent.width - self.width; width: self.height; height: 100%; source: root.item.game.cover; image-fit: cover;
+                Rectangle { background: @linear-gradient(90deg, #04060cd0 0%, #04060c70 16%, #04060c00 42%); }
+            }
         }
         if root.large && root.item.has-game : Rectangle { width: 100%; height: 100%; background: @linear-gradient(0deg, #04060cfa 0%, #04060ce0 24%, #04060c40 56%, #04060c33 74%, #04060cc0 100%); }
         if root.large && root.what == "last" : LastBig { item: root.item; }

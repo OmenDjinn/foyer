@@ -1,4 +1,6 @@
 // Part "pages": search (memo 1.2): a light field as in the keyboard, the results as the rows of a list with the column of the chosen one.
+import { Look } from "../components/look.slint";
+import { Ask } from "../components/plates.slint";
 import { Search, Game, Nav, Lco, Library, Input } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { BigPanel } from "../components/big.slint";
@@ -61,6 +63,6 @@ export component Screen inherits Page {
     shoulder(d) => { root.wake(); if (!root.on-field) { list.page(d); } }
     trigger(d) => { root.wake(); if (!root.on-field) { list.end(d > 0); } }
     activate => { root.act(); }
-    options => { if (!root.on-field) { Nav.open-layer("context-menu", root.now.key); } }
+    options => { if (!root.on-field) { Ask.at(Look.ox + list.bar-x, Look.ox + list.bar-x + list.bar-w, list.bar-y); Nav.open-layer("context-menu", root.now.key); } }
     back => { Search.cancel(); }
 }

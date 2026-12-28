@@ -15,10 +15,12 @@ pub(crate) use lco_themes::vocab::CONSOLE_SETTINGS as CONSOLE_PARAMS;
 
 /// The sounds the host plays that are not among the ten slots every theme has, and the one of the ten that is heard where a theme
 /// has none of that name. (`page-in`, the breath after A or B, has none: the press was heard already.) `key` is a key of the
-/// on-screen keyboard (1.49): a step in a list where the theme has no sound for it, as it always was.
-const STAND_IN: [(&str, &str); 4] = [
+/// on-screen keyboard (1.49): a step in a list where the theme has no sound for it, as it always was. `home` (1.51) is the way from
+/// a game to the console.
+const STAND_IN: [(&str, &str); 5] = [
     ("accept-layer", "accept"),
     ("back-layer", "back"),
+    ("home", "back"),
     ("key", "list-click"),
     ("list-click", "move"),
 ];
@@ -465,10 +467,15 @@ mod tests {
         // NXE has every one of them itself
         let (nxe, _) = nxe();
         let has = sound_names(&nxe);
-        for (k, _) in STAND_IN.iter().filter(|(k, _)| *k != "key") {
+        for (k, _) in STAND_IN
+            .iter()
+            .filter(|(k, _)| !["key", "home"].contains(k))
+        {
             assert_eq!(sound_slot(k, &has), *k);
         }
         // but for a key of the keyboard: a step in a list, as ever
         assert_eq!(sound_slot("key", &has), "list-click");
+        // and for the way home: the one of going back
+        assert_eq!(sound_slot("home", &has), "back");
     }
 }

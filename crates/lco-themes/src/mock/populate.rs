@@ -39,6 +39,7 @@ impl MockApp {
         sg("Lco", "overlay", b(self.flags.get().overlay));
         sg("Lco", "starting", b(false));
         sg("Lco", "returning", b(false));
+        sg("Lco", "arriving", s(""));
         // 1.9 Motion times and curves: the contract's own defaults (a theme's [motion] table is the
         // host's to read; the mock has no manifest). Under reduced motion `scale` is 0 (dynamic).
         for (k, v) in [

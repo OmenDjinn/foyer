@@ -1,11 +1,13 @@
-// Part "pages": a form on the big panel (memo 1.2, 3.5 "Settings", look 5.12): its pages as rows, a page's rows, a row's choices, all in the same place; the
-// right column says what is set now and what a row is for. Settings, the Lutris settings of a game (properties.slint) and every other form.
+// Part "pages": a form on the big panel in two columns: its pages at the left, the rows of the page in front at the right, each with what it is set to
+// (a value, a switch, a capsule); what the row in front is for stands under them, and its choices open in a small list over it. A page that has no
+// sisters has the panel to itself. Settings, the Lutris settings of a game (properties.slint) and every other form.
+// Coordinates are those of the page, 1280 x 720 (the panel lies at 96, 110.7 and is 1088 x 482.8).
+import { Ask } from "../components/plates.slint";
 import { Forms, FormRow, Nav, Lco, Input, Tokens, PadTest, Calibration, Params } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { BigPanel } from "../components/big.slint";
 import { RowList, ListRow } from "../components/list.slint";
-import { ValueBar } from "../components/value-bar.slint";
-import { PageHeader, TextSetting, TextBody, TextCounter, TextPage } from "../components/text.slint";
+import { PageHeader, TextBody, TextCounter, TextPage } from "../components/text.slint";
 import { Doors } from "../components/doors.slint";
 import { Icons } from "../components/icons.slint";
 import { Look } from "../components/look.slint";
@@ -24,188 +26,343 @@ export component FormPage inherits Page {
     property <[FormRow]> rows: Forms.current.rows;
     property <[string]> pages: Forms.current.pages;
     property <int> at-page: Forms.current.page;
-    /// the first row may carry a short summary of the page in `default-text` (the app's own use of it)
-    property <string> brief: Forms.current.brief;
     // ---- where we are: the app says (Form.level): the pages, the rows of one, or (row `sub-row`) its choices or pairs
-    property <bool> direct: !root.props && Forms.current.direct;
-    property <int> sub: Forms.current.sub-row;
     property <bool> on-pages: Forms.current.level == "pages";
     property <bool> on-sub: Forms.current.level == "choices" || Forms.current.level == "pairs";
-    property <FormRow> owner: root.rows[root.sub];
     property <bool> on-pairs: Forms.current.level == "pairs";
-    property <FormRow> now: root.on-pages ? root.rows[-1] : root.on-sub ? root.owner : root.rows[list.current];
-    zone: !root.props ? "rows" : root.on-pages ? "props-pages" : "props-rows";
+    property <FormRow> owner: root.rows[Forms.current.sub-row];
+    property <FormRow> now: root.on-sub ? root.owner : root.rows[list.current];
+    /// a page that opened by itself has its rows in front; its sisters are listed beside it all the same, unless it tells something about its thing there
+    property <bool> direct: !root.props && Forms.current.direct;
+    property <bool> facts: Forms.facts.length > 0 || Forms.facts-foot != "";
+    property <bool> been-paged: false;
+    property <bool> listed: root.pages.length > 1 && (!root.direct || root.been-paged || !root.facts);
+    changed on-pages => { if (root.on-pages) { root.been-paged = true; root.aside = false; } }
+    /// the keys are in the list of pages while the app has no level for that (a page that opened by itself): each step there opens the page under it
+    property <bool> aside: false;
+    property <bool> at-side: root.aside && root.listed && !root.on-pages && !root.on-sub;
+    property <int> lefts: root.pages.length + (Forms.current.save-label != "" ? 1 : 0);
+    zone: !root.props ? "rows" : root.on-pages || root.on-sub || root.at-side ? "props-pages" : "props-rows";
     own-shoulder: true;
     own-search: true;
     own-back: Forms.current.own-back;
-    // ---- three forms: rows with their column; rows that only tell something, with the value beside (look-18); a text with its choices (look-24). Sums without a
-    // loop: a column is as high as its rows
     /// 1.26: the stick calibration wizard stands in place of the rows and the column while a step of it is open (API `Calibration`)
     property <bool> calib: !root.props && !root.on-pages && !root.on-sub && Calibration.step != "";
-    property <bool> wide: !PadTest.active && !root.on-pages && !root.on-sub && root.rows.length > 0 && Forms.current.setting-count == 0;
+    /// the controller test has the place of the pages
+    property <bool> tests: PadTest.active && !root.calib && !root.on-pages && !root.on-sub;
+    /// a text with the buttons that answer it (look-24)
     property <bool> message: !PadTest.active && Forms.current.footer != "" && root.rows.length > 0 && Forms.current.button-count == root.rows.length;
-    property <bool> icons: root.wide && Icons.has-row(root.rows[0].badge);
-    pure function tells(r: FormRow) -> bool { return r.has-value || (r.kind == "info" && r.label != ""); }
+    /// rows that only tell something, with a sign of their own before them (look-18)
+    property <bool> icons: root.rows.length > 0 && Forms.current.setting-count == 0 && Icons.has-row(root.rows[0].badge);
+
+    // ---- what the rows say
     /// the console's own settings: a sign before each page, like the 360's settings list (Icons.flat names; "" for a page with none)
     pure function glyph-at(i: int) -> string {
-        return !root.props && i < Forms.current.page-glyphs.length ? Forms.current.page-glyphs[i] : "";
+        if (root.props || i >= Forms.current.page-glyphs.length) { return ""; }
+        if (Forms.current.page-glyphs[i] != "" || i >= Forms.current.page-ids.length) { return Forms.current.page-glyphs[i]; }
+        // (the app has no sign for these)
+        return Forms.current.page-ids[i] == "nexus" ? "extensions" : Forms.current.page-ids[i] == "controllers-layout" ? "pad" : "";
     }
-    /// the pages have signs: the text moves right to make room for them
-    property <bool> glyphs: root.on-pages && root.glyph-at(0) != "";
+    /// the pages have signs: their names move right to make room for them
+    property <bool> glyphs: root.glyph-at(0) != "";
+    pure function page-row(i: int) -> ListRow {
+        return i < root.pages.length ? { text: root.pages[i], icon: i < Forms.current.page-icons.length && Forms.current.page-icons[i] == "dirty" ? "dirty" : "", glyph: root.glyph-at(i) } : { text: Forms.current.save-label, off: !Forms.current.can-save };
+    }
+    /// more letters than this have no room beside a name: the row in front says them under the rows
+    property <int> letters: 44;
+    pure function value-of(r: FormRow) -> string { return r.label == "" ? "" : r.kind == "info" ? (r.text.character-count > 56 ? "" : r.text) : r.kind == "button" ? r.text : r.has-value ? r.shown : ""; }
     pure function row-at(i: int) -> ListRow {
-        if (root.on-pages) {
-            return i < root.pages.length ? { text: root.pages[i], icon: i < Forms.current.page-icons.length && Forms.current.page-icons[i] == "dirty" ? "dirty" : "", glyph: root.glyph-at(i) } : { text: Forms.current.save-label, off: !Forms.current.can-save };
-        }
+        let r = root.rows[i];
+        let icon = root.icons ? r.badge : r.dirty ? "dirty" : "";
+        if (r.kind == "section") { return { text: r.label, heading: true }; }
+        // (a switch that goes back to what stands above it has no side yet: it says so)
+        if (r.kind == "toggle" && !r.unset) { return { text: r.label, icon: icon, off: !r.enabled, switch: r.flag ? 2 : 1 }; }
+        if (r.kind == "slider") { return { text: r.label, value: r.shown, icon: icon, off: !r.enabled, meter: true, level: r.unset ? -1 : (r.num - r.min) / Math.max(0.0001, r.max - r.min) }; }
+        return { text: r.label != "" ? r.label : r.text, value: root.value-of(r), icon: icon, off: !r.enabled, inherited: !r.enabled && r.inherited && r.inherited-from == "layout" };
+    }
+    /// a value somebody typed is none of the choices: it stands with the last one, which opens the keyboard
+    pure function typed(r: FormRow) -> bool { return r.kind == "choice" && r.selected < 0 && r.text != "" && r.choices.length > 0 && r.choices[r.choices.length - 1].id == "(other)"; }
+    pure function picked(r: FormRow) -> int { return root.typed(r) ? r.choices.length - 1 : Math.max(0, r.selected); }
+    pure function sub-at(i: int) -> ListRow {
         if (root.on-pairs) {
             if (i >= root.owner.pairs.length) { return { text: Lco.tr("Add variable") }; }
             let p = root.owner.pairs[i];
             return { text: p.key, value: p.shown };
         }
-        if (root.on-sub) { let c = root.owner.choices[i]; return { text: c.label, icon: (root.owner.kind == "multichoice" ? c.checked : i == root.owner.selected) ? "check" : "", off: false }; }
-        let r = root.rows[i];
-        return { text: r.label != "" ? r.label : r.text, value: root.wide && r.label != "" ? r.shown : "", icon: root.wide ? r.badge : r.dirty ? "dirty" : "", heading: r.kind == "section", off: !r.enabled, inherited: !r.enabled && r.inherited && r.inherited-from == "layout", switch: root.props && !root.wide && r.kind == "toggle" ? (r.flag && !r.unset ? 2 : 1) : 0 };
+        let c = root.owner.choices[i];
+        let own = root.typed(root.owner) && i == root.owner.choices.length - 1;
+        return { text: c.label, value: own ? root.owner.text : "", icon: (root.owner.kind == "multichoice" ? c.checked : own || i == root.owner.selected) ? "check" : "", off: !c.enabled };
     }
+    /// what stands under the rows: what the row, the choice or the page in front is for
+    property <bool> wrong: !root.on-pages && !root.at-side && root.now.error != "";
+    pure function about(r: FormRow) -> string {
+        if (r.kind == "info") {
+            let name = r.label != "" ? r.label : r.text;
+            let cut = name.character-count > 60 ? name : r.label != "" && root.value-of(r) == "" ? r.text : "";
+            return cut + (cut != "" && r.help != "" ? "\n" : "") + r.help;
+        }
+        let whole = r.text.character-count > root.letters && (r.kind == "text" || r.kind == "path" || r.kind == "readonly");
+        return (r.note != "" && r.help != "" ? r.note + ". " : r.note) + r.help + (whole ? (r.help != "" || r.note != "" ? "\n" : "") + r.text : "");
+    }
+    property <string> tells: root.on-pages || root.at-side ? (side.current >= root.pages.length ? "" : Forms.current.brief != "" ? Forms.current.brief : root.rows.length == 1 && root.rows[0].kind == "info" ? root.about(root.rows[0]) : "")
+        : root.wrong ? root.now.error
+        : root.on-pairs ? (drop.current < root.owner.pairs.length ? root.owner.pairs[drop.current].line : "")
+        : root.on-sub && root.owner.choices[drop.current].detail != "" ? root.owner.choices[drop.current].detail
+        : root.about(root.now);
+
+    // ---- where things stand
+    /// does any row of the page have the picture of a controller? (a sum: no loop needed)
+    pads := VerticalLayout { visible: false; width: 1px; alignment: start; for r in root.rows : Rectangle { height: r.pad-model != "" ? 1px : 0px; } }
+    property <bool> pictured: pads.preferred-height > 0px;
+    /// there is something at the left of the rows
+    property <bool> two: root.listed || root.facts || root.pictured;
+    property <length> rx: (root.tests ? 556 : root.two ? 436 : 211) * Lco.px;
+    property <length> rw: (root.tests ? 616 : root.two ? 736 : 858) * Lco.px;
+    property <length> y0: 122 * Lco.px;
+    property <length> pitch: 45 * Lco.px;
+    property <bool> noted: Forms.current.footer != "" && !root.message;
+    /// the facts of a page that has sisters lie under its rows
+    property <bool> told: root.listed && root.facts && !root.calib && !root.tests && !root.message;
+    property <length> foot: (root.noted ? 566 : 589) * Lco.px;
+    property <length> last: root.told ? 522 * Lco.px - details.height : (root.noted ? 492 : 532) * Lco.px;
+    property <int> room: Math.max(3, Math.floor((root.last - root.y0 + 1 * Lco.px) / root.pitch));
+    property <length> rows-end: root.told ? details.y + details.height : list.first-y + Math.min(root.room, root.rows.length) * root.pitch;
+
     doors := Doors { leaving: root.leaving; fades: true; }
     PageName {
         room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke;
-        text: root.on-sub ? root.owner.label : !root.on-pages && root.pages.length > 1 ? root.pages[root.at-page] : Forms.current.title != "" ? Forms.current.title : root.word;
+        text: !root.listed && root.pages.length > 1 ? root.pages[root.at-page] : Forms.current.title != "" ? Forms.current.title : root.word;
     }
     header := PageHeader { text: Forms.current.subtitle; opacity: doors.fade; }
+    // the A that brought the keys to another list is no press of the row they came to
+    property <bool> a-down: Input.down == "a";
+    property <bool> new-a: true;
+    changed a-down => { if (!root.a-down) { root.new-a = true; } }
     BigPanel {
+        left: 96 * Lco.px; broad: 1088 * Lco.px;
         strength: doors.fade;
+        // ---- the pages
+        side := RowList {
+            visible: root.listed && !root.calib;
+            opacity: root.on-sub ? 0.5 : 1;
+            count: root.listed ? root.lefts : 0;
+            row-of(i) => { return root.page-row(i); }
+            active: root.on-pages || root.at-side; rests: true;
+            bar-x: 108 * Lco.px; bar-w: 308 * Lco.px; first-y: root.y0; fit: 10; lines: false; shrinks: true;
+            ink-x: (root.glyphs ? 160 : 122) * Lco.px; glyph-x: 120 * Lco.px; glyph-size: 28 * Lco.px; icon-x: 388 * Lco.px; cap: 16.3 * Lco.px;
+            arrow-x: 392 * Lco.px; arrow-y: 578 * Lco.px;
+            bar-strength: doors.bar; down: root.a-down && root.new-a; soft: true;
+            moved(i) => { if (root.on-pages) { Lco.sound("list-click"); Forms.look(i); } else if (root.at-side) { Lco.sound("list-click"); root.visit(i); } }
+            chosen(i) => { root.page-pressed(i); }
+        }
+        if side.visible : Rectangle { x: 425 * Lco.px; y: 124 * Lco.px; width: 1.3 * Lco.px; height: 456 * Lco.px; background: #ffffff22; }
+        // ---- the rows of the page
         list := RowList {
             visible: !root.calib;
-            count: root.on-pages ? root.pages.length + (Forms.current.save-label != "" ? 1 : 0) : root.on-pairs ? root.owner.pairs.length + 1 : root.on-sub ? root.owner.choices.length : root.rows.length;
+            opacity: root.on-sub ? 0.5 : 1;
+            count: root.rows.length;
             row-of(i) => { return root.row-at(i); }
-            bar-x: (root.wide ? 208.6 : 209.3) * Lco.px; bar-w: (root.wide || root.message ? 858.3 : 422.8) * Lco.px;
-            first-y: (root.message ? 531.3 - 45 * (Math.min(9, root.rows.length) - 1) : root.wide ? 130 : 129) * Lco.px;
-            ink-x: (root.icons ? 264.3 : root.glyphs ? 262 : 220.8) * Lco.px; glyph-x: 221.5 * Lco.px; glyph-size: 28 * Lco.px; icon-x: (root.wide ? 218.7 : 596) * Lco.px; icon-size: (root.wide ? 31 : 24) * Lco.px; line-y: (root.wide ? 2 : 3) * Lco.px; value-right: root.wide ? 1053 * Lco.px : 618 * Lco.px;
-            ink: root.wide ? #a0abb2 : Look.name; ink-top: root.wide ? #a4b0b5 : Look.name-top; cap: (root.wide ? 16.6 : 16.3) * Lco.px;
-            fit: root.message || (list.count <= 10 && (!root.wide || Forms.current.footer == "")) ? 10 : 9; arrow-x: (root.wide ? 1043 : 604) * Lco.px; arrow-y: 552 * Lco.px;
-            bar-strength: doors.bar; down: Input.down == "a"; soft: true;
-            moved(i) => { Lco.sound("list-click"); Forms.look(i); }
+            active: !root.on-pages && !root.at-side && !root.on-sub; rests: root.on-sub;
+            bar-x: root.rx; bar-w: root.rw;
+            first-y: root.message ? 531.3 * Lco.px - root.pitch * (Math.min(9, root.rows.length) - 1) : root.y0;
+            fit: root.room; line-y: 3 * Lco.px;
+            ink-x: root.rx + (root.icons ? 53 : 14) * Lco.px; cap: 16.3 * Lco.px; roomy: true;
+            // (a changed row has its dot before its name)
+            icon-x: root.rx + (root.icons ? 9 : -5) * Lco.px; icon-size: (root.icons ? 31 : 24) * Lco.px;
+            switch-right: root.rx + root.rw - 14 * Lco.px;
+            arrow-x: root.rx + root.rw - 24 * Lco.px; arrow-y: 578 * Lco.px;
+            bar-strength: doors.bar; down: root.a-down && root.new-a; soft: true;
+            moved(i) => { if (!root.on-pages && !root.on-sub) { Lco.sound("list-click"); Forms.look(i); } }
+            chosen(i) => { root.row-pressed(i); }
+            options => { if (root.props) { root.secondary(); } else { root.options(); } }
+        }
+        if root.message && !root.calib : TextPage { x: root.rx + 14 * Lco.px; width: root.rw - 28 * Lco.px; text: Forms.current.footer; }
+        if root.noted && !root.calib : TextCounter { x: root.rx + 14 * Lco.px; baseline: 580 * Lco.px; cap: 11.4 * Lco.px; color: Look.counter-in; shadow: #00000059; text: Forms.current.footer; width: Math.min(self.text-width, root.rw - 60 * Lco.px); }
+        // ---- the words about the row in front
+        if !root.calib && !root.message && root.tells != "" : Rectangle {
+            x: root.rx + 14 * Lco.px; y: 0px; width: root.rw - (list.slots < root.rows.length ? 50 : 28) * Lco.px; height: 720 * Lco.px;
+            property <length> top: root.rows-end + 4 * Lco.px;
+            property <length> free: root.foot - self.top;
+            // as they are at their usual size: too tall, and they are drawn smaller
+            usual := TextBody { visible: false; cap: 14.2 * Lco.px; pitch: 22.5 * Lco.px; width: parent.width; text: root.tells; }
+            property <bool> small: usual.height > self.free;
+            property <length> tall: self.small ? self.free : usual.height;
+            TextBody {
+                property <length> at: Math.max(parent.top, Math.min(534 * Lco.px, root.foot - parent.tall));
+                y: self.at; width: parent.width; height: parent.tall;
+                cap: (parent.small ? 12.2 : 14.2) * Lco.px; pitch: (parent.small ? 18 : 22.5) * Lco.px;
+                color: root.wrong ? Tokens.danger : Look.head-body; shadow: #00000059; text: root.tells;
+            }
+        }
+        // ---- what stands in the place of the pages, or under the rows
+        if root.tests : PadTester { x: 122 * Lco.px; y: 118 * Lco.px; }
+        // 1.26: the stick calibration in the steps of the Xbox Accessories app (pad-calib.slint)
+        if root.calib : CalibrationPanel { x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px; strength: doors.fade; }
+        details := FormFactsPanel {
+            visible: root.facts && !root.calib && !root.tests && !root.message;
+            opacity: root.on-sub ? 0.5 : 1;
+            x: (root.listed ? 443 : 112) * Lco.px; width: (root.listed ? 722 : 312) * Lco.px; at: 190 * Lco.px; narrow: !root.listed;
+            y: root.listed ? list.first-y + Math.min(root.room, root.rows.length) * root.pitch + 12 * Lco.px : root.y0;
+        }
+        // a row about somebody's controller has its picture (1.44: a player's row of the controller layouts)
+        pad-of := Rectangle {
+            property <string> model: root.on-pages ? "" : root.now.pad-model;
+            property <length> high: root.listed ? Math.min(180 * Lco.px, 526 * Lco.px - root.rows-end) : 200 * Lco.px;
+            x: root.listed ? root.rx + root.rw - 14 * Lco.px - self.width : 112 * Lco.px; y: root.listed ? 526 * Lco.px - self.high : 150 * Lco.px;
+            width: root.listed ? self.high * 1.52 : 304 * Lco.px; height: self.high;
+            visible: self.model != "" && !root.facts && self.high > 90 * Lco.px && !root.calib && !root.tests;
+            if pad-of.model != "" : PadPic { width: 100%; height: 100%; model: pad-of.model; }
+        }
+        // the looks of the profile corner are shown, not only named: the corner of the dashboard as it is there, with the one under the cursor
+        corner-try := Rectangle {
+            property <bool> on: !root.props && root.on-sub && !root.on-pairs && root.owner.id == "corner";
+            x: root.rx + 14 * Lco.px; y: 138 * Lco.px; width: 395 * Lco.px; height: 206 * Lco.px; clip: true; border-radius: 3 * Lco.px;
+            visible: self.on;
+            if corner-try.on : Image { x: parent.width - self.width; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px; image-fit: fill; source: Skies.of(Params.text("backdrop")); }
+            if corner-try.on : Corner { x: 0px; y: 0px; width: 100%; height: 100%; dx: parent.width - 1280 * Lco.px; look: root.owner.choices[drop.current].id; place: "corner-try"; }
+        }
+        // ---- the choices of a row (or its pairs) in a small list over it; a click beside it closes it
+        if root.on-sub : TouchArea { x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px; clicked => { root.out-of(); } }
+        box := Rectangle {
+            property <int> n: !root.on-sub ? 0 : root.on-pairs ? root.owner.pairs.length + 1 : root.owner.choices.length;
+            property <int> fit: Math.min(self.n, 12);
+            property <bool> more: self.n > self.fit;
+            // as wide as its longest line, by its letters
+            words := VerticalLayout { visible: false; width: 1px; height: 0px; if root.on-sub && !root.on-pairs : VerticalLayout { for c in root.owner.choices : Rectangle { preferred-width: c.label.character-count * 10.6 * Lco.px; preferred-height: 0px; } } }
+            visible: root.on-sub;
+            width: root.on-pairs || root.typed(root.owner) ? 640 * Lco.px : Math.clamp(words.preferred-width + 74 * Lco.px, 230 * Lco.px, 640 * Lco.px);
+            height: (8 + 34 * self.fit + (self.more ? 14 : 0)) * Lco.px;
+            x: root.rx + root.rw - 10 * Lco.px - self.width;
+            y: Math.clamp(list.bar-y + 4 * Lco.px - Math.min(root.on-pairs ? 0 : root.picked(root.owner), 4) * 34 * Lco.px, 118 * Lco.px, Math.max(118 * Lco.px, 588 * Lco.px - self.height));
+            border-radius: 6 * Lco.px; background: #0e1c28; border-width: 1px; border-color: #ffffff4d;
+        }
+        drop := RowList {
+            visible: root.on-sub;
+            count: box.n;
+            row-of(i) => { return root.sub-at(i); }
+            active: root.on-sub; overlay: true; fit: box.fit;
+            bar-x: box.x + 4 * Lco.px; bar-w: box.width - 8 * Lco.px; bar-h: 33 * Lco.px; first-y: box.y + 4 * Lco.px; pitch: 34 * Lco.px;
+            ink-x: box.x + 16 * Lco.px; base: 22.5 * Lco.px; cap: 15.4 * Lco.px; roomy: true;
+            icon-x: box.x + box.width - 34 * Lco.px; icon-size: 22 * Lco.px; value-right: box.x + box.width - (root.on-pairs ? 14 : 44) * Lco.px;
+            arrow-x: box.x + box.width - 28 * Lco.px; arrow-y: box.y + box.height - 13 * Lco.px;
+            moved(i) => { Lco.sound("list-click"); }
             chosen => { root.act(); }
             options => { root.options(); }
         }
-        if root.message && !root.calib : TextPage { text: Forms.current.footer; }
-        if !root.message && !root.calib && Forms.current.footer != "" : TextCounter { x: (root.wide ? 221 : 665) * Lco.px; baseline: 579 * Lco.px; cap: 11.4 * Lco.px; color: Look.counter-in; shadow: #00000059; text: Forms.current.footer; width: Math.min(self.text-width, (root.wide ? 800 : 408) * Lco.px); }
-        // the controller test: the tester takes the place of the help
-        if PadTest.active && !root.calib && !root.on-pages && !root.on-sub : PadTester { x: 658 * Lco.px; y: 118 * Lco.px; }
-        // 1.26: the stick calibration in the steps of the Xbox Accessories app (pad-calib.slint)
-        if root.calib : CalibrationPanel { x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px; strength: doors.fade; }
-        if !root.wide && !root.message && !root.calib && !(PadTest.active && !root.on-pages && !root.on-sub) : col := Rectangle {
-            x: 658 * Lco.px; y: 0px; width: 410 * Lco.px; height: 590 * Lco.px; clip: true;
-            property <bool> plain: !root.on-pages && !root.on-sub && !root.now.has-value;
-            property <length> help-y: corner-try.on ? 412 * Lco.px : (root.on-sub && !root.on-pairs) || self.plain ? 186.2 * Lco.px : 273.2 * Lco.px;
-            /// what the page tells and that cannot be chosen stands in a panel at the foot (form-facts.slint); the texts above end before it
-            property <length> foot: details.told ? details.y - 10 * Lco.px : 590 * Lco.px;
-            TextSetting { x: -1.3 * Lco.px; baseline: 156 * Lco.px; text: root.on-sub || (col.plain && root.now.kind != "info") ? root.now.label : col.plain && !root.on-pages ? "" : root.on-pages && Forms.current.setting-count == Forms.current.button-count ? root.pages[root.at-page] : Lco.tr("Current setting"); shadow: #00000059; width: Math.min(self.text-width, 400 * Lco.px); }
-            // the rows of a page: what each is set to
-            // a page that has its own short summary (the controller layout's) says that, not every row
-            if root.on-pages && root.brief != "" : TextBody { x: 7 * Lco.px; y: 162 * Lco.px; baseline: 24 * Lco.px; cap: 16.2 * Lco.px; color: Look.head-value; shadow: #00000059; text: root.brief; width: 385 * Lco.px; height: 200 * Lco.px; }
-            if root.on-pages && root.brief == "" : pg := Rectangle {
-                x: 7 * Lco.px; y: 162 * Lco.px; width: 395 * Lco.px; height: Math.min(420 * Lco.px, col.foot - 162 * Lco.px);
-                // what the page tells, in whole lines: the 30 px lines that fit, the last of them "and N more" when the rest does not
-                property <length> room: self.height;
-                property <int> total: Math.round(count.preferred-height / 1px);
-                property <int> lines: Math.round(sum.preferred-height / (30 * Lco.px));
-                property <bool> over: self.lines * 30 * Lco.px > self.room;
-                property <length> limit: self.over ? Math.max(0px, (Math.floor(self.room / (30 * Lco.px)) - 1) * 30 * Lco.px) : self.room;
-                // two hidden measures: how many rows tell, and how tall they are together
-                count := VerticalLayout { visible: false; width: 1px; alignment: start; for r in root.rows : Rectangle { height: root.tells(r) ? 1px : 0px; } }
-                sum := VerticalLayout { visible: false; width: 1px; alignment: start; for r in root.rows : Rectangle { height: !root.tells(r) ? 0px : r.kind == "info" && r.text != "" ? 60 * Lco.px : 30 * Lco.px; } }
-                VerticalLayout {
-                    alignment: start;
-                    for r in root.rows : Rectangle {
-                        property <bool> tells: root.tells(r);
-                        height: !self.tells ? 0px : r.kind == "info" && r.text != "" ? 60 * Lco.px : 30 * Lco.px;
-                        visible: self.y + self.height <= pg.limit + 0.5px;
-                        if tells : TextBody { baseline: 24 * Lco.px; cap: 16.2 * Lco.px; wrap: no-wrap; color: Look.head-value; shadow: #00000059; text: r.head-text; width: Math.min(self.text-width, 385 * Lco.px); }
-                        // an info row keeps its explanation whole, on a line of its own
-                        if tells && r.kind == "info" && r.text != "" : TextBody { baseline: 54 * Lco.px; cap: 16.2 * Lco.px; wrap: no-wrap; color: Look.head-value; shadow: #00000059; text: r.text; width: Math.min(self.text-width, 385 * Lco.px); }
-                    }
-                }
-                if pg.over : TextBody { y: pg.limit; baseline: 24 * Lco.px; cap: 14.4 * Lco.px; wrap: no-wrap; color: Look.counter-in; shadow: #00000059; text: Lco.tr("and") + " " + Math.max(1, pg.total - Math.floor(pg.limit / (30 * Lco.px))) + " " + Lco.tr("more"); width: 385 * Lco.px; }
-            }
-            if !root.on-pages && !root.on-sub && !col.plain && root.now.kind != "slider" : TextBody { x: 6.3 * Lco.px; baseline: 186.2 * Lco.px; cap: 16.2 * Lco.px; color: Look.head-value; shadow: #00000059; text: root.now.shown; width: 338 * Lco.px; height: 62 * Lco.px; }
-            if !root.on-pages && !root.on-sub && root.now.kind == "slider" : ValueBar {
-                x: 7 * Lco.px; y: 172 * Lco.px; width: 232 * Lco.px; height: 24 * Lco.px; text: root.now.shown;
-                value: root.now.unset ? -1 : (root.now.num - root.now.min) / Math.max(0.0001, root.now.max - root.now.min);
-            }
-            if !root.on-pages && !root.on-sub && root.now.note != "" : TextBody { x: 7 * Lco.px; baseline: 243 * Lco.px; cap: 14.4 * Lco.px; wrap: no-wrap; color: Look.counter-in; shadow: #00000059; text: root.now.note; width: Math.min(self.text-width, 390 * Lco.px); }
-            if root.on-pairs && list.current < root.owner.pairs.length : TextBody {
-                property <int> i: list.current;
-                x: 6.3 * Lco.px; baseline: 186.2 * Lco.px; cap: 16.2 * Lco.px; color: Look.head-value; shadow: #00000059; width: 385 * Lco.px; height: 92 * Lco.px;
-                text: root.owner.pairs[self.i].line;
-            }
-            if !root.on-pages : TextBody {
-                x: 7 * Lco.px; baseline: col.help-y; cap: 16.4 * Lco.px; color: Look.head-body; shadow: #00000059; width: (root.now.kind == "info" ? 390 : 338) * Lco.px; height: Math.max(30 * Lco.px, Math.min(270 * Lco.px, col.foot - col.help-y + 22 * Lco.px));
-                text: root.now.kind == "info" ? root.now.side-text : root.on-sub && !root.on-pairs && root.owner.choices[list.current].detail != "" ? root.owner.choices[list.current].detail : root.now.help;
-            }
-            if !root.on-pages && root.now.error != "" : TextBody { x: 7 * Lco.px; baseline: Math.min(500 * Lco.px, col.foot - 36 * Lco.px); cap: 16.2 * Lco.px; color: Tokens.danger; shadow: #00000059; text: root.now.error; width: 390 * Lco.px; height: 62 * Lco.px; }
-            // the looks of the profile corner are shown, not only named: the corner of the dashboard as it is there, with the one under the cursor
-            corner-try := Rectangle {
-                property <bool> on: !root.props && root.on-sub && !root.on-pairs && root.owner.id == "corner";
-                x: 7 * Lco.px; y: 172 * Lco.px; width: 395 * Lco.px; height: 206 * Lco.px; clip: true; border-radius: 3 * Lco.px;
-                visible: self.on;
-                if corner-try.on : Image { x: parent.width - self.width; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px; image-fit: fill; source: Skies.of(Params.text("backdrop")); }
-                if corner-try.on : Corner { x: 0px; y: 0px; width: 100%; height: 100%; dx: parent.width - 1280 * Lco.px; look: root.owner.choices[list.current].id; place: "corner-try"; }
-            }
-            // a row about somebody's controller has its picture (1.44: a player's row of the controller layouts)
-            pad-of := Rectangle {
-                property <string> model: root.on-pages || root.on-pairs ? "" : root.on-sub ? root.owner.pad-model : root.now.pad-model;
-                x: 48 * Lco.px; y: 387 * Lco.px; width: 304 * Lco.px; height: 200 * Lco.px; visible: self.model != "" && !details.told;
-                if pad-of.model != "" : PadPic { width: 100%; height: 100%; model: pad-of.model; }
-            }
-            details := FormFactsPanel { x: 1 * Lco.px; y: 546 * Lco.px - self.height; width: 401 * Lco.px; }
-        }
     }
+
+    // ---- the cursor: the app answers where it goes
+    function land(i: int) { if (root.on-pages) { side.jump(i); } else if (root.on-sub) { drop.jump(i); } else { list.jump(i); } }
+    function visit(i: int) { if (i < root.pages.length && i != root.at-page) { Forms.set-page-id(Forms.current.page-ids[i]); } }
+    function to-side(there: bool) { Lco.sound("page-in"); root.aside = there; if (there) { side.jump(root.at-page); } }
     // ---- the rows come from the app and may come late
-    changed at-page => { if (root.page-key != "") { } else if (!root.on-pages) { list.jump(0); } else if (list.current < root.pages.length && list.current != root.at-page) { list.jump(root.at-page); } }
-    changed rows => { if (!root.on-pages) { list.jump(list.current); } }
+    changed at-page => { if (side.current != root.at-page && side.current < root.pages.length) { side.jump(root.at-page); } if (root.page-key == "") { list.jump(0); } }
+    changed pages => { side.jump(root.on-pages || root.at-side ? side.current : root.at-page); }
+    changed rows => { if (!root.on-sub) { list.jump(list.current); } }
     // a page of the controller settings stands in the one form: its key changes with the page, and the cursor goes to the row it was opened from or the first usable one
     property <string> page-key: Forms.cursor-page;
     // (and a page that is not one of them, under one, starts on its own first row, not on the row the page above it left)
     changed page-key => { if (root.page-key != "" && Forms.cursor-row >= 0) { list.jump(Forms.cursor-row); } else if (root.page-key == "" && !root.on-pages) { list.jump(0); } }
     // a page of the controller settings that comes back from a page drawn by another screen (Calibration from Gyro settings) builds this one anew: the cursor goes where it would after a key change
-    init => { if (root.page-key != "" && Forms.cursor-row >= 0) { list.jump(Forms.cursor-row); } }
+    init => { if (root.page-key != "" && Forms.cursor-row >= 0) { list.jump(Forms.cursor-row); } root.been-paged = root.on-pages; side.jump(root.at-page); }
     // Settings shows the global launch options in its own place, and goes back to its rows after
     property <string> form-id: Forms.current.id;
-    changed form-id => { root.to-start-row(); }
-    /// where the cursor starts: the page that is open in the pages list; on a page that opened by itself its first row, or the row the app names
-    /// (the number of a page in the list is no row of that page)
-    function to-start-row() { list.jump(root.on-pages ? root.at-page : Math.max(0, Forms.cursor-row)); }
+    changed form-id => { root.been-paged = root.on-pages; root.aside = false; root.to-start(); }
+    /// where the cursor starts: the page that is open; on a page that opened by itself its first row, or the row the app names
+    function to-start() { side.jump(root.at-page); list.jump(root.on-pages ? 0 : Math.max(0, Forms.cursor-row)); }
     // the first time the screen is focused the bar goes to the page that is open, whether the form is direct or not (the pages list was
     // the first thing it showed before the host said "direct")
     property <bool> landed: false;
-    focused => { if ((root.on-pages || (root.direct && !root.landed)) && list.current < root.pages.length) { root.to-start-row(); } root.landed = true; }
+    focused => { if (root.on-pages || (root.direct && !root.landed)) { if (side.current < root.pages.length) { root.to-start(); } } root.landed = true; }
     function out-of() {
         Lco.sound("page-in");
+        root.aside = false;
         let j = Forms.back();
-        if (j >= 0) { list.jump(j); }
+        if (j >= 0) { root.land(j); }
     }
     /// a key that needs the page ends its way in
     function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function press(i: int) {
+        let chooses = root.on-sub;
+        let j = Forms.press(i);
+        if (j >= 0) { root.new-a = false; Lco.sound("page-in"); root.land(!chooses && root.on-sub && root.typed(root.owner) ? root.picked(root.owner) : j); }
+    }
     function act() {
-        if (doors.deaf || list.count == 0) { return; }
+        if (doors.deaf) { return; }
         root.wake();
-        let j = Forms.press(list.current);
-        if (j >= 0) { Lco.sound("page-in"); list.jump(j); }
+        if (root.at-side) {
+            if (side.current >= root.pages.length) { Forms.save(); }
+            else if (root.leads(side.current)) { root.new-a = false; root.follow(side.current); }
+            else if (root.rows.length > 0) { root.new-a = false; root.to-side(false); }
+        }
+        else if (root.on-pages) { if (side.count > 0) { root.press(side.current); } }
+        else if (root.on-sub) { if (drop.count > 0) { root.press(drop.current); } }
+        else if (root.leads(root.at-page) && root.now.kind == "info") { root.new-a = false; root.follow(root.at-page); }
+        else if (list.count > 0) { root.press(list.current); }
+    }
+    /// a page whose own rows only tell: it holds other pages, or opens a form of its own. The app does this in its list of pages; one that opened by
+    /// itself has no such list there, so the theme asks for the same
+    pure function leads(i: int) -> bool { return i < Forms.current.page-icons.length && (Forms.current.page-icons[i] == "group" || Forms.current.page-icons[i] == "open"); }
+    function follow(i: int) {
+        let id = Forms.current.page-ids[i];
+        if (Forms.current.page-icons[i] == "group") { Lco.sound("page-in"); Forms.set-page-id(id + "/"); } else { Forms.activate(id); }
+    }
+    // the mouse goes to another page while the rows of one have the keys
+    function page-pressed(i: int) {
+        if (root.on-sub) { root.out-of(); return; }
+        if (root.on-pages || root.at-side) { root.act(); return; }
+        if (i >= root.pages.length) { Forms.save(); side.jump(root.at-page); return; }
+        if (!Forms.current.own-back) { root.visit(i); return; }
+        let j = Forms.back();
+        Lco.sound("page-in");
+        side.jump(i);
+        Forms.look(i);
+    }
+    function row-pressed(i: int) {
+        if (root.on-sub) { root.out-of(); return; }
+        root.aside = false;
+        if (root.on-pages) { root.press(side.current); list.jump(i); if (root.on-pages) { return; } }
+        root.act();
+    }
+    /// Left and Right change a value where they lead nowhere, and a capsule or a number always
+    pure function turns() -> bool { return root.now.kind == "slider" || root.now.kind == "number" || !root.listed; }
+    function turn(d: int) {
+        root.wake();
+        if (root.at-side) { if (d > 0 && !root.repeating && root.rows.length > 0 && side.current < root.pages.length) { root.to-side(false); } }
+        else if (root.on-pages) { if (d > 0 && !root.repeating && side.current < root.pages.length) { root.act(); } }
+        else if (root.on-sub) { if (d < 0 && !root.repeating) { root.out-of(); } }
+        else if (root.turns()) { Forms.nudge(list.current, d); }
+        else if (d < 0 && !root.repeating) { if (Forms.current.own-back) { root.out-of(); } else { root.to-side(true); } }
+    }
+    function step(d: int, held: bool) {
+        root.wake();
+        if (root.on-pages || root.at-side) { side.step(d, held); } else if (root.on-sub) { drop.step(d, held); } else { list.step(d, held); }
     }
     // the keyboard's keys while the calibration wizard is open go to it (a pad's go to the host straight: its D-pad, A and B are the wizard's)
-    up => { if (root.calib) { Calibration.key("up"); return; } root.wake(); list.step(-1, root.repeating); }
-    down => { if (root.calib) { Calibration.key("down"); return; } root.wake(); list.step(1, root.repeating); }
-    wheel(d) => { if (root.calib) { return; } root.wake(); list.step(d, true); }
-    shoulder(d) => { if (root.calib) { return; } root.wake(); if (root.on-pages || root.on-sub || root.pages.length < 2) { list.page(d); } else { Forms.set-page-id(d > 0 ? ">" : "<"); } }
-    trigger(d) => { if (root.calib) { return; } root.wake(); list.end(d > 0); }
-    left => { if (root.calib) { Calibration.key("left"); return; } root.wake(); Forms.nudge(list.current, -1); }
-    right => { if (root.calib) { Calibration.key("right"); return; } root.wake(); Forms.nudge(list.current, 1); }
+    up => { if (root.calib) { Calibration.key("up"); return; } root.step(-1, root.repeating); }
+    down => { if (root.calib) { Calibration.key("down"); return; } root.step(1, root.repeating); }
+    wheel(d) => { if (root.calib) { return; } root.step(d, true); }
+    shoulder(d) => {
+        if (root.calib) { return; }
+        root.wake();
+        if (root.on-sub) { drop.page(d); }
+        else if (root.pages.length < 2) { list.page(d); }
+        else if (root.on-pages) { let i = side.current + d; if (i >= 0 && i < root.pages.length) { side.go(i); } }
+        else { Forms.set-page-id(d > 0 ? ">" : "<"); }
+    }
+    trigger(d) => {
+        if (root.calib) { return; }
+        root.wake();
+        if (root.on-pages || root.at-side) { side.end(d > 0); } else if (root.on-sub) { drop.end(d > 0); } else { list.end(d > 0); }
+    }
+    left => { if (root.calib) { Calibration.key("left"); return; } root.turn(-1); }
+    right => { if (root.calib) { Calibration.key("right"); return; } root.turn(1); }
     activate => { if (root.calib) { Calibration.key("activate"); return; } root.act(); }
     back => { if (root.calib) { Calibration.key("back"); return; } root.out-of(); }
-    secondary => { if (root.props && !root.on-pages && !root.on-sub && root.now.can-reset) { Forms.reset-row(root.now.id); } }
+    secondary => { if (root.props && !root.on-pages && !root.at-side && !root.on-sub && root.now.can-reset) { Forms.reset-row(root.now.id); } }
     options => {
         if (root.calib) { return; }
-        if (root.on-pairs) { if (list.current < root.owner.pairs.length) { Nav.open-layer("context-menu", root.owner.pairs[list.current].id); } }
+        if (root.on-pairs) { if (drop.current < root.owner.pairs.length) { Ask.at(Look.ox + box.x, Look.ox + box.x + box.width, drop.bar-y); Nav.open-layer("context-menu", root.owner.pairs[drop.current].id); } }
         else if (Forms.current.can-save) { Forms.save(); }
     }
 }

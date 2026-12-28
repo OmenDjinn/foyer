@@ -1,7 +1,7 @@
 //! The pictures of a game: the page to choose them from, and the changes the SteamGrid mod makes to them.
 //! SPDX-License-Identifier: GPL-3.0-only
 use super::*;
-use crate::choose::{self, Chooser, Item, KINDS, Want, label};
+use crate::choose::{self, Chooser, Item, KINDS, Want, kinds, label};
 
 const NO_KEY: &str =
     "SteamGridDB wants a key. In Lutris: right-click a game, SteamGrid, SteamGridDB API key.";
@@ -49,7 +49,7 @@ struct Page {
     key: String,
     game: choose::Game,
     at: usize,
-    sections: [Section; 4],
+    sections: [Section; KINDS.len()],
     wishes: HashMap<u64, usize>,
 }
 
@@ -75,6 +75,10 @@ impl Live {
             service: r.service.clone(),
             appid: r.appid.clone(),
         })
+    }
+    /// The kinds of pictures there are to choose from, each with its place in [`KINDS`].
+    fn art_kinds(&self) -> impl Iterator<Item = (usize, (&'static str, &'static str))> {
+        kinds(self.square_covers())
     }
     fn art_ask(&self, game: &choose::Game, want: &Want) -> Option<u64> {
         let (dirs, program) = self.art_menu.program.get()?;
@@ -185,7 +189,7 @@ impl Live {
         {
             let mut page = self.art_menu.page.borrow_mut();
             let Some(p) = page.as_mut() else { return };
-            if i >= KINDS.len() {
+            if !self.art_kinds().any(|(k, _)| k == i) {
                 return;
             }
             p.at = i;
@@ -259,9 +263,8 @@ impl Live {
             let m = Value::Model(ModelRc::from(sec.model.clone()));
             self.put("Artwork", "items", m);
             self.put("Artwork", "kind", s(KINDS[p.at].0));
-            let l: Vec<Value> = KINDS
-                .iter()
-                .enumerate()
+            let l: Vec<Value> = self
+                .art_kinds()
                 .map(|(i, k)| {
                     self.made(
                         "choice",
@@ -305,7 +308,7 @@ impl Live {
         };
         self.put("Artwork", "state", s(state));
     }
-    /// the section of a kind ("hero" | "wide" | "logo" | "cover") comes to the front
+    /// the section of a kind ("hero" | "wide" | "logo" | "cover" | "square") comes to the front
     pub(super) fn art_section_of(&self, kind: &str) {
         if let Some(i) = KINDS.iter().position(|k| k.0 == kind) {
             self.art_section(i);
@@ -369,8 +372,8 @@ impl Live {
     /// the pictures of a kind ("" = of every kind) go back to what they were
     pub(super) fn art_reset(self: &Rc<Live>, kind: &str) {
         let key = self.art_menu.page.borrow().as_ref().map(|p| p.key.clone());
-        let want = match KINDS.iter().find(|k| k.0 == kind) {
-            Some(k) => Want::Reset(Some(k.0)),
+        let want = match self.art_kinds().find(|(_, k)| k.0 == kind) {
+            Some((_, k)) => Want::Reset(Some(k.0)),
             None if kind.is_empty() => Want::Reset(None),
             None => return,
         };
@@ -414,12 +417,29 @@ impl Live {
             Said::List { .. } | Said::Small(..) => return,
         };
         // the old ones are let go of and asked for again
-        for h in [&self.heroes, &self.logos, &self.wides, &self.covers] {
+        for h in [
+            &self.heroes,
+            &self.logos,
+            &self.wides,
+            &self.covers,
+            &self.squares,
+        ] {
             if let Some(h) = h.get() {
                 h.reached();
             }
         }
         self.art.borrow_mut().remove(&c.id);
+        self.thumb_forget(c.id);
+        let other = matches!(
+            c.want,
+            Want::Use {
+                kind: "hero" | "logo",
+                ..
+            } | Want::Reset(Some("hero" | "logo"))
+        );
+        if self.square_covers() && !other {
+            own_pictures::forget(&self.covers_dir, c.id);
+        }
         self.hero_kept.borrow_mut().retain(|k| k.0 != c.id);
         self.logo_kept.borrow_mut().retain(|k| k.0 != c.id);
         self.wide_kept.borrow_mut().retain(|k| k.0 != c.id);
@@ -446,7 +466,7 @@ impl Live {
             Want::Use { kind, .. } => format!("{} changed", label(kind)),
             Want::Reset(Some(kind)) => format!("{} is back to default", label(kind)),
             Want::Reset(None) => format!("{name} has its default pictures again"),
-            Want::Auto if none.len() == KINDS.len() => {
+            Want::Auto if none.len() == self.art_kinds().count() => {
                 format!("SteamGridDB has no pictures for {name}")
             }
             Want::Auto if none.is_empty() => format!("Pictures of {name} replaced"),

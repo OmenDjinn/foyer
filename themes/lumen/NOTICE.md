@@ -315,6 +315,7 @@ Own work, GPL-3.0-only: computed by `scripts/make-lumen-sounds.py`. No recording
 * `assets/sounds/close.flac`
 * `assets/sounds/error.flac`
 * `assets/sounds/favourite.flac`
+* `assets/sounds/home.flac`
 * `assets/sounds/key.flac`
 * `assets/sounds/launch.flac`
 * `assets/sounds/list-click.flac`

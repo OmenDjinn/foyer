@@ -1,4 +1,5 @@
 // The dashboard, and what it has in common with the second level (pages/group.slint).
+import { Ask } from "../components/plates.slint";
 import { Channel, ChannelItem, Channels, Lco, Music, Nav, Params, Search, Session } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { Doors } from "../components/doors.slint";
@@ -78,6 +79,8 @@ export component Board inherits Page {
     changed t-in => { if (!root.away && root.t-in >= (doors.how == "return" ? 88 : 75)) { root.deal(); } }
     changed turns => { if (root.folding) { root.folding = false; root.dealt = false; } }
     function deal() { if (!root.dealt) { root.dealt = true; row.deal-out(); } }
+    /// the options of the game in front stand beside its panel, a wide one's over the end of its picture
+    function ask() { if (root.item.has-game) { Ask.at(96 * Lco.px, Math.min(row.front-edge, 596 * Lco.px), 248.1 * Lco.px); } Channels.options(root.item.id); }
     /// a key that needs the page ends its way in
     function wake() { if (!root.dealt) { doors.finish(); root.deal(); } }
     function be(i: int) { row.jump(Math.clamp(i, 0, Math.max(0, root.here.count - 1))); root.front-id = root.item.id; if (!root.own-keys) { Channels.front(row.current); } }
@@ -130,12 +133,12 @@ export component Board inherits Page {
     secondary => {
         if (root.own-keys) { if (root.here.count > 0) { root.removing(root.item); } }
         else if (root.item.kind == "game" && root.item.has-game) { Session.play(root.item.game.key); }
-        else if (root.item.kind == "last" && root.item.has-game) { Channels.options(root.item.id); }
+        else if (root.item.kind == "last" && root.item.has-game) { root.ask(); }
         else if (root.item.id == "spotify") { Music.toggle(); }
     }
     /// Select in the Games channel: the games by source (the Sources page; it has no channel of its own)
     view => { root.wake(); if (!root.own-keys && !root.second && root.here.id == "games") { Channels.activate("group:sources"); } }
-    options => { root.wake(); if (!root.own-keys && root.here.count > 0) { Channels.options(root.item.id); } }
+    options => { root.wake(); if (!root.own-keys && root.here.count > 0) { root.ask(); } }
     tertiary => {
         root.wake();
         if (root.item.kind == "last" && root.item.has-game) { Nav.go("game", root.item.game.key); }

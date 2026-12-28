@@ -37,7 +37,8 @@ export component GameCell inherits Rectangle {
         }
         Rectangle {
             border-radius: 12 * Look.u;
-            background: @linear-gradient(180deg, #00000000 38%, #000000e0 100%);
+            // (many a cover has its title down there: it must not show through the name)
+            background: @linear-gradient(180deg, #00000000 30%, #000000c8 62%, #000000f0 82%);
             opacity: root.on && !root.below ? 1 : 0;
             visible: self.opacity > 0;
             animate opacity { duration: root.on ? Motion.dur(150) : Motion.dur(90); easing: ease-out; }

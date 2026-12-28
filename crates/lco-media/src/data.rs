@@ -1,5 +1,6 @@
 //! The user's Lutris library, read only here, as the theme's rows. SPDX-License-Identifier: GPL-3.0-only
-use crate::heroes::{Cover, cover_file};
+use crate::heroes::{Cover, cover_file, decode, square_file};
+use lco_core::guide_pictures::{Shape, cut};
 use lco_core::library::{Game, Library};
 use lco_core::media::Media;
 use lco_core::paths::LutrisPaths;
@@ -39,7 +40,7 @@ pub struct Row {
     pub new: bool,
     /// `None`: its pictures were handed over before
     pub art: Option<Art>,
-    /// Lutris' cover, while the large one is not there
+    /// Lutris' cover, while the large one is not there (or the square one, for a theme that shows those)
     pub no_large: Option<Cover>,
     /// Lutris' banner: its wide cover is asked for with it
     pub banner: Cover,
@@ -238,6 +239,26 @@ pub fn cover(p: &Path) -> Option<Art> {
     })
 }
 
+/// no square cover is larger: so large they come
+pub const SQUARE: u32 = 512;
+
+/// The cover for a theme that shows squares, and the tile made of it: a square one as it is, an upright one as a whole.
+pub fn square_cover(p: &Path) -> Option<Art> {
+    let i = decode(p).ok()?;
+    let side = i.height().min(SQUARE);
+    let i = image::DynamicImage::ImageRgb8(cut(i, Shape::Whole(side, side))).into_rgba8();
+    let tile = square(&i);
+    Some(Art {
+        cover: Some(Pixels {
+            w: side,
+            h: side,
+            px: i.into_raw(),
+        }),
+        tile,
+        generated: false,
+    })
+}
+
 /// a game without any picture: a plain square, its colour from the name
 fn plain(name: &str) -> Pixels {
     let k = name
@@ -280,15 +301,42 @@ pub(crate) fn shown_categories(g: &Game) -> Vec<String> {
         .collect()
 }
 
-fn row(g: &Game, shown: Option<PathBuf>, icon: Option<PathBuf>, large: &Path, skip: bool) -> Row {
+/// The folders of the covers that Lutris does not have.
+#[derive(Clone, Copy)]
+pub struct Covers<'a> {
+    /// the large upright ones
+    pub large: &'a Path,
+    /// the square ones, for a theme that shows those
+    pub squares: Option<&'a Path>,
+}
+
+fn row(
+    g: &Game,
+    shown: Option<PathBuf>,
+    icon: Option<PathBuf>,
+    from: Covers<'_>,
+    skip: bool,
+) -> Row {
     let source = source_of(g);
     let mut no_large = None;
     let art = (!skip).then(|| {
         let mark = mark(shown.as_deref());
-        if let Some(a) = cover_file(large, g.id, &g.slug, &mark).and_then(|p| cover(&p)) {
-            return a;
-        }
-        let art = shown.as_deref().and_then(cover);
+        let there = |dir: &Path| cover_file(dir, g.id, &g.slug, &mark);
+        let large = there(from.large);
+        let art = if let Some(squares) = from.squares {
+            let own = square_file(squares, g.id, &g.slug);
+            if let Some(a) = own.and_then(|p| square_cover(&p)) {
+                return a;
+            }
+            // until the square one comes, or for good: many a game has none
+            let large = large.and_then(|p| square_cover(&p));
+            large.or_else(|| shown.as_deref().and_then(square_cover))
+        } else {
+            if let Some(a) = large.and_then(|p| cover(&p)) {
+                return a;
+            }
+            shown.as_deref().and_then(cover)
+        };
         no_large = Some(Cover { file: shown, mark });
         art.unwrap_or_else(|| match icon.as_deref().and_then(|p| picture(p, 256)) {
             Some(i) => Art {
@@ -337,10 +385,10 @@ fn row(g: &Game, shown: Option<PathBuf>, icon: Option<PathBuf>, large: &Path, sk
     }
 }
 
-/// Reads the library. The games in `skip` have their pictures already; `large` is the folder of the large covers.
+/// Reads the library. The games in `skip` have their pictures already.
 pub fn load(
     paths: &LutrisPaths,
-    large: &Path,
+    from: Covers<'_>,
     skip: &BTreeSet<i64>,
 ) -> Result<(Vec<Row>, Vec<Game>), String> {
     let lib =
@@ -377,7 +425,7 @@ pub fn load(
                             mark: mark(b.as_deref()),
                             file: b.clone(),
                         },
-                        ..row(g, c, i.or(b), large, o)
+                        ..row(g, c, i.or(b), from, o)
                     })
                     .collect::<Vec<_>>()
             }));
@@ -425,7 +473,11 @@ mod tests {
             name: "X".into(),
             ..Game::default()
         };
-        let read = |skip| row(&g, Some(lutris.clone()), None, &d, skip);
+        let from = Covers {
+            large: &d,
+            squares: None,
+        };
+        let read = |skip| row(&g, Some(lutris.clone()), None, from, skip);
 
         // not there: Lutris' own, and it is asked for
         let r = read(false);
@@ -459,12 +511,92 @@ mod tests {
         assert!(r.no_large.is_some_and(|n| n.mark != c.mark));
 
         // no cover in Lutris
-        let r = row(&g, None, None, &d, false);
+        let r = row(&g, None, None, from, false);
         assert_eq!(r.no_large.map(|c| c.mark), Some("0".into()));
         assert!(r.art.is_some_and(|a| a.generated && a.cover.is_none()));
         paint(&d.join("5-x-0.jpg"), 660, 930);
-        let r = row(&g, None, None, &d, false);
+        let r = row(&g, None, None, from, false);
         assert_eq!(size(&r).map(|s| s.1), Some(720));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The colour of a cover (`Pixels`) at a place, 0 to 1.
+    fn at(r: &Row, x: f32, y: f32) -> [u8; 3] {
+        let c = r.art.as_ref().and_then(|a| a.cover.as_ref()).expect("one");
+        let (x, y) = ((c.w as f32 * x) as usize, (c.h as f32 * y) as usize);
+        let i = (y * c.w as usize + x) * 4;
+        [c.px[i], c.px[i + 1], c.px[i + 2]]
+    }
+
+    #[test]
+    fn a_theme_with_square_covers_gets_squares_and_never_a_cut_cover() {
+        let d = std::env::temp_dir().join(format!("lco-nxe-squares-{}", std::process::id()));
+        let (large, squares) = (d.join("large"), d.join("squares"));
+        for d in [&large, &squares] {
+            std::fs::create_dir_all(d).expect("a folder");
+        }
+        // blue, with a red line at the top and at the foot
+        let upright = |p: &Path, w: u32, h: u32| {
+            image::RgbImage::from_fn(w, h, |_, y| {
+                let line = y < h / 10 || y >= h - h / 10;
+                image::Rgb(if line { [220, 20, 20] } else { [40, 90, 160] })
+            })
+            .save(p)
+            .expect("a picture");
+        };
+        let lutris = d.join("x-lutris.jpg");
+        upright(&lutris, 264, 352);
+        let g = Game {
+            id: 5,
+            slug: "x".into(),
+            name: "X".into(),
+            ..Game::default()
+        };
+        let from = Covers {
+            large: &large,
+            squares: Some(&squares),
+        };
+        let read = || row(&g, Some(lutris.clone()), None, from, false);
+        let red = |c: [u8; 3]| c[0] > 180 && c[2] < 60;
+        let whole = |r: &Row| {
+            assert!(red(at(r, 0.5, 0.03)) && red(at(r, 0.5, 0.97)), "it is cut");
+            // beside it: the same colours, darker
+            let c = at(r, 0.03, 0.5);
+            assert!(c[2] > c[0] && c[2] < 110, "{c:?}");
+        };
+
+        // no square: Lutris' own cover as a whole, and the square is asked for
+        let r = read();
+        assert_eq!(size(&r), Some((352, 352)));
+        whole(&r);
+        let mark = r.no_large.expect("is asked for").mark;
+        // a large upright one that was fetched for another theme
+        upright(&large.join(format!("5-x-{mark}.jpg")), 660, 930);
+        let r = read();
+        assert_eq!(size(&r), Some((SQUARE, SQUARE)));
+        whole(&r);
+        assert!(r.no_large.is_some());
+
+        // the square one
+        paint(&squares.join("5-x.jpg"), 512, 512);
+        let r = read();
+        assert_eq!(size(&r), Some((512, 512)));
+        assert!(!red(at(&r, 0.5, 0.03)) && r.no_large.is_none());
+        let tile = r.art.map(|a| (a.tile.w, a.tile.h, a.generated));
+        assert_eq!(tile, Some((192, 192, false)));
+
+        // it stays whatever cover Lutris has, and without one
+        upright(&lutris, 300, 450);
+        assert_eq!(size(&read()), Some((512, 512)));
+        assert!(!red(at(&read(), 0.5, 0.03)));
+        let bare = || row(&g, None, None, from, false);
+        assert_eq!(size(&bare()), Some((512, 512)));
+
+        // a game without any cover
+        std::fs::remove_file(squares.join("5-x.jpg")).expect("it was there");
+        let r = bare();
+        assert!(r.art.is_some_and(|a| a.generated && a.cover.is_none()));
+        assert_eq!(r.no_large.map(|c| c.mark), Some("0".into()));
         let _ = std::fs::remove_dir_all(&d);
     }
 }

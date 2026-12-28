@@ -3,6 +3,7 @@
 // Downloads page: the list at the left (first the mods with a place in the order, numbered, then the others), the mod in front at the right.
 // While a mod is in the hand (ModList.moving) Up and Down carry it, A or X puts it down and B puts it back.
 // Every word comes from the host; this file only lays it out. Sizes are px of a 1280 x 720 frame.
+import { Ask } from "../components/plates.slint";
 import { Lco, Input, Motion, Nav, ModList, ModItem } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { TextSecond, TextRow, TextBody, TextTitle } from "../components/text.slint";
@@ -150,5 +151,5 @@ export component Screen inherits Page {
     activate => { root.press(); }
     secondary => { if (ModList.moving) { root.press(); } else { root.send("move", ModList.move-text); } }
     tertiary => { root.send("add", ModList.add-text); }
-    options => { root.send("more", ModList.more-text); }
+    options => { if (list.count > 0) { Ask.at(list.bar-x, list.bar-x + list.bar-w, list.bar-y); } root.send("more", ModList.more-text); }
 }

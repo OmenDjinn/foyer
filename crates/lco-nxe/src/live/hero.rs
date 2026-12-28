@@ -336,6 +336,25 @@ impl Live {
                 });
         }
     }
+    /// A square cover came. Where there is none, all of the upright one is shown, and for that it is to be a large one.
+    pub(super) fn square_said(&self, id: i64, said: Said) {
+        if let Said::Cover(_) = said {
+            return self.cover_said(id, said);
+        }
+        self.upright_wanted(id, true);
+    }
+    /// The large upright cover of a game, unless it is there. `shown`: it is shown when it comes, else it is only kept.
+    pub(super) fn upright_wanted(&self, id: i64, shown: bool) {
+        let rows = self.rows.borrow();
+        let (Some(r), Some(covers)) = (rows.iter().find(|r| r.id == id), self.covers.get()) else {
+            return;
+        };
+        let c = self.own_cover(id);
+        if crate::heroes::cover_file(&self.covers_dir, id, &r.slug, &c.mark).is_none() {
+            let cover = Some(c);
+            covers.ask(Ask { cover, ..ask_of(r) }, shown);
+        }
+    }
     /// The pictures kept for the games beside the one in front go (see heap.rs): the one in front, the collage walls
     /// and the wide covers in their places stay.
     pub(super) fn hero_prune(&self) {

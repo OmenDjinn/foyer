@@ -1,5 +1,6 @@
 // Part "pages": a game's page, layout "Slates": upright panels one behind the other over the game's picture: the game with the rows of Actions.game
 // (Play or Stop first), its facts at a glance, what it is about, its news and its pictures. A panel that has nothing to show is left out.
+import { Ask } from "../components/plates.slint";
 import { Library, Actions, Nav, Lco, Input, Online, GamePage } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { Slate } from "../components/slate.slint";
@@ -194,8 +195,13 @@ export component Screen inherits Page {
         if (root.at == 1 || root.at == 2) { Nav.go("details", Library.selected.game.key); }
         else if (root.at == 3) { if (root.news-at < root.news) { root.read(root.news-at); } }
         else if (root.at == 4) { if (root.shot-at < root.shots) { root.look(root.shot-at); } }
-        else if (Actions.game.length > list.current) { Actions.invoke(Actions.game[list.current].id, Library.selected.game.key); }
+        else if (Actions.game.length > list.current) {
+            if (Actions.game[list.current].id == "game.menu") { root.ask(); }
+            Actions.invoke(Actions.game[list.current].id, Library.selected.game.key);
+        }
     }
+    /// the game's options stand beside the button Options, or beside the panel in front
+    function ask() { Ask.at(list.bar-x, list.bar-x + list.bar-w, root.at == 0 ? list.first-y + list.pitch : 175.6 * Lco.px); }
     function step(d: int, held: bool) {
         root.wake();
         if (root.looking >= 0) { root.look-on(d); }
@@ -235,5 +241,5 @@ export component Screen inherits Page {
     }
     activate => { if (root.looking < 0 && root.reading < 0) { root.act(); } }
     back => { if (root.looking >= 0) { root.looking = -1; Online.look(-1); } else { root.reading = -1; } }
-    options => { Nav.open-layer("context-menu", Library.selected.game.key); }
+    options => { root.ask(); Nav.open-layer("context-menu", Library.selected.game.key); }
 }

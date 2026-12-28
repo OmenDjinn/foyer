@@ -43,6 +43,13 @@ pub struct OverlaySpec {
     pub pictures: Option<BTreeMap<String, (u32, u32)>>,
 }
 
+/// API 1.50, `[covers]`: which covers of the games the theme draws.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct CoversSpec {
+    /// `upright` (the default) or `square`: `Game.cover`, `Game.tile` and `MediaSet.cover` are squares then
+    pub shape: Option<String>,
+}
+
 /// API 1.49, `[gallery]`: the wall of the page "gallery" as the theme draws it. Without the table it has 4 cards across and 2 down.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct GallerySpec {
@@ -246,6 +253,8 @@ pub struct Manifest {
     pub design: DesignSpec,
     /// `[overlay]` (API 1.9)
     pub overlay: Option<OverlaySpec>,
+    /// `[covers]` (API 1.50)
+    pub covers: Option<CoversSpec>,
     /// `[gallery]` (API 1.49)
     pub gallery: Option<GallerySpec>,
     /// `[notices]` (API 1.49)

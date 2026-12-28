@@ -30,6 +30,7 @@ fn script(d: &Path, text: &str) -> Program {
     Program {
         path: p,
         cache: None,
+        look: None,
     }
 }
 fn picture(p: &Path, w: u32, h: u32) {
@@ -209,6 +210,7 @@ fn covers_are_asked_for_all_at_once_and_the_program_ends() {
     );
     let kind = Kind::Cover {
         originals: "/kept".into(),
+        squares: false,
     };
     let (h, rx) = start_as(kind, &d.0, Some(p));
     // more than are asked for at once
@@ -250,6 +252,57 @@ fn covers_are_asked_for_all_at_once_and_the_program_ends() {
     assert_eq!(read("lines").lines().count(), n + 1);
     assert!(cover_file(&d.0.join("out"), 2, "x", "m1").is_some());
     assert!(cover_file(&d.0.join("out"), 2, "x", "m2").is_none());
+}
+
+#[test]
+fn square_covers_are_asked_for_and_an_older_mod_has_none() {
+    let d = dir("squares");
+    let src = d.0.join("src.jpg");
+    picture(&src, 512, 512);
+    let p = script(
+        &d.0,
+        &format!(
+            "#!/bin/sh\necho \"$@\" > '{0}/args'\nwhile read -r l; do echo \"$l\" >> '{0}/lines'\n\
+             cp '{1}' \"$2/5-x.jpg\"; echo '{{\"id\": \"5\", \"file\": \"x\"}}'; done\n",
+            d.0.display(),
+            src.display()
+        ),
+    );
+    let (h, rx) = start_as(Kind::Square, &d.0, Some(p));
+    h.ask(ask(5, "x"), true);
+    assert_eq!(next(&rx), (5, "cover 512x512, tile 192".into()));
+    let read = |f: &str| std::fs::read_to_string(d.0.join(f)).expect("a file");
+    assert!(read("args").ends_with("--width 512 --kind square\n"));
+    let lines = read("lines");
+    assert!(
+        !lines.contains("cover") && !lines.contains("mark"),
+        "{lines}"
+    );
+    drop(h);
+
+    // the upright ones of the games without a square: whole
+    let d = dir("squares-upright");
+    std::fs::create_dir_all(d.0.join("out")).expect("a folder");
+    picture(&d.0.join("out/6-x-m1.jpg"), 660, 930);
+    let kind = Kind::Cover {
+        originals: "/kept".into(),
+        squares: true,
+    };
+    let (h, rx) = start_as(kind, &d.0, None);
+    h.ask(cover(6, "m1"), true);
+    assert_eq!(next(&rx), (6, "cover 512x512, tile 192".into()));
+
+    // a mod that does not know the word ends at once
+    let d = dir("squares-old");
+    let p = script(&d.0, "#!/bin/sh\nexit 2\n");
+    let (h, rx) = start_as(Kind::Square, &d.0, Some(p));
+    for id in 1..=3 {
+        h.ask(ask(id, "x"), true);
+    }
+    let mut got: Vec<_> = (0..3).map(|_| next(&rx)).collect();
+    got.sort();
+    let nothing = |id| (id, "nothing".to_string());
+    assert_eq!(got, [nothing(1), nothing(2), nothing(3)]);
 }
 
 #[test]
@@ -355,4 +408,28 @@ fn logos_stand_on_a_shadow_or_a_light() {
     let [r, _, _, a] = at(&b, 600, 290);
     assert!(r == 128 && a > 128, "{r} {a}");
     assert!(made(50, 50, [255, 0, 0, 0]).is_err());
+}
+
+/// The mod is told for whom it chooses; what this process was told of itself is not passed on.
+#[test]
+fn the_program_knows_the_theme_it_is_started_for() {
+    let d = dir("look");
+    let p = script(
+        &d.0,
+        &format!(
+            "#!/bin/sh\necho \"[$STEAMGRID_LOOK] $*\" >> '{0}/said'\ncat >> '{0}/said'\n",
+            d.0.display()
+        ),
+    );
+    p.begin(Path::new("/out"));
+    let of = Program {
+        look: Some("lumen".into()),
+        ..p.clone()
+    };
+    of.begin(Path::new("/out"));
+    let said = std::fs::read_to_string(d.0.join("said")).expect("a file");
+    assert_eq!(said, "[] --out /out\n[lumen] --out /out\n");
+    let c = p.command();
+    let vars: Vec<_> = c.get_envs().collect();
+    assert_eq!(vars, [(std::ffi::OsStr::new("STEAMGRID_LOOK"), None)]);
 }

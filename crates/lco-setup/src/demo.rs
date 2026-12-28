@@ -37,7 +37,7 @@ const PACKAGES: [&str; 6] = [
     "foyer-lutris-0.5.23-3-any",
     "foyer-recorder-6.2.2-3-x86_64",
     "foyer-aria2-1.37.0-2-x86_64",
-    "foyer-steamgrid-0.3.0-3-any",
+    "foyer-steamgrid-0.3.0-4-any",
     "foyer-inputplumber-0.85.0-3-x86_64",
     "foyer-presentmon-0.1.0-2-x86_64",
 ];
@@ -283,7 +283,7 @@ pub fn done() -> Fake {
             "foyer-lutris 0.5.23-3",
             "foyer-recorder 6.2.2-3",
             "foyer-aria2 1.37.0-2",
-            "foyer-steamgrid 0.3.0-3",
+            "foyer-steamgrid 0.3.0-4",
             "foyer-inputplumber 0.85.0-3",
             "foyer-presentmon 0.1.0-2",
             "steam 1.0.0-1",

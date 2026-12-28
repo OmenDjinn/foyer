@@ -114,13 +114,13 @@ impl Live {
         }
     }
 
-    /// The Settings row "Steam's memory while you play": Off (0) or On (1).
-    pub(super) fn reclaim_choose(self: &Rc<Live>, i: usize) {
-        if !self.shared.set_steam_reclaim(i == 1) {
+    /// The Settings row "Steam's memory while you play" was switched.
+    pub(super) fn reclaim_flag(self: &Rc<Live>, on: bool) {
+        if !self.shared.set_steam_reclaim(on) {
             self.toast("It could not be saved.");
             return;
         }
-        if i == 0 {
+        if !on {
             // a pass on its way stops before its next chunk
             self.reclaim.stop.store(true, Ordering::Relaxed);
         }
@@ -128,12 +128,6 @@ impl Live {
 
     /// The row of the Overlay options page.
     pub(super) fn reclaim_row(&self) -> Value {
-        let on = self.shared.steam_reclaim();
-        let c = vec![
-            ("off".to_string(), "Off".to_string()),
-            ("on".to_string(), "On".to_string()),
-        ];
-        let at = usize::from(on);
         let mut help = String::from(
             "While a game runs, Steam's idle memory (about a gigabyte) is moved out of RAM and kept compressed \
              on the side, half a minute in and again now and then. Steam takes it back as it needs it.",
@@ -144,14 +138,9 @@ impl Live {
         }
         self.row(
             "steam-memory",
-            "choice",
+            "toggle",
             "Steam's memory while you play",
-            &[
-                ("choices", self.choices(&c)),
-                ("selected", n(at as f64)),
-                ("text", s(&c[at].1)),
-                ("help", s(&help)),
-            ],
+            &[("flag", b(self.shared.steam_reclaim())), ("help", s(&help))],
         )
     }
 }

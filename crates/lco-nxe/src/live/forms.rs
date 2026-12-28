@@ -612,6 +612,11 @@ impl Live {
                 }
             }
         }
+        // the switches stand under the other settings of their part of the page. A controller layout goes by its buttons, and the rows of
+        // the controller pages come in that order already (their first row was picked from it)
+        if !id.starts_with("controllers-") && !pads::is_page(id) {
+            l = lco_core::form_order::switches_last(l, |r| text(&field(r, "kind")));
+        }
         self.form_current(self.made(
             "form",
             &[
@@ -641,7 +646,7 @@ impl Live {
     pub(super) fn form_current(&self, form: Value) {
         let none = &Value::Void;
         let blank = self.blank.get("choice").unwrap_or(none);
-        let form = form_worded(form, blank, self.theme_id.is_some());
+        let form = form_worded(form, blank);
         let style = text(&field(&form, "style"));
         let form = with(
             &form,
@@ -965,10 +970,20 @@ impl Live {
             return;
         }
         match id {
-            "music" | "game-themes" | "game-themes-online" => {
+            "music" => {
+                self.keep(id, toml::Value::Boolean(v == "true"));
+                self.gates();
+                self.music_play();
+            }
+            "game-themes" | "game-themes-online" => {
                 self.keep(id, toml::Value::Boolean(v == "true"));
                 self.music_play();
             }
+            "in-game-overlay" => self.in_game_flag(v == "true"),
+            "steam-memory" => self.reclaim_flag(v == "true"),
+            "steam-lean" => self.lean_flag(v == "true"),
+            "share-recording" | "share-mic" => self.captures_flag(id, v == "true"),
+            "nexus-adult" => self.nexus_adult_flag(v == "true"),
             "game-themes-trailer" => {
                 self.keep(id, toml::Value::Boolean(v == "true"));
                 self.tunes_anew();
@@ -1041,13 +1056,9 @@ impl Live {
             f if f.starts_with("sound-") => self.sound_choose(id, i),
             "captures" => self.captures_choose(id, i),
             "downloads" => self.downloads_choose(id, i),
-            "nexus" => self.nexus_choose(id, i),
-            "overlay" if id == "in-game-overlay" => self.in_game_choose(i),
             "overlay" if id == "overlay-button" => self.overlay_choose(i),
             "overlay" if id == "game-while-away" => self.away_choose(i),
             "overlay" if id == "game-while-away-game" => self.away_game_choose(i),
-            "overlay" if id == "steam-memory" => self.reclaim_choose(i),
-            "overlay" if id == "steam-lean" => self.lean_choose(i),
             "intro" => self.intro_choose_row(id, i),
             theme_page::PAGE => self.theme_choose(i),
             "motion" if id == "avatar-effects" || id == "avatar-rate" => {
@@ -1315,7 +1326,7 @@ mod tests {
         )
     }
     fn worded(v: Value) -> Value {
-        form_worded(v, &Value::Void, false)
+        form_worded(v, &Value::Void)
     }
     /// X puts a launch option back to what stands above it; the settings of an extension have nothing above them.
     #[test]
@@ -1329,21 +1340,20 @@ mod tests {
         assert!(can("properties:1"));
         assert!(!can("properties:ext:my.thing"));
     }
-    /// A theme of its own has the value beside the name, so a long path comes with its end; NXE has a place for all of it.
+    /// A row has its value beside the name, so a long path comes with its end; the whole of it stays in `text`.
     #[test]
-    fn a_long_path_is_shortened_for_a_theme_of_its_own_alone() {
+    fn a_long_path_is_shown_by_its_end() {
         let path = "/mnt/games/Library/Blue Harbor/drive_c/Program Files/Blue Harbor/bin/game.exe";
         let form = full("properties:1", &[], &[], &[("exe", "path")]);
         let row = with(&items_of(&field(&form, "rows"))[0], &[("text", s(path))]);
         let form = with(&form, &[("rows", rows(vec![row]))]);
-        let said = |own| {
-            let form = form_worded(form.clone(), &Value::Void, own);
-            let row = &items_of(&field(&form, "rows"))[0];
-            [text(&field(row, "shown")), text(&field(row, "text"))]
-        };
-        assert_eq!(said(false), [path, path]);
-        let end = "\u{2026}/Program Files/Blue Harbor/bin/game.exe";
-        assert_eq!(said(true), [end, path]);
+        let form = form_worded(form, &Value::Void);
+        let row = &items_of(&field(&form, "rows"))[0];
+        assert_eq!(
+            text(&field(row, "shown")),
+            "\u{2026}/Program Files/Blue Harbor/bin/game.exe"
+        );
+        assert_eq!(text(&field(row, "text")), path);
     }
     // the expected values come from the old theme.slint / settings.slint (commit 6c794383), not from the code
     #[test]
@@ -1446,8 +1456,8 @@ pub(super) fn items_of(v: &Value) -> Vec<Value> {
 
 /// The form with the words of its rows written (`FormRow.shown`, `note`, `has-value`, `side-text`, `can-reset`, `opens`,
 /// `Pair.shown`, `note`, `Form.brief` and `Form.page-glyphs`, API 1.21): every form of the console goes out through here, so no builder of a
-/// form words a value itself. `own`: for a theme of its own, whose rows have the value beside the name (NXE has a place for all of it).
-fn form_worded(form: Value, blank_choice: &Value, own: bool) -> Value {
+/// form words a value itself. A long path comes with its end: a row has its value beside the name, and `FormRow.text` has all of it.
+fn form_worded(form: Value, blank_choice: &Value) -> Value {
     use lco_core::ui_words as w;
     let page_ids = items_of(&field(&form, "page-ids"));
     let page = num(&field(&form, "page"));
@@ -1514,10 +1524,7 @@ fn form_worded(form: Value, blank_choice: &Value, own: bool) -> Value {
                 enabled: field(r, "enabled") == Value::Bool(true),
                 choices: choices.len(),
             };
-            let mut row_shown = w::row_shown(&facts);
-            if own {
-                row_shown = w::path_end(&row_shown);
-            }
+            let row_shown = w::path_end(&w::row_shown(&facts));
             let mut fields = vec![
                 ("pairs", rows(pairs.clone())),
                 // 1.22: the label and what the row shows

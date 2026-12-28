@@ -264,14 +264,11 @@ impl Live {
         self.write(Writer::pga_categories, move |h, r| match r {
             Ok(l) => {
                 // something else was opened meanwhile
-                if h.layers
-                    .borrow()
-                    .last()
-                    .is_some_and(|l| l.0 != "context-menu")
-                {
+                let top = h.layers.borrow().last().map(|l| l.0.clone());
+                if top.as_deref().is_some_and(|l| l != "context-menu") {
                     return;
                 }
-                h.close_layers();
+                // the game's menu stays under it: B leads back to its row
                 let mut names = vec![];
                 organize::join(&mut names, l.into_iter().map(|c| c.1));
                 h.put("Picker", "owner", s(&format!("categories:{key}")));

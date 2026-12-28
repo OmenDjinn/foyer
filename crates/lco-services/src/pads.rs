@@ -416,6 +416,11 @@ pub fn chords_on(s: &Saved) -> bool {
 
 /// The rows of a page. `key` is the pad the detail pages are about.
 pub fn rows(page: &str, env: &Env, key: &str) -> Vec<Spec> {
+    // the switches stand under the other rows, as on every page of the settings
+    lco_core::form_order::switches_last(page_rows(page, env, key), |x| x.kind.to_string())
+}
+
+fn page_rows(page: &str, env: &Env, key: &str) -> Vec<Spec> {
     match page {
         "pads" => pads_rows(env),
         "pads-adv" => adv_rows(env),

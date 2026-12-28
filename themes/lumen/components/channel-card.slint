@@ -1,4 +1,5 @@
-// A card of a grid of channels or collections, 370 x 250: up to four pictures edge to edge (or a sign) above, a name and a line below.
+// A card of a grid of channels or collections, 370 x 250: up to four pictures edge to edge (or a sign) above, a name and a line below. Of
+// games there are two: their covers are squares, and more of them would each lose its sides.
 import { ChannelItem } from "@lco/api.slint";
 import { Look } from "look.slint";
 import { T } from "type.slint";
@@ -15,7 +16,7 @@ export component ChannelCard inherits Rectangle {
     callback came();
     callback pressed();
     callback options();
-    property <int> pics: Math.min(root.items.length, 4);
+    property <int> pics: Math.min(root.items.length, root.items.length > 0 && root.items[0].has-game ? 2 : 4);
     // a thing with no picture of its own shows its sign
     property <bool> drawn: root.pics > 0 && (root.items[0].has-game || root.items[0].has-art);
     Rectangle {

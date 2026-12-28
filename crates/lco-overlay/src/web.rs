@@ -817,7 +817,7 @@ impl Bar {
     /// A press of the pad. Some: the overlay closes with this code.
     pub fn act(&mut self, ui: &Style, act: Act, repeating: bool) -> Option<i32> {
         if act == Act::ComboHold {
-            return Some(crate::EXIT_TO_CONSOLE);
+            return Some(crate::held_home());
         }
         if self.model.entry.is_some() {
             let step = self.keyboard(ui, act, repeating);

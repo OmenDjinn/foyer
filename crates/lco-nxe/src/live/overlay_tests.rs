@@ -1,4 +1,5 @@
 use super::*;
+use crate::live::forms::items_of;
 
 #[test]
 fn a_tap_is_a_release_before_the_hold_and_a_hold_is_used_once() {
@@ -596,7 +597,7 @@ fn with_the_overlay_off_a_tap_goes_to_the_console_and_nothing_opens() {
     assert_eq!(tap(), "");
     assert_eq!(live.overlay.asked_front.get(), 0);
     assert!(live.standby_wanted().is_some());
-    live.in_game_choose(0);
+    live.in_game_flag(false);
     assert!(!live.shared.overlay_on());
     // off: no overlay is asked for, none waits, and nothing believes one is open
     assert_eq!(tap(), lco_core::guide::PAGE_BROWSER);
@@ -605,7 +606,7 @@ fn with_the_overlay_off_a_tap_goes_to_the_console_and_nothing_opens() {
     assert_eq!(live.overlay.page.get(), lco_core::guide::PAGE_BROWSER);
     assert!(!live.overlay.child.get());
     assert!(live.standby_wanted().is_none());
-    live.in_game_choose(1);
+    live.in_game_flag(true);
     assert!(live.standby_wanted().is_some());
 }
 
@@ -626,31 +627,31 @@ fn the_overlay_row_says_on_off_or_why_not() {
     let live = &r.live;
     live.put_features();
     let page = live.overlay_page();
-    assert_eq!(said(&page[0], "id"), "in-game-overlay");
     let row = row_of(&page, "in-game-overlay");
-    assert_eq!(said(row, "text"), "On");
+    assert_eq!(said(row, "kind"), "toggle");
+    assert_eq!(field(row, "flag"), b(true));
     assert!(said(row, "help").contains("radial menus"));
     assert!(says_overlay(live));
 
-    live.in_game_choose(0);
+    live.in_game_flag(false);
     let page = live.overlay_page();
-    assert_eq!(said(row_of(&page, "in-game-overlay"), "text"), "Off");
+    assert_eq!(field(row_of(&page, "in-game-overlay"), "flag"), b(false));
     assert_eq!(
         said(row_of(&page, "overlay-button"), "help"),
         "In a game: press or hold it to come back to the console."
     );
     assert!(!says_overlay(live));
-    live.in_game_choose(1);
+    live.in_game_flag(true);
     assert!(says_overlay(live));
 
     use lco_desktop::layer_shell::{NO_LAYER_SHELL, Shell};
     live.overlay_desktop(Shell::Unknown);
     assert!(live.shared.overlay_on());
     live.overlay_desktop(Shell::No(NO_LAYER_SHELL));
-    live.in_game_choose(1);
+    live.in_game_flag(true);
     let page = live.overlay_page();
     let row = row_of(&page, "in-game-overlay");
-    assert_eq!(said(row, "text"), "Off");
+    assert_eq!(field(row, "flag"), b(false));
     assert_eq!(
         said(row, "help"),
         format!("{NO_LAYER_SHELL}, so the overlay is off.")
@@ -661,4 +662,69 @@ fn the_overlay_row_says_on_off_or_why_not() {
         lco_core::config::Config::load_from(&r.tmp.path().join("config.toml"))
             .map_or(true, |c| c.in_game_overlay)
     );
+}
+
+/// The settings pages as a theme gets them: every switch is a switch, and none stands over another setting of its part.
+#[test]
+fn the_switches_stand_under_the_other_settings() {
+    let r = crate::live::captures::tests::rig_on("_golden-api134");
+    let live = &r.live;
+    let page = |id: &str| -> Vec<(String, String)> {
+        live.form_set_page_id(id);
+        let form = live.get("Forms", "current");
+        items_of(&field(&form, "rows"))
+            .iter()
+            .map(|r| (said(r, "id"), said(r, "kind")))
+            .collect()
+    };
+    live.go("settings", ".", "");
+    for (id, switches) in [
+        (
+            "overlay",
+            &["in-game-overlay", "steam-memory", "steam-lean"][..],
+        ),
+        ("captures", &["share-recording", "share-mic"]),
+        ("sound-console", &["sounds"]),
+        ("sound-music", &["music"]),
+        ("nexus", &["nexus-adult"]),
+        ("updates", &["updates-auto"]),
+        ("game-page", &["online-info", "xbox-trailers"]),
+        ("dashboard", &["welcome"]),
+    ] {
+        let rows = page(id);
+        let end = rows
+            .iter()
+            .rposition(|r| r.1 != "info")
+            .map_or(0, |i| i + 1);
+        let last: Vec<&str> = rows[..end]
+            .iter()
+            .rev()
+            .take(switches.len())
+            .rev()
+            .map(|r| r.0.as_str())
+            .collect();
+        assert_eq!(last, switches, "{id}: {rows:?}");
+        let first = rows.iter().position(|r| r.1 == "toggle").unwrap();
+        assert_eq!(end - first, switches.len(), "{id}: {rows:?}");
+    }
+    // a switch answers through the one way every switch does
+    let on = |id: &str| {
+        let form = live.get("Forms", "current");
+        field(row_of(&items_of(&field(&form, "rows")), id), "flag") == b(true)
+    };
+    for (at, id) in [
+        ("overlay", "in-game-overlay"),
+        ("captures", "share-recording"),
+        ("captures", "share-mic"),
+        ("sound-console", "sounds"),
+        ("sound-music", "music"),
+        ("nexus", "nexus-adult"),
+    ] {
+        page(at);
+        let was = on(id);
+        live.form_set(id, if was { "false" } else { "true" });
+        assert_eq!(on(id), !was, "{id}");
+        live.form_set(id, if was { "true" } else { "false" });
+        assert_eq!(on(id), was, "{id}");
+    }
 }

@@ -33,15 +33,24 @@ fn start(d: &Path, text: &str) -> (Chooser, mpsc::Receiver<(u64, String)>) {
         thumbs: d.join("small"),
         heroes: d.join("heroes"),
         logos: d.join("logos"),
+        squares: None,
         originals: d.join("originals"),
     };
-    let c = Chooser::new(dirs, Program { path, cache: None }, move |no, s| {
-        let t = match s {
-            Said::Small(id, p) => format!("small {id} {}x{}", p.width(), p.height()),
-            s => format!("{s:?}"),
-        };
-        let _ = tx.send((no, t));
-    });
+    let c = Chooser::new(
+        dirs,
+        Program {
+            path,
+            cache: None,
+            look: None,
+        },
+        move |no, s| {
+            let t = match s {
+                Said::Small(id, p) => format!("small {id} {}x{}", p.width(), p.height()),
+                s => format!("{s:?}"),
+            };
+            let _ = tx.send((no, t));
+        },
+    );
     (c, rx)
 }
 fn next(rx: &mpsc::Receiver<(u64, String)>) -> (u64, String) {
@@ -96,6 +105,25 @@ read line
     let args = std::fs::read_to_string(d.0.join("args")).expect("args");
     assert!(args.starts_with("--kind choose --out "), "{args}");
     assert!(args.contains("--width 2560 --heroes ") && args.contains("--logo-width 1280"));
+}
+/// A theme with square covers has those to choose from and no cover it does not show. The program learns where they are; one that does
+/// not know them gets no word of it.
+#[test]
+fn a_theme_has_the_kinds_it_shows() {
+    let of = |squares| kinds(squares).map(|(i, k)| (i, k.0)).collect::<Vec<_>>();
+    assert_eq!(
+        of(false),
+        [(0, "hero"), (1, "wide"), (2, "logo"), (3, "cover")]
+    );
+    assert_eq!(of(true), [(0, "hero"), (2, "logo"), (4, "square")]);
+    let want = Want::Use {
+        kind: "square",
+        pick: 5,
+    };
+    let v = line(3, &game(), &want, Some(Path::new("/squares")));
+    assert_eq!(v["squares"], "/squares");
+    assert_eq!((&v["kind"], &v["pick"]), (&"square".into(), &5.into()));
+    assert!(line(3, &game(), &Want::Auto, None).get("squares").is_none());
 }
 #[test]
 fn a_change_is_told_and_goes_on_without_us() {
@@ -154,5 +182,8 @@ fn one_that_is_not_there() {
 #[test]
 fn every_section_has_its_name() {
     assert_eq!(label("logo"), "Icon");
-    assert_eq!(KINDS.map(|k| k.0), ["hero", "wide", "logo", "cover"]);
+    assert_eq!(
+        KINDS.map(|k| k.0),
+        ["hero", "wide", "logo", "cover", "square"]
+    );
 }

@@ -1,5 +1,6 @@
 // Part "pages": a game's page, layout "Hub": one wide panel over its picture, with the cover and what can be done at the left and four sections beside them:
 // Overview, About, News and Pictures. A section that has nothing to show is left out.
+import { Ask } from "../components/plates.slint";
 import { Library, Actions, Nav, Lco, Input, Motion, Online, GamePage } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { Doors } from "../components/doors.slint";
@@ -213,8 +214,11 @@ export component Screen inherits Page {
     function run() {
         if (doors.deaf) { return; }
         root.wake();
+        if (Actions.game.length > list.current && Actions.game[list.current].id == "game.menu") { root.ask(); }
         if (Actions.game.length > list.current) { Actions.invoke(Actions.game[list.current].id, Library.selected.game.key); }
     }
+    /// the game's options stand beside the button Options, the last of the two
+    function ask() { Ask.at(list.bar-x, list.bar-x + list.bar-w, list.first-y + list.pitch); }
     function step(d: int, held: bool) {
         root.wake();
         if (root.looking >= 0) { root.look-on(d); }
@@ -261,5 +265,5 @@ export component Screen inherits Page {
         else if (root.section == 3 && root.shot-at < root.shots) { root.look(root.shot-at); }
     }
     back => { if (root.looking >= 0) { root.looking = -1; Online.look(-1); } else { root.reading = -1; } }
-    options => { Nav.open-layer("context-menu", Library.selected.game.key); }
+    options => { root.ask(); Nav.open-layer("context-menu", Library.selected.game.key); }
 }

@@ -1933,6 +1933,7 @@ impl crate::services::Services for MockServices {
             features: vec!["saves".into(), "modes".into()],
             returning: true,
             starting: true,
+            arriving: "in".into(),
         }
     }
     fn motion_words(&self) -> crate::services::MotionWords {

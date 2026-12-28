@@ -1,5 +1,6 @@
 // Part "pages": a game's page, layout "Dashboard": channels one above the other, each with a row of panels that goes back into the picture, like the
 // front of the console itself. Channels: the game, its news, its details, its pictures and what can be done. An empty one is left out.
+import { Ask } from "../components/plates.slint";
 import { Library, Actions, ActionItem, Nav, Lco, Input, Motion, Online, GamePage } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { Doors } from "../components/doors.slint";
@@ -257,6 +258,7 @@ export component Screen inherits Page {
         if (i >= 0 && i < root.shots) { if (root.channel == 3) { root.go(i); } else { Lco.sound("list-click"); } root.look(i); }
     }
     function run(i: int) {
+        if (Actions.game.length > i && Actions.game[i].id == "game.menu") { root.ask(); }
         if (Actions.game.length > i) { Actions.invoke(Actions.game[i].id, Library.selected.game.key); }
     }
     function act() {
@@ -274,6 +276,8 @@ export component Screen inherits Page {
             else { Nav.go("details", Library.selected.game.key); }
         }
     }
+    /// the game's options stand beside the card in front
+    function ask() { Ask.at(96 * Lco.px, 516 * Lco.px, 248 * Lco.px); }
     function step(d: int) {
         root.wake();
         if (root.looking >= 0) { root.look-on(d); }
@@ -301,5 +305,5 @@ export component Screen inherits Page {
     }
     activate => { if (root.looking < 0 && root.reading < 0) { root.act(); } }
     back => { if (root.looking >= 0) { root.looking = -1; Online.look(-1); } else { root.reading = -1; } }
-    options => { Nav.open-layer("context-menu", Library.selected.game.key); }
+    options => { root.ask(); Nav.open-layer("context-menu", Library.selected.game.key); }
 }

@@ -37,6 +37,14 @@ pub struct Sizes {
     pub ask: Option<Size>,
     /// `notice`: `ToastItem.picture`.
     pub notice: Option<Size>,
+    /// 1.50: the covers of the games are squares in this theme (`[covers] shape`), here as on its pages: see [`Sizes::game`].
+    pub squares: bool,
+}
+
+/// The theme wants the covers of the games as squares (1.50, `[covers] shape = "square"` in its theme.toml).
+pub fn square_covers(theme: &toml::Table) -> bool {
+    let shape = theme.get("covers").and_then(|v| v.get("shape"));
+    shape.and_then(|v| v.as_str()) == Some("square")
 }
 
 impl Sizes {
@@ -52,6 +60,26 @@ impl Sizes {
             capture: size("capture"),
             ask: size("ask"),
             notice: size("notice"),
+            squares: false,
+        }
+    }
+
+    /// From a whole theme.toml.
+    pub fn of_theme(theme: &toml::Table) -> Sizes {
+        let none = toml::Table::new();
+        let overlay = theme.get("overlay").and_then(|v| v.as_table());
+        Sizes {
+            squares: square_covers(theme),
+            ..Sizes::of(overlay.unwrap_or(&none))
+        }
+    }
+
+    /// What is made of a game's cover (or of the picture of a notice, which may be one) for a place of this size.
+    pub fn game(&self, (w, h): Size) -> Shape {
+        if self.squares {
+            Shape::Whole(w, h)
+        } else {
+            Shape::Fill(w, h)
         }
     }
 
@@ -66,6 +94,7 @@ impl Sizes {
             capture: size(self.capture),
             ask: size(self.ask),
             notice: size(self.notice),
+            squares: self.squares,
         }
     }
 }
@@ -96,6 +125,9 @@ pub enum Shape {
     Fill(u32, u32),
     /// All of it, at most so large; never larger than it is.
     Fit(u32, u32),
+    /// Exactly so large. Of a picture that is taller than that nothing is cut off: it stands on itself, out of focus and darker. Any
+    /// other one is as with `Fill`.
+    Whole(u32, u32),
 }
 
 impl Shape {
@@ -107,6 +139,10 @@ impl Shape {
 
 /// How much of what is cut off a tall picture is cut off its top: a cover has its subject above its middle.
 const FROM_TOP: u32 = 5;
+/// A picture that is hardly taller than its place is cut after all: beside it there would only be two thin lines.
+const TALLER: f64 = 0.92;
+/// How bright the picture under a [`Shape::Whole`] is, of 100.
+const UNDER: u16 = 50;
 /// The most the made pictures may take on the disk (the folder is in memory); then the oldest go.
 const ROOM: u64 = 16 * 1024 * 1024;
 
@@ -234,7 +270,8 @@ fn picture(src: &Path, shape: Shape, to: &Path) -> Result<(), String> {
 /// The picture a clip's thumbnail shows, too.
 fn still(src: &Path, shape: Shape, to: &Path) -> Result<(), String> {
     let filter = match shape {
-        Shape::Fill(w, h) => format!(
+        // (no clip is taller than its place)
+        Shape::Fill(w, h) | Shape::Whole(w, h) => format!(
             "scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}:(iw-ow)/2:(ih-oh)/{FROM_TOP}"
         ),
         Shape::Fit(w, h) => {
@@ -245,7 +282,8 @@ fn still(src: &Path, shape: Shape, to: &Path) -> Result<(), String> {
     captures::still_of_clip(src, len, &filter, 2, to)
 }
 
-pub(crate) fn cut(img: DynamicImage, shape: Shape) -> RgbImage {
+/// The picture in this shape.
+pub fn cut(img: DynamicImage, shape: Shape) -> RgbImage {
     let img = if img.color().has_alpha() {
         // (a jpeg has no holes: what shines through is black)
         let img = img.into_rgba8();
@@ -258,12 +296,29 @@ pub(crate) fn cut(img: DynamicImage, shape: Shape) -> RgbImage {
     };
     let (w, h) = img.dimensions();
     let part = |a: u32, k: f64, most: u32| ((a as f64 * k).round() as u32).clamp(1, most);
+    let fill = |to_w: u32, to_h: u32, how: FilterType| {
+        let k = (w as f64 / to_w as f64).min(h as f64 / to_h as f64);
+        let (cw, ch) = (part(to_w, k, w), part(to_h, k, h));
+        let seen = imageops::crop_imm(&img, (w - cw) / 2, (h - ch) / FROM_TOP, cw, ch);
+        imageops::resize(&*seen, to_w, to_h, how)
+    };
     match shape {
-        Shape::Fill(to_w, to_h) => {
-            let k = (w as f64 / to_w as f64).min(h as f64 / to_h as f64);
-            let (cw, ch) = (part(to_w, k, w), part(to_h, k, h));
-            let seen = imageops::crop_imm(&img, (w - cw) / 2, (h - ch) / FROM_TOP, cw, ch);
-            imageops::resize(&*seen, to_w, to_h, FilterType::CatmullRom)
+        Shape::Whole(to_w, to_h) if (w as f64 / h as f64) < TALLER * to_w as f64 / to_h as f64 => {
+            // a small copy is out of focus by itself once it is large again
+            let small = |n: u32| (n * 40 / to_w.max(to_h)).max(1);
+            let under = fill(small(to_w), small(to_h), FilterType::Triangle);
+            let under = imageops::fast_blur(&under, 2.5);
+            let mut out = imageops::resize(&under, to_w, to_h, FilterType::CatmullRom);
+            for c in out.iter_mut() {
+                *c = (*c as u16 * UNDER / 100) as u8;
+            }
+            let own = part(w, to_h as f64 / h as f64, to_w);
+            let over = imageops::resize(&img, own, to_h, FilterType::CatmullRom);
+            imageops::replace(&mut out, &over, i64::from((to_w - own) / 2), 0);
+            out
+        }
+        Shape::Fill(to_w, to_h) | Shape::Whole(to_w, to_h) => {
+            fill(to_w, to_h, FilterType::CatmullRom)
         }
         Shape::Fit(most_w, most_h) => {
             let k = (most_w as f64 / w as f64).min(most_h as f64 / h as f64);

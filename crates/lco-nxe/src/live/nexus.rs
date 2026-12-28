@@ -3022,22 +3022,15 @@ impl Live {
                 ),
             ],
         ));
-        let adult = self.nexus_adult();
-        let l = vec![
-            ("hide".to_string(), "Hidden".to_string()),
-            ("show".to_string(), "Shown".to_string()),
-        ];
         out.push(self.row(
             "nexus-adult",
-            "choice",
-            "Adult mods",
+            "toggle",
+            "Show adult mods",
             &[
-                ("choices", self.choices(&l)),
-                ("selected", n(if adult { 1.0 } else { 0.0 })),
-                ("text", s(if adult { "Shown" } else { "Hidden" })),
+                ("flag", b(self.nexus_adult())),
                 (
                     "help",
-                    s("Mods the site marks as adult. Hidden unless you choose otherwise."),
+                    s("Mods the site marks as adult. Hidden unless you turn this on."),
                 ),
             ],
         ));
@@ -3071,13 +3064,8 @@ impl Live {
         }
         out
     }
-    pub(super) fn nexus_choose(self: &Rc<Live>, id: &str, i: usize) {
-        if id != "nexus-adult" {
-            return;
-        }
-        let on = i == 1;
+    pub(super) fn nexus_adult_flag(self: &Rc<Live>, on: bool) {
         if self.shared.share_edit(|c| c.nexus_adult = on) {
-            self.show_form();
             if !self.nexus.domain.borrow().is_empty() {
                 self.nexus.asked_list.set(false);
                 self.nexus_list(true);

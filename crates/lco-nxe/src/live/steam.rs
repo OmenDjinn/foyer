@@ -186,12 +186,7 @@ impl Live {
 
     /// The row "Lighter Steam" of the Overlay options page: does a Steam the console starts start lean?
     pub(super) fn lean_row(&self) -> Value {
-        let c = vec![
-            ("off".to_string(), "Off".to_string()),
-            ("on".to_string(), "On".to_string()),
-        ];
         let can = Live::lean_possible();
-        let at = usize::from(can && self.shared.steam_lean());
         let help = if can {
             "When the console starts Steam, Steam keeps up to 350 MB less memory for itself. While you play the \
              difference is small, because its idle memory is moved away then anyway. Games start without it. \
@@ -201,24 +196,22 @@ impl Live {
         };
         self.row(
             "steam-lean",
-            "choice",
+            "toggle",
             "Lighter Steam",
             &[
-                ("choices", self.choices(&c)),
-                ("selected", n(at as f64)),
-                ("text", s(&c[at].1)),
+                ("flag", b(can && self.shared.steam_lean())),
                 ("help", s(help)),
             ],
         )
     }
 
-    /// The answer of [`Live::lean_row`]: Off (0) or On (1).
-    pub(super) fn lean_choose(self: &Rc<Live>, i: usize) {
+    /// [`Live::lean_row`] was switched.
+    pub(super) fn lean_flag(self: &Rc<Live>, on: bool) {
         if !Live::lean_possible() {
-            if i == 1 {
+            if on {
                 self.toast(LEAN_NEEDS_PLUGIN);
             }
-        } else if !self.shared.set_steam_lean(i == 1) {
+        } else if !self.shared.set_steam_lean(on) {
             self.toast("It could not be saved.");
         }
     }

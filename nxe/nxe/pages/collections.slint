@@ -2,6 +2,7 @@
 // tile of the first game of each, how many games), slate 1 the games of the chosen one (as "Recently played"), slate 2 what is
 // known of the chosen game. Menu on a collection: add or remove games, rename, delete. Menu on a game: its own menu.
 // The app keeps the list in Channels.sub; Channels.sub-current is where the edited one stands after a change, -1 when it is gone.
+import { Ask } from "../components/plates.slint";
 import { Channels, Channel, Game, Library, Session, Nav, Lco, Input, Actions } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { Slate } from "../components/slate.slint";
@@ -133,8 +134,8 @@ export component Screen inherits Page {
     function menu-of() {
         if (doors.deaf) { return; }
         root.wake();
-        if (slates.current == 0) { if (root.on-one) { Nav.open-layer("context-menu", root.c.id); } }
-        else if (root.has-game) { Nav.open-layer("context-menu", root.game.key); }
+        if (slates.current == 0) { if (root.on-one) { Ask.at(list.bar-x, list.bar-x + list.bar-w, list.bar-y); Nav.open-layer("context-menu", root.c.id); } }
+        else if (root.has-game) { Ask.at(games.bar-x, games.bar-x + games.bar-w, slates.current == 1 ? games.bar-y : 175.6 * Lco.px); Nav.open-layer("context-menu", root.game.key); }
     }
     function step(d: int, held: bool) { root.wake(); if (slates.current == 0) { list.step(d, held); } else if (slates.current == 1) { games.step(d, held); } }
     left => { root.wake(); slates.turn(-1); }

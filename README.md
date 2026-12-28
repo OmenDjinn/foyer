@@ -21,7 +21,8 @@ Foyer is a full-screen, **controller-first console** for the PC games in your **
 | **Your library** | Reads Lutris's list of games and starts them through Lutris, so your runners, Proton or Wine versions and launch options apply. |
 | **Two looks** | **NXE**: a 3D dashboard with rows of channels, avatar figures, and game pages with details, trailers and collections. **Lumen**: one calm row of tiles over full-screen art, with the page of each game under it. |
 | **Cinema mode** | A game's page with its trailer playing over the whole screen behind it. |
-| **Guide over the game** | Tap the guide button while a game runs to open it. Hold it to go back to the dashboard. Pause or mute the game while you are away, or quit it. |
+| **Your own pictures** | Covers, backgrounds and logos from SteamGridDB, with your own key. Each look keeps its own choice, and Lumen uses square covers. |
+| **Guide over the game** | Tap the guide button while a game runs to open it. Hold it and the game fades out to the dashboard. Pause or mute the game while you are away, or quit it. |
 | **Controllers** | Controller order, button layouts per game and per player, gyro aim and stick calibration, through InputPlumber. |
 | **Clips and screenshots** | Save screenshots and recordings. With background recording switched on (it is off at first), the last minutes of a game are kept, so you can save a clip afterwards. |
 | **Performance** | Launch options for all games or one, graphics modes, frame limits and frame-time recordings with PresentMon, and shader compiling with SCSKiller. |

@@ -418,6 +418,28 @@ fn what_overlay_says_of_a_guide_needs_its_file() {
     assert!(of("guide-file", file).is_empty());
 }
 
+/// 1.50: a theme draws the covers of the games upright or as squares.
+#[test]
+fn the_covers_table_is_checked() {
+    let fx = Fx::new();
+    let of = |id: &str, t: &str| {
+        diags(
+            &fx,
+            &theme(&fx, id, "1.50", &format!("[covers]\n{t}\n"), &[]),
+        )
+        .into_iter()
+        .filter(|d| d.file == "theme.toml")
+        .collect::<Vec<_>>()
+    };
+    for (id, good) in [("squares", "square"), ("upright", "upright")] {
+        let ds = of(id, &format!("shape = \"{good}\""));
+        assert!(ds.is_empty(), "{ds:#?}");
+    }
+    for (id, bad) in [("round", "shape = \"round\""), ("key", "form = \"square\"")] {
+        assert!(!of(id, bad).is_empty(), "{bad} was not noticed");
+    }
+}
+
 /// 1.49: the shape of the wall of captures and how large its pictures are drawn.
 #[test]
 fn the_gallery_table_is_checked() {

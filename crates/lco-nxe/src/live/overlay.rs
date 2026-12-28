@@ -5,7 +5,7 @@
 use super::*;
 use lco_core::guide::{self, GuideRequest, GuideRequestFile, GuideSnapshot, SnapGame, SnapRow};
 use lco_core::guide_params;
-use lco_core::guide_pictures::{Shape, Store};
+use lco_core::guide_pictures::Store;
 use lco_core::guide_sound;
 use lco_core::own_memory::Word;
 use lco_core::pad_combo::{self, PadButton};
@@ -584,6 +584,24 @@ pub(super) fn thumb_file(dir: &Path, key: &str) -> PathBuf {
     dir.join(format!("{safe}.png"))
 }
 
+/// The file the small picture of a game is made of: Lutris' own cover; for a theme with square covers the square one, else the large
+/// upright one, which is shown as a whole then. `folders`: of the square ones, and of the large ones.
+fn thumb_source(
+    own: Option<PathBuf>,
+    g: &lco_core::library::Game,
+    folders: Option<&(PathBuf, PathBuf)>,
+) -> Option<PathBuf> {
+    let Some((squares, large)) = folders else {
+        return own;
+    };
+    crate::heroes::square_file(squares, g.id, &g.slug)
+        .or_else(|| {
+            let mark = data::mark(own.as_deref());
+            crate::heroes::cover_file(large, g.id, &g.slug, &mark)
+        })
+        .or(own)
+}
+
 /// The request the overlay left: read, and deleted so that nobody acts on it twice.
 fn take_request() -> Option<GuideRequest> {
     let path = guide::request_path();
@@ -694,6 +712,7 @@ impl Live {
                         if let Some(h) = me.upgrade()
                             && h.overlay.press.borrow_mut().hold()
                         {
+                            h.home_sound();
                             h.to_console();
                         }
                     });
@@ -704,6 +723,7 @@ impl Live {
                 if self.shared.overlay_on() {
                     self.overlay_open();
                 } else {
+                    self.home_sound();
                     self.to_console();
                 }
             }
@@ -908,14 +928,16 @@ impl Live {
         } else {
             self.halt_note_front();
         }
-        // it shows once the game stands still
-        self.halt_then(|h| h.console_front());
+        // it shows once the game stands still and its picture has gone dark
+        self.leave_game();
+        self.halt_then(|h| h.when_black(|h| h.console_front()));
     }
 
     /// The console's window is raised, and once more if it is still behind a little later.
     fn console_front(self: &Rc<Live>) {
         // back in the game meanwhile (its window was asked for)
         if !self.halt.asked.get() {
+            self.arrival_over();
             return;
         }
         let bring = || {
@@ -936,6 +958,10 @@ impl Live {
                     slint::Timer::single_shot(BACK_RETRY, move || {
                         if let Some(h) = me.upgrade() {
                             h.focus_resync();
+                            // it does not come: the game goes on, and is seen again
+                            if !h.focused.get() {
+                                h.arrival_over();
+                            }
                             h.halt_asked_over();
                         }
                     });
@@ -1044,6 +1070,8 @@ impl Live {
             return;
         }
         self.overlay.page.set(page);
+        // back over the game after all
+        self.arrival_over();
         // said when the button went down; here for the ways without one
         self.overlay_word(Word::Wake);
         let args = self.overlay_args();
@@ -1104,6 +1132,13 @@ impl Live {
                         // 1.49: the card of the song in the guide over a game (its sound comes by itself)
                         post(move |h| {
                             h.song_press(id);
+                        });
+                    } else if guide_sound::is_console_next(&buf[..n]) {
+                        // 1.51: the game goes dark behind the guide, which goes in a moment
+                        post(|h| {
+                            if h.overlay_child() {
+                                h.leave_game();
+                            }
                         });
                     } else if guide_sound::is_layouts_saved(&buf[..n]) {
                         // a game may want other controllers from now on
@@ -1393,6 +1428,10 @@ impl Live {
         if let Some(act) = out.act {
             self.overlay_act(act, out.raise);
         }
+        if !out.raise {
+            // it said the console comes next, and ended otherwise
+            self.arrival_over();
+        }
         if out.raise {
             self.to_console();
         } else if !acted {
@@ -1507,11 +1546,32 @@ impl Live {
         }
     }
 
-    /// Lutris' own cover of a game of the library.
-    pub(super) fn lutris_cover(&self, id: i64) -> Option<PathBuf> {
+    /// Lutris' own cover of a game of the library, and the mark the names of its other covers have.
+    pub(super) fn own_cover(&self, id: i64) -> Cover {
         let l = self.overlay.games.borrow();
-        let g = l.iter().find(|g| g.id == id)?;
-        lco_core::media::Media::new(self.paths.clone()).cover(g)
+        let g = l.iter().find(|g| g.id == id);
+        let file = g.and_then(|g| lco_core::media::Media::new(self.paths.clone()).cover(g));
+        Cover {
+            mark: data::mark(file.as_deref()),
+            file,
+        }
+    }
+
+    /// The folder of the games' small pictures: those of a theme with square covers are other ones.
+    fn thumbs_dir(&self) -> PathBuf {
+        let d = guide::thumbs_dir();
+        if self.square_covers() {
+            d.join("squares")
+        } else {
+            d
+        }
+    }
+
+    /// The pictures of a game were changed: its small one is made anew, whatever its cover is now.
+    pub(super) fn thumb_forget(&self, id: i64) {
+        if !self.trial {
+            let _ = std::fs::remove_file(thumb_file(&self.thumbs_dir(), &id.to_string()));
+        }
     }
 
     /// The snapshot as the guide of the overlay needs it now.
@@ -1533,7 +1593,7 @@ impl Live {
         if let (true, Some(r)) = (self.theme_id.is_some(), &facts.running) {
             running_first(&mut recent, &refs, &r.id);
         }
-        let dir = guide::thumbs_dir();
+        let dir = self.thumbs_dir();
         let game = |i: usize| {
             let g = &refs[i];
             let t = thumb_file(&dir, &g.key);
@@ -1684,6 +1744,13 @@ impl Live {
             })
             .collect();
         let (fav, recent) = snap_picks(&refs);
+        if self.square_covers() && self.cards_on() {
+            // the cards of the guide are upright: they need the other covers of these few
+            let cards = recent.iter().take(lco_core::guide_cards::GAMES_MOST);
+            for id in cards.map(|i| rows[*i].id).chain(running_id) {
+                self.upright_wanted(id, false);
+            }
+        }
         let games = self.overlay.games.borrow();
         let mut jobs: Vec<(String, lco_core::library::Game)> = vec![];
         if let Some(g) = running_id.and_then(|id| games.iter().find(|g| g.id == id)) {
@@ -1705,18 +1772,23 @@ impl Live {
         let news = self.cards_ask();
         // and the pictures as large as the theme's guide draws them
         let sizes = self.guide_sizes();
+        let dir = self.thumbs_dir();
+        let squares = self
+            .squares_dir
+            .clone()
+            .map(|d| (d, self.covers_dir.clone()));
         let spawned = std::thread::Builder::new()
             .name("lco-guide-thumbs".into())
             .spawn(move || {
                 let media = lco_core::media::Media::new(paths);
-                let dir = guide::thumbs_dir();
+                let _ = std::fs::create_dir_all(&dir);
                 let store = Store::default();
                 let fit = |file: &Path, runs: bool| {
-                    for (w, h) in [sizes.tile, sizes.ask.filter(|_| runs)]
+                    for size in [sizes.tile, sizes.ask.filter(|_| runs)]
                         .into_iter()
                         .flatten()
                     {
-                        let _ = store.make(file, Shape::Fill(w, h));
+                        let _ = store.make(file, sizes.game(size));
                     }
                 };
                 let mut made = 0;
@@ -1734,13 +1806,13 @@ impl Live {
                     }
                 }
                 for (key, g) in jobs {
-                    if let Some(src) = media.cover(&g) {
+                    if let Some(src) = thumb_source(media.cover(&g), &g, squares.as_ref()) {
                         let file = thumb_file(&dir, &key);
                         made += usize::from(make_thumb(&src, &file));
                         fit(&file, running_id == Some(g.id));
                         // the large one is made of the cover itself: the small copy may be smaller than it
-                        if let Some((w, h)) = sizes.cover {
-                            let _ = store.make_from(&file, &src, Shape::Fill(w, h));
+                        if let Some(size) = sizes.cover {
+                            let _ = store.make_from(&file, &src, sizes.game(size));
                         }
                     }
                 }
@@ -1792,6 +1864,7 @@ impl Live {
     /// [`Live::raise_game_then`] for the game `key` names (see [`pick_running`]).
     pub(super) fn raise_game_for(self: &Rc<Live>, key: Option<&str>, then: Option<fn(&Rc<Live>)>) {
         self.halt.asked.set(false);
+        self.arrival_over();
         self.halt_sync();
         let (pids, appid) = match pick_running(&self.running.borrow(), key) {
             Some(g) => (
@@ -1915,11 +1988,6 @@ impl Live {
 
     /// The overlay itself: off by the setting, or because the desktop cannot draw it.
     fn in_game_row(&self) -> Value {
-        let c = vec![
-            ("off".to_string(), "Off".to_string()),
-            ("on".to_string(), "On".to_string()),
-        ];
-        let at = usize::from(self.shared.overlay_on());
         let help = match self.shared.overlay_cannot() {
             Some(why) => format!("{why}, so the overlay is off."),
             None => "The guide drawn over a game, opened with the overlay button. Off also stops radial menus, \
@@ -1928,26 +1996,21 @@ impl Live {
         };
         self.row(
             "in-game-overlay",
-            "choice",
+            "toggle",
             "In-game overlay",
-            &[
-                ("choices", self.choices(&c)),
-                ("selected", n(at as f64)),
-                ("text", s(&c[at].1)),
-                ("help", s(&help)),
-            ],
+            &[("flag", b(self.shared.overlay_on())), ("help", s(&help))],
         )
     }
 
-    pub(super) fn in_game_choose(self: &Rc<Live>, i: usize) {
+    pub(super) fn in_game_flag(self: &Rc<Live>, on: bool) {
         if let Some(why) = self.shared.overlay_cannot() {
-            if i == 1 {
+            if on {
                 self.toast(&format!("{why}, so the overlay is off."));
             }
             return;
         }
         let was = self.shared.overlay_on();
-        if !self.shared.set_in_game_overlay(i == 1) {
+        if !self.shared.set_in_game_overlay(on) {
             self.toast("It could not be saved.");
         } else if self.shared.overlay_on() != was {
             self.overlay_changed();

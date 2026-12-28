@@ -30,6 +30,10 @@ fn files(d: &std::path::Path) -> Files {
 fn ids(l: &[Spec]) -> Vec<&str> {
     l.iter().map(|x| x.id.as_str()).collect()
 }
+/// a row by its name: its place is the order's matter
+fn row<'a>(l: &'a [Spec], id: &str) -> &'a Spec {
+    l.iter().find(|x| x.id == id).unwrap()
+}
 
 #[test]
 fn the_list_has_a_row_per_pad_and_the_way_it_is_connected() {
@@ -145,10 +149,10 @@ fn the_detail_rows_and_a_pad_that_cannot_rumble() {
             "pad-ping",
             "pad-rumble",
             "pad-adv-heading",
-            "pad-nintendo",
-            "pad-glyphs",
             "pad-test",
-            "pad-calib"
+            "pad-calib",
+            "pad-nintendo",
+            "pad-glyphs"
         ]
     );
     assert!(l[1].enabled && l[2].enabled && l[2].flag);
@@ -210,19 +214,20 @@ fn the_advanced_rows_read_the_saved_choices() {
         [
             "pads-idle",
             "pads-ps",
+            "pads-chords",
             "pads-joycon",
             "pads-exit",
-            "pads-chords-on",
-            "pads-chords"
+            "pads-chords-on"
         ]
     );
     // nothing chosen: 15 minutes, PlayStation off, chords on
     assert_eq!(l[0].text, "15 minutes");
     assert_eq!(l[1].text, "Off");
-    assert!(l[4].flag && !l[3].flag);
+    assert!(row(&l, "pads-chords-on").flag && !row(&l, "pads-exit").flag);
     // the plain InputPlumber and no Joy-Con files: those rows are greyed out and say why
     assert!(!l[0].enabled && l[0].help.contains("updated InputPlumber"));
-    assert!(!l[2].enabled && l[2].help == "Not installed");
+    let joycon = row(&l, "pads-joycon");
+    assert!(!joycon.enabled && joycon.help == "Not installed");
     assert!(l[0].choices.len() == 8 && l[0].choices[0].1 == "Never");
     e.devnodes = true;
     e.joycon.installed = true;
@@ -231,12 +236,12 @@ fn the_advanced_rows_read_the_saved_choices() {
     e.saved.off_on_exit = true;
     e.saved.chords_enabled = Some(false);
     let l = rows("pads-adv", &e, "");
-    assert!(l[0].enabled && l[2].enabled);
+    assert!(l[0].enabled && row(&l, "pads-joycon").enabled);
     assert_eq!(l[0].text, "Never");
     assert_eq!(l[1].text, "DualSense Edge");
-    assert!(l[3].flag && !l[4].flag);
+    assert!(row(&l, "pads-exit").flag && !row(&l, "pads-chords-on").flag);
     // chords off: the chord page does not open and its rows are greyed out
-    assert!(!l[5].enabled);
+    assert!(!row(&l, "pads-chords").enabled);
     assert_eq!(press("pads-adv", &e, "", "pads-chords"), Do::Nothing);
     assert!(rows("pads-chords", &e, "").iter().all(|x| !x.enabled));
 }
@@ -460,7 +465,7 @@ fn the_nintendo_layout_goes_to_the_layouts_file() {
     assert!(lay.global.opts_for(&key).unwrap().nintendo);
     // and the page reads it from there
     let e = read(&f, Saved::default(), &lay, joycon::State::default());
-    assert!(rows("pad-detail", &e, &key)[4].flag);
+    assert!(row(&rows("pad-detail", &e, &key), "pad-nintendo").flag);
     // off again: no entry is left
     apply(
         &f,
@@ -613,7 +618,7 @@ fn the_page_shows_a_change_before_it_is_done() {
     preview(&mut e, &Change::Ps("ds5".into()));
     let l = rows("pad-detail", &e, &key);
     assert_eq!(l[0].text, "Mine");
-    assert!(l[4].flag && l[5].flag);
+    assert!(row(&l, "pad-nintendo").flag && row(&l, "pad-glyphs").flag);
     assert_eq!(e.saved.idle_minutes, Some(45));
     assert_eq!(e.saved.ps_global.as_deref(), Some("ds5"));
     preview(

@@ -153,7 +153,9 @@ fn an_opened_card_has_the_wide_picture_of_its_game() {
         let g = g.iter().find(|g| g.key == "2").unwrap();
         (g.id, g.slug.clone())
     };
-    let hero = r.path("heroes").join(format!("{id}-{slug}.jpg"));
+    let hero = r
+        .path("themes/theme/heroes")
+        .join(format!("{id}-{slug}.jpg"));
     std::fs::create_dir_all(hero.parent().unwrap()).unwrap();
     image::RgbImage::new(900, 200).save(&hero).unwrap();
     l.remake();

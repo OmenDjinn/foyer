@@ -41,7 +41,7 @@ impl Notices {
             book: Book::default(),
             when: Vec::new(),
             stale: true,
-            size: pics.sizes.notice.map(|(w, h)| Shape::Fill(w, h)),
+            size: pics.sizes.notice.map(|n| pics.sizes.game(n)),
             art: Art::new(pics),
         };
         n.read();

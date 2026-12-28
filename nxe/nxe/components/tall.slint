@@ -1,5 +1,5 @@
 // The big panel with rows of 45 and, where there are some, tabs inside its top: the one in front is
-// wide and has its name, the others have their sign. `TallMenu` is a menu of actions on it, `Chooser` a list of the app to choose from.
+// wide and has its name, the others have their sign. `Chooser` is a list of the app to choose from.
 import { Nav, Lco, ActionItem, Picker, Choice } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { BigOverlay, OverRows } from "overlay.slint";
@@ -89,47 +89,6 @@ export component Tall inherits BigOverlay {
     }
     TextGuide { x: 234 * Lco.px; baseline: 591 * Lco.px; cap: 14.2 * Lco.px; spacing: 0.03; color: #8d99a6; text: root.note; width: Math.min(self.text-width, 740 * Lco.px); }
     @children
-}
-
-/// A list of actions on the tall page.
-export component TallMenu inherits Page {
-    in property <string> title;
-    in property <[ActionItem]> items;
-    callback invoked(string);
-    out property <bool> there: tall.there;
-    // what is drawn while it closes: the app may already have other rows
-    property <[ActionItem]> rows;
-    property <string> head;
-    property <string> seen;
-    property <[ActionItem]> new-items: root.items;
-    property <string> new-title: root.title;
-    changed new-items => { if (root.on-top) { root.rows = root.items; } }
-    // another title while it shows is another list (a game's modes, then the ones to remove): the cursor starts at its top
-    changed new-title => { if (root.on-top) { root.head = root.title; root.seen = root.title; tall.jump(0); } }
-    function take() { if (tall.current < root.rows.length && root.rows[tall.current].enabled) { tall.choose(); root.invoked(root.rows[tall.current].id); } }
-    zone: "menu";
-    tall := Tall {
-        open: root.on-top;
-        head: root.head; count: root.rows.length;
-        row-of(i) => { return { text: root.rows[i].label, value: root.rows[i].hint, off: !root.rows[i].enabled, icon: root.rows[i].checked ? "check" : root.rows[i].icon }; }
-        moved => { Lco.sound("list-click"); }
-        chosen => { root.take(); }
-        pressed-outside => { Nav.close-layer(); }
-    }
-    focused => {
-        root.rows = root.items; root.head = root.title;
-        if (tall.opens() || root.seen != root.title) { tall.jump(0); }
-        root.seen = root.title;
-        tall.stay();
-    }
-    up => { tall.step(-1, root.repeating); }
-    down => { tall.step(1, root.repeating); }
-    own-shoulder: true;
-    shoulder(d) => { tall.page(d); }
-    trigger(d) => { tall.end(d > 0); }
-    wheel(d) => { tall.step(d, true); }
-    activate => { root.take(); }
-    options => { Nav.close-layer(); }
 }
 
 /// A list of the app to choose from (Picker), one row or several: the sign of a row at the left, what it is or how many games at the right.

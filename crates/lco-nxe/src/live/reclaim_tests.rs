@@ -12,7 +12,7 @@ fn the_hooks_are_in_place() {
     assert!(live.contains("self.reclaim_tick();"), "watch runs it");
     let forms = include_str!("forms.rs");
     assert!(
-        forms.contains(r#""overlay" if id == "steam-memory" => self.reclaim_choose(i),"#),
+        forms.contains(r#""steam-memory" => self.reclaim_flag(v == "true"),"#),
         "the row's answer reaches it"
     );
     let overlay = include_str!("overlay.rs");
@@ -23,7 +23,7 @@ fn the_hooks_are_in_place() {
     // the lean start of Steam is its neighbour on the page, and the console's start of Steam asks it
     assert!(
         overlay.contains("self.lean_row()")
-            && forms.contains(r#""overlay" if id == "steam-lean" => self.lean_choose(i),"#)
+            && forms.contains(r#""steam-lean" => self.lean_flag(v == "true"),"#)
     );
     let steam = include_str!("steam.rs");
     assert!(

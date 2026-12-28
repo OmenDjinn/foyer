@@ -901,12 +901,13 @@ fn the_mock_sets_every_member_of_nav_and_lco() {
     assert_eq!(text(get(&s, "Nav", "layer-params")), "lay");
     push_lco_words(&mut h, &m.lco_words());
     all_set(&s, "Lco", LCO_MEMBERS);
-    assert_eq!(LCO_MEMBERS.len(), 10);
+    assert_eq!(LCO_MEMBERS.len(), 11);
     assert_eq!(num(get(&s, "Lco", "screen-w")), 1920.0);
     assert_eq!(num(get(&s, "Lco", "design-width")), 1920.0);
     assert_eq!(text(get(&s, "Lco", "app-version")), "1.2.3");
     assert_eq!(rows(get(&s, "Lco", "features")).len(), 2);
     assert!(flag(get(&s, "Lco", "starting")) && flag(get(&s, "Lco", "returning")));
+    assert_eq!(text(get(&s, "Lco", "arriving")), "in");
 }
 
 #[test]

@@ -44,7 +44,8 @@ import { Screen as SplashScreen } from "screens/splash.slint";
 import { Screen as MainMenuScreen } from "screens/main-menu.slint";
 import { Screen as ContextMenuScreen } from "screens/context-menu.slint";
 import { Screen as SubmenuScreen } from "screens/submenu.slint";
-import { Screen as AddToCategoryScreen } from "screens/add-to-category.slint";
+import { Screen as AddToCategoryScreen, Plates as AddToCategoryPlates } from "screens/add-to-category.slint";
+import { Ask } from "components/plates.slint";
 import { Screen as PowerScreen } from "screens/power.slint";
 import { Screen as PickerScreen } from "screens/picker.slint";
 import { Screen as OskScreen } from "screens/osk.slint";
@@ -119,7 +120,8 @@ export component Theme inherits Window {
     changed ambient-t => { Clock.t = root.ambient-t; }
     changed ambient-s => { Clock.strength = root.ambient-s; }
 
-    // ---- the prompts of the page stay while a layer is open
+    // ---- the prompts of the page stay while a layer is open; the plates of a game's options have no line of their own: theirs stands there
+    property <bool> plates: Ask.front;
     property <[Hint]> hints: Input.hints;
     property <[Hint]> page-hints;
     property <string> here: Nav.route + "/" + Nav.page;
@@ -127,7 +129,7 @@ export component Theme inherits Window {
     property <string> hints-way;
     changed hints => {
         // a launch takes the line into the dark as it stands
-        if (Nav.layer == "none" && Nav.route != "splash") {
+        if ((Nav.layer == "none" || Ask.front) && Nav.route != "splash") {
             root.hints-way = root.hints-of == root.here ? "" : Nav.action == "push" ? "push" : "pop";
             root.hints-of = root.here;
             root.page-hints = root.hints;
@@ -217,6 +219,10 @@ export component Theme inherits Window {
     if root.full && ((Nav.route == "home" && Nav.page == "mods") || (Nav.leaving == "home" && Nav.leaving-page == "mods")) : ModsPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "nexus") || (Nav.leaving == "home" && Nav.leaving-page == "nexus")) : NexusPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "gallery") || (Nav.leaving == "home" && Nav.leaving-page == "gallery")) : GalleryPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    // behind the plates of a game's options the page is a little darker, but for its line of keys
+    property <float> shade: !root.plates ? 0 : Ask.by ? 0.38 : 0.6;
+    animate shade { duration: Motion.dur(root.plates ? 160 : 100); easing: ease-out; }
+    if root.full && root.shade > 0 : Rectangle { width: root.width; height: root.height; background: #04080c.with-alpha(root.shade); }
     if root.full && root.launch-t < 44 && !Test.faces && !Test.bare : Prompts { width: root.width; y: Look.oy; height: 720 * Lco.px; hints: root.page-hints; way: root.hints-way; channel: root.channels; strength: root.prompts; }
     if root.full : Fade { width: root.width; height: root.height; light: root.light; }
     if root.full && root.splash : SplashScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
@@ -225,6 +231,7 @@ export component Theme inherits Window {
     if root.full : ContextMenuScreen { visible: Nav.layer == "context-menu" || self.there; width: root.width; height: root.height; }
     if root.full : SubmenuScreen { visible: Nav.layer == "submenu" || self.there; width: root.width; height: root.height; }
     if root.full : AddToCategoryScreen { visible: Nav.layer == "add-to-category" || self.there; width: root.width; height: root.height; }
+    if root.full : AddToCategoryPlates { visible: self.there; width: root.width; height: root.height; }
     if root.full : PowerScreen { visible: Nav.layer == "power" || self.there; width: root.width; height: root.height; }
     if root.full : LogoScreen { visible: Nav.layer == "logo" || self.there; width: root.width; height: root.height; }
     if root.full : PickerScreen { visible: Nav.layer == "picker" || self.there; width: root.width; height: root.height; }

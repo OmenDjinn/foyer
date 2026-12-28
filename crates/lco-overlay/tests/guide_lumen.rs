@@ -288,11 +288,11 @@ fn a_picture_stands_as_it_was_made() {
             "the wide picture at {w}x{h}"
         );
         press(&mut p, "back");
-        // the question: the game's picture, 148 x 148
+        // the question: the game's picture, 148 x 148, with all of its upright cover on it (`[covers] shape`)
         p.quit_confirm();
         let f = seen(&mut p, &format!("question-{w}x{h}"), tmp.path());
         let g = p.ask_geometry();
-        let small = draw(&cover, Shape::Fill(px(148.0), px(148.0))).unwrap();
+        let small = draw(&cover, Shape::Whole(px(148.0), px(148.0))).unwrap();
         assert!(
             stands(
                 &f,

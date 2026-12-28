@@ -41,7 +41,7 @@ fn member_snapshots() {
     }
     out.push_str("];\n");
     // a snapshot that does not exist yet starts a rebuild when it appears
-    for m in 0..=49 {
+    for m in 0..=51 {
         let dir = if m == 0 {
             "1".to_string()
         } else {

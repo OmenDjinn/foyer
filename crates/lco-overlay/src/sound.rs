@@ -37,6 +37,13 @@ pub fn layouts_saved() {
     }
 }
 
+/// Tells the console that it comes next: it lets the game's picture go dark behind this overlay (1.51).
+pub fn console_next() {
+    if let Some(Some(s)) = SENDER.get() {
+        let _ = s.send_console_next();
+    }
+}
+
 /// Tells the console what the user did with the list of notices, or what there is for it (1.49).
 pub fn ask(a: &lco_core::notices::Ask) {
     if let Some(Some(s)) = SENDER.get()

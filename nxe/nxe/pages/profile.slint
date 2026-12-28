@@ -1,5 +1,6 @@
 // The profile page: slate 0 has the header box and five rows, slate 1 the games that were played last,
 // each with a bar of its time, slate 2 the favourites as tiles, and then one slate for each of those games. The figure stands at the right.
+import { Ask } from "../components/plates.slint";
 import { Avatar, Profile, Game, Library, Nav, Lco, Input } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { Figure } from "@lco/figure.slint";
@@ -112,12 +113,14 @@ component Favourites inherits Rectangle {
         root.current = to; root.land(); return true;
     }
     x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+    out property <length> tile-x: (122 + 100 * Math.mod(root.current, 4)) * Lco.px;
+    out property <length> tile-y: (257.5 + 100 * (Math.floor(root.current / 4) - root.top)) * Lco.px;
     changed count => { root.land(); }
     GameTitle { text: Lco.tr("Favourites"); }
     if root.count > 0 : GameBars { game: Library.favourites[root.current]; front: root.active; }
     if root.count > 0 : Rectangle {
         visible: root.active;
-        x: (122 + 100 * Math.mod(root.current, 4)) * Lco.px; y: (257.5 + 100 * (Math.floor(root.current / 4) - root.top)) * Lco.px; width: 91 * Lco.px; height: 89 * Lco.px;
+        x: root.tile-x; y: root.tile-y; width: 91 * Lco.px; height: 89 * Lco.px;
         border-radius: 3 * Lco.px; background: Faces.bar; opacity: root.bar-strength;
     }
     for k in Math.min(12, Math.max(0, root.count - 4 * root.top)) : Rectangle {
@@ -240,7 +243,7 @@ export component Screen inherits Page {
     trigger(d) => { if (slates.current == 0) { rows.end(d > 0); } }
     activate => { root.act(); }
     options => {
-        if (slates.current == 2 && Library.favourites.length > 0) { Nav.open-layer("context-menu", Library.favourites[favourites.current].key); }
-        else if (slates.current > 2) { Nav.open-layer("context-menu", Library.recent[slates.current - 3].key); }
+        if (slates.current == 2 && Library.favourites.length > 0) { Ask.at(favourites.tile-x, favourites.tile-x + 91 * Lco.px, favourites.tile-y); Nav.open-layer("context-menu", Library.favourites[favourites.current].key); }
+        else if (slates.current > 2) { Ask.at(117.3 * Lco.px, 535.1 * Lco.px, 175.6 * Lco.px); Nav.open-layer("context-menu", Library.recent[slates.current - 3].key); }
     }
 }

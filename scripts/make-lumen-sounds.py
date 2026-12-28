@@ -37,6 +37,7 @@ TABLE = {
     "open":         (430,  -15.5, 60,  -29.0),
     "launch":       (1150, -8,    420, -18.5),
     "favourite":    (300,  -15,   60,  -26.4),
+    "home":         (980,  -9.5,  340, -19.3),
     "error":        (300,  -13,   70,  -24.1),
     "toast":        (880,  -13,   200, -23.7),
     "capture":      (260,  -13.5, 60,  -28.7),
@@ -225,6 +226,14 @@ def launch(n, rng):
     return room(rng, x, 0.22, 0.70)
 
 
+def home(n, rng):
+    """From a game to Home: the way back, and under it a low chord that opens while the picture comes and leaves to all sides."""
+    x = chosen(n, (("G3", 0.26), ("D3", 0.42)), (("B4", 0.38), ("D5", 0.32)), 0.150, 0.128, 0.090, 0.290, 1.5)
+    for name, gain, attack, turn in (("D3", 0.30, 0.28, 0.5), ("A3", 0.24, 0.32, -0.7), ("D4", 0.17, 0.36, 0.9), ("F#4", 0.09, 0.40, -1.1)):
+        add(x, 0.100, tone(n, name, attack, 0.17, hold=0.05, turn=turn), gain)
+    return room(rng, x, 0.20, 0.65)
+
+
 def favourite(n, rng):
     x = step(n, "A4", "A5", soft=0.14)
     add(x, 0.095, step(n, "D5", "D6", soft=0.10), 0.95)
@@ -304,7 +313,7 @@ def boot(n, rng):
 SOUNDS = {
     "move": move, "row-step": move, "channel": move, "list-click": move, "scroll": move, "tab": tab, "bump": bump, "key": key,
     "accept": accept, "accept-layer": accept_layer, "page-in": accept, "back": back, "back-layer": back_layer, "close": back,
-    "open": open_, "launch": launch, "favourite": favourite, "error": error, "toast": toast, "capture": capture,
+    "open": open_, "launch": launch, "home": home, "favourite": favourite, "error": error, "toast": toast, "capture": capture,
     "award": award, "boot": boot,
 }
 

@@ -393,7 +393,7 @@ fn the_plain_encoder_is_forgotten_with_the_game() {
 #[test]
 fn a_captures_row_restarts_only_through_the_want_comparison() {
     let src = include_str!("share.rs");
-    let at = src.find("fn captures_choose").unwrap();
+    let at = src.find("fn captures_set(").unwrap();
     let end = src[at..]
         .find(
             "

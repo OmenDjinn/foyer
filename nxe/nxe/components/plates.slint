@@ -1,0 +1,234 @@
+// The options of a thing: small plates beside it, the page behind them stays in sight. A plate for each group of rows; a row that holds more
+// (More options, Add to collection, Save backups ...) opens a second plate beside the first, in line with that row. Where there is nothing
+// to stand beside, or a page has not said where it is, the plate stands in the middle with its name over it.
+import { ActionItem, Lco, Motion, Nav } from "@lco/api.slint";
+import { OverBar, Arrow, Stand } from "overlay.slint";
+import { TextGuide } from "text.slint";
+import { Icons } from "icons.slint";
+import { Look, Mouse } from "look.slint";
+import { ListRow } from "list.slint";
+
+/// What the plates and the page behind them know of each other. All places are pixels of the window.
+export global Ask {
+    /// the left and the right edge of what the menu is about, and how high the menu begins; -1px = nobody said it: it stands in the middle
+    in-out property <length> x0: -1px;
+    in-out property <length> x1: -1px;
+    in-out property <length> y: -1px;
+    /// a page says it right before it opens the menu; `y` from the top of the page
+    public function at(x0: length, x1: length, y: length) { self.x0 = x0; self.x1 = x1; self.y = Look.oy + y; }
+    public function nowhere() { self.x0 = -1px; self.x1 = -1px; self.y = -1px; }
+    /// the menu itself is up, in front or under what one of its rows opened
+    in-out property <bool> up: false;
+    /// where the first plate stands and the row of it that the second one belongs to
+    in-out property <length> first-x: 0px;
+    in-out property <length> first-w: 0px;
+    in-out property <length> row-y: 0px;
+    /// the plate in front stands beside something: the page behind it goes less dark than behind one in the middle
+    in-out property <bool> by: false;
+    /// the list of collections, opened from a game's menu: a second plate. From anywhere else it is the tall page (it has other lists too)
+    out property <bool> chooses: root.up && Nav.layer == "add-to-category" && Nav.layer-params != "";
+    /// plates are in front: the root darkens the page under its line of keys, which says what the plates' keys do (theme.slint)
+    out property <bool> front: Nav.layer == "context-menu" || Nav.layer == "submenu" || root.chooses;
+}
+
+/// One menu of plates: `ListRow`s, those of one group (`group-of`) on one plate. With more rows than there is room for it is a single plate that scrolls.
+export component PlateBox inherits Rectangle {
+    in property <int> count;
+    pure callback row-of(int) -> ListRow;
+    pure callback group-of(int) -> string;
+    in-out property <int> current: 0;
+    /// it has the keys
+    in property <bool> on: true;
+    /// the row whose second plate is open: it stays lit while the keys are there, the other rows step back
+    in property <bool> open: false;
+    /// rows have their signs at the left
+    in property <bool> signs: false;
+    /// what it says where it has no rows
+    in property <string> empty;
+    /// a line over the rows: what they are, where the row they belong to does not say it
+    in property <string> head;
+    /// that line is the name of the thing itself (a plate in the middle): larger, with a rule under it
+    in property <bool> named: false;
+    /// false: nothing of it is made (a closed layer)
+    in property <bool> shown: true;
+    in property <length> least: 284 * Lco.px;
+    in property <length> most: 640 * Lco.px;
+    /// as many rows as there may be in sight
+    in property <int> fit: 14;
+    callback moved();
+    callback chosen();
+    out property <length> pitch: 38 * Lco.px;
+    out property <length> pad: 4 * Lco.px;
+    property <length> gap: 7 * Lco.px;
+    property <length> ink-x: (root.signs ? 46 : 16) * Lco.px;
+    /// all of it, and as wide as its longest row needs
+    out property <length> wide: Math.clamp(need.preferred-width, root.least, root.most);
+    out property <length> tall: root.rows * root.pitch + root.plates * 2 * root.pad + (root.plates - 1) * root.gap + root.head-h;
+    /// the top of the row in front, from the top of all
+    out property <length> at: root.y-of(root.current);
+    property <length> head-h: root.head == "" ? 0px : root.named ? 41 * Lco.px : 27 * Lco.px;
+    property <int> rows: Math.max(1, Math.min(root.fit, root.count));
+    property <bool> slides: root.count > root.fit;
+    property <int> top: 0;
+
+    need := VerticalLayout {
+        visible: false;
+        for i in root.shown ? root.count : 0 : Rectangle {
+            property <ListRow> d: root.row-of(i);
+            // (a little to spare, or the longest one is cut)
+            width: root.ink-x + label.text-width + (self.d.opens > 0 ? 44 * Lco.px : said.text != "" ? said.text-width + 34 * Lco.px : 18 * Lco.px) + (root.slides ? 14 * Lco.px : 0px);
+            label := TextGuide { cap: 13.8 * Lco.px; spacing: 0.03; text: parent.d.text; }
+            said := TextGuide { cap: 11.2 * Lco.px; spacing: 0.02; text: parent.d.value; }
+        }
+        if root.shown && root.count == 0 : Rectangle { width: 34 * Lco.px + none.text-width; none := TextGuide { cap: 13.8 * Lco.px; spacing: 0.03; text: root.empty; } }
+        if root.shown && root.head != "" : Rectangle { width: 34 * Lco.px + over.text-width; over := TextGuide { cap: root.named ? 14.6 * Lco.px : 11.6 * Lco.px; spacing: 0.02; text: root.head; } }
+    }
+
+    // ---- the plates: the first row of each one but the first. A menu has five at the most, and a plate no more rows than `fit`
+    pure function parts(i: int) -> bool { return i >= root.count || (!root.slides && i > 0 && root.group-of(i) != root.group-of(i - 1)); }
+    pure function next(i: int) -> int {
+        return i >= root.count || root.parts(i + 1) ? i + 1 : root.parts(i + 2) ? i + 2 : root.parts(i + 3) ? i + 3 : root.parts(i + 4) ? i + 4 : root.parts(i + 5) ? i + 5
+            : root.parts(i + 6) ? i + 6 : root.parts(i + 7) ? i + 7 : root.parts(i + 8) ? i + 8 : root.parts(i + 9) ? i + 9 : root.parts(i + 10) ? i + 10
+            : root.parts(i + 11) ? i + 11 : root.parts(i + 12) ? i + 12 : root.parts(i + 13) ? i + 13 : i + 14;
+    }
+    property <int> b1: root.slides || root.count == 0 ? 99999 : root.next(0);
+    property <int> b2: root.b1 >= root.count ? 99999 : root.next(root.b1);
+    property <int> b3: root.b2 >= root.count ? 99999 : root.next(root.b2);
+    property <int> b4: root.b3 >= root.count ? 99999 : root.next(root.b3);
+    pure function plate-of(i: int) -> int { return (i >= root.b1 ? 1 : 0) + (i >= root.b2 ? 1 : 0) + (i >= root.b3 ? 1 : 0) + (i >= root.b4 ? 1 : 0); }
+    pure function begins(k: int) -> int { return k == 0 ? 0 : k == 1 ? root.b1 : k == 2 ? root.b2 : k == 3 ? root.b3 : root.b4; }
+    pure function ends(k: int) -> int { return root.slides ? root.fit : Math.min(Math.max(1, root.count), k == 0 ? root.b1 : k == 1 ? root.b2 : k == 2 ? root.b3 : k == 3 ? root.b4 : 99999); }
+    property <int> plates: root.count == 0 ? 1 : root.plate-of(root.count - 1) + 1;
+    pure function y-of(i: int) -> length { return root.head-h + root.pad + (i - root.top) * root.pitch + root.plate-of(i) * (2 * root.pad + root.gap); }
+
+    // ---- the cursor
+    function settle() {
+        if (root.current < root.top) { root.top = root.current; }
+        if (root.current > root.top + root.fit - 1) { root.top = root.current - root.fit + 1; }
+        root.top = Math.clamp(root.top, 0, Math.max(0, root.count - root.fit));
+    }
+    /// be there without a move
+    public function jump(i: int) { root.current = Math.clamp(i, 0, Math.max(0, root.count - 1)); root.settle(); bar.land(); }
+    function go(i: int) -> bool {
+        if (i < 0 || i >= root.count || i == root.current) { return false; }
+        root.current = i; root.settle(); bar.land(); root.moved(); return true;
+    }
+    /// one row; down goes round to the first one when the key is pressed anew, up stops
+    public function step(d: int, repeating: bool) -> bool {
+        if (d > 0 && !repeating && root.current + d >= root.count) { return root.go(0); }
+        return root.go(root.current + d);
+    }
+    public function page(d: int) -> bool { return root.go(Math.clamp(root.current + d * Math.max(1, root.rows - 1), 0, Math.max(0, root.count - 1))); }
+    public function end(last: bool) -> bool { return root.go(last ? root.count - 1 : 0); }
+    changed count => { root.current = Math.clamp(root.current, 0, Math.max(0, root.count - 1)); root.settle(); }
+
+    width: root.wide;
+    height: root.tall;
+    for k in root.shown ? root.plates : 0 : Rectangle {
+        property <length> more: k == 0 ? root.head-h : 0px;
+        y: root.y-of(root.top + root.begins(k)) - root.pad - self.more;
+        height: (root.ends(k) - root.begins(k)) * root.pitch + 2 * root.pad + self.more;
+        // a soft shadow, a thin dark line around it and a light one along its top
+        Rectangle { x: 1 * Lco.px; y: 5 * Lco.px; width: parent.width - 2 * Lco.px; height: parent.height; border-radius: 6 * Lco.px; drop-shadow-blur: 20 * Lco.px; drop-shadow-offset-y: 5 * Lco.px; drop-shadow-color: #00000099; background: #00000060; }
+        Rectangle { x: -1 * Lco.px; y: -1 * Lco.px; width: parent.width + 2 * Lco.px; height: parent.height + 2 * Lco.px; border-radius: 6 * Lco.px; background: #0b1117c0; }
+        Rectangle { border-radius: 5 * Lco.px; background: @linear-gradient(180deg, #46565f 0%, #37454f 45%, #2b3641 100%); }
+        Rectangle { x: 4 * Lco.px; width: parent.width - 8 * Lco.px; y: 0px; height: 1 * Lco.px; background: #ffffff2e; }
+        // a press on it is no press beside it
+        TouchArea { }
+    }
+    bar := OverBar {
+        visible: root.on && root.count > 0;
+        x: root.pad; y: root.at; width: root.width - 2 * root.pad; height: root.pitch;
+        off: root.count > 0 && root.row-of(root.current).off;
+    }
+    // the row whose plate is open beside this one
+    if root.open && !root.on && root.count > 0 : Rectangle {
+        x: root.pad; y: root.at; width: root.width - 2 * root.pad; height: root.pitch; border-radius: 3 * Lco.px; clip: true;
+        background: @linear-gradient(180deg, #ffffff2a 0%, #ffffff12 100%);
+        Rectangle { x: 0px; width: 3 * Lco.px; background: #8cc63a; }
+    }
+    if root.shown && root.head != "" : TextGuide { x: 16 * Lco.px; baseline: (root.named ? 28.5 : 22) * Lco.px; cap: (root.named ? 14.6 : 11.6) * Lco.px; spacing: 0.02; color: root.named ? #f2f6f8 : #a9b6bf; text: root.head; width: Math.min(self.text-width, root.width - 32 * Lco.px); }
+    if root.shown && root.head != "" && root.named : Rectangle { x: 12 * Lco.px; y: 40 * Lco.px; width: root.width - 24 * Lco.px; height: 1.3 * Lco.px; background: #ffffff24; }
+    if root.shown && root.count == 0 : TextGuide { x: 16 * Lco.px; baseline: root.head-h + root.pad + 25.9 * Lco.px; cap: 13.8 * Lco.px; spacing: 0.03; color: Look.over-row; text: root.empty; width: Math.min(self.text-width, root.width - 32 * Lco.px); }
+    for r in root.shown ? Math.min(root.fit, root.count) : 0 : it := Rectangle {
+        property <int> i: root.top + r;
+        property <ListRow> d: root.row-of(self.i);
+        property <bool> here: self.i == root.current && (root.on || root.open);
+        property <color> c: self.d.off ? #71808b : self.here ? (root.on ? #f0f8e2 : #eef4f7) : #c9d2d8;
+        property <length> right: root.width - (root.slides ? 26 : 16) * Lco.px;
+        y: root.y-of(self.i);
+        height: root.pitch;
+        opacity: root.open && !root.on && !self.here ? 0.42 : 1;
+        accessible-role: list-item;
+        accessible-label: it.d.text;
+        accessible-item-index: it.i;
+        accessible-item-count: root.count;
+        accessible-item-selectable: true;
+        accessible-item-selected: it.here;
+        accessible-action-default => { root.current = it.i; root.chosen(); }
+        // only some of the games have it
+        if it.d.icon == "mixed" : Rectangle { x: 19 * Lco.px; y: (parent.height - self.height) / 2; width: 13 * Lco.px; height: 3 * Lco.px; border-radius: 1 * Lco.px; background: it.c; }
+        if root.signs && it.d.icon != "" && it.d.icon != "mixed" && Icons.has-row(it.d.icon) : Image { x: 13 * Lco.px; y: (parent.height - self.height) / 2; width: 25 * Lco.px; height: 25 * Lco.px; source: Lco.icon(it.d.icon); colorize: it.c; }
+        name := TextGuide {
+            x: root.ink-x; baseline: 25.9 * Lco.px; cap: 13.8 * Lco.px; spacing: 0.03; color: it.c; text: it.d.text;
+            width: Math.max(1px, Math.min(self.text-width, (it.d.opens > 0 ? it.right - 16 * Lco.px : hint.text != "" ? hint.x - 14 * Lco.px : it.right) - self.x));
+        }
+        hint := TextGuide {
+            x: it.right - self.width; baseline: 24.6 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: it.d.opens > 0 ? "" : it.d.value;
+            color: it.here && root.on ? #e4f1cd : #98a5ae;
+            width: Math.min(self.text-width, Math.max(root.width * 0.42, it.right - root.ink-x - 14 * Lco.px - name.text-width));
+        }
+        // it opens a second plate
+        if it.d.opens > 0 : Path {
+            x: it.right - self.width; y: (parent.height - self.height) / 2; width: 6.5 * Lco.px; height: 12 * Lco.px; viewbox-width: 6.5; viewbox-height: 12;
+            stroke: it.c; stroke-width: 1.9 * Lco.px; stroke-line-cap: round; commands: "M 0.8 0.8 L 5.6 6 L 0.8 11.2";
+        }
+        TouchArea {
+            pointer-event(e) => { if (e.kind == PointerEventKind.move && root.on && Mouse.moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) { root.go(it.i); } }
+            clicked => { if (root.on) { root.go(it.i); root.chosen(); } }
+        }
+    }
+    if root.shown && root.slides && root.top > 0 : Arrow { up: true; x: root.width - 22 * Lco.px; y: 9 * Lco.px; }
+    if root.shown && root.slides && root.top + root.fit < root.count : Arrow { x: root.width - 22 * Lco.px; y: root.height - 18 * Lco.px; }
+}
+
+/// Where a second plate stands: beside the first, at the side that has room, in line with the row it belongs to.
+export global Beside {
+    out property <length> left: Look.ox + 16 * Lco.px;
+    out property <length> right: Look.w - Look.ox - 16 * Lco.px;
+    out property <length> top: Look.oy + 40 * Lco.px;
+    out property <length> floor: Look.oy + 616 * Lco.px;
+    out property <length> gap: 8 * Lco.px;
+    /// the first plate, beside the thing from x0 to x1: after it, so that a second one still fits; over the end of a wide thing where there is
+    /// not that much room, before it where the thing is at the right
+    public pure function first(x0: length, x1: length, w: length) -> length {
+        let after = x1 + self.gap;
+        let last = self.right - w - self.gap - 320 * Lco.px;
+        let before = x0 - self.gap - w;
+        return after <= last ? after : last >= (x0 + x1) / 2 ? last : before >= self.left ? before : Math.max(self.left, Math.min(after, self.right - w));
+    }
+    public pure function high(y: length, h: length) -> length { return Math.clamp(y, self.top, Math.max(self.top, self.floor - h)); }
+    /// one that stands beside nothing
+    public pure function middle(h: length) -> length { return Look.oy + Math.max(96 * Lco.px, (706 * Lco.px - h) / 2); }
+    public pure function x(w: length) -> length {
+        let after = Ask.first-x + Ask.first-w + self.gap;
+        let before = Ask.first-x - self.gap - w;
+        // one that is too wide for the room there lies over the end of the first (its mark and the start of its row stay in sight): a plate that jumps to the other side is worse
+        return after + w <= self.right ? after : self.right - w >= Ask.first-x + 0.4 * Ask.first-w ? self.right - w : before >= self.left ? before : Math.max(self.left, self.right - w);
+    }
+    public pure function y(h: length, pad: length) -> length { return self.high(Ask.row-y - pad, h); }
+}
+
+/// The row of a menu as a plate draws it.
+export global PlateRow {
+    public pure function of(it: ActionItem) -> ListRow { return { text: it.label, value: it.hint, off: !it.enabled, icon: it.checked ? "check" : "", opens: it.has-submenu ? 1 : 0 }; }
+}
+
+/// How a plate comes and goes: in 160 ms from the side of what it belongs to, away in 100 ms.
+export component PlateWay {
+    in property <bool> on;
+    out property <float> way: root.on ? 1 : 0;
+    animate way { duration: Motion.dur(root.on ? 160 : 100); easing: ease-out; }
+    out property <length> off: (1 - root.way) * 9 * Lco.px;
+    visible: false; width: 0px; height: 0px;
+}

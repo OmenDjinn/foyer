@@ -65,7 +65,11 @@ pub const API_MAJOR: u32 = 1;
 /// Settings page id "access" of a theme that has something to set there and "theme" where two themes are installed, the text size of a theme with `font_scales`, `[audio]
 /// one_each` and `crossfade`, the size `cover` of `[overlay.pictures]`, and `Game.is-new`, which was always false before. And channels the user
 /// arranges: `arrange` of a `[[channel]]`, `Channel.arrange` and `left-out`, `Channels.place()`, `leave-out()` and `put-back()`.
-pub const API_MINOR: u32 = 49;
+/// 1.50 adds, never changes: the manifest table `[covers]` and the `Artwork` kind "square" of a theme that asks for squares there (no
+/// new member).
+/// 1.51 adds, never changes: `Lco.arriving` and `[motion] arrive_ms` (the way from a running game to the app), and the sound `home` of a
+/// theme that has a `[[slot]]` for it ("back" stands in).
+pub const API_MINOR: u32 = 51;
 
 /// The settings of the console itself that stand on the settings pages in every theme, by key: a theme may declare a `[[param]]` of
 /// that key (its own value then), or leave one out with `[settings] without` (1.49).

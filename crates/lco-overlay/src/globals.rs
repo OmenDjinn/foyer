@@ -162,7 +162,7 @@ impl ThemeCfg {
                 .to_string(),
             dim: yes("dim", true),
             cards: yes("cards", false),
-            pictures: Sizes::of(&overlay),
+            pictures: Sizes::of_theme(&t),
             notices: t.get("notices").is_some_and(|v| v.is_table()),
         })
     }
@@ -754,10 +754,10 @@ impl Pictures {
 
     /// The picture in the file `src`. One that has not been made in this size yet is made now (`wait`), or comes as it is.
     pub fn load(&self, src: &Path, size: Option<Size>, wait: bool) -> Option<Image> {
-        let Some((w, h)) = size else {
+        let Some(size) = size else {
             return load_art(src);
         };
-        let shape = Shape::Fill(w, h);
+        let shape = self.sizes.game(size);
         let Some(store) = &self.store else {
             return drawn(src, shape);
         };
@@ -778,7 +778,7 @@ impl Pictures {
         let shapes = [self.sizes.tile, self.sizes.cover]
             .into_iter()
             .flatten()
-            .map(|(w, h)| Shape::Fill(w, h))
+            .map(|size| self.sizes.game(size))
             .collect::<Vec<_>>();
         let l: Vec<(PathBuf, Shape)> = snap
             .favourites

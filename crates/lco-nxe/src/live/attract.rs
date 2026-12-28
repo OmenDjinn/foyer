@@ -428,7 +428,10 @@ impl Live {
                 ("tile", field(&g, "tile")),
                 ("cover", field(&g, "cover")),
                 ("has-cover", field(&g, "has-cover")),
-                ("cover-aspect", n(0.667)),
+                (
+                    "cover-aspect",
+                    n(if self.square_covers() { 1.0 } else { 0.667 }),
+                ),
                 ("has-hero", b(hero.is_some())),
                 ("hero", Value::Image(hero.unwrap_or_else(clear))),
                 ("has-logo", b(logo.is_some())),
