@@ -1,0 +1,239 @@
+// Everything that is known of one game: what it is about on the left, its facts on the right, its pictures under the words.
+import { Field, GamePage, Lco, Library, Motion, Nav, Online } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Ring } from "../components/ring.slint";
+import { Busy, Touch } from "../components/parts.slint";
+import { Viewer } from "../components/viewer.slint";
+
+export component Screen inherits Sheet {
+    route: "details";
+    zone: root.shows >= 0 ? "over" : root.at == 0 ? "text" : root.at == 1 ? "facts" : "pictures";
+    title: Library.selected.game.name;
+    own-back: root.shows >= 0;
+    own-shoulder: true;
+    own-search: true;
+
+    /// 0 the words, 1 the facts, 2 the pictures
+    in-out property <int> at: 0;
+    /// the picture that lies over the page
+    property <int> shows: -1;
+    property <int> shot: 0;
+    property <int> down-by: 0;
+    property <int> top: 0;
+    property <int> from: 0;
+    // another game's details in the place of these (its menu, opened from the guide): the page is not built anew, and begins at its top
+    property <string> of: Nav.route == "details" ? Nav.params : "";
+    property <string> last;
+    changed of => {
+        if (root.of == "") { return; }
+        if (root.last != "" && root.last != root.of) { root.at = 0; root.from-at = 0; root.shows = -1; root.shot = 0; root.from = 0; root.top = 0; root.down-by = 0; }
+        root.last = root.of;
+    }
+    // the menu of another game, opened from the guide, borrows the chosen game until it closes: the place on this page waits
+    property <bool> lent: Nav.layer != "none" && Library.selected.game.key != Nav.params;
+    property <int> pictures: Library.selected.shots.length;
+    changed pictures => { root.keep-in(); }
+    changed lent => { root.keep-in(); }
+    function keep-in() {
+        if (root.lent) { return; }
+        if (root.shot >= root.pictures) { root.shot = Math.max(0, root.pictures - 1); }
+        if (root.pictures == 0) { if (root.at == 2) { root.at = 0; } root.shows = -1; }
+        root.top = Math.min(root.top, root.most-top);
+        root.down-by = Math.min(root.down-by, root.most-down);
+    }
+    property <string> about: Library.selected.about;
+    property <string> words: root.about != "" ? root.about : GamePage.empty-note != "" ? GamePage.empty-note : Lco.tr("Nothing is written about this game yet.");
+
+    // ---- the facts, without the words about the game: they stand on the left
+    property <[Field]> fields: Library.selected.fields;
+    pure function is-about(i: int) -> bool { return i < root.fields.length && root.fields[i].key == "short_description"; }
+    pure function find8(i: int) -> int {
+        return root.is-about(i) ? i : root.is-about(i + 1) ? i + 1 : root.is-about(i + 2) ? i + 2 : root.is-about(i + 3) ? i + 3 : root.is-about(i + 4) ? i + 4 : root.is-about(i + 5) ? i + 5 : root.is-about(i + 6) ? i + 6 : root.is-about(i + 7) ? i + 7 : -1;
+    }
+    property <int> skip: root.find8(0) >= 0 ? root.find8(0) : root.find8(8) >= 0 ? root.find8(8) : root.find8(16) >= 0 ? root.find8(16) : root.find8(24) >= 0 ? root.find8(24) : root.find8(32) >= 0 ? root.find8(32) : 9999;
+    property <int> facts: Math.max(0, root.fields.length - (root.skip < 9999 ? 1 : 0));
+
+    // ---- places, in design pixels
+    property <float> low: root.pictures > 0 ? 700 : 980;
+    property <float> pitch: 80;
+    property <int> fit: 9;
+    property <int> most-top: Math.max(0, root.facts - root.fit);
+    /// a panel is as tall as what it holds; with no pictures under them the two end on one line
+    property <float> need-words: 108 + body-need / Look.u;
+    property <length> body-need;
+    property <float> need-facts: 48 + Math.min(root.fit, root.facts) * root.pitch;
+    property <float> both: Math.clamp(Math.max(root.need-words, root.need-facts), 420, 780);
+    property <float> words-tall: root.pictures > 0 ? root.low - 200 : root.both;
+    property <float> facts-tall: root.pictures > 0 ? Math.clamp(root.need-facts, 420, 780) : root.both;
+    changed most-top => { root.keep-in(); }
+    property <length> window: Math.floor((root.low - 304) / 41) * 41 * Look.u;
+    property <int> most-down: Math.max(0, Math.ceil((body.preferred-height - root.window) / (41 * Look.u) - 0.05));
+    changed most-down => { root.keep-in(); }
+    property <string> read;
+    init => { root.read = root.about; root.last = root.of; }
+    changed about => { if (!root.lent && root.read != root.about) { root.read = root.about; root.down-by = 0; } }
+
+    function bump() { if (!root.repeating) { Lco.sound("bump"); } }
+    function scroll(d: int) {
+        if (root.at == 0) {
+            let to = Math.clamp(root.down-by + d, 0, root.most-down);
+            if (to == root.down-by) { if (d > 0 && root.pictures > 0 && !root.repeating) { root.to-pictures(); Lco.sound("move"); } else { root.bump(); } }
+            else { root.down-by = to; Lco.sound("scroll"); }
+        } else if (root.at == 1) {
+            let to = Math.clamp(root.top + d, 0, root.most-top);
+            if (to == root.top) { root.bump(); } else { root.top = to; Lco.sound("scroll"); }
+        }
+    }
+    /// the row of pictures follows its cursor
+    function to-shot(i: int) {
+        root.shot = i;
+        root.from = Math.clamp(root.from, i - 2, i);
+    }
+    function side(d: int) {
+        if (root.shows >= 0) {
+            let to = root.shows + d;
+            if (to < 0 || to >= root.pictures) { root.bump(); } else { root.shows = to; root.to-shot(to); Online.look(to); Lco.sound("move"); }
+        } else if (root.at == 2) {
+            let to = root.shot + d;
+            if (to >= 0 && to < root.pictures) { root.to-shot(to); Lco.sound("move"); }
+            else if (d > 0 && root.facts > 0) { root.at = 1; Lco.sound("move"); }
+            else { root.bump(); }
+        } else if (d > 0 && root.at == 0 && root.facts > 0) { root.at = 1; Lco.sound("move"); }
+        else if (d < 0 && root.at == 1) { root.at = 0; Lco.sound("move"); }
+        else { root.bump(); }
+    }
+    /// the pictures were reached from here: Up goes back there
+    property <int> from-at: 0;
+    function to-pictures() { root.from-at = root.at; root.at = 2; }
+    function view-shot(i: int) { root.to-shot(i); if (root.at != 2) { root.to-pictures(); } root.shows = i; Online.look(i); }
+    function shut() { root.shows = -1; Online.look(-1); }
+
+    up => { if (root.shows >= 0) { root.bump(); return; } if (root.at == 2) { root.at = root.from-at; Lco.sound("move"); } else { root.scroll(-1); } }
+    down => { if (root.shows >= 0 || root.at == 2) { root.bump(); } else { root.scroll(1); } }
+    left => { root.side(-1); }
+    right => { root.side(1); }
+    wheel(d) => { if (root.shows >= 0 || root.at == 2) { root.side(d); } else { root.scroll(d); } }
+    shoulder(d) => { if (root.shows >= 0) { root.side(d); } else if (root.at == 2) {
+            let to = Math.clamp(root.shot + d * 3, 0, root.pictures - 1);
+            if (to == root.shot) { root.bump(); } else { root.to-shot(to); Lco.sound("move"); }
+        } else { root.scroll(d * (root.at == 0 ? 10 : root.fit)); } }
+    trigger(d) => { if (root.shows >= 0) { root.bump(); return; } if (root.at == 2) { root.to-shot(d > 0 ? Math.max(0, root.pictures - 1) : 0); Lco.sound("move"); } else { root.scroll(d * 9999); } }
+    activate => { if (root.shows >= 0) { Lco.sound("close"); root.shut(); } else if (root.at == 2 && root.pictures > 0) { Lco.sound("accept"); root.view-shot(root.shot); } else { root.bump(); } }
+    back => { root.shut(); Lco.sound("back"); }
+
+    // ---- the words
+    Rectangle {
+        x: Look.ox + 148 * Look.u;
+        y: Look.oy + 200 * Look.u;
+        width: 948 * Look.u;
+        height: root.words-tall * Look.u;
+        border-radius: Look.corner * Look.u;
+        background: Look.card;
+        Ring { on: root.at == 0 && root.shows < 0; corner: Look.corner; }
+        T { x: 24 * Look.u; y: 24 * Look.u; width: 700 * Look.u; height: 40 * Look.u; text: Library.selected.about != "" ? Library.selected.about-label : Lco.tr("About the game"); size: 30; bold: 500; }
+        if Library.selected.loading && root.about == "" : Busy { x: parent.width - 76 * Look.u; y: 22 * Look.u; size: 40; }
+        Rectangle {
+            x: 24 * Look.u;
+            y: 84 * Look.u;
+            width: 900 * Look.u;
+            height: root.window;
+            clip: true;
+            body := Lines {
+                y: -root.down-by * 41 * Look.u;
+                width: parent.width;
+                height: self.preferred-height;
+                text: root.words;
+                size: 30;
+                color: root.about != "" ? Look.ink : Look.ink-2;
+                property <length> tall: self.preferred-height;
+                changed tall => { root.body-need = self.tall; }
+                init => { root.body-need = self.tall; }
+            }
+        }
+        // how far down the words are
+        if root.most-down > 0 : Rectangle {
+            property <length> track: root.window;
+            x: parent.width - 12 * Look.u;
+            y: 84 * Look.u + (self.track - self.height) * root.down-by / Math.max(1, root.most-down);
+            width: 4 * Look.u;
+            height: Math.max(40 * Look.u, self.track * self.track / body.preferred-height);
+            border-radius: 2 * Look.u;
+            background: root.at == 0 ? Look.ink-2 : Look.ink-4;
+        }
+        Touch { clicked => { root.at = 0; } }
+    }
+
+    // ---- the facts
+    Rectangle {
+        x: Look.ox + 1156 * Look.u;
+        y: Look.oy + 200 * Look.u;
+        width: 616 * Look.u;
+        height: root.facts-tall * Look.u;
+        border-radius: Look.corner * Look.u;
+        background: Look.card;
+        Ring { on: root.at == 1 && root.shows < 0; corner: Look.corner; }
+        if root.facts == 0 : Lines { x: 24 * Look.u; y: 24 * Look.u; width: 568 * Look.u; height: 90 * Look.u; text: Lco.tr("Nothing is known about this game yet."); size: 28; color: Look.ink-2; }
+        Rectangle {
+            x: 24 * Look.u;
+            y: 24 * Look.u;
+            width: 568 * Look.u;
+            height: (root.fit * root.pitch) * Look.u;
+            clip: true;
+            for k in Math.min(root.fit, root.facts) : Rectangle {
+                property <int> n: root.top + k;
+                property <Field> f: root.fields[self.n >= root.skip ? self.n + 1 : self.n];
+                /// a value that says what it is needs no word over it
+                property <bool> alone: self.f.label != "" && self.f.text.starts-with(self.f.label);
+                y: k * root.pitch * Look.u;
+                width: parent.width;
+                height: root.pitch * Look.u;
+                T { y: 2 * Look.u; width: parent.width; height: 32 * Look.u; text: parent.alone ? "" : parent.f.label; size: 24; color: Look.ink-3; }
+                T {
+                    y: (parent.alone ? 20 : 34) * Look.u;
+                    width: parent.width;
+                    height: 38 * Look.u;
+                    text: parent.f.state == "value" || parent.f.text != "" ? parent.f.text : "\u{2014}";
+                    size: 28;
+                    color: parent.f.has-color ? parent.f.color : Look.ink;
+                }
+            }
+        }
+        if root.most-top > 0 : Rectangle {
+            property <length> track: (root.fit * root.pitch) * Look.u;
+            x: parent.width - 12 * Look.u;
+            y: 24 * Look.u + (self.track - self.height) * root.top / Math.max(1, root.most-top);
+            width: 4 * Look.u;
+            height: self.track * root.fit / Math.max(1, root.facts);
+            border-radius: 2 * Look.u;
+            background: root.at == 1 ? Look.ink-2 : Look.ink-4;
+        }
+        Touch { clicked => { root.at = 1; } }
+    }
+
+    // ---- the pictures, three in sight
+    if root.pictures > 0 : T { x: Look.ox + 172 * Look.u; y: Look.oy + 724 * Look.u; width: 500 * Look.u; height: 40 * Look.u; text: Lco.tr("Pictures"); size: 30; bold: 500; }
+    if root.pictures > 3 : T { x: Look.ox + 672 * Look.u; y: Look.oy + 724 * Look.u; width: 400 * Look.u; height: 40 * Look.u; horizontal-alignment: right; text: (root.shot + 1) + " / " + root.pictures; size: 24; color: Look.ink-3; }
+    for k in Math.min(3, root.pictures) : thumb := Rectangle {
+        property <int> i: root.from + k;
+        property <bool> here: self.i < root.pictures;
+        x: Look.ox + (172 + k * 308) * Look.u;
+        y: Look.oy + 784 * Look.u;
+        width: 284 * Look.u;
+        height: 160 * Look.u;
+        visible: self.here;
+        Rectangle {
+            border-radius: Look.corner * Look.u;
+            clip: true;
+            background: Look.card;
+            if thumb.here && Library.selected.shots[thumb.i].has : Image { width: 100%; height: 100%; source: Library.selected.shots[thumb.i].image; image-fit: cover; }
+            if thumb.here && !Library.selected.shots[thumb.i].has : Busy { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+        }
+        Ring { on: root.at == 2 && root.shot == parent.i && root.shows < 0; corner: Look.corner; }
+        Touch { clicked => { root.view-shot(parent.i); } }
+    }
+
+    // ---- one of them, as large as the screen
+    Viewer { width: root.width; height: root.height; at: root.shows; count: root.pictures; side(d) => { root.side(d); } closed => { root.shut(); } }
+}

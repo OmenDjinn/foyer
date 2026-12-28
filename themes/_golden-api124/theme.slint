@@ -1,0 +1,24 @@
+// Golden theme for theme API 1.24, which adds words and no member (the react words and the faces sleepy and dizzy of `Avatar`).
+// Like _golden-api123 it is not a design: the part below the marker is generated and reads every member added after 1.23 (none).
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+component GoldenMembers124 inherits Rectangle {
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api124";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers124 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

@@ -1,0 +1,247 @@
+// The pages that the guide opens inside its own panel over a running game: Controllers (the player slots, the pads, their order, and which ones games use)
+// and Controller layout (the pages of the button layouts). The panel and its rows are the guide's (`GuideView`, over a game it is
+// `Lco.overlay`); this file only draws what the overlay host hands over. The host does the thinking (it moves `current` and `cell`,
+// windows long pages, writes the status); the keys of the page are the line of prompts under the panel (`Input.hints`).
+//
+// Design numbers are the guide's: a row is 474.5 x 43.9 on a pitch of 40.65, the first one at y 212.3 of the 1280 x 720 page.
+// A controller has a row of two lines (`PadRow`, a pitch of 64): its picture, its name, and under it the charge, the connection and
+// the layout. Five fit; with more of them, and past 7 rows of one line, all are drawn closer together on one line each.
+import { Lco } from "@lco/api.slint";
+import { OverBar, Bolt } from "../components/overlay.slint";
+import { TextGuide, Type } from "../components/text.slint";
+import { Look, Mouse } from "../components/look.slint";
+import { Calm } from "../components/calm.slint";
+import { PadPic } from "../components/pad-pic.slint";
+
+/// One row of the pages: the theme API's `GuideRow` (1.14), under the name the overlay and the views here know it by.
+import { GuideRow as PageRow } from "@lco/api.slint";
+export { PageRow }
+
+// the sign of a battery: its bars, or a flash while it is being charged
+component Batt inherits Rectangle {
+    in property <int> bars;
+    in property <bool> charging;
+    in property <color> ink;
+    width: 25 * Lco.px; height: 14.5 * Lco.px;
+    Rectangle { x: 0px; width: 22 * Lco.px; border-width: 1.7 * Lco.px; border-radius: 2.6 * Lco.px; border-color: root.ink; }
+    Rectangle { x: 22.4 * Lco.px; y: 4.4 * Lco.px; width: 2.2 * Lco.px; height: 5.7 * Lco.px; border-radius: 0.8 * Lco.px; background: root.ink; }
+    if !root.charging : Rectangle {
+        for i in root.bars : Rectangle { x: (3.6 + 5.2 * i) * Lco.px; y: 3.4 * Lco.px; width: 4.1 * Lco.px; height: 7.7 * Lco.px; background: root.ink; }
+    }
+    if root.charging : Bolt { x: 11 * Lco.px - self.width / 2; y: (parent.height - self.height) / 2; height: 10.6 * Lco.px; ink: root.ink; }
+}
+
+// a small glossy button on a controller row: move down, move up, identify. Grey when it cannot act, green when the focus is on it.
+component Chip inherits Rectangle {
+    in property <string> kind; // "down", "up", "ident"
+    in property <bool> live;
+    in property <bool> lit;
+    callback clicked();
+    width: 30 * Lco.px; height: 28 * Lco.px;
+    border-radius: 6 * Lco.px;
+    border-width: (root.lit ? 1.4 : 1) * Lco.px;
+    border-color: root.lit ? #e4ffc0 : #15171a;
+    background: root.lit ? @linear-gradient(180deg, #a6e05a 0%, #7cc22a 50%, #5aa60a 51%, #6fb81c 100%)
+        : root.live ? @linear-gradient(180deg, #8a8f98 0%, #4c5058 50%, #33363c 51%, #50545c 100%)
+        : @linear-gradient(180deg, #4d5158, #3a3d43);
+    opacity: root.live || root.lit ? 1 : 0.55;
+    // the gloss over the top half
+    Rectangle {
+        x: 1 * Lco.px; y: 1 * Lco.px; width: parent.width - 2 * Lco.px; height: parent.height / 2 - 1 * Lco.px;
+        border-top-left-radius: 5 * Lco.px; border-top-right-radius: 5 * Lco.px;
+        background: root.live || root.lit ? @linear-gradient(180deg, #ffffff60, #ffffff10) : @linear-gradient(180deg, #ffffff20, #ffffff05);
+    }
+    property <color> ink: root.lit ? #ffffff : root.live ? #f2f4f6 : #8a8e95;
+    if root.kind == "down" : Path { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + 0.5 * Lco.px; width: 14 * Lco.px; height: 10 * Lco.px;
+        viewbox-width: 14; viewbox-height: 10; fill: root.ink; stroke: #00000060; stroke-width: 0.8 * Lco.px; commands: "M 0 0 L 14 0 L 7 10 Z"; }
+    if root.kind == "up" : Path { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 - 0.5 * Lco.px; width: 14 * Lco.px; height: 10 * Lco.px;
+        viewbox-width: 14; viewbox-height: 10; fill: root.ink; stroke: #00000060; stroke-width: 0.8 * Lco.px; commands: "M 7 0 L 14 10 L 0 10 Z"; }
+    // a target: the pad answers with a short rumble
+    if root.kind == "ident" : Path { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 18 * Lco.px; height: 18 * Lco.px;
+        viewbox-width: 18; viewbox-height: 18; fill: root.ink; fill-rule: evenodd; stroke: #00000060; stroke-width: 0.8 * Lco.px;
+        commands: "M 9 1 A 8 8 0 1 1 8.99 1 Z M 9 4.6 A 4.4 4.4 0 1 0 9.01 4.6 Z M 9 6.9 A 2.1 2.1 0 1 1 8.99 6.9 Z"; }
+    // always enabled: a greyed button eats the click instead of passing it to the row under it
+    TouchArea { clicked => { if (root.live) { root.clicked(); } } }
+}
+
+// a controller on two lines: the player's number, the picture, the name; under the name the charge, how it is connected and the layout
+component PadRow inherits Rectangle {
+    in property <PageRow> it;
+    // the bar is on the row, and the focus is on the row itself
+    in property <bool> lit;
+    property <color> ink: root.it.off ? (root.lit ? #c9d9bd : #6e7480) : root.lit ? #e8f6da : Look.over-row;
+    property <color> soft: root.it.off ? root.ink : root.lit ? #dcefc8 : #a3a9b5;
+    // the bar of the row is a little higher than its place in the list
+    property <length> mid: (root.height + 3.25 * Lco.px) / 2;
+    property <length> line-2: root.mid + 19.6 * Lco.px;
+    property <bool> charge: root.it.battery-text != "";
+    property <bool> sign: root.charge && (root.it.battery-bars >= 0 || root.it.charging);
+    // the right column: the layout of a player, "Ignored" of a pad that games do not see
+    property <string> aside: root.it.slot > 0 ? root.it.profile : root.it.detail;
+    if root.it.slot > 0 : TextGuide {
+        x: 7.2 * Lco.px; baseline: root.mid + 9.4 * Lco.px; cap: 19 * Lco.px; spacing: 0; embolden: Type.own ? 0 : 0.004;
+        text: root.it.slot; color: root.lit ? #e0f2cd : #cccfd7; width: 18 * Lco.px;
+    }
+    PadPic { x: 26 * Lco.px; y: root.mid - self.height / 2; width: 64 * Lco.px; height: 40 * Lco.px; model: root.it.model; opacity: root.it.off ? 0.45 : 1; }
+    TextGuide {
+        x: 97 * Lco.px; baseline: root.mid - 4.1 * Lco.px; cap: 15.8 * Lco.px; spacing: 0.045; embolden: Type.own ? 0 : 0.004;
+        text: root.it.label; color: root.ink; width: Math.min(self.text-width, 262 * Lco.px);
+    }
+    if root.sign : Batt { x: 97 * Lco.px; y: root.line-2 - 12.85 * Lco.px; bars: root.it.battery-bars; charging: root.it.charging; ink: root.soft; }
+    charge-t := TextGuide {
+        visible: root.charge;
+        x: (root.sign ? 128 : 97) * Lco.px; baseline: root.line-2; cap: 12.4 * Lco.px; spacing: 0.045; embolden: Type.own ? 0 : 0.004;
+        text: root.it.battery-text; color: root.ink; width: self.text-width;
+    }
+    link-t := TextGuide {
+        // the connections of two rows stand under each other, whatever their charge is
+        x: !root.charge ? 97 * Lco.px : Math.max(179 * Lco.px, charge-t.x + charge-t.text-width + 12 * Lco.px); baseline: root.line-2; cap: 12.4 * Lco.px; spacing: 0.045; embolden: Type.own ? 0 : 0.004;
+        text: root.it.link; color: root.soft; width: self.text-width;
+    }
+    TextGuide {
+        x: 357 * Lco.px - self.width; baseline: root.line-2; cap: 12.4 * Lco.px; spacing: 0.045; embolden: Type.own ? 0 : 0.004;
+        text: root.aside; color: root.soft; width: Math.min(self.text-width, Math.max(1px, 345 * Lco.px - link-t.x - link-t.text-width));
+    }
+}
+
+/// The rows of a page of the panel, in the page's coordinates (1280 x 720 design pixels times `Lco.px`), over the guide's slab.
+export component GuidePage inherits Rectangle {
+    in property <[PageRow]> items;
+    /// the row with the bar, and the part of a pad row that has the focus: 0 the row, 1 its down button, 2 its up button, 3 its identify button
+    in property <int> current: 0;
+    in property <int> cell: 0;
+    /// the row that is being pressed, -1 = none (it is only dimmed)
+    in property <int> pressed: -1;
+    /// the page is shown
+    in property <bool> active: true;
+    callback activate(int);
+    callback activate-cell(int, int);
+    callback pointed(int);
+
+    property <int> n: Math.max(1, root.items.length);
+    // the controllers among the first `i` rows (more than nine rows are on one line each anyway)
+    pure function pads-before(i: int) -> int {
+        (i > 0 && root.items[0].pad ? 1 : 0) + (i > 1 && root.items[1].pad ? 1 : 0) + (i > 2 && root.items[2].pad ? 1 : 0)
+        + (i > 3 && root.items[3].pad ? 1 : 0) + (i > 4 && root.items[4].pad ? 1 : 0) + (i > 5 && root.items[5].pad ? 1 : 0)
+        + (i > 6 && root.items[6].pad ? 1 : 0) + (i > 7 && root.items[7].pad ? 1 : 0) + (i > 8 && root.items[8].pad ? 1 : 0)
+    }
+    property <int> pads: root.pads-before(root.n);
+    // two lines for a controller, as long as that leaves each of them 47 of the 284.55 that the panel has: the rows
+    // without one (the slots nobody has) get lower first
+    property <float> bare-pitch: root.n > root.pads ? Math.clamp((284.55 - 50 * root.pads) / (root.n - root.pads), 30, 40.65) : 40.65;
+    property <float> pad-pitch: root.pads == 0 ? 0 : Math.min(64, (284.55 - root.bare-pitch * (root.n - root.pads)) / root.pads);
+    property <bool> tall: root.n <= 9 && root.pad-pitch >= 47;
+    property <float> pitch: root.tall ? root.bare-pitch : Math.min(root.pads > 0 ? 284.55 / root.n : root.n > 7 ? 284.55 / root.n : 40.65, 40.65);
+    pure function row-y(i: int) -> length {
+        (212.3 + root.pitch * i + (root.tall ? (root.pad-pitch - root.pitch) * root.pads-before(i) : 0)) * Lco.px
+    }
+    pure function row-h(pad: bool) -> length { (root.tall && pad ? root.pad-pitch : root.pitch) * Lco.px }
+    property <length> row-x: 424 * Lco.px;
+    property <length> row-w: 474.5 * Lco.px;
+    property <bool> has: root.current >= 0 && root.current < root.items.length;
+    property <bool> cur-pad: root.has && root.items[root.current].pad;
+    // the focus sits on one of the row's buttons, not on the row
+    property <int> chip: root.cur-pad ? root.cell : 0;
+
+    width: 1280 * Lco.px;
+    height: 720 * Lco.px;
+    visible: root.active;
+    // the pages of one player's layouts: that player's controller at the lower right, while the rows leave it room
+    property <float> room: 284.55 - 40.65 * root.n - 13;
+    if root.pads == 0 && root.items.length > 0 && root.items[0].model != "" && root.room >= 60 : PadPic {
+        width: Math.min(170, root.room / 0.625) * Lco.px; height: self.width * 0.625;
+        x: root.row-x + 467.3 * Lco.px - self.width; y: 500 * Lco.px - self.height; model: root.items[0].model;
+    }
+    bar := OverBar {
+        visible: root.has;
+        x: root.row-x; width: root.row-w; height: root.row-h(root.cur-pad) + 3.25 * Lco.px;
+        y: root.row-y(Math.max(0, root.current));
+        off: root.has && root.items[root.current].off;
+        opacity: root.pressed >= 0 ? 0.8 : root.chip > 0 ? 0.45 : 1;
+        animate y { duration: 110ms * Calm.scale; easing: ease-out; }
+    }
+    for it[i] in root.items : parent-row := Rectangle {
+        x: root.row-x; y: root.row-y(i); width: root.row-w; height: root.row-h(it.pad);
+        // a controller on two lines draws itself (`PadRow`): here are the rows of one line
+        property <bool> two: root.tall && it.pad;
+        property <bool> focused: i == root.current;
+        // a player slot (a pad or "None") and an ignored pad have the slot's number and the picture first
+        property <bool> slotted: it.slot > 0;
+        property <bool> pictured: self.slotted || it.pad;
+        property <bool> arrows: it.pad && it.slot > 0;
+        property <length> lead: (!self.pictured ? 7.2 : root.tall ? 97 : 80) * Lco.px;
+        // the tick of the row in use (profile pages) sits at the right edge, the detail and profile text keep clear of it
+        property <length> tick: it.checked ? 18 * Lco.px : 0px;
+        property <length> chips: it.pad ? (self.arrows ? 3 * 30 + 2 * 4 : 30) * Lco.px + 14 * Lco.px : 0px;
+        property <bool> row-focus: self.focused && root.chip == 0;
+        // the line of the row's words: 31.4 in a row of the full height, higher in a lower one
+        property <length> base: (self.height + 3.25 * Lco.px) / 2 + 9.45 * Lco.px;
+        // the battery of the pad stands right after its name
+        property <length> bolt: it.battery-text != "" && it.charging && it.battery-bars >= 0 ? 12 * Lco.px : 0px;
+        property <length> charge: it.battery-text != "" ? charge-t.text-width + self.bolt + 10 * Lco.px : 0px;
+        property <color> ink: !it.enabled ? #545965 : it.off ? (self.row-focus ? #c9d9bd : #6e7480) : self.row-focus ? #e0f2cd : Look.over-row;
+        TouchArea {
+            enabled: it.enabled;
+            pointer-event(e) => { if (e.kind == PointerEventKind.move && Mouse.moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) { root.pointed(i); } }
+            clicked => { root.activate(i); }
+        }
+        if parent-row.two : PadRow { width: parent.width; height: parent.height; it: it; lit: parent-row.row-focus; }
+        if it.slot > 0 && !parent-row.two : TextGuide {
+            x: 7.2 * Lco.px; baseline: parent-row.base; cap: 19 * Lco.px; spacing: 0; embolden: Type.own ? 0 : 0.004;
+            text: it.slot; color: parent.row-focus ? #e0f2cd : it.pad ? #cccfd7 : #6e7480;
+            width: 18 * Lco.px;
+        }
+        // a slot with nobody in it has a faint one
+        if parent-row.pictured && !parent-row.two : PadPic {
+            x: (root.tall ? 58 : 51) * Lco.px - self.width / 2; y: (parent.height + 3.25 * Lco.px - self.height) / 2; width: 38 * Lco.px; height: 23.7 * Lco.px;
+            model: it.model; opacity: !it.pad ? 0.22 : it.off ? 0.45 : 1;
+        }
+        name := TextGuide {
+            visible: !parent.two;
+            x: parent.lead; baseline: parent-row.base; spacing: 0.0506; embolden: Type.own ? 0 : 0.004;
+            text: it.label; color: parent.ink;
+            width: Math.min(self.text-width, Math.max(1px, parent.width - parent.lead - 7.2 * Lco.px - parent.chips - parent.tick - parent.charge - (it.detail != "" && !parent.slotted ? Math.min(det.text-width, parent.width * 0.45) + 12 * Lco.px : 0px) - (it.profile != "" && parent.slotted ? Math.min(prof.text-width, parent.width * 0.4) + 12 * Lco.px : 0px)));
+        }
+        if parent-row.bolt > 0 && !parent-row.two : Bolt {
+            x: name.x + name.width + 10 * Lco.px; y: parent-row.base - 6.4 * Lco.px - self.height / 2; height: 13 * Lco.px; ink: charge-t.color;
+        }
+        charge-t := TextGuide {
+            visible: it.battery-text != "" && !parent.two;
+            x: name.x + name.width + 10 * Lco.px + parent.bolt; baseline: parent-row.base; cap: 15 * Lco.px; spacing: 0.0506;
+            text: it.battery-text; color: parent.row-focus ? (it.off ? #c9d9bd : #e0f2cd) : it.off ? #6e7480 : #9aa0ad;
+            width: self.text-width;
+        }
+        det := TextGuide {
+            visible: !parent.slotted && !parent.two;
+            x: parent.width - parent.chips - parent.tick - self.width - 7.2 * Lco.px; baseline: parent-row.base; cap: 15 * Lco.px; spacing: 0.0506;
+            text: it.detail; color: parent.row-focus ? (it.off ? #c9d9bd : #e0f2cd) : it.off ? #6e7480 : #cccfd7;
+            width: Math.min(self.text-width, parent.width * 0.45);
+        }
+        // the layout profile of a player slot, right-aligned where the detail sits on other rows (at most 40 % of the row)
+        prof := TextGuide {
+            visible: parent.slotted && it.profile != "" && !parent.two;
+            x: parent.width - parent.chips - parent.tick - self.width - 7.2 * Lco.px; baseline: parent-row.base; cap: 15 * Lco.px; spacing: 0.0506;
+            text: it.profile; color: parent.row-focus ? #e0f2cd : #9aa0ad;
+            width: Math.min(self.text-width, parent.width * 0.4);
+        }
+        if it.checked : Rectangle {
+            x: parent.width - 7.2 * Lco.px - 9 * Lco.px; y: (parent.height - self.height) / 2; width: 9 * Lco.px; height: 9 * Lco.px;
+            border-radius: 4.5 * Lco.px; background: parent.row-focus ? #e0f2cd : #8fd14f;
+        }
+        if it.pad && it.slot > 0 : Chip {
+            x: parent.width - (7.2 + 3 * 30 + 2 * 4) * Lco.px; y: (parent.height + 3.25 * Lco.px - self.height) / 2;
+            kind: "down"; live: it.down; lit: parent.focused && root.chip == 1;
+            clicked => { root.activate-cell(i, 1); }
+        }
+        if it.pad && it.slot > 0 : Chip {
+            x: parent.width - (7.2 + 2 * 30 + 4) * Lco.px; y: (parent.height + 3.25 * Lco.px - self.height) / 2;
+            kind: "up"; live: it.up; lit: parent.focused && root.chip == 2;
+            clicked => { root.activate-cell(i, 2); }
+        }
+        if it.pad : Chip {
+            x: parent.width - (7.2 + 30) * Lco.px; y: (parent.height + 3.25 * Lco.px - self.height) / 2;
+            kind: "ident"; live: it.ident; lit: parent.focused && root.chip == 3;
+            clicked => { root.activate-cell(i, 3); }
+        }
+    }
+}

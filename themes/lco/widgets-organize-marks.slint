@@ -1,0 +1,272 @@
+// Widget library, part 6 (theme API 1.2, phase 4), organizing screens: the row control, the tab strip, the runner mark and the badge slot of a tile.
+// The rules of widgets-core.slint hold: style in as `st`, data in as API structs, intent out as
+// callbacks; no widget reads or writes a contract global.
+
+import { Collection, Badge } from "api.slint";
+import { NavMath } from "nav.slint";
+import { WStyle, WDefaults } from "widgets-core.slint";
+import { RunnerBadge } from "widgets-media.slint";
+
+/// A small pointer control drawn on a focused or hovered row: Reset, Clear, Rename, Delete (spec 6,
+/// review 3 ux-5). The keys X and Y do the same on the pad; this is the mouse's way.
+export component RowControl inherits Rectangle {
+    in property <string> label;
+    /// what tests and screen readers find it by ("Reset: env/WINEDEBUG")
+    in property <string> a11y;
+    in property <bool> danger: false;
+    in property <WStyle> st: WDefaults.dracula;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.a11y != "" ? root.a11y : root.label;
+    height: root.st.font * 1.6;
+    width: t.preferred-width + root.st.font * 1.2;
+    border-radius: self.height / 2;
+    background: ta.has-hover ? (root.danger ? root.st.danger : root.st.accent) : root.st.surface-pill;
+    t := Text {
+        text: root.label;
+        color: ta.has-hover ? root.st.text-on-accent : (root.danger ? root.st.danger : root.st.text);
+        font-size: Math.max(root.st.min-text, root.st.font * 0.85); font-weight: 700;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+
+/// The tab strip of the Library (`Library.tabs`): every tab has the same width, so with 40 or more
+/// categories the strip slides and the active tab is always whole in view (ledger r12-BT-15).
+/// `pill` draws capsules (Handheld look), else an underline. A click calls `picked(index)`.
+export component TabStrip inherits Rectangle {
+    in property <[Collection]> tabs;
+    /// the active tab (Library.active-tab)
+    in property <int> active: 0;
+    /// the strip has the focus (zone `top`): the active tab draws the focus colour
+    in property <bool> focused: false;
+    in property <bool> pill: false;
+    in property <bool> uppercase: false;
+    in property <length> tab-w: root.st.font * 9;
+    in property <length> gap: root.st.font * 0.4;
+    in property <WStyle> st: WDefaults.dracula;
+    callback picked(int);
+    /// the active tab really drawn (`active` kept inside the list)
+    out property <int> cur: NavMath.clamp-index(root.active, root.tabs.length);
+    property <length> pitch: root.tab-w + root.gap;
+    /// how far the row is slid left: the active tab is centred where it can be, and the row never
+    /// slides past its first or last tab
+    out property <length> offset: Math.max(0px, Math.min(root.cur * root.pitch + root.tab-w / 2 - root.width / 2, root.tabs.length * root.pitch - root.gap - root.width));
+    height: root.st.font * 2.4;
+    clip: true;
+    Rectangle {
+        x: -root.offset; y: 0px; width: root.tabs.length * root.pitch; height: parent.height;
+        animate x { duration: root.st.motion * 160ms; easing: ease-out; }
+        for t[i] in root.tabs : Rectangle {
+            x: i * root.pitch; width: root.tab-w; height: parent.height;
+            accessible-role: tab;
+            accessible-label: "Tab: " + t.name;
+            border-radius: root.pill ? self.height / 2 : root.st.radius-button;
+            background: root.pill ? (i == root.cur ? (root.focused ? root.st.accent : root.st.surface-raised) : (ta.has-hover ? root.st.surface-raised : root.st.surface-pill)) : (ta.has-hover ? root.st.surface-raised : transparent);
+            border-width: root.focused && i == root.cur && !root.pill ? 2px : 0px;
+            border-color: root.st.accent;
+            Text {
+                x: root.st.font * 0.5; width: parent.width - root.st.font;
+                text: root.uppercase ? t.name.to-uppercase() : t.name;
+                color: root.pill && i == root.cur && root.focused ? root.st.text-on-accent : root.st.text;
+                opacity: i == root.cur ? 1.0 : 0.8;
+                font-size: Math.max(root.st.min-text, root.st.font * 0.95); font-weight: i == root.cur ? 800 : 600;
+                horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+            }
+            if !root.pill && i == root.cur : Rectangle {
+                x: root.st.font * 0.8; width: parent.width - root.st.font * 1.6; y: parent.height - self.height - 2px; height: 3px;
+                border-radius: 2px; background: root.st.accent;
+            }
+            ta := TouchArea { clicked => { root.picked(i); } }
+        }
+    }
+}
+
+
+/// The runner mark of a focused or hovered tile and of the game page (spec 6.5): the theme's glyph
+/// for the runner when it has one, next to the text chip; the chip alone when it has none, never a
+/// blank. The glyph is labelled "Runner: <id>".
+export component RunnerMark inherits Rectangle {
+    in property <string> runner;
+    in property <string> label;
+    in property <image> glyph;
+    in property <bool> has-glyph: false;
+    in property <length> glyph-size: root.st.font * 1.6;
+    /// the widest the mark may be (the chip's label is elided); 0 for no limit
+    in property <length> max-w: 0px;
+    in property <WStyle> st: WDefaults.dracula;
+    width: root.max-w > 0 ? Math.min(root.max-w, lay.preferred-width) : lay.preferred-width;
+    height: Math.max(root.glyph-size, root.st.font * 1.5);
+    lay := HorizontalLayout {
+        spacing: root.st.font * 0.4;
+        if root.has-glyph : Image {
+            source: root.glyph; width: root.glyph-size; height: root.glyph-size;
+            y: (parent.height - self.height) / 2;
+            colorize: root.st.text;
+            accessible-role: image;
+            accessible-label: "Runner: " + root.runner;
+        }
+        if root.label != "" : RunnerBadge {
+            runner: root.runner; label: root.label; st: root.st; y: (parent.height - self.height) / 2;
+            max-w: root.max-w > 0 ? Math.max(root.st.font * 2, root.max-w - (root.has-glyph ? root.glyph-size + root.st.font * 0.4 : 0px)) : 0px;
+        }
+    }
+}
+
+
+/// One badge of a BadgeSlot: its pill (a circle when `round`) labelled "Badge: <key>", and a thin
+/// progress bar under it when `progress >= 0`. The slot picks the colours and the round text.
+component BadgePill inherits Rectangle {
+    in property <Badge> b;
+    in property <bool> round;
+    in property <color> face;
+    in property <color> ink;
+    /// the round text: a short value or the first letter ('' shows the start of the name, clipped)
+    in property <string> short;
+    /// the widest the pill may be (its label is elided); 0 for no limit
+    in property <length> max-w: 0px;
+    in property <WStyle> st: WDefaults.dracula;
+    property <string> name: root.b.label != "" ? root.b.label : root.b.key;
+    height: root.st.font * 1.5;
+    width: root.round ? self.height : (root.max-w > 0 ? Math.min(root.max-w, bt.preferred-width + root.st.font * 1.0) : bt.preferred-width + root.st.font * 1.0);
+    Rectangle {
+        accessible-role: text;
+        accessible-label: "Badge: " + root.b.key;
+        border-radius: self.height / 2;
+        clip: true;
+        background: root.face;
+        bt := Text {
+            text: root.round ? (root.short != "" ? root.short : root.name.to-uppercase()) : (root.b.value != "" ? root.b.value : root.b.label);
+            color: root.ink;
+            font-size: Math.max(root.st.min-text, root.st.font * 0.8); font-weight: 800;
+            horizontal-alignment: root.round && root.short == "" ? left : center; vertical-alignment: center;
+            x: root.round && root.short == "" ? root.height * 0.25 : (root.round ? 0px : root.st.font * 0.5);
+            width: root.round && root.short == "" ? self.preferred-width : (root.round ? parent.width : parent.width - root.st.font);
+            overflow: root.round ? clip : elide;
+        }
+    }
+    // progress (achievements and the like): a thin bar under the pill
+    if root.b.progress >= 0 : Rectangle {
+        accessible-role: progress-indicator;
+        accessible-label: "Badge progress: " + root.b.key;
+        x: root.width * 0.15; y: root.height - self.height; width: root.width * 0.7; height: Math.max(2px, root.st.font * 0.15);
+        border-radius: self.height / 2; background: root.st.surface;
+        Rectangle { x: 0px; width: parent.width * Math.max(0, Math.min(1, root.b.progress)); border-radius: parent.border-radius; background: root.ink; }
+    }
+}
+
+
+/// A row of badges for one slot (spec 6.11, 7.5): the badges whose `scope` matches (`tile` or
+/// `page`; '' and `both` match either), in the order Rust sends them (by importance), at most
+/// `slots`, then a "+n" pill for the rest. `round` draws small circles with the first letter of
+/// the label, or a short `value` (two characters at most) as it is (icon-style looks). The colour
+/// is `color-token` when set (through `token-color`, which the screen binds to `Lco.token-color`),
+/// else the semantic `tone`; the text is the style's text or text-on-accent, whichever reads on
+/// that colour (`ink-on`). A badge with `progress >= 0` has a thin bar under its pill (labelled
+/// "Badge progress: <key>"). An unknown key is a plain pill. `vertical` stacks the pills (a narrow
+/// tile) and `max-w` elides a pill's label at that width.
+export component BadgeSlot inherits Rectangle {
+    in property <[Badge]> badges;
+    in property <int> slots: 2;
+    /// "tile" | "page"
+    in property <string> scope: "tile";
+    in property <bool> round: false;
+    /// stack the pills top to bottom instead of left to right
+    in property <bool> vertical: false;
+    /// the widest a pill may be (its label is elided); 0 for no limit
+    in property <length> max-w: 0px;
+    in property <WStyle> st: WDefaults.dracula;
+    pure callback token-color(string) -> color;
+    /// badges in scope (counted over the whole list, TB-27: `rk` has one row per badge, 1 px high
+    /// when the badge is in scope, so its height is the count), and how many the "+n" pill stands for
+    out property <int> in-scope-count: Math.round(rk.preferred-height / 1px);
+    out property <int> more: Math.max(0, root.in-scope-count - root.slots);
+    /// the badges drawn (at most `slots`)
+    out property <int> shown: Math.min(root.slots, root.in-scope-count);
+    pure function in-scope(b: Badge) -> bool {
+        return b.scope == "" || b.scope == "both" || b.scope == root.scope;
+    }
+    /// the end of the badges drawn: the index of the first badge in scope past the slots, else the
+    /// length of the list. A row's y in `rk` is its badge's rank among those in scope, and the row
+    /// of rank `slots` is `index + 1` px wide (a layout is as wide as its widest row).
+    property <int> cut: rk.preferred-width > 0.5px ? Math.round(rk.preferred-width / 1px) - 1 : root.badges.length;
+    rk := VerticalLayout {
+        x: 0px; y: 0px; width: 0px; height: self.preferred-height;
+        alignment: start;
+        for b[i] in root.badges : Rectangle {
+            property <bool> on: root.in-scope(b);
+            height: self.on ? 1px : 0px;
+            width: self.on && Math.round(self.y / 1px) == root.slots ? (i + 1) * 1px : 0px;
+        }
+    }
+    pure function tone-color(t: string) -> color {
+        return t == "good" ? root.st.success : t == "warn" ? root.st.warning : t == "bad" ? root.st.danger : t == "accent" ? root.st.accent : root.st.surface-pill;
+    }
+    pure function face-of(b: Badge) -> color {
+        return b.color-token != "" ? root.token-color(b.color-token) : root.tone-color(b.tone);
+    }
+    /// the style colour that reads on `bg`: text or text-on-accent, whichever is further from it in
+    /// lightness (OKLCH), so a dark or a pale `color-token` keeps its label readable
+    public pure function ink-on(bg: color) -> color {
+        return Math.abs(root.st.text.to-oklch().lightness - bg.to-oklch().lightness) >= Math.abs(root.st.text-on-accent.to-oklch().lightness - bg.to-oklch().lightness) ? root.st.text : root.st.text-on-accent;
+    }
+    /// the first letter of `s` (upper case) for a round badge: Latin letters and digits; '' for any
+    /// other first character (Slint has no substring), which the pill then shows clipped
+    pure function initial(s: string) -> string {
+        let u = s.to-uppercase();
+        return u.starts-with("A") ? "A" : u.starts-with("B") ? "B" : u.starts-with("C") ? "C" : u.starts-with("D") ? "D" : u.starts-with("E") ? "E" : u.starts-with("F") ? "F" : u.starts-with("G") ? "G" : u.starts-with("H") ? "H" : u.starts-with("I") ? "I" : u.starts-with("J") ? "J" : u.starts-with("K") ? "K" : u.starts-with("L") ? "L" : u.starts-with("M") ? "M" : u.starts-with("N") ? "N" : u.starts-with("O") ? "O" : u.starts-with("P") ? "P" : u.starts-with("Q") ? "Q" : u.starts-with("R") ? "R" : u.starts-with("S") ? "S" : u.starts-with("T") ? "T" : u.starts-with("U") ? "U" : u.starts-with("V") ? "V" : u.starts-with("W") ? "W" : u.starts-with("X") ? "X" : u.starts-with("Y") ? "Y" : u.starts-with("Z") ? "Z" : u.starts-with("0") ? "0" : u.starts-with("1") ? "1" : u.starts-with("2") ? "2" : u.starts-with("3") ? "3" : u.starts-with("4") ? "4" : u.starts-with("5") ? "5" : u.starts-with("6") ? "6" : u.starts-with("7") ? "7" : u.starts-with("8") ? "8" : u.starts-with("9") ? "9" : u.starts-with("À") ? "À" : u.starts-with("Á") ? "Á" : u.starts-with("Â") ? "Â" : u.starts-with("Ã") ? "Ã" : u.starts-with("Ä") ? "Ä" : u.starts-with("Å") ? "Å" : u.starts-with("Æ") ? "Æ" : u.starts-with("Ç") ? "Ç" : u.starts-with("È") ? "È" : u.starts-with("É") ? "É" : u.starts-with("Ê") ? "Ê" : u.starts-with("Ë") ? "Ë" : u.starts-with("Ì") ? "Ì" : u.starts-with("Í") ? "Í" : u.starts-with("Î") ? "Î" : u.starts-with("Ï") ? "Ï" : u.starts-with("Ð") ? "Ð" : u.starts-with("Ñ") ? "Ñ" : u.starts-with("Ò") ? "Ò" : u.starts-with("Ó") ? "Ó" : u.starts-with("Ô") ? "Ô" : u.starts-with("Õ") ? "Õ" : u.starts-with("Ö") ? "Ö" : u.starts-with("Ø") ? "Ø" : u.starts-with("Ù") ? "Ù" : u.starts-with("Ú") ? "Ú" : u.starts-with("Û") ? "Û" : u.starts-with("Ü") ? "Ü" : u.starts-with("Ý") ? "Ý" : u.starts-with("Þ") ? "Þ" : "";
+    }
+    /// the round text of a badge: a short value as it is, else the first letter of its name
+    pure function short-of(b: Badge) -> string {
+        return b.value != "" && b.value.character-count <= 2 ? b.value : root.initial(b.label != "" ? b.label : b.key);
+    }
+    property <[Badge]> none;
+    property <length> pitch: root.st.font * 1.8;
+    height: root.vertical ? Math.max(1, root.shown + (root.more > 0 ? 1 : 0)) * root.pitch - root.st.font * 0.3 : root.st.font * 1.5;
+    width: root.vertical ? (root.max-w > 0 ? root.max-w : root.st.font * 8) : lay.preferred-width;
+    lay := HorizontalLayout {
+        for b[i] in root.vertical ? root.none : root.badges : Rectangle {
+            property <bool> on: root.in-scope(b) && i < root.cut;
+            width: on ? pill.width + root.st.font * 0.3 : 0px;
+            visible: on;
+            pill := BadgePill {
+                x: 0px; y: 0px;
+                b: b; round: root.round; st: root.st; max-w: root.max-w;
+                face: root.face-of(b); ink: root.ink-on(root.face-of(b)); short: root.short-of(b);
+            }
+        }
+        if root.more > 0 && !root.vertical : Rectangle {
+            accessible-role: text;
+            accessible-label: "Badges: +" + root.more;
+            width: mt.preferred-width + root.st.font * 1.0; height: root.st.font * 1.5;
+            border-radius: self.height / 2; background: root.st.surface-raised;
+            mt := Text { text: "+" + root.more; color: root.st.text; font-size: Math.max(root.st.min-text, root.st.font * 0.8); font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+    // stacked: one pill per row (a badge not drawn has a row 0 px high), the "+n" pill under the last
+    if root.vertical : Rectangle {
+        VerticalLayout {
+            x: 0px; y: 0px; width: parent.width; height: self.preferred-height;
+            alignment: start;
+            for b[i] in root.badges : Rectangle {
+                property <bool> on: root.in-scope(b) && i < root.cut;
+                height: self.on ? root.pitch : 0px;
+                BadgePill {
+                    visible: parent.on;
+                    x: 0px; y: 0px;
+                    b: b; round: root.round; st: root.st; max-w: root.max-w;
+                    face: root.face-of(b); ink: root.ink-on(root.face-of(b)); short: root.short-of(b);
+                }
+            }
+        }
+        if root.more > 0 : Rectangle {
+            x: 0px; y: root.shown * root.pitch;
+            accessible-role: text;
+            accessible-label: "Badges: +" + root.more;
+            width: vt.preferred-width + root.st.font * 1.0; height: root.st.font * 1.5;
+            border-radius: self.height / 2; background: root.st.surface-raised;
+            vt := Text { text: "+" + root.more; color: root.st.text; font-size: Math.max(root.st.min-text, root.st.font * 0.8); font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+}

@@ -1,0 +1,86 @@
+// Part "primitives": the upright panel of pages (memo 3.5) and the row it stands in.
+import { Lco, Motion } from "@lco/api.slint";
+import { DepthRow } from "@lco/shelf.slint";
+import { SlateFill } from "big.slint";
+import { Look, Test } from "look.slint";
+
+/// The row of slates of a page: position, keys, deal. It draws nothing; put one Slate for each panel beside it, the farthest first.
+export component Slates inherits DepthRow {
+    front-x: 97.3 * Lco.px;
+    front-y: 106.2 * Lco.px;
+    panel-w: 458.2 * Lco.px;
+    panel-h: 492.4 * Lco.px;
+    pitch: 452.3 * Lco.px;
+    vanish-x: 2817 * Lco.px;
+    vanish-y: 360 * Lco.px;
+    eye: 997 * Lco.px;
+    eye-x: 640 * Lco.px;
+    view-w: Look.w;
+    accel: Look.slate-accel;  brake: Look.slate-brake;  end-speed: Look.slate-end;  lead: Look.slate-lead;
+    scale: Motion.scale;
+    fade-rate: 0.88;  fade-power: 2;  dim-rate: 1.2;
+    deal-each: 100ms;  deal-rate: 11.3;
+    moved(i) => { Lco.sound("row-step"); root.turned(i); }
+    /// another slate came to the front. Use this one: a handler for `moved` in a page would take the place of the one above (the sound)
+    callback turned(int);
+    changed position => { Test.slate = self.position; }
+    property <int> leaves: Math.max(0, Math.ceil(self.position) - 1);
+    property <float> leaves-a: self.strength-of(self.leaves);
+    property <float> leaves-d: self.dim-of(self.n-of(self.leaves));
+    changed leaves-a => { Test.slate-a = self.leaves-a; }
+    changed leaves-d => { Test.slate-d = self.leaves-d; }
+}
+
+/// One slate. Give it its numbers from the row:
+///     slates := Slates { count: 3; }
+///     Slate { index: 1;  n: slates.n-of(1);  strength: slates.strength-of(1);  dim: slates.dim-of(slates.n-of(1));  shown: slates.shown(1);  ... }
+/// What you put into it lies in the page's own coordinates at the place n 0: what you measure on a frame of the front slate is what you write.
+/// For a slate that stands behind, undo its size: x0 = 97.3 + (x - left) / s, y0 = 106.2 + (y - top) / s.
+export component Slate inherits Rectangle {
+    in property <int> index;
+    in property <float> n;
+    in property <float> strength: 1;
+    in property <float> dim: 1;
+    in property <bool> shown: true;
+    /// the swing of 3.11: positive = it comes or goes by the door, 90deg = out of sight
+    in property <angle> door: 0deg;
+    /// true while it turns or moves: its face is kept as a picture then
+    in property <bool> busy: root.door != 0deg || root.n != Math.round(root.n);
+    /// on the second background the mirror image is the same; a slate without one for tests
+    in property <bool> mirror: true;
+    /// a click on a slate that stands behind: bring it to the front (slates.go(1))
+    callback wanted();
+    property <float> swing: Math.max(0, 1 - Math.abs(root.door / 1deg) / 67);
+    z: -root.index;
+    visible: root.shown && root.swing > 0;
+    opacity: root.strength * root.swing;
+    x: 97.3 * Lco.px + 435.4 * root.n * Lco.px + 128.3 * Math.sin(root.door) * Lco.px;
+    y: 106.2 * Lco.px;
+    width: 458.2 * Lco.px;
+    height: 492.4 * Lco.px;
+    transform-origin: { x: -1.3 * Lco.px, y: 0px };
+    transform-rotation-y: root.door;
+    transform-translate-z: (-199.4 * root.n - 128.3 * (1 - Math.cos(root.door))) * Lco.px;
+    transform-perspective: 997 * Lco.px;
+    transform-perspective-origin: { x: 640 * Lco.px - self.x, y: 360 * Lco.px - self.y };
+    reflection-height: root.mirror && !Test.faces ? 62 * Lco.px : 0px;
+    reflection-offset: 1.5 * Lco.px;
+    reflection-opacity: 0.225;
+    // its shadow falls to the right: 0.72 at the edge to nothing at 30 px
+    Rectangle {
+        visible: !Test.faces;
+        x: parent.width; width: 30 * Lco.px; y: 4 * Lco.px; height: parent.height - 4 * Lco.px;
+        background: @linear-gradient(90deg, #00000048 0%, #0000002e 25%, #00000012 60%, #00000000 100%);
+        opacity-mask: @linear-gradient(180deg, transparent 0%, black 16%, black 88%, transparent 100%);
+    }
+    Rectangle {
+        cache-rendering-hint: root.busy;
+        // a dark line around it, a little thicker at the top
+        Rectangle { x: -0.4 * Lco.px; y: -1 * Lco.px; width: parent.width + 0.5 * Lco.px; height: parent.height + 1.5 * Lco.px; border-radius: 5 * Lco.px; background: #00000066; }
+        SlateFill { x: 0.7 * Lco.px; y: 0.5 * Lco.px; width: parent.width - 1.8 * Lco.px; height: parent.height - 0.8 * Lco.px; }
+        Rectangle { x: -97.3 * Lco.px; y: -106.2 * Lco.px; width: 1280 * Lco.px; height: 720 * Lco.px; @children }
+        if Test.faces : Rectangle { background: #ff00ff; }
+    }
+    if root.n < 0 : Rectangle { border-radius: 4 * Lco.px; background: black.with-alpha(1 - root.dim); }
+    if root.n > 0.5 : TouchArea { clicked => { root.wanted(); } }
+}

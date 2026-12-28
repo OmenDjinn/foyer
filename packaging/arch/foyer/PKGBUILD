@@ -1,0 +1,100 @@
+# Maintainer: OmenDjinn
+# Foyer: the console, its themes NXE and Lumen, the theme checker, the Steam launch wrapper and the Steam add-on.
+# The program finds these files by where it runs from (crates/lco-base/src/installed.rs).
+pkgname=foyer
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='Console-style dashboard for your Lutris and Steam games, driven by a controller'
+arch=(x86_64)
+url='https://github.com/OmenDjinn/foyer'
+license=(GPL-3.0-only)
+depends=(
+  alsa-lib
+  bubblewrap
+  ffmpeg
+  fontconfig
+  foyer-aria2
+  foyer-lutris
+  foyer-recorder
+  foyer-steamgrid
+  freetype2
+  libgcc
+  libstdc++
+  glibc
+  hicolor-icon-theme
+  libglvnd
+  libpipewire
+  libpulse
+  libxkbcommon
+  mpv
+  pipewire
+  python
+  python-gobject
+  python-yaml
+  sdl3
+  systemd
+  vulkan-icd-loader
+  wayland
+  xdg-utils
+  yt-dlp
+)
+makedepends=(cargo clang make pkgconf)
+optdepends=(
+  'brave-bin: the web browser and YouTube TV'
+  'flatpak: save backups with the Flatpak version of Ludusavi'
+  'foyer-inputplumber: button layouts, action sets, radial menus, gyro, stick calibration, player order'
+  'foyer-presentmon: frame limits, recordings of frame times, the readout over games'
+  'jq: to install the Steam add-on'
+  'ludusavi: save backups'
+  'millennium: loads the Steam add-on (AUR)'
+  'spectacle: the screenshot button'
+  'steam: Steam games'
+  'umu-launcher: Windows games through Proton'
+  'wireplumber: the volume buttons'
+)
+# !lto: makepkg's LTO flags break the C parts that cargo builds; the program has its own (Cargo.toml)
+options=(!lto !debug)
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP') # the local source of build.sh; a release names its tag and its sum here
+
+build() {
+  cd "$pkgname-$pkgver"
+  export CARGO_TARGET_DIR=target
+  # no path of the building PC in the program
+  RUSTFLAGS+=" --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+  export RUSTFLAGS
+  cargo build --release --locked -p lco-ui -p lco-themes -p lco-core
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  # a test build is never packaged (its version ends in +e2e)
+  [[ $(target/release/lutris-console --version) == "lutris-console $pkgver" ]]
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  local share="$pkgdir/usr/share/lutris-console" f
+  install -Dm755 -t "$pkgdir/usr/bin" target/release/{lutris-console,lco-theme,lco-steam-env}
+  install -d "$share"/{themes,scripts,steam-plugin/lutris-console/.millennium}
+  cp -rL nxe "$share/nxe"
+  cp -r themes/lco "$share/themes/lco"
+  # the themes that come with the app, beside NXE
+  cp -r themes/lumen "$share/themes/lumen"
+  install -Dm644 -t "$share/helper" helper/lco_lutris_helper.py
+  install -Dm644 -t "$share/helper/lco_helper" helper/lco_helper/*.py
+  # the Steam add-on and the script that puts it into Millennium for one user
+  cp -r steam-plugin/lutris-console/{backend,metadata.json,plugin.json} "$share/steam-plugin/lutris-console/"
+  cp -r steam-plugin/lutris-console/.millennium/Dist "$share/steam-plugin/lutris-console/.millennium/"
+  install -m755 scripts/install-steam-plugin.sh "$share/scripts/"
+  install -Dm644 -t "$pkgdir/usr/share/applications" packaging/org.lutrisconsole.Console.desktop
+  install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" packaging/org.lutrisconsole.Console.svg
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE NOTICE.md docs/third-party.md docs/third-party-crates.md \
+    docs/third-party-licences.txt docs/sources.md
+  # the texts NOTICE.md points to (the theme's own lies beside its pictures)
+  install -Dm644 crates/lco-gyro/NOTICE.md "$pkgdir/usr/share/licenses/$pkgname/crates/lco-gyro/NOTICE.md"
+  find "$pkgdir" -type d -name __pycache__ -prune -exec rm -r {} +
+  find "$pkgdir" -type d -exec chmod 755 {} +
+  find "$share" -type f ! -path '*/scripts/*' -exec chmod 644 {} +
+  python -m compileall -q -s "$pkgdir" -p / "$share/helper"
+}

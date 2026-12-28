@@ -1,0 +1,66 @@
+// The line above Home: the two halves of the row at the left; search, settings, the profile and the clock at the right.
+import { Avatar, Lco, Motion, Profile, System } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Touch } from "parts.slint";
+import { Here } from "state.slint";
+
+/// The user's picture, or the first letter of the name on a disc.
+export component Face inherits Rectangle {
+    in property <float> size: 42;
+    /// while no avatar is chosen its portrait is one dark outline, which cannot be seen here: the letter stands for it
+    property <bool> drawn: Profile.has-picture && !(Avatar.available && Avatar.source == "none");
+    width: root.size * Look.u;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: @linear-gradient(135deg, #3d4a63 0%, #1c2536 100%);
+    clip: true;
+    if root.drawn : Image { width: 100%; height: 100%; source: Profile.picture; image-fit: cover; }
+    if !root.drawn : T { width: 100%; height: 100%; text: Profile.initial; bold: 500; horizontal-alignment: center; font-size: Math.max(Lco.min-text(), 0.48 * root.width); overflow: clip; }
+}
+
+component Tab inherits T {
+    in property <bool> front;
+    in property <bool> on;
+    callback pressed();
+    size: 36;
+    bold: root.front ? 500 : 300;
+    color: root.front ? Look.ink : Look.ink-tab;
+    y: Look.oy + (63 - 30) * Look.u;
+    width: self.preferred-width;
+    height: 60 * Look.u;
+    Ring { x: -20 * Look.u; width: root.width + 40 * Look.u; on: root.on; corner: 30; }
+    Touch { clicked => { root.pressed(); } }
+}
+
+component Spot inherits Rectangle {
+    in property <float> mid;
+    in property <bool> on;
+    callback pressed();
+    x: Look.ox + (root.mid - 32) * Look.u;
+    y: Look.oy + (63 - 32) * Look.u;
+    width: 64 * Look.u;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: root.on ? #ffffff26 : transparent;
+    animate background { duration: Motion.dur(150); }
+    @children
+    Ring { on: root.on; corner: 32; }
+    Touch { clicked => { root.pressed(); } }
+}
+
+export component TopBar inherits Rectangle {
+    /// one of its five things was pressed with the mouse
+    callback pressed(int);
+    /// the cursor is here, and nothing lies over the page
+    in property <bool> keys;
+    games := Tab { x: Look.ox + 94 * Look.u; text: Lco.tr("Games"); front: Here.tab == 0; on: root.keys && Here.top == 0; pressed => { root.pressed(0); } }
+    media := Tab { x: Math.max(Look.ox + 292 * Look.u, games.x + games.width + 64 * Look.u); text: Lco.tr("Media"); front: Here.tab == 1; on: root.keys && Here.top == 1; pressed => { root.pressed(1); } }
+    Spot { mid: 1373; on: root.keys && Here.top == 2; pressed => { root.pressed(2); } Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "search"; size: 34; } }
+    Spot { mid: 1477; on: root.keys && Here.top == 3; pressed => { root.pressed(3); } Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "settings"; size: 34; } }
+    // (while the opening plays, the picture is on its way here: there are never two of it)
+    Spot { mid: 1582; on: root.keys && Here.top == 4; pressed => { root.pressed(4); } Face { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; size: 42; visible: !(Here.opening && Here.greets); } }
+    T { x: Look.ox + 1631 * Look.u; y: Look.oy + (63 - 30) * Look.u; width: 200 * Look.u; height: 60 * Look.u; text: System.time-text; size: 36; horizontal-alignment: right; }
+}

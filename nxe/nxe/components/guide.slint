@@ -1,0 +1,135 @@
+// The guide's panel. The strip with the name of the tab in front, our orb sign, the line above it, the tabs
+// behind it and the change from one to the next: the bar goes at once, the rows fade out in 5 frames, the new ones come in 6 from the sixth.
+import { Hint, Input, Lco } from "@lco/api.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Overlay, OverBar, OverRows, TopLine, OverPrompts } from "overlay.slint";
+import { Orb } from "orb.slint";
+import { TextGuide, Type } from "text.slint";
+import { Calm } from "calm.slint";
+
+/// The names of the tabs in a line under the panel, for the guide over a game (`Lco.overlay`): the one in front is lit and underlined.
+/// With a `heading` (a page of the panel) the line is the heading and its `note`.
+component TabLine inherits Rectangle {
+    in property <[string]> names;
+    in property <int> front;
+    in property <string> heading;
+    in property <string> note;
+    callback pressed(int);
+    width: 1280 * Lco.px;
+    height: 720 * Lco.px;
+    property <length> cy: 592 * Lco.px;
+    HorizontalLayout {
+        x: 363.8 * Lco.px; y: root.cy - 20 * Lco.px; width: 551.4 * Lco.px; height: 40 * Lco.px; alignment: center; spacing: 26 * Lco.px;
+        if root.heading == "" && root.names.length > 1 : HorizontalLayout {
+            spacing: 26 * Lco.px;
+            for n[i] in root.names : Rectangle {
+                width: Math.min(t.text-width, 150 * Lco.px);
+                accessible-role: tab;
+                accessible-label: n;
+                accessible-action-default => { root.pressed(i); }
+                t := TextGuide { baseline: 26.6 * Lco.px; cap: 15 * Lco.px; spacing: 0.04; embolden: Type.own ? 0 : 0.006; text: n; color: i == root.front ? #e0f2cd : #8c96a3; width: Math.min(self.text-width, 150 * Lco.px); }
+                Rectangle { y: 33 * Lco.px; height: 2.4 * Lco.px; border-radius: 1.2 * Lco.px; background: #8fc645; visible: i == root.front; }
+                TouchArea { clicked => { root.pressed(i); } }
+            }
+        }
+        if root.heading != "" : HorizontalLayout {
+            spacing: 18 * Lco.px;
+            Rectangle {
+                width: Math.min(h.text-width, 300 * Lco.px);
+                h := TextGuide { baseline: 26.6 * Lco.px; cap: 15 * Lco.px; spacing: 0.04; embolden: Type.own ? 0 : 0.006; text: root.heading; color: #e0f2cd; width: Math.min(self.text-width, 300 * Lco.px); }
+                Rectangle { y: 33 * Lco.px; height: 2.4 * Lco.px; border-radius: 1.2 * Lco.px; background: #8fc645; }
+            }
+            Rectangle {
+                // the note takes what the heading leaves of the row (551 wide), 250 at least
+                property <length> room: Math.max(250 * Lco.px, 533 * Lco.px - Math.min(h.text-width, 300 * Lco.px));
+                width: Math.min(n.text-width, self.room);
+                n := TextGuide { baseline: 26.6 * Lco.px; cap: 13 * Lco.px; spacing: 0.04; text: root.note; color: #8c96a3; width: Math.min(self.text-width, parent.room); }
+            }
+        }
+    }
+}
+
+/// Rows and whatever else is on the panel are put into it by the screen that uses it, in the page's coordinates: draw the tab `showing`, multiply
+/// with `strength`, and the bar with `bar-part` as well.
+export component Guide inherits Overlay {
+    in property <[string]> names;
+    in-out property <int> front: 0;
+    /// over a game: a page of the panel (Controllers ...) has a heading and a note in the line under the panel, in place of the names of the tabs
+    in property <string> heading;
+    in property <string> note;
+    /// the name of the game that runs, beside the controller sign at the top ("" = none)
+    in property <string> playing;
+    /// over a game: the name of the tab turned, drawn by the host (the software renderer does not turn text)
+    in property <image> word-image;
+    /// a legend of the screen's own in place of the app's (empty = the app's)
+    in property <[Hint]> own-hints;
+    /// the legend stands lower and further left, under a picture as wide as three quarters of the screen: 0 = under the panel, 1 = there
+    in property <float> prompts-low: 0;
+    /// the tab whose rows are drawn now, how strongly, and its bar
+    out property <int> showing: 0;
+    // written, not bound to the clock: the rows are worked out once for a change, not in every frame of it
+    property <int> to-show: !turn.running || root.f >= 5.5 ? root.front : root.old;
+    changed to-show => { root.showing = root.to-show; }
+    out property <float> strength: !turn.running ? 1 : root.f < 5.5 ? Math.clamp(1 - root.f / 5, 0, 1) * root.had : Math.clamp((root.f - 5) / 6, 0, 1);
+    out property <float> bar-part: turn.running && root.f < 5.5 ? 0 : 1;
+    property <int> old;
+    property <float> had: 1;
+    property <float> f: turn.t / 1s * 60;
+    turn := Timeline { length: 190ms; scale: Calm.scale; }
+    /// another tab: true when there is one
+    public function go(i: int) -> bool {
+        if (i < 0 || i >= root.names.length || i == root.front) { return false; }
+        root.had = root.strength; root.old = root.showing; root.front = i; turn.play(); return true;
+    }
+    /// be there without a move
+    public function jump(i: int) { turn.finish(); root.old = i; root.front = i; root.showing = i; }
+    init => { root.showing = root.front; }
+    slab-x: 363.8 * Lco.px; slab-y: 202.5 * Lco.px; slab-w: 551.4 * Lco.px; slab-h: 315.3 * Lco.px; side: 3.3 * Lco.px; cap: 1.2 * Lco.px;
+    gradual: true;
+    tabs: root.names.length > 1 ? root.names : [];
+    tab: root.front;
+    property <float> half: Lco.overlay ? 0.5 : 1;
+    // the strip: the panel's own left side, darker
+    Path {
+        x: 363.7 * Lco.px; y: 202.3 * Lco.px; width: 52.6 * Lco.px; height: 315.7 * Lco.px; viewbox-width: 526; viewbox-height: 3157;
+        commands: "M50 0 L526 0 L526 3157 L50 3157 Q0 3157 0 3107 Q66 1578 0 50 Q0 0 50 0 Z";
+        // the software renderer lays a path's gradient on twice: half as strong there
+        fill: @linear-gradient(90deg, black.with-alpha(root.half * 0.1725) 0%, black.with-alpha(root.half * 0.1725) 88%, black.with-alpha(root.half * 0.0863) 94%, #00000000 100%);
+    }
+    Orb { small: true; x: (387.3 - 20) * Lco.px; y: (223.3 - 20) * Lco.px; opacity: root.coming; }
+    // over a game (`Lco.overlay`) the software renderer cannot turn text: the host draws the word turned and hands it over as a picture
+    if !Lco.overlay : Rectangle {
+        x: 390.2 * Lco.px - self.width / 2; y: Math.max(355 * Lco.px, 270.3 * Lco.px + self.width / 2) - self.height / 2; width: word.width; height: word.cap;
+        transform-rotation: 90deg;
+        opacity: root.strength * root.coming;
+        word := TextGuide { cap: 16 * Lco.px; spacing: 0.005; embolden: Type.own ? 0 : 0.008; baseline: self.cap; color: #cccfd7; text: root.names.length > root.showing ? root.names[root.showing] : ""; width: Math.min(self.text-width, 232 * Lco.px); }
+    }
+    if Lco.overlay : Image {
+        source: root.word-image; colorize: #cccfd7;
+        width: self.source.width * 1phx; height: self.source.height * 1phx;
+        x: 390.2 * Lco.px - self.width / 2; y: Math.max(355 * Lco.px, 270.3 * Lco.px + self.height / 2) - self.height / 2;
+        opacity: root.strength * root.coming;
+    }
+    TopLine { signs: true; coming: root.coming; game: root.playing; }
+    OverPrompts {
+        news: root.own-hints.length > 0 ? root.own-hints : Input.hints;
+        live: root.open;
+        // it does not slide: out under the panel, in under the picture
+        first-x: (root.prompts-low > 0.5 ? 170 : 386) * Lco.px;
+        center-y: (root.prompts-low > 0.5 ? 630 : 538.4) * Lco.px;
+        opacity: Math.abs(1 - 2 * root.prompts-low);
+    }
+    // a page of the panel over a game: its heading and note stand under the panel
+    if Lco.overlay && root.heading != "" : TabLine {
+        names: root.names; front: root.front; heading: root.heading; note: root.note; opacity: root.coming;
+        pressed(i) => { root.tab-pressed(i); }
+    }
+    @children
+}
+
+/// The rows of a tab: the text at the left, a sign, a small picture or a number at the right.
+export component GuideRows inherits OverRows {
+    bar-x: 424 * Lco.px; bar-w: 474.5 * Lco.px; bar-h: 43.9 * Lco.px; first-y: 212.3 * Lco.px; pitch: 40.65 * Lco.px; base: 31.4 * Lco.px; ink-x: 431.2 * Lco.px; spacing: 0.0506; fit: 7;
+    side-x: 873.3 * Lco.px; icon: 43 * Lco.px; value-right: 846.5 * Lco.px; ink: #e7eaf4;
+    arrow-x: 865 * Lco.px; arrow-y: 504 * Lco.px;
+}

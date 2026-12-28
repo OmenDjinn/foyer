@@ -1,0 +1,357 @@
+// The on-screen keyboard, of the console and of the overlay over a running game: a panel at the lower middle with the line being typed,
+// or docked under a page's own field without it; then the suggestions, the host's keys (TextEntry.type-grid: the digits, then the letters as on a typewriter) and a row of tools. The keys have no boxes; only the one in front has one.
+// The overlay draws with a software renderer: nothing here blurs, rotates, scales or has a gradient border.
+import { TextEntry, Search, Nav, Input, Lco, Motion } from "@lco/api.slint";
+import { NavMath } from "@lco/nav.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+import { Icon, PadKey } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Panel } from "sheet.slint";
+import { Touch } from "parts.slint";
+
+/// Dots for a secret text; only drawn, never typed into.
+component Dots inherits TextInput {
+    input-type: password;
+    enabled: false;
+    read-only: true;
+    font-family: "Noto Sans";
+    font-size: Math.max(Lco.min-text(), 36 * Look.u * Look.fs);
+    font-weight: 300;
+    color: Look.ink;
+    vertical-alignment: center;
+}
+
+export component Keyboard inherits Rectangle {
+    in property <bool> open: false;
+    in property <bool> game: false;
+    /// the page shows the field itself: the panel's top stands here (design px) and has no line of its own; 0: at the bottom
+    in property <float> dock: 0;
+    callback moved();
+    callback pressed-outside();
+    /// the bar was to go past an edge (the screen beeps, unless the direction is held)
+    callback stuck();
+    /// a letter of a real keyboard went in (the host says nothing for it)
+    callback typed();
+
+    /// where the bar is: 0 the letters, 1 the tools, 4 the suggestions
+    out property <int> part: 0;
+    property <int> line: 0;
+    property <int> key: 0;
+    property <int> tool: 0;
+    property <int> sug: 0;
+    /// the column the bar holds to while it goes up and down (-1: that of the thing it is on)
+    property <float> goal: -1;
+    /// where the panel's upper edge is, for a page that keeps what it shows above it
+    out property <length> upper: panel.y;
+
+    // ---- the typing keys, from the host
+    pure function count(r: int) -> int { return TextEntry.type-grid[r].keys.length; }
+    property <int> lines: TextEntry.type-grid.length;
+    property <float> row-h: Math.min(64, 256 / Math.max(1, root.lines));
+    // (one pitch for all rows of a page, that of the fullest: the keys stand under one another)
+    property <int> most: Math.max(Math.max(1, root.count(0), root.count(1)), Math.max(root.count(2), root.count(3), Math.max(root.count(4), root.count(5))));
+    pure function pitch(r: int) -> float { return root.count(r) == 1 && TextEntry.type-grid[r].keys[0].wide > 1 ? 249 : Math.min(83, 830 / root.most); }
+    /// centre of a key, from the panel's left edge
+    pure function cx(r: int, c: int) -> float { return (870 - root.pitch(r) * root.count(r)) / 2 + root.pitch(r) * (c + 0.5); }
+    pure function nearest(r: int, x: float) -> int { return Math.max(0, Math.min(root.count(r) - 1, Math.round((x - root.cx(r, 0)) / root.pitch(r)))); }
+    property <bool> placed: root.line < root.lines && root.key < root.count(root.line);
+
+    // ---- the words above the keys: the host's picks; on the search page, where it gives none, the names it has found
+    property <bool> own: TextEntry.owner == "search" && Nav.route == "search" && TextEntry.suggestions.length == 0;
+    property <int> n-sug: Math.min(8, root.own ? Search.results.length : TextEntry.suggestions.length);
+    pure function label(i: int) -> string { return root.own ? Search.results[i].name : TextEntry.suggestions[i].label; }
+    pure function id-of(i: int) -> string { return root.own ? Search.results[i].key : TextEntry.suggestions[i].id; }
+    // each cell is as wide as its words, and only whole cells are shown
+    w0 := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 30; text: root.label(0); }
+    w1 := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 30; text: root.label(1); }
+    w2 := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 30; text: root.label(2); }
+    w3 := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 30; text: root.label(3); }
+    w4 := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 30; text: root.label(4); }
+    w5 := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 30; text: root.label(5); }
+    w6 := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 30; text: root.label(6); }
+    w7 := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 30; text: root.label(7); }
+    pure function cell(l: length) -> float { return Math.min(830, Math.ceil(l / Look.u) + 40); }
+    // the right edge of each cell, counted from the row's start, 8 between two
+    property <float> e0: root.cell(w0.preferred-width);
+    property <float> e1: root.e0 + 8 + root.cell(w1.preferred-width);
+    property <float> e2: root.e1 + 8 + root.cell(w2.preferred-width);
+    property <float> e3: root.e2 + 8 + root.cell(w3.preferred-width);
+    property <float> e4: root.e3 + 8 + root.cell(w4.preferred-width);
+    property <float> e5: root.e4 + 8 + root.cell(w5.preferred-width);
+    property <float> e6: root.e5 + 8 + root.cell(w6.preferred-width);
+    property <float> e7: root.e6 + 8 + root.cell(w7.preferred-width);
+    pure function edge(i: int) -> float { return i == 0 ? root.e0 : i == 1 ? root.e1 : i == 2 ? root.e2 : i == 3 ? root.e3 : i == 4 ? root.e4 : i == 5 ? root.e5 : i == 6 ? root.e6 : root.e7; }
+    /// how many of them there is room for
+    property <int> fit: (root.n-sug > 0 ? 1 : 0) + (root.n-sug > 1 && root.e1 <= 830 ? 1 : 0) + (root.n-sug > 2 && root.e2 <= 830 ? 1 : 0) + (root.n-sug > 3 && root.e3 <= 830 ? 1 : 0)
+        + (root.n-sug > 4 && root.e4 <= 830 ? 1 : 0) + (root.n-sug > 5 && root.e5 <= 830 ? 1 : 0) + (root.n-sug > 6 && root.e6 <= 830 ? 1 : 0) + (root.n-sug > 7 && root.e7 <= 830 ? 1 : 0);
+    property <float> row-start: root.fit > 0 ? (870 - root.edge(root.fit - 1)) / 2 : 435;
+    pure function sug-x(i: int) -> float { return root.row-start + (i == 0 ? 0 : root.edge(i - 1) + 8); }
+    pure function sug-w(i: int) -> float { return root.row-start + root.edge(i) - root.sug-x(i); }
+    /// the word over the column x
+    pure function sug-at(x: float) -> int {
+        return (root.fit > 1 && x > root.sug-x(1) - 4 ? 1 : 0) + (root.fit > 2 && x > root.sug-x(2) - 4 ? 1 : 0) + (root.fit > 3 && x > root.sug-x(3) - 4 ? 1 : 0) + (root.fit > 4 && x > root.sug-x(4) - 4 ? 1 : 0)
+            + (root.fit > 5 && x > root.sug-x(5) - 4 ? 1 : 0) + (root.fit > 6 && x > root.sug-x(6) - 4 ? 1 : 0) + (root.fit > 7 && x > root.sug-x(7) - 4 ? 1 : 0);
+    }
+
+    // ---- the tools: shift, symbols, left, right, space, backspace, clear or new line, done
+    pure function side-of(i: int) -> int { return i == 0 ? 2 : i == 1 ? 1 : i == 2 ? 0 : i == 3 ? 3 : i == 6 ? 4 : i == 7 ? 5 : -1; }
+    pure function tool-x(i: int) -> float { return 20 + (i < 5 ? i * 83 : i == 5 ? 539 : i == 6 ? 622 : 705); }
+    pure function tool-w(i: int) -> float { return i == 4 ? 207 : i == 7 ? 125 : 83; }
+    pure function tool-at(x: float) -> int { return x < 352 ? Math.max(0, Math.floor((x - 20) / 83)) : x < 559 ? 4 : x < 642 ? 5 : x < 725 ? 6 : 7; }
+    pure function works(i: int) -> bool { return root.side-of(i) < 0 || TextEntry.side-keys[root.side-of(i)].enabled; }
+    function use-tool(i: int) {
+        if (i == 4) { TextEntry.press("space"); return; }
+        if (i == 5) { TextEntry.press("backspace"); return; }
+        let s = root.side-of(i);
+        if (s < 0 || !TextEntry.side-keys[s].enabled) { return; }
+        if (TextEntry.side-keys[s].action == "done") { TextEntry.commit(); }
+        else if (TextEntry.side-keys[s].action == "clear") { TextEntry.clear(); }
+        else { TextEntry.press(TextEntry.side-keys[s].action); }
+        root.settle();
+    }
+    // the host's names for three buttons of the pad (it calls them by what they do in its own look): `symbols` is LT, `third` RT and
+    // `shift` the left stick. Here LT is the capitals, RT is Done and the left stick the symbols, as the badges on the tools say
+    public function symbols() { root.use-tool(0); }
+    public function third() { root.use-tool(7); }
+    public function shift() { root.use-tool(1); }
+
+    // a button of the pad has done what a tool does: the tool shows it for a moment (parts and keys as NXE numbers them)
+    property <int> flash: -1;
+    Timer { interval: 116ms; running: root.flash >= 0; triggered => { root.flash = -1; } }
+    public function lit(part: int, k: int) {
+        if (Input.last-device == "pad") {
+            root.flash = part == 1 ? (k == 0 ? 5 : 4) : part == 2 ? (k == 0 ? 2 : k == 1 ? 0 : 1) : (k == 0 ? 3 : 7);
+        }
+    }
+
+    // (before the host has filled the rows there is nothing to hold the bar to)
+    function settle() { if (root.lines == 0) { return; } root.line = Math.max(0, Math.min(root.line, root.lines - 1)); root.key = Math.max(0, Math.min(root.key, root.count(root.line) - 1)); }
+    property <int> here: root.count(root.line);
+    changed here => { root.settle(); }
+    changed lines => { root.settle(); }
+    changed fit => { root.sug = Math.max(0, Math.min(root.sug, root.fit - 1)); if (root.fit == 0 && root.part == 4) { root.part = 0; root.goal = -1; } }
+    // the bar starts on q, the first letter (on a pad of digits, on the first of them)
+    public function start() { root.part = 0; root.line = root.lines == 0 || root.count(1) >= 10 ? 1 : 0; root.key = 0; root.tool = 0; root.sug = 0; root.goal = -1; root.flash = -1; root.settle(); }
+    property <string> owner: TextEntry.owner;
+    changed owner => { if (root.open) { root.start(); } }
+    // (a keyboard made for its layer has its owner already. `seen` is read once here, or it would not travel but be there)
+    init => { root.start(); root.first-seen = root.seen; }
+
+    function go(part: int) { root.part = part; root.moved(); }
+    /// back from the suggestions; false: the bar was not there
+    public function from-suggestions() -> bool { if (root.part != 4) { return false; } root.go(0); return true; }
+    public function across(d: int) {
+        if (root.part == 0) {
+            if (root.key + d >= 0 && root.key + d < root.count(root.line)) { root.key += d; root.goal = -1; root.go(0); } else { root.stuck(); }
+        } else if (root.part == 1) {
+            if (root.tool + d >= 0 && root.tool + d < 8) { root.tool += d; root.goal = -1; root.go(1); } else { root.stuck(); }
+        } else if (root.sug + d >= 0 && root.sug + d < root.fit) { root.sug += d; root.goal = -1; root.go(4); }
+        else { root.stuck(); }
+    }
+    /// up and down keep the column the bar was last brought to sideways, through keys of any width
+    public function along(d: int, repeating: bool) {
+        let at = root.part == 0 ? root.cx(root.line, root.key) : root.part == 1 ? root.tool-x(root.tool) + root.tool-w(root.tool) / 2 : root.sug-x(root.sug) + root.sug-w(root.sug) / 2;
+        let from = root.part == 1 ? root.tool-x(root.tool) : root.part == 4 ? root.sug-x(root.sug) : at - root.pitch(root.line) / 2;
+        let wide = root.part == 1 ? root.tool-w(root.tool) : root.part == 4 ? root.sug-w(root.sug) : root.pitch(root.line);
+        let x = root.goal >= from && root.goal <= from + wide ? root.goal : at;
+        if (root.part == 0) {
+            if (root.line + d >= 0 && root.line + d < root.lines) { root.goal = x; root.line += d; root.key = root.nearest(root.line, x); root.go(0); }
+            else if (d > 0) { root.goal = x; root.tool = root.tool-at(x); root.go(1); }
+            else if (root.fit > 0 && !repeating) { root.goal = x; root.sug = root.sug-at(x); root.go(4); }
+            else { root.stuck(); }
+        } else if (root.part == 1) {
+            if (d < 0) { root.goal = x; root.line = Math.max(0, root.lines - 1); root.key = root.nearest(root.line, x); root.go(0); } else { root.stuck(); }
+        } else if (d > 0) { root.goal = x; root.line = 0; root.key = root.nearest(0, x); root.go(0); } else { root.stuck(); }
+    }
+    public function press() {
+        if (root.part == 4) { if (root.sug < root.fit) { TextEntry.pick-suggestion(root.id-of(root.sug)); } }
+        else if (root.part == 1) { root.use-tool(root.tool); }
+        else if (root.placed && TextEntry.type-grid[root.line].keys[root.key].enabled) { TextEntry.press(TextEntry.type-grid[root.line].keys[root.key].action); }
+    }
+    /// what the keys of a real keyboard do, and the pad's buttons that Page has no name for (F3 = Y, F7 = left stick); true: it was used
+    public function raw(t: string, ctrl: bool) -> bool {
+        if (t == Key.F3) { root.lit(1, 1); TextEntry.press("space"); return true; }
+        if (t == Key.F7) { root.lit(2, 2); root.shift(); return true; }
+        if (t == Key.Backspace) { TextEntry.press("backspace"); return true; }
+        if (Input.last-device != "pad") {
+            if (t == Key.Return) { TextEntry.press(TextEntry.multiline ? "enter" : "done"); return true; }
+            if (t == Key.LeftArrow) { TextEntry.press("left"); return true; }
+            if (t == Key.RightArrow) { TextEntry.press("right"); return true; }
+            if (t == Key.Delete) { TextEntry.press("delete"); return true; }
+            if (t == " ") { TextEntry.press("space"); return true; }
+        }
+        if ((NavMath.printable(t) || t.character-count > 1) && !ctrl) { TextEntry.type(t); root.typed(); return true; }
+        return false;
+    }
+
+    // ---- what is drawn
+    property <length> u: Look.u;
+    // (a keyboard made for its layer is open from its first moment: it still has to come up)
+    property <bool> born: false;
+    Timer { interval: 1ms; running: !root.born; triggered => { root.born = true; } }
+    property <float> seen: root.open && root.born ? 1 : 0;
+    property <float> first-seen;
+    animate seen { duration: Motion.dur(root.open ? 220 : 150); easing: root.open ? cubic-bezier(0.22, 0.8, 0.24, 1) : ease-in; }
+    // over a running game there is no layer that dims the picture behind: the keyboard does
+    if root.game && root.seen > 0 : Rectangle { background: #000000; opacity: 0.55 * root.seen; }
+    TouchArea { enabled: root.open; clicked => { root.pressed-outside(); } }
+
+    // the line being typed
+    property <bool> many: TextEntry.multiline;
+    property <bool> secret: TextEntry.secret;
+    property <string> value: TextEntry.value;
+    property <string> before: TextEntry.before-cursor;
+    property <bool> blink: true;
+    property <int> blinks: 0;
+    function again() { root.blink = true; root.blinks = 0; }
+    changed value => { root.again(); }
+    changed before => { root.again(); }
+    changed open => { root.again(); }
+    // after 20 half-periods the caret stands
+    Timer { interval: 530ms; running: root.open && !Motion.reduced && root.blinks < 20; triggered => { root.blink = !root.blink; root.blinks += 1; } }
+    measure := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 36; text: root.before + "|"; }
+    bar := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 36; text: "|"; }
+    dots-before := Dots { visible: false; x: 0px; y: 0px; width: 1px; height: 1px; text: root.before; }
+    property <length> caret: root.before == "" ? 0px : root.secret ? dots-before.preferred-width : Math.max(0px, measure.preferred-width - bar.preferred-width);
+    property <length> gone: Math.max(0px, root.caret - 822 * root.u);
+
+    property <string> note: TextEntry.error != "" ? TextEntry.error : TextEntry.hint;
+    note-size := T { visible: false; x: 0px; y: 0px; width: 830 * root.u; size: 24; wrap: word-wrap; text: root.note; }
+    // (a note shows whole lines only: three of them)
+    property <float> line-h: bar.preferred-height / root.u;
+    property <float> value-h: root.many ? 3 * root.line-h : 52;
+    property <float> note-y: root.dock > 0 ? 14 : 56 + root.value-h + 8;
+    property <float> note-h: root.note == "" ? 0 : Math.min(2 * root.line-h + 4, note-size.preferred-height / root.u);
+    property <float> sug-y: root.note-y + root.note-h + (root.note-h > 0 ? 6 : 0);
+    // (a search keeps the words' row even while it is empty, so that the keys do not move under the thumb)
+    property <float> keys-y: root.sug-y + (root.n-sug > 0 || TextEntry.owner == "search" ? 62 : 0) + 4;
+    property <float> tools-y: root.keys-y + root.row-h * root.lines + 8;
+    property <float> high: root.tools-y + 72 + 16;
+
+    // where the box of the thing in front is, in the panel
+    property <float> key-w: root.pitch(root.line) >= 83 ? (root.pitch(root.line) > 83 ? root.pitch(root.line) - 24 : 64) : root.pitch(root.line) - 8;
+    property <bool> on-done: root.part == 1 && root.tool == 7;
+    property <float> hx: root.part == 0 ? root.cx(root.line, root.key) - root.key-w / 2 : root.part == 1 ? root.tool-x(root.tool) + 4 : root.sug-x(root.sug);
+    property <float> hy: root.part == 0 ? root.keys-y + root.row-h * root.line + 4 : root.part == 1 ? root.tools-y + (root.on-done ? 7 : 4) : root.sug-y + 4;
+    // (the white pill of Done leaves room beside it for its button)
+    property <float> hw: root.part == 0 ? root.key-w : root.on-done ? 96 : root.part == 1 ? root.tool-w(root.tool) - 8 : root.sug-w(root.sug);
+    property <float> hh: root.part == 0 ? root.row-h - 8 : root.part == 1 ? 64 : 48;
+
+    panel := Panel {
+        visible: root.seen > 0;
+        opacity: root.seen;
+        x: Look.ox + 525 * root.u;
+        y: Look.oy + ((root.dock > 0 ? root.dock : 960 - root.high) + 60 * (1 - root.seen)) * root.u;
+        width: 870 * root.u;
+        height: root.high * root.u;
+
+        if root.dock == 0 : T { x: 20 * root.u; y: 16 * root.u; width: 830 * root.u; height: 36 * root.u; size: 26; color: Look.ink-3; text: TextEntry.title; }
+
+        // ---- the line
+        if root.dock == 0 : Rectangle {
+            x: 18 * root.u; y: 56 * root.u; width: 834 * root.u; height: root.value-h * root.u; clip: true;
+            if root.value == "" : T { x: 8 * root.u; y: 0px; width: parent.width - 16 * root.u; height: 52 * root.u; size: 36; color: Look.ink-4; text: TextEntry.placeholder; }
+            if root.value != "" && !root.many && !root.secret : T { x: 2 * root.u - root.gone; y: 0px; width: self.preferred-width; height: parent.height; size: 36; overflow: clip; text: root.value; }
+            if root.value != "" && root.secret : Dots { x: 2 * root.u - root.gone; y: 0px; width: self.preferred-width + 4px; height: parent.height; text: root.value; }
+            if root.value != "" && root.many && !root.secret : T {
+                x: 2 * root.u; y: Math.min(0px, parent.height - self.preferred-height); width: parent.width - 8 * root.u; height: self.preferred-height;
+                size: 36; wrap: word-wrap; vertical-alignment: top;
+                text: root.value + (root.blink && root.before == root.value ? "|" : "");
+            }
+            if !root.many : Rectangle { visible: root.blink; x: 2 * root.u + root.caret - root.gone; y: (parent.height - self.height) / 2; width: Math.max(1px, 2 * root.u); height: 40 * root.u; background: Look.accent; }
+        }
+        if root.dock == 0 : Rectangle { x: 20 * root.u; y: (56 + root.value-h + 1) * root.u; width: 830 * root.u; height: Math.max(1px, root.u); background: Look.line; }
+        if root.note != "" : T {
+            x: 20 * root.u; y: root.note-y * root.u; width: 830 * root.u; height: root.note-h * root.u; size: 24; wrap: word-wrap; vertical-alignment: top;
+            color: TextEntry.error != "" ? Look.danger : Look.ink-3; text: root.note;
+        }
+
+        // ---- the box of the thing in front; it slides from one to the next
+        Rectangle {
+            x: root.hx * root.u; y: root.hy * root.u; width: root.hw * root.u; height: root.hh * root.u;
+            border-radius: root.on-done ? self.height / 2 : 8 * root.u;
+            background: root.on-done ? Look.ink : Look.glass;
+            animate x, y, width, height { duration: Motion.dur(110); easing: ease-out; }
+            Ring { corner: root.on-done ? 32 : 8; }
+        }
+
+        // the row the words come into, while there are none
+        if root.n-sug == 0 && TextEntry.owner == "search" : T {
+            x: 20 * root.u; y: root.sug-y * root.u; width: 830 * root.u; height: 56 * root.u; horizontal-alignment: center; size: 24; color: Look.ink-4;
+            text: TextEntry.value == "" ? Lco.tr("Names that fit appear here") : Lco.tr("Nothing fits");
+        }
+        for i in root.n-sug : Rectangle {
+            visible: i < root.fit;
+            x: root.sug-x(i) * root.u; y: root.sug-y * root.u; width: root.sug-w(i) * root.u; height: 56 * root.u;
+            accessible-role: button; accessible-label: root.label(i);
+            accessible-action-default => { TextEntry.pick-suggestion(root.id-of(i)); }
+            // (one line of whole words: a name wider than the whole row keeps only the words that fit)
+            Rectangle {
+                x: 20 * root.u; y: (parent.height - self.height) / 2; width: parent.width - 38 * root.u; height: w0.preferred-height; clip: true;
+                T {
+                    x: 0px; y: 0px; width: parent.width; height: self.preferred-height;
+                    size: 30; color: root.part == 4 && root.sug == i ? Look.ink : Look.ink-2; wrap: word-wrap; vertical-alignment: top; text: root.label(i);
+                }
+            }
+            if i < root.fit : Touch {
+                came => { if (root.sug != i || root.part != 4) { root.sug = i; root.goal = -1; root.go(4); } }
+                clicked => { TextEntry.pick-suggestion(root.id-of(i)); }
+            }
+        }
+
+        for row[r] in TextEntry.type-grid : Rectangle {
+            x: 0px; y: (root.keys-y + root.row-h * r) * root.u; width: parent.width; height: root.row-h * root.u;
+            for k[c] in row.keys : Rectangle {
+                x: (root.cx(r, c) - root.pitch(r) / 2) * root.u; y: 0px; width: root.pitch(r) * root.u; height: parent.height;
+                accessible-role: button; accessible-label: k.label; accessible-enabled: k.enabled;
+                accessible-action-default => { root.line = r; root.key = c; root.goal = -1; root.go(0); root.press(); }
+                T {
+                    width: parent.width; height: parent.height; horizontal-alignment: center;
+                    size: k.label.character-count > 1 ? 24 : 28; color: k.enabled ? Look.ink : Look.ink-4; text: k.label;
+                }
+                Touch {
+                    came => { if (root.line != r || root.key != c || root.part != 0) { root.line = r; root.key = c; root.goal = -1; root.go(0); } }
+                    clicked => { root.line = r; root.key = c; root.goal = -1; root.part = 0; root.press(); }
+                }
+            }
+        }
+
+        for glyph[i] in ["lt", "l3", "lb", "rb", "y", "x", "", "rt"] : tl := Rectangle {
+            property <bool> chosen: root.part == 1 && root.tool == i;
+            property <color> ink: self.chosen && i == 7 ? Look.dark : Look.ink;
+            property <bool> caps: i == 0 && TextEntry.side-keys[2].active;
+            property <string> word: i == 1 ? (TextEntry.page == "alpha" ? "?123" : "ABC") : i == 4 ? Lco.tr("Space") : TextEntry.side-keys[root.side-of(i)].label;
+            plain := T { visible: false; text: tl.word; size: 24; }
+            x: root.tool-x(i) * root.u; y: root.tools-y * root.u; width: root.tool-w(i) * root.u; height: 72 * root.u;
+            accessible-role: button;
+            accessible-label: i == 4 ? Lco.tr("Space") : i == 5 ? Lco.tr("Backspace") : TextEntry.side-keys[root.side-of(i)].label;
+            accessible-enabled: root.works(i);
+            accessible-action-default => { root.use-tool(i); }
+            if root.flash == i && !self.chosen : Rectangle { x: 4 * root.u; y: 4 * root.u; width: parent.width - 8 * root.u; height: 64 * root.u; border-radius: 8 * root.u; background: Look.glass; }
+            Rectangle {
+                opacity: root.works(i) ? 1 : 0.3;
+                if i == 0 : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + 6 * root.u; name: "shift"; size: 32; ink: tl.caps ? Look.accent : tl.ink; }
+                if i == 2 || i == 3 : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + 6 * root.u; name: i == 2 ? "chevron-left" : "chevron-right"; size: 32; ink: tl.ink; }
+                if i == 5 : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + 6 * root.u; name: "backspace"; size: 34; ink: tl.ink; }
+                if i == 1 || i == 4 || i == 6 || i == 7 : T {
+                    x: (i == 7 ? 4 : 2) * root.u; y: 6 * root.u; width: i == 7 ? 96 * root.u : parent.width - 4 * root.u; height: parent.height - 6 * root.u; horizontal-alignment: center;
+                    // (these stay inside their cells at any size of the words)
+                    size: 24 * Math.min(1, 1.1 / Look.fs, self.width / Math.max(1px, plain.preferred-width)); bold: i == 7 ? 500 : 300;
+                    color: i == 4 && !tl.chosen ? Look.ink-2 : tl.ink;
+                    text: tl.word;
+                }
+                // capitals that stay
+                if i == 0 && TextEntry.caps : Rectangle { x: (parent.width - self.width) / 2; y: 58 * root.u; width: 24 * root.u; height: 3 * root.u; border-radius: self.height / 2; background: Look.accent; }
+            }
+            if Input.last-device == "pad" && glyph != "" && root.works(i) : PadKey {
+                x: parent.width - self.width - 2 * root.u; y: 0px; glyph: glyph; size: 24;
+                plate: Look.ink-3; ink: Look.dark;
+            }
+            Touch {
+                came => { if (root.tool != i || root.part != 1) { root.tool = i; root.goal = -1; root.go(1); } }
+                clicked => { root.tool = i; root.goal = -1; root.part = 1; root.use-tool(i); }
+            }
+        }
+    }
+}

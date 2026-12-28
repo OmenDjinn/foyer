@@ -1,0 +1,10 @@
+10000 shot s01-home
+500 call Session.launch 50 .
+30000 shot s02-30s
+30000 shot s03-60s
+30000 shot s04-90s
+30000 shot s05-120s
+30000 shot s06-150s
+30000 shot s07-180s
+30000 shot s08-210s
+30000 shot s09-240s

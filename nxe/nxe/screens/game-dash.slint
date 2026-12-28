@@ -1,0 +1,305 @@
+// Part "pages": a game's page, layout "Dashboard": channels one above the other, each with a row of panels that goes back into the picture, like the
+// front of the console itself. Channels: the game, its news, its details, its pictures and what can be done. An empty one is left out.
+import { Library, Actions, ActionItem, Nav, Lco, Input, Motion, Online, GamePage } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Doors } from "../components/doors.slint";
+import { Bar } from "../components/bar.slint";
+import { TextName } from "../components/text.slint";
+import { Counter } from "../components/counter.slint";
+import { Icons } from "../components/icons.slint";
+import { Look } from "../components/look.slint";
+import { T, Dim, Para, Pane, Dot, Badge, Flag, Trailer, Fill, Film, NewsFilm, Muted, Logo, Beat, Line, NewsReader, ShotView, Backdrop } from "../components/facts-parts.slint";
+import { Working, GameFacts } from "library.slint";
+
+component Head inherits T { in property <float> n; px: 18.4; baseline: 41 * Lco.px; width: Math.min(self.text-width, 376 * Lco.px); x: root.n > 1.5 ? 398 * Lco.px - self.width : 22 * Lco.px; }
+/// what a panel stands on, and the words on it
+component Plate inherits Rectangle {
+    in property <bool> on;
+    in property <bool> off;
+    in property <bool> down;
+    in property <float> bar: 1;
+    in property <string> text;
+    in property <string> second;
+    x: 3 * Lco.px; y: 244 * Lco.px; width: 414 * Lco.px; height: 73 * Lco.px;
+    if root.on : Bar { x: 0px; y: 0px; width: root.width; height: root.height; down: root.down; off: root.off; strength: root.bar; }
+    T { x: 21 * Lco.px; baseline: (root.second == "" ? 44 : 35) * Lco.px; px: 20; text: root.text; width: Math.min(self.text-width, 372 * Lco.px); overflow: elide; color: root.off ? #7d8890 : root.on ? #e0f5d2 : #e8f3f8; }
+    T { x: 21 * Lco.px; baseline: 60 * Lco.px; px: 12.6; text: root.second; width: Math.min(self.text-width, 372 * Lco.px); overflow: elide; color: root.on ? #d3eabf : #a9b5bd; }
+}
+component Card inherits Rectangle {
+    in property <int> channel;
+    /// the number of it in its channel, and what it is in the first one
+    in property <int> i;
+    in property <int> kind;
+    /// how far it stands from the front one
+    in property <float> n;
+    in property <float> bar: 1;
+    in property <bool> down;
+    callback clicked();
+    property <float> s: 1 / (1 + 0.344 * Math.max(-0.6, root.n));
+    property <bool> front: root.n > -0.5 && root.n < 0.5;
+    visible: root.n > -1 && root.n < 6.5;
+    x: (1733 * (1 - root.s) + 96 * root.s) * Lco.px; y: (381 * (1 - root.s) + 248 * root.s) * Lco.px;
+    width: 420 * Lco.px; height: 320 * Lco.px;
+    opacity: root.n < 0 ? 1 + root.n : 1;
+    transform-scale-x: root.s; transform-scale-y: root.s; transform-origin: { x: 0px, y: 0px };
+    Pane { x: 0px; y: 0px; width: 100%; height: 100%; }
+    // ---- the game
+    if root.channel == 0 && root.kind == 0 : Rectangle {
+        Film { x: 3 * Lco.px; y: 3 * Lco.px; width: 414 * Lco.px; height: 236 * Lco.px; live: Trailer.window; }
+        Muted { x: 12 * Lco.px; y: 208 * Lco.px; visible: Trailer.window; }
+        Plate {
+            on: root.front; bar: root.bar; down: root.down;
+            off: Actions.game.length > 0 && !Actions.game[0].enabled;
+            text: GamePage.start-line;
+            second: GamePage.start-second;
+        }
+    }
+    if root.channel == 0 && root.kind == 1 : glance := Rectangle {
+        property <int> rows: beat.any ? 4 : 7;
+        property <int> count: Math.min(self.rows, GamePage.glance.length);
+        property <float> pitch: beat.any ? 36 : 34;
+        Head { n: root.n; text: Lco.tr("At a glance"); }
+        for f[k] in GamePage.glance : Rectangle {
+            property <length> b: (82 + glance.pitch * k) * Lco.px;
+            visible: k < glance.count;
+            if f.kind == "tier" : tier := Badge { x: 22 * Lco.px; y: parent.b - 19.6 * Lco.px; px: 12; fact: f; }
+            if f.kind == "tier" : T { x: 152 * Lco.px; baseline: parent.b; px: 14; text: f.label; }
+            if f.live : Dot { x: 25 * Lco.px; y: parent.b - 10.5 * Lco.px; }
+            if f.live : live := T { x: 46 * Lco.px; baseline: parent.b; px: 17; text: f.text; }
+            if f.live : Dim { x: 152 * Lco.px; baseline: parent.b; px: 14; text: Lco.tr("playing now"); }
+            if f.kind != "tier" && !f.live : Line { x: 22 * Lco.px; y: parent.b; width: 376 * Lco.px; at: 130 * Lco.px; px: 14; fact: f; }
+        }
+        if !Online.allowed && GamePage.glance.length <= 4 && !beat.any : Para { x: 22 * Lco.px; baseline: (96 + 34 * GamePage.glance.length) * Lco.px; px: 14.4; width: 376 * Lco.px; height: 130 * Lco.px; text: GamePage.empty-note; color: #a9b5bd; }
+        if Online.allowed && GamePage.glance.length == 0 : Para { x: 22 * Lco.px; baseline: 84 * Lco.px; px: 14.4; width: 376 * Lco.px; height: 220 * Lco.px; text: GamePage.empty-note; color: #a9b5bd; }
+        Dim { x: 22 * Lco.px; baseline: 222 * Lco.px; px: 12.4; text: GamePage.beat-words; visible: beat.any; width: Math.min(self.text-width, 376 * Lco.px); }
+        beat := Beat { x: 22 * Lco.px; y: 233 * Lco.px; width: 376 * Lco.px; px: 13; }
+    }
+    if root.channel == 0 && root.kind == 2 && Online.news.length > 0 : Rectangle {
+        Head { n: root.n; text: Lco.tr("Latest news"); }
+        NewsFilm { x: 22 * Lco.px; y: 60 * Lco.px; width: 376 * Lco.px; height: 150 * Lco.px; item: Online.news[0]; }
+        Flag { x: 34 * Lco.px; y: 72 * Lco.px; px: 10.4; item: Online.news[0]; }
+        Para { x: 22 * Lco.px; baseline: 244 * Lco.px; pitch: 27 * Lco.px; px: 16.4; width: 376 * Lco.px; height: 58 * Lco.px; overflow: elide; color: #e8f3f8; text: Online.news[0].title; }
+        Dim { x: 22 * Lco.px; baseline: 303 * Lco.px; px: 12.6; text: Online.news[0].date-text; }
+    }
+    if root.channel == 0 && root.kind == 3 : Rectangle {
+        Head { n: root.n; text: Lco.tr("About"); }
+        Para { x: 22 * Lco.px; baseline: 80 * Lco.px; px: 15; width: 376 * Lco.px; height: 236 * Lco.px; overflow: elide; text: GamePage.about; }
+    }
+    if root.channel == 0 && root.kind == 4 && Library.selected.shots.length > 0 : Rectangle {
+        Head { n: root.n; text: Lco.tr("Pictures"); }
+        Rectangle { x: 22 * Lco.px; y: 62 * Lco.px; width: 376 * Lco.px; height: 236 * Lco.px; background: @linear-gradient(180deg, #4a5866 0%, #36424e 100%); }
+        if Library.selected.shots[0].has : Fill { x: 22 * Lco.px; y: 62 * Lco.px; width: 376 * Lco.px; height: 236 * Lco.px; source: Library.selected.shots[0].image; }
+    }
+    // ---- its news
+    if root.channel == 1 && root.i < Online.news.length : Rectangle {
+        NewsFilm { x: 3 * Lco.px; y: 3 * Lco.px; width: 414 * Lco.px; height: 150 * Lco.px; item: Online.news[root.i]; }
+        Flag { x: 420 * Lco.px - self.width - 12 * Lco.px; y: 12 * Lco.px; px: 10.4; item: Online.news[root.i]; }
+        Para { x: 20 * Lco.px; baseline: 186 * Lco.px; pitch: 27 * Lco.px; px: 16.4; width: 380 * Lco.px; height: 58 * Lco.px; overflow: elide; color: #e8f3f8; text: Online.news[root.i].title; }
+        Dim { x: 20 * Lco.px; baseline: 243 * Lco.px; px: 12.6; text: Online.news[root.i].byline; width: Math.min(self.text-width, 380 * Lco.px); }
+        Para { x: 20 * Lco.px; baseline: 270 * Lco.px; px: 13; width: 380 * Lco.px; height: 46 * Lco.px; overflow: elide; text: Online.news[root.i].text; }
+    }
+    // ---- its details
+    if root.channel == 2 : Rectangle {
+        Head { n: root.n; text: Lco.tr("Details"); }
+        for f[k] in GamePage.details : Line { visible: k >= root.i * 7 && k < root.i * 7 + 7; x: 22 * Lco.px; y: (84 + 35 * (k - root.i * 7)) * Lco.px; width: 376 * Lco.px; at: 136 * Lco.px; px: 13.4; fact: f; }
+    }
+    // ---- its pictures
+    if root.channel == 3 && root.i < Library.selected.shots.length : Rectangle {
+        Rectangle { x: 3 * Lco.px; y: 3 * Lco.px; width: 414 * Lco.px; height: 314 * Lco.px; background: @linear-gradient(180deg, #4a5866 0%, #36424e 100%); }
+        if Library.selected.shots[root.i].has : Fill { x: 3 * Lco.px; y: 3 * Lco.px; width: 414 * Lco.px; height: 314 * Lco.px; source: Library.selected.shots[root.i].image; }
+    }
+    // ---- what can be done
+    if root.channel == 4 && root.i < Actions.game.length : Rectangle {
+        property <ActionItem> a: Actions.game[root.i];
+        Image {
+            x: 125 * Lco.px; y: 42 * Lco.px; width: 170 * Lco.px; height: 170 * Lco.px; opacity: parent.a.enabled ? 1 : 0.4;
+            source: Icons.face(parent.a.group == "primary" ? "play-last" : "more");
+        }
+        Plate { on: root.front; bar: root.bar; down: root.down; off: !parent.a.enabled; text: parent.a.label; second: parent.a.group == "primary" ? Library.selected.game.name : parent.a.hint; }
+    }
+    Rectangle { x: 0px; y: 0px; border-radius: 4 * Lco.px; background: Colors.black.with-alpha(Math.min(0.6, 0.1 * Math.max(0, root.n))); }
+    TouchArea { x: 0px; y: 0px; width: 100%; height: 100%; accessible-role: button; accessible-label: root.channel == 4 && root.i < Actions.game.length ? Actions.game[root.i].label : Library.selected.game.name; clicked => { root.clicked(); } }
+}
+
+export component Screen inherits Page {
+    route: "game";
+    zone: root.looking >= 0 ? "game/view" : root.reading >= 0 ? "game/read"
+        : root.channel == 1 ? "game/news" : root.channel == 2 ? "game/info" : root.channel == 3 ? "game/shots" : "game/tab";
+    own-search: true;
+    own-shoulder: true;
+    own-back: root.looking >= 0 || root.reading >= 0;
+    doors := Doors { leaving: root.leaving; fades: true; }
+    Backdrop { here: !root.leaving; }
+    property <int> channel: 0;
+    property <int> card: 0;
+    property <int> reading: -1;
+    property <int> read-line: 0;
+    property <int> looking: -1;
+    property <int> news: Online.news.length;
+    property <int> shots: Library.selected.shots.length;
+    pure function there(t: int) -> bool { return t == 0 || t == 4 || (t == 1 && root.news > 0) || (t == 2 && GamePage.details.length > 0) || (t == 3 && root.shots > 0); }
+    pure function pos(t: int) -> int { return (t > 0 ? 1 : 0) + (t > 1 && root.there(1) ? 1 : 0) + (t > 2 && root.there(2) ? 1 : 0) + (t > 3 && root.there(3) ? 1 : 0); }
+    pure function name(t: int) -> string { return t == 0 ? Lco.tr("Game") : t == 1 ? Lco.tr("News") : t == 2 ? Lco.tr("Details") : t == 3 ? Lco.tr("Pictures") : Lco.tr("Options"); }
+    /// what stands at place n of the first channel: 0 play, 1 at a glance, 2 news, 3 about, 4 pictures
+    pure function kind(n: int) -> int {
+        let a = root.news > 0 ? 1 : 0;
+        let b = GamePage.about != "" ? 1 : 0;
+        return n < 2 ? n : n == 2 && a == 1 ? 2 : n == 2 + a && b == 1 ? 3 : 4;
+    }
+    property <int> count: root.channel == 0 ? 2 + (root.news > 0 ? 1 : 0) + (GamePage.about != "" ? 1 : 0) + (root.shots > 0 ? 1 : 0)
+        : root.channel == 1 ? root.news : root.channel == 2 ? Math.ceil(GamePage.details.length / 7) : root.channel == 3 ? root.shots : Actions.game.length;
+    changed count => { if (root.card >= root.count) { root.quick = true; root.card = Math.max(0, root.count - 1); } }
+    property <bool> good: root.there(root.channel);
+    changed good => { if (!root.good) { root.quick = true; root.channel = 0; root.card = 0; } }
+    // the place of the row, and a channel's own coming in
+    property <bool> quick: false;
+    property <float> at: root.card;
+    animate at { duration: root.quick ? 0ms : 220ms * Motion.scale; easing: ease-out; }
+    property <float> chan: root.pos(root.channel);
+    animate chan { duration: 200ms * Motion.scale; easing: ease-out; }
+    property <int> flip: 0;
+    property <float> spin: root.flip;
+    animate spin { duration: 220ms * Motion.scale; easing: ease-out; }
+    property <float> come: Math.max(0, Math.min(1, root.flip - root.spin));
+
+    // ---- the place
+    Rectangle {
+        z: -50; x: 0px; y: -Look.oy; width: root.width; height: Look.h; opacity: doors.fade; visible: doors.fade > 0; background: #07110a;
+        Rectangle {
+            x: 0px; y: Look.oy; width: root.width; height: 720 * Lco.px;
+            Film { x: 0px; y: -Look.oy; width: 100%; height: 470 * Lco.px + Look.oy; cx: 1; cy: 0; live: Trailer.behind; }
+            Rectangle { x: 0px; y: -Look.oy; width: 100%; height: 470 * Lco.px + Look.oy; background: @linear-gradient(90deg, #04080ce0 0%, #04080c90 30%, #04080c20 62%, transparent 100%); }
+            Rectangle { x: 0px; y: 190 * Lco.px; width: 100%; height: 281 * Lco.px; background: @linear-gradient(180deg, transparent 0%, #060d08 96%); }
+            Rectangle { x: 0px; y: 470 * Lco.px; width: 100%; height: 250 * Lco.px + Look.oy; background: @radial-gradient(circle, #3d6b1d 0%, #1f3f12 45%, #060d08 100%); }
+            Rectangle { x: 0px; y: 470 * Lco.px; width: 100%; height: 60 * Lco.px; background: @linear-gradient(180deg, #060d08 0%, transparent 100%); }
+        }
+    }
+    body := Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        opacity: doors.fade; visible: doors.fade > 0;
+        Logo { x: 930 * Lco.px; y: 44 * Lco.px; width: 254 * Lco.px; height: 188 * Lco.px; }
+        Muted { x: root.width - 96 * Lco.px - self.width; y: 560 * Lco.px; visible: Trailer.behind; }
+        for t in 5 : TextName {
+            property <float> k: root.pos(t) - root.chan;
+            pure function ramp(a: float, b: float, c: float, d: float) -> float {
+                return self.k < 0 ? a : self.k < 1 ? a + (b - a) * self.k : self.k < 2 ? b + (c - b) * (self.k - 1) : self.k < 3 ? c + (d - c) * (self.k - 2) : d;
+            }
+            visible: root.there(t) && self.k > -1 && self.k < 4;
+            x: 98 * Lco.px; baseline: (self.ramp(216.7, 169.8, 134, 106.1) - (self.k < 0 ? self.k * 40 : self.k > 3 ? (self.k - 3) * 22 : 0)) * Lco.px;
+            cap: self.ramp(28.7, 21.3, 15.5, 12.6) * Lco.px; color: #ffffff; text: root.name(t);
+            opacity: self.k < 0 ? 1 + self.k : self.k > 3 ? 0.24 * (4 - self.k) : self.ramp(1, 0.5, 0.36, 0.24);
+            accessible-role: tab; accessible-label: root.name(t); accessible-item-selected: root.channel == t;
+        }
+        for t in 5 : TouchArea {
+            property <int> k: root.pos(t) - root.pos(root.channel);
+            visible: root.there(t) && self.k > 0 && self.k < 4;
+            x: 98 * Lco.px; y: (self.k == 1 ? 140 : self.k == 2 ? 110 : 84) * Lco.px; width: 220 * Lco.px; height: 32 * Lco.px;
+            clicked => { root.to(t); }
+        }
+        row := Rectangle {
+            x: 0px; y: 0px; width: root.width; height: root.height; opacity: 1 - root.come;
+            for j in root.count : Card {
+                channel: root.channel; i: root.count - 1 - j; kind: root.kind(self.i); n: self.i - root.at + 0.6 * root.come;
+                bar: doors.bar; down: Input.down == "a";
+                clicked => { root.wake(); if (self.i == root.card) { root.act(); } else { root.go(self.i); } }
+            }
+        }
+        if Online.busy : Working { x: 1094 * Lco.px; y: 582 * Lco.px; }
+        Counter { at: Math.round(root.at); count: root.count; strength: root.leaving ? 1 - doors.out-at(0, 1) : doors.in-at(68, 70); }
+    }
+    if root.reading >= 0 && root.reading < root.news : reader := NewsReader { width: root.width; height: root.height; item: Online.news[root.reading]; line <=> root.read-line; opacity: doors.fade; }
+    if root.looking >= 0 : ShotView { width: root.width; height: root.height; at: root.looking; count: root.shots; opacity: doors.fade; turned(d) => { root.look-on(d); } }
+
+    property <bool> placed: false;
+    focused => {
+        if (!root.placed) {
+            root.placed = true;
+            if (doors.how == "pop" || doors.how == "return" || (doors.how == "none" && Nav.action == "pop")) {
+                let t = Math.max(0, Nav.recall("game/channel"));
+                root.quick = true;
+                root.channel = root.there(t) ? t : 0;
+                root.card = root.there(t) ? Math.max(0, Math.min(root.count - 1, Nav.recall("game/card"))) : 0;
+            } else { Nav.remember("game/channel", 0); Nav.remember("game/card", 0); }
+        }
+    }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function to(t: int) {
+        if (doors.deaf || t == root.channel) { return; }
+        root.wake();
+        Lco.sound("list-click");
+        root.quick = true;
+        root.channel = t;
+        root.card = 0;
+        root.flip += 1;
+        Nav.remember("game/channel", t);
+        Nav.remember("game/card", 0);
+    }
+    function turn(d: int) {
+        let a = root.channel + d;
+        let b = a + d;
+        let c = b + d;
+        let e = c + d;
+        root.to(a < 0 || a > 4 ? root.channel : root.there(a) ? a : b < 0 || b > 4 ? root.channel : root.there(b) ? b : c < 0 || c > 4 ? root.channel : root.there(c) ? c : e < 0 || e > 4 ? root.channel : e);
+    }
+    function go(i: int) {
+        let to = Math.max(0, Math.min(root.count - 1, i));
+        if (to == root.card) { return; }
+        Lco.sound("list-click");
+        root.quick = false;
+        root.card = to;
+        Nav.remember("game/card", to);
+    }
+    function read(i: int) { root.read-line = 0; root.reading = i; }
+    function look(i: int) { root.looking = i; Online.look(i); }
+    function look-on(d: int) {
+        let i = root.looking + d;
+        if (i >= 0 && i < root.shots) { if (root.channel == 3) { root.go(i); } else { Lco.sound("list-click"); } root.look(i); }
+    }
+    function run(i: int) {
+        if (Actions.game.length > i) { Actions.invoke(Actions.game[i].id, Library.selected.game.key); }
+    }
+    function act() {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (root.channel == 1) { root.read(root.card); }
+        else if (root.channel == 2) { Nav.go("details", Library.selected.game.key); }
+        else if (root.channel == 3) { root.look(root.card); }
+        else if (root.channel == 4) { root.run(root.card); }
+        else {
+            let what = root.kind(root.card);
+            if (what == 0) { root.run(0); }
+            else if (what == 2) { root.read(0); }
+            else if (what == 4) { root.look(0); }
+            else { Nav.go("details", Library.selected.game.key); }
+        }
+    }
+    function step(d: int) {
+        root.wake();
+        if (root.looking >= 0) { root.look-on(d); }
+        else if (root.reading >= 0) { root.read-line += d; }
+        else if (!root.repeating) { root.turn(-d); }
+    }
+    function side(d: int) {
+        root.wake();
+        if (root.looking >= 0) { root.look-on(d); }
+        else if (root.reading < 0) { root.go(root.card + d); }
+    }
+    left => { root.side(-1); }
+    right => { root.side(1); }
+    up => { root.step(-1); }
+    down => { root.step(1); }
+    wheel(d) => { if (root.reading >= 0) { root.step(d); } else { root.side(d); } }
+    shoulder(d) => {
+        if (root.looking >= 0) { root.look-on(d); } else if (root.reading >= 0) { root.read-line += 12 * d; } else { root.turn(d); }
+    }
+    trigger(d) => {
+        root.wake();
+        if (root.looking >= 0) { root.look-on(d); }
+        else if (root.reading >= 0) { root.read-line = d > 0 ? 9999 : 0; }
+        else { root.go(d > 0 ? root.count - 1 : 0); }
+    }
+    activate => { if (root.looking < 0 && root.reading < 0) { root.act(); } }
+    back => { if (root.looking >= 0) { root.looking = -1; Online.look(-1); } else { root.reading = -1; } }
+    options => { Nav.open-layer("context-menu", Library.selected.game.key); }
+}

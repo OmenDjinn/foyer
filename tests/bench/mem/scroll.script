@@ -1,0 +1,34 @@
+# An old e2e script of the memory probe (phase perf spec 8.4; the e2e probe is gone, the NXE probe uses mem/nxe-steps). It filled in @D@ (the run folder,
+# where tests/bench/mem/probe-inner.sh watches for req-NAME files) and @DOWNS@ (the Down presses). At each
+# checkpoint the script asks the probe for a sample and waits until it is written, so every sample is taken at
+# rest. Ported from the speed check's memidle-*.script (sandbox lco-perf-2026-11-26/scripts, our own).
+marker @D@/m-start
+wait settle
+# the renderer and how frames are counted, into the result file
+boot report
+sleep 10000
+marker @D@/req-settled
+wait file @D@/sampled-settled 30
+keys MDA
+expect screen library
+wait settle
+sleep 5000
+marker @D@/req-library
+wait file @D@/sampled-library 30
+cpu mark
+keys @DOWNS@
+cpu
+# the end of the list: one more Down keeps the selected game
+mark selection
+keys D
+expect selection-same
+wait settle
+sleep 5000
+marker @D@/req-scrolled
+wait file @D@/sampled-scrolled 30
+cpu mark
+sleep 60000
+cpu
+marker @D@/req-idle60
+wait file @D@/sampled-idle60 30
+quit

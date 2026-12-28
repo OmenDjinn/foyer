@@ -1,0 +1,225 @@
+// The line of prompts of the page, and the round button of all lines of prompts (the overlays' line is in overlay.slint).
+// The line keeps a disc by its button. When the prompts change, three things happen one after another (read off a console, frames of 1/60 s):
+//   1. what goes: the disc swells to 1.2 and shrinks to nothing, the word fades in a straight line. 23 frames, none if nothing goes
+//   2. what must make room slides in 10 frames, with the word it had. 11 frames, none if nothing moves
+//   3. what is new pops up, its word fades in; where another word belongs to a button that stays, it is changed in one frame
+// Another channel is another row: all of its prompts but A and B go, also if the next row has the same ones.
+import { Hint, Input, Lco, Motion, Nav, Tokens } from "@lco/api.slint";
+import { Table, Timeline } from "@lco/motion.slint";
+import { CapText, TextPrompt, Type } from "text.slint";
+import { Test } from "look.slint";
+import { PromptIcons } from "icons.slint";
+
+/// A round button: the art's disc. Pads of other makers get an empty disc with their own letter on it.
+export component Disc inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> overlay: false;
+    /// "lb+rb" and "lt+rt" as two plates side by side; the second one needs `extra` more room (without it only the first one is drawn)
+    in property <bool> two: false;
+    out property <length> extra: root.two && (root.glyph == "lb+rb" || root.glyph == "lt+rt") ? 26 * root.r / (10.6 * Lco.px) * Lco.px : 0px;
+    /// pressed: a light comes round it in 9 frames and goes in the next 9, the disc swells with it to 1.18 and back, whatever the finger does. None in overlays
+    in property <bool> down: !root.overlay && root.glyph != "" && Input.down == root.glyph;
+    in property <length> r: 10.6 * Lco.px;
+    width: 2 * root.r;
+    height: 2 * root.r;
+    property <bool> face: root.glyph == "a" || root.glyph == "b" || root.glyph == "x" || root.glyph == "y";
+    /// "universal": the disc of the button with four dots (A bottom, B right, X left, Y top), its own dot filled
+    property <bool> universal: root.face && Input.pad-family == "universal";
+    property <bool> other: root.face && (Input.pad-family == "playstation" || Input.pad-family == "playstation-swapped" || Input.pad-family == "nintendo");
+    /// "playstation-swapped": a Sony pad whose buttons are exchanged, the A prompt shows the circle, B the cross, X the triangle, Y the square
+    /// the letter the host gives a prompt (`Hint.face`); a disc that is not a prompt of the bar works it out here
+    in property <string> mark;
+    property <string> letter: root.mark != "" ? root.mark : Input.pad-family == "playstation" ? (root.glyph == "a" ? "\u{2715}" : root.glyph == "b" ? "\u{25cb}" : root.glyph == "x" ? "\u{25a1}" : "\u{25b3}")
+        : Input.pad-family == "playstation-swapped" ? (root.glyph == "a" ? "\u{25cb}" : root.glyph == "b" ? "\u{2715}" : root.glyph == "x" ? "\u{25b3}" : "\u{25a1}")
+        : root.glyph == "a" ? "B" : root.glyph == "b" ? "A" : root.glyph == "x" ? "Y" : "X";
+    property <string> name: root.universal ? "u-" + root.glyph : root.other ? "blank-" + root.glyph : root.glyph == "select" ? "back" : root.glyph == "lb+rb" ? "lb" : root.glyph == "lt+rt" ? "lt" : root.glyph == "dpad-h" || root.glyph == "dpad-v" ? "dpad"
+        : root.glyph == "stick" || root.glyph == "l3" ? "ls" : root.glyph == "r3" ? "rs" : root.glyph.starts-with("key-") ? "blank-n" : root.glyph;
+    property <length> box: (root.overlay ? 24 * root.r / (9.3 * Lco.px) : 32 * root.r / (10.6 * Lco.px)) * Lco.px;
+    /// the art by name; the four-dot discs of "universal" are here, all others come from the generated `PromptIcons`
+    pure function art(n: string) -> image {
+        if (n == "u-a") { return @image-url("../assets/prompts/u-a.svg"); }
+        if (n == "u-b") { return @image-url("../assets/prompts/u-b.svg"); }
+        if (n == "u-x") { return @image-url("../assets/prompts/u-x.svg"); }
+        if (n == "u-y") { return @image-url("../assets/prompts/u-y.svg"); }
+        if (n == "o-u-a") { return @image-url("../assets/prompts/o-u-a.svg"); }
+        if (n == "o-u-b") { return @image-url("../assets/prompts/o-u-b.svg"); }
+        if (n == "o-u-x") { return @image-url("../assets/prompts/o-u-x.svg"); }
+        if (n == "o-u-y") { return @image-url("../assets/prompts/o-u-y.svg"); }
+        return PromptIcons.source(n);
+    }
+    press := Timeline { length: 300ms; scale: Motion.scale; }
+    property <float> k: press.running ? press.t / 1000ms * 60 : 18;
+    property <float> base: 0;
+    property <float> lit: root.k < 9 ? root.base + (1 - root.base) * root.k / 9 : Math.max(0, (18 - root.k) / 9);
+    changed down => { if (root.down) { root.base = root.lit; press.play(); } }
+    Image {
+        x: root.r - root.box / 2; y: self.x; width: root.box; height: root.box;
+        image-fit: contain; source: root.art((root.overlay ? "o-" : "") + root.name);
+        transform-scale: 1 + 0.18 * root.lit;
+    }
+    if root.extra > 0px : Image {
+        x: root.r - root.box / 2 + root.extra; y: root.r - root.box / 2; width: root.box; height: root.box;
+        image-fit: contain; source: PromptIcons.source((root.overlay ? "o-" : "") + (root.glyph == "lt+rt" ? "rt" : "rb"));
+    }
+    if root.other : CapText {
+        x: (root.width - self.width) / 2; cap: 11.2 * Lco.px * (root.r / (10.6 * Lco.px)); baseline: root.r + self.cap / 2 - (root.overlay ? 0 : 0.36) * Lco.px; text: root.letter;
+        color: root.glyph == "a" ? #173200 : root.glyph == "b" ? #3d0000 : root.glyph == "x" ? #00274f : #393200; font-family: Tokens.font-title; font-weight: 600;
+    }
+    if root.lit > 0 : Image { x: root.r - 22 * Lco.px; y: self.x; width: 44 * Lco.px; height: 44 * Lco.px; source: @image-url("../assets/prompts/glow.svg"); opacity: root.lit; transform-scale: 1 + 0.022 * Math.max(0, root.k - 9); }
+}
+
+/// One prompt: the disc about the point `at`, its word behind it.
+component Prompt inherits Rectangle {
+    in property <Hint> hint;
+    in property <length> at;
+    /// where the next disc belongs
+    out property <length> next: root.at + 56.8 * Lco.px + d.extra + word.width;
+    in property <length> shift: 0px;
+    in property <float> size: 1;
+    in property <float> words: 1;
+    /// the word it had: drawn as long as it is given
+    in property <string> before;
+    /// false: no light when the button is pressed
+    in property <bool> live: false;
+    x: root.at + root.shift - 10.6 * Lco.px;
+    y: 639.4 * Lco.px;
+    width: 21.2 * Lco.px;
+    height: 21.2 * Lco.px;
+    d := Disc { x: 0px; y: 0px; glyph: root.hint.glyph; mark: root.hint.face; two: true; opacity: root.hint.enabled ? 1 : 0.5; transform-scale: root.size; down: root.live && root.hint.glyph != "" && Input.down == root.hint.glyph; }
+    word := TextPrompt {
+        visible: root.before == "";
+        x: 31.4 * Lco.px + d.extra; baseline: 17.3 * Lco.px; embolden: Type.own ? 0 : 0.012; cap: 12.55 * Lco.px; spacing: 0.04; shadow: #00000099;
+        opacity: root.words; text: root.hint.label; width: self.text-width;
+    }
+    if root.before != "" : TextPrompt {
+        x: 31.4 * Lco.px + d.extra; baseline: 17.3 * Lco.px; embolden: Type.own ? 0 : 0.012; cap: 12.55 * Lco.px; spacing: 0.04; shadow: #00000099;
+        text: root.before; width: self.text-width;
+    }
+}
+
+/// A prompt of the line as it is now: it stood there before (`was` >= 0), it is new (-1) or nothing changes (-2).
+component Here inherits Prompt {
+    in property <bool> there;
+    in property <int> was: -2;
+    in property <length> from;
+    in property <string> word;
+    in property <float> f;
+    in property <float> t1;
+    in property <float> t2;
+    /// after A the word comes 4 frames behind its disc, and faster
+    in property <bool> pushed;
+    /// a button that has not quite gone and comes again: the size and the strength it still has
+    in property <float> size-left;
+    in property <float> words-left;
+    out property <bool> moves: root.there && root.was >= 0 && Math.abs((root.from - root.at) / 1px) > 0.5;
+    out property <bool> seen: root.there && (root.was != -1 || root.f > root.t2 + 2);
+    /// the share of the way that is behind it, every 2 frames
+    property <[float]> slide: [0, 0.31, 0.59, 0.81, 0.95, 1];
+    /// the size of a new disc, each frame
+    property <[float]> pop: [0, 0.13, 0.25, 0.40, 0.55, 0.68, 0.81, 0.94, 1.07, 1.17, 1.11, 1.04, 0.96, 0.89, 0.82, 0.83, 0.87, 0.92, 0.96, 0.99, 1];
+    visible: root.there && (root.was != -1 || root.f > root.t2 || root.size-left > 0);
+    shift: root.was < 0 ? 0px : (root.from - root.at) * (1 - Table.at(root.slide, (root.f - root.t1) / 2));
+    before: root.was >= 0 && root.f < root.t2 && root.word != root.hint.label ? root.word : "";
+    size: root.was != -1 ? 1 : Table.at(root.pop, root.f - root.t2 + 7.4 * root.size-left);
+    words: root.was != -1 ? 1 : root.pushed ? Math.clamp((root.f - root.t2 - 4) / 14, 0, 1) : Math.clamp((root.f - root.t2) / 20 + root.words-left, 0, 1);
+}
+
+export component Prompts inherits Rectangle {
+    in property <[Hint]> hints: Input.hints;
+    in property <float> strength: 1;
+    /// how the page changed together with the prompts: "push", "pop", "" = it is the same page
+    in property <string> way;
+    /// rises when another channel is chosen
+    in property <int> channel;
+    opacity: root.strength;
+    visible: root.strength > 0;
+    property <[Hint]> now;
+    // the line before: what stood where, what of it could be seen, how large and how strong
+    property <[Hint]> old;
+    property <[length]> place: [0px, 0px, 0px, 0px, 0px, 0px, 0px];
+    property <[bool]> stood: [false, false, false, false, false, false, false];
+    property <[float]> sizes: [1, 1, 1, 1, 1, 1, 1];
+    property <[float]> strengths: [1, 1, 1, 1, 1, 1, 1];
+    // what was still on its way out at that moment
+    property <[Hint]> ghosts;
+    property <[bool]> ghost: [false, false, false, false, false, false, false];
+    property <float> ghost-size;
+    property <float> ghost-words;
+    property <string> how;
+    property <bool> swap: false;
+    pure function had(i: int, glyph: string) -> bool { return i < root.old.length && root.stood[i] && root.old[i].glyph == glyph; }
+    pure function has(i: int, glyph: string) -> bool { return i < root.now.length && root.now[i].glyph == glyph; }
+    pure function stays(glyph: string) -> bool { return !root.swap || glyph == "a" || glyph == "b"; }
+    pure function was(glyph: string) -> int {
+        return !clock.running ? -2 : !root.stays(glyph) ? -1 : root.had(0, glyph) ? 0 : root.had(1, glyph) ? 1 : root.had(2, glyph) ? 2 : root.had(3, glyph) ? 3
+            : root.had(4, glyph) ? 4 : root.had(5, glyph) ? 5 : root.had(6, glyph) ? 6 : -1;
+    }
+    pure function gone(i: int) -> bool {
+        return i < root.old.length && root.stood[i] && !(root.stays(root.old[i].glyph) && (root.has(0, root.old[i].glyph) || root.has(1, root.old[i].glyph) || root.has(2, root.old[i].glyph)
+            || root.has(3, root.old[i].glyph) || root.has(4, root.old[i].glyph) || root.has(5, root.old[i].glyph) || root.has(6, root.old[i].glyph)));
+    }
+    pure function fades(i: int, glyph: string) -> bool { return i < root.ghosts.length && root.ghost[i] && root.ghosts[i].glyph == glyph; }
+    pure function left(glyph: string) -> bool {
+        return root.ghost-size > 0 && (root.fades(0, glyph) || root.fades(1, glyph) || root.fades(2, glyph) || root.fades(3, glyph) || root.fades(4, glyph) || root.fades(5, glyph) || root.fades(6, glyph));
+    }
+    function keep() {
+        // all of it is read before anything is written: what is written moves what is read
+        let p0 = n0.at + n0.shift; let p1 = n1.at + n1.shift; let p2 = n2.at + n2.shift; let p3 = n3.at + n3.shift; let p4 = n4.at + n4.shift; let p5 = n5.at + n5.shift; let p6 = n6.at + n6.shift;
+        let s0 = n0.seen; let s1 = n1.seen; let s2 = n2.seen; let s3 = n3.seen; let s4 = n4.seen; let s5 = n5.seen; let s6 = n6.seen;
+        let b0 = Math.min(1, n0.size); let b1 = Math.min(1, n1.size); let b2 = Math.min(1, n2.size); let b3 = Math.min(1, n3.size); let b4 = Math.min(1, n4.size); let b5 = Math.min(1, n5.size); let b6 = Math.min(1, n6.size);
+        let w0 = n0.words; let w1 = n1.words; let w2 = n2.words; let w3 = n3.words; let w4 = n4.words; let w5 = n5.words; let w6 = n6.words;
+        let g0 = root.gone(0); let g1 = root.gone(1); let g2 = root.gone(2); let g3 = root.gone(3); let g4 = root.gone(4); let g5 = root.gone(5); let g6 = root.gone(6);
+        let size = clock.running ? Math.min(1, Table.at(root.shrink, (root.f - root.t0) / 2)) : 0;
+        let words = clock.running ? root.out : 0;
+        root.place[0] = p0; root.place[1] = p1; root.place[2] = p2; root.place[3] = p3; root.place[4] = p4; root.place[5] = p5; root.place[6] = p6;
+        root.stood[0] = s0; root.stood[1] = s1; root.stood[2] = s2; root.stood[3] = s3; root.stood[4] = s4; root.stood[5] = s5; root.stood[6] = s6;
+        root.sizes[0] = b0; root.sizes[1] = b1; root.sizes[2] = b2; root.sizes[3] = b3; root.sizes[4] = b4; root.sizes[5] = b5; root.sizes[6] = b6;
+        root.strengths[0] = w0; root.strengths[1] = w1; root.strengths[2] = w2; root.strengths[3] = w3; root.strengths[4] = w4; root.strengths[5] = w5; root.strengths[6] = w6;
+        root.ghost[0] = g0; root.ghost[1] = g1; root.ghost[2] = g2; root.ghost[3] = g3; root.ghost[4] = g4; root.ghost[5] = g5; root.ghost[6] = g6;
+        root.ghosts = root.old; root.ghost-size = size; root.ghost-words = words;
+        root.old = root.now;
+    }
+    function take(other: bool) {
+        // a page that has just been opened says its zone a moment later, and so does a channel: that is still the same change
+        if (!(clock.running && clock.t < 90ms && (root.how != "" || root.swap))) {
+            root.keep();
+            root.how = root.way;
+            root.swap = other;
+            root.now = root.hints;
+            clock.play();
+        } else {
+            root.swap = root.swap || other;
+            root.now = root.hints;
+        }
+    }
+    init => { root.now = root.hints; }
+    changed hints => { root.take(false); }
+    changed channel => { root.take(true); }
+    clock := Timeline { length: 950ms; scale: Motion.scale; done => { root.old = []; root.ghosts = []; root.swap = false; } }
+    property <float> f: clock.running ? clock.t / 1000ms * 60 : 9999;
+    property <float> t0: root.how == "pop" ? 4 : 0;
+    property <bool> goes: root.gone(0) || root.gone(1) || root.gone(2) || root.gone(3) || root.gone(4) || root.gone(5) || root.gone(6);
+    property <float> t1: root.t0 + (root.goes || root.how != "" || root.swap ? 23 : 0);
+    property <float> t2: root.t1 + (n0.moves || n1.moves || n2.moves || n3.moves || n4.moves || n5.moves || n6.moves ? 11 : 0);
+    property <float> out: 1 - Math.clamp((root.f - root.t0) / 17, 0, 1);
+    changed out => { Test.hint = root.out; }
+    /// the size of a disc that goes, every 2 frames
+    property <[float]> shrink: [1, 1.10, 1.20, 1.04, 0.885, 0.725, 0.57, 0.42, 0.25, 0.08, 0];
+    property <bool> live: Nav.layer == "none" || !root.covered;
+    // a layer that has just been opened by the button does not take its light
+    property <bool> layer: Nav.layer != "none";
+    property <bool> covered: false;
+    changed layer => { if (!root.layer) { root.covered = false; } }
+    Timer { interval: 100ms; running: root.layer && !root.covered; triggered => { root.covered = true; } }
+    if clock.running && root.goes && root.out > 0 : Rectangle {
+        x: 0px; y: 0px;
+        for h[i] in root.old : Prompt { visible: root.gone(i); hint: h; at: root.place[i]; size: root.sizes[i] * Table.at(root.shrink, (root.f - root.t0) / 2); words: root.strengths[i] * root.out; }
+    }
+    n0 := Here { live: root.live; size-left: root.t2 < 1 && root.left(self.hint.glyph) ? root.ghost-size : 0; words-left: self.size-left > 0 ? root.ghost-words : 0; hint: root.now[0]; there: root.now.length > 0; at: 111.3 * Lco.px; was: root.was(self.hint.glyph); from: root.place[Math.max(0, self.was)]; word: root.old[Math.max(0, self.was)].label; f: root.f; t1: root.t1; t2: root.t2; pushed: root.how == "push"; }
+    n1 := Here { live: root.live; size-left: root.t2 < 1 && root.left(self.hint.glyph) ? root.ghost-size : 0; words-left: self.size-left > 0 ? root.ghost-words : 0; hint: root.now[1]; there: root.now.length > 1; at: n0.next; was: root.was(self.hint.glyph); from: root.place[Math.max(0, self.was)]; word: root.old[Math.max(0, self.was)].label; f: root.f; t1: root.t1; t2: root.t2; pushed: root.how == "push"; }
+    n2 := Here { live: root.live; size-left: root.t2 < 1 && root.left(self.hint.glyph) ? root.ghost-size : 0; words-left: self.size-left > 0 ? root.ghost-words : 0; hint: root.now[2]; there: root.now.length > 2; at: n1.next; was: root.was(self.hint.glyph); from: root.place[Math.max(0, self.was)]; word: root.old[Math.max(0, self.was)].label; f: root.f; t1: root.t1; t2: root.t2; pushed: root.how == "push"; }
+    n3 := Here { live: root.live; size-left: root.t2 < 1 && root.left(self.hint.glyph) ? root.ghost-size : 0; words-left: self.size-left > 0 ? root.ghost-words : 0; hint: root.now[3]; there: root.now.length > 3; at: n2.next; was: root.was(self.hint.glyph); from: root.place[Math.max(0, self.was)]; word: root.old[Math.max(0, self.was)].label; f: root.f; t1: root.t1; t2: root.t2; pushed: root.how == "push"; }
+    n4 := Here { live: root.live; size-left: root.t2 < 1 && root.left(self.hint.glyph) ? root.ghost-size : 0; words-left: self.size-left > 0 ? root.ghost-words : 0; hint: root.now[4]; there: root.now.length > 4; at: n3.next; was: root.was(self.hint.glyph); from: root.place[Math.max(0, self.was)]; word: root.old[Math.max(0, self.was)].label; f: root.f; t1: root.t1; t2: root.t2; pushed: root.how == "push"; }
+    n5 := Here { live: root.live; size-left: root.t2 < 1 && root.left(self.hint.glyph) ? root.ghost-size : 0; words-left: self.size-left > 0 ? root.ghost-words : 0; hint: root.now[5]; there: root.now.length > 5; at: n4.next; was: root.was(self.hint.glyph); from: root.place[Math.max(0, self.was)]; word: root.old[Math.max(0, self.was)].label; f: root.f; t1: root.t1; t2: root.t2; pushed: root.how == "push"; }
+    n6 := Here { live: root.live; size-left: root.t2 < 1 && root.left(self.hint.glyph) ? root.ghost-size : 0; words-left: self.size-left > 0 ? root.ghost-words : 0; hint: root.now[6]; there: root.now.length > 6; at: n5.next; was: root.was(self.hint.glyph); from: root.place[Math.max(0, self.was)]; word: root.old[Math.max(0, self.was)].label; f: root.f; t1: root.t1; t2: root.t2; pushed: root.how == "push"; }
+}

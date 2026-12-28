@@ -1,0 +1,92 @@
+// The games of the two lists as a row of large square pictures: the one that runs stands first, the name of the one in front under its tile.
+// The guide holds the cursor (`current`) and answers what stands on a place; a row of more than fit slides under it.
+import { Game, Lco, Motion } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Ring } from "../components/ring.slint";
+import { GameCover } from "../components/cover.slint";
+import { Press } from "bits.slint";
+
+export component Tiles inherits Rectangle {
+    in property <int> count;
+    pure callback game(int) -> Game;
+    /// the game on place `i` is the one that runs
+    pure callback running(int) -> bool;
+    /// how long it has been running
+    in property <string> uptime;
+    in property <int> current;
+    in property <bool> on;
+    in property <bool> still;
+    callback pressed(int);
+    callback came(int);
+    property <length> u: Look.u;
+    /// as many as are whole in the panel at most
+    out property <int> fit: 6;
+    /// the widths the panel needs, in design pixels: the tiles that are seen, and a sliver of the next when there are more
+    out property <float> wide: Math.max(782, Math.min(root.count, root.fit) * 252 - 20 + 64 + (root.count > root.fit ? 56 : 0));
+    out property <float> tall: root.count == 0 ? 140 : 366;
+    property <float> first: Math.clamp(root.current - root.fit + 2, 0, Math.max(0, root.count - root.fit));
+    animate first { duration: root.still ? 0ms : Motion.dur(200); easing: ease-out; }
+    // at the end of a long row the last one stands at the edge and the sliver is on the left
+    property <float> end: root.count > root.fit ? 56 * Math.clamp(root.first - (root.count - root.fit - 1), 0, 1) : 0;
+    property <length> pic: Math.round(232 * root.u / 1phx) * 1phx;
+    clip: true;
+
+    for i in root.count : one := Rectangle {
+        property <Game> g: root.game(i);
+        property <bool> here: i == root.current;
+        property <bool> live: root.running(i);
+        x: (32 + root.end + (i - root.first) * 252) * root.u;
+        y: 16 * root.u;
+        width: root.pic;
+        height: root.pic;
+        visible: i > root.first - 1.2 && i < root.first + root.fit + 1;
+        accessible-role: button;
+        accessible-label: self.live ? self.g.name + ", " + Lco.tr("Playing now") : self.g.name;
+        accessible-item-selected: self.here && root.on;
+        accessible-action-default => { root.pressed(i); }
+        Rectangle {
+            width: parent.width; height: parent.height;
+            border-radius: Look.corner * root.u;
+            clip: true;
+            background: Look.panel-flat;
+            // over a game the host makes the cover at this very size; the console takes the theme's square picture of a game
+            // (until it is made, for a window it has not been in before, that is the whole cover: cut here as it is everywhere else)
+            if Lco.overlay && one.g.has-cover : Image {
+                property <float> side: Math.min(self.source.width, self.source.height);
+                width: parent.width; height: parent.height; source: one.g.cover; image-fit: fill;
+                source-clip-x: (self.source.width - self.side) / 2; source-clip-y: (self.source.height - self.side) / 5; source-clip-width: self.side; source-clip-height: self.side;
+            }
+            // (a long name ends above the "Playing now" mark)
+            if Lco.overlay && !one.g.has-cover : T { x: 16 * root.u; y: (one.live ? 18 : 12) * root.u; width: parent.width - 32 * root.u; height: parent.height - (one.live ? 76 : 24) * root.u; text: one.g.name; size: 26; color: Look.ink-2; horizontal-alignment: center; vertical-alignment: one.live ? top : center; wrap: word-wrap; }
+            if !Lco.overlay : GameCover { width: parent.width; height: parent.height; game: one.g; corner: Look.corner; }
+            // (not on the sliver of a tile at the left edge: only the last letter of it would be seen)
+            if one.live && one.x >= 0px : Rectangle {
+                x: 10 * root.u; y: parent.height - self.height - 10 * root.u; width: word.preferred-width + 52 * root.u; height: 40 * root.u;
+                border-radius: 8 * root.u;
+                background: #000005e6;
+                Rectangle { x: 16 * root.u; y: (parent.height - self.height) / 2; width: 12 * root.u; height: self.width; border-radius: self.width / 2; background: Look.good; }
+                word := T { x: 38 * root.u; width: self.preferred-width; height: parent.height; text: Lco.tr("Playing now"); size: 22; bold: 500; }
+            }
+        }
+        Ring { on: one.here && root.on; corner: Look.corner; still: root.still; }
+        Press { clicked => { root.pressed(i); } came => { root.came(i); } }
+    }
+    // the name of the one in front, under its tile and kept inside the panel
+    if root.current >= 0 && root.current < root.count : Rectangle {
+        property <Game> g: root.game(root.current);
+        property <bool> live: root.running(root.current);
+        property <length> at: (32 + root.end + (root.current - root.first) * 252) * root.u;
+        property <length> need: Math.max(name.preferred-width, under.preferred-width);
+        width: Math.min(self.need, root.width - 64 * root.u);
+        x: Math.clamp(self.at, 32 * root.u, Math.max(32 * root.u, root.width - 32 * root.u - self.width));
+        y: 264 * root.u;
+        height: 82 * root.u;
+        name := T { x: 0px; y: 0px; width: parent.width; height: 46 * root.u; text: parent.g.name; size: 34; }
+        under := T {
+            x: 0px; y: 46 * root.u; width: parent.width; height: 34 * root.u; size: 24; color: Look.ink-2;
+            text: parent.live ? Lco.tr("Playing now") + (root.uptime != "" ? "  ·  " + root.uptime : "")
+                : parent.g.hours-text + (parent.g.hours-text != "" && parent.g.last-text != "" ? "  ·  " : "") + parent.g.last-text;
+        }
+    }
+}

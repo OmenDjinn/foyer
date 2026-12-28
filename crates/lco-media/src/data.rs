@@ -1,0 +1,470 @@
+//! The user's Lutris library, read only here, as the theme's rows. SPDX-License-Identifier: GPL-3.0-only
+use crate::heroes::{Cover, cover_file};
+use lco_core::library::{Game, Library};
+use lco_core::media::Media;
+use lco_core::paths::LutrisPaths;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+/// a picture as bytes: it can be made on any thread
+pub struct Pixels {
+    pub w: u32,
+    pub h: u32,
+    pub px: Vec<u8>,
+}
+
+pub struct Row {
+    pub id: i64,
+    pub key: String,
+    pub name: String,
+    pub sort_name: String,
+    pub slug: String,
+    pub runner: String,
+    pub runner_label: String,
+    pub platform: String,
+    pub source: String,
+    pub source_label: String,
+    /// its number in the service it comes from
+    pub service: String,
+    pub appid: String,
+    pub dir: String,
+    /// the name of Lutris' own file of it
+    pub config: String,
+    pub favourite: bool,
+    pub hidden: bool,
+    pub categories: Vec<String>,
+    pub last: Option<i64>,
+    pub seconds: i64,
+    /// installed lately and never played
+    pub new: bool,
+    /// `None`: its pictures were handed over before
+    pub art: Option<Art>,
+    /// Lutris' cover, while the large one is not there
+    pub no_large: Option<Cover>,
+    /// Lutris' banner: its wide cover is asked for with it
+    pub banner: Cover,
+}
+
+pub struct Art {
+    pub cover: Option<Pixels>,
+    pub tile: Pixels,
+    pub generated: bool,
+}
+
+pub fn label_of(id: &str) -> String {
+    match id {
+        "wine" => "Wine".into(),
+        "linux" => "Linux".into(),
+        "steam" => "Steam".into(),
+        "gog" => "GOG".into(),
+        "egs" => "Epic Games".into(),
+        "ea_app" | "origin" => "EA".into(),
+        "ubisoft" => "Ubisoft".into(),
+        "amazon" => "Amazon".into(),
+        "battlenet" => "Battle.net".into(),
+        "humblebundle" => "Humble Bundle".into(),
+        "itchio" => "itch.io".into(),
+        "rpcs3" => "RPCS3".into(),
+        "pcsx2" => "PCSX2".into(),
+        "shadps4" => "shadPS4".into(),
+        "xemu" => "xemu".into(),
+        "xenia" => "Xenia".into(),
+        "dolphin" => "Dolphin".into(),
+        "libretro" => "RetroArch".into(),
+        "flatpak" => "Flatpak".into(),
+        "" => String::new(),
+        other => {
+            let mut c = other.chars();
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
+        }
+    }
+}
+
+pub fn hours_text(s: i64) -> String {
+    if s < 60 {
+        String::new()
+    } else if s < 3600 {
+        format!("{} min", s / 60)
+    } else if s < 360_000 {
+        let h = (s as f64 / 360.0).round() / 10.0;
+        if h.fract() == 0.0 {
+            format!("{h:.0} h")
+        } else {
+            format!("{h:.1} h")
+        }
+    } else {
+        format!("{} h", (s as f64 / 3600.0).round())
+    }
+}
+
+/// (year, month 1 to 12, day, hour, minute) of this place's clock
+pub fn local(t: i64) -> (i32, u32, u32, u32, u32) {
+    // SAFETY: localtime_r only writes the struct it is given
+    unsafe {
+        let mut tm: libc::tm = std::mem::zeroed();
+        let t = t as libc::time_t;
+        libc::localtime_r(&t, &mut tm);
+        (
+            tm.tm_year + 1900,
+            tm.tm_mon as u32 + 1,
+            tm.tm_mday as u32,
+            tm.tm_hour as u32,
+            tm.tm_min as u32,
+        )
+    }
+}
+
+/// Unix seconds now (the one clock, `lco_base::now`).
+pub use lco_base::now;
+
+/// days since 1970 of a day of the calendar
+pub(crate) fn day_number(y: i32, m: u32, d: u32) -> i64 {
+    let (y, m) = (y as i64 - (m <= 2) as i64, m as i64);
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d as i64 - 1;
+    era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468
+}
+
+/// The English name of a month, 1 to 12 (what is outside is the nearest one): January
+pub fn month_name(n: u32) -> &'static str {
+    const M: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    M[(n.clamp(1, 12) - 1) as usize]
+}
+
+/// The weekday of a day of the calendar (Sakamoto's method), in English like the other words of the host.
+pub fn weekday_name(y: i32, m: u32, d: u32) -> &'static str {
+    const OFF: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    const DAYS: [&str; 7] = [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ];
+    let m = (m.clamp(1, 12) - 1) as usize;
+    let y = if m < 2 { y - 1 } else { y };
+    DAYS[((y + y / 4 - y / 100 + y / 400 + OFF[m] + d as i32).rem_euclid(7)) as usize]
+}
+
+pub fn played_text(t: Option<i64>) -> String {
+    let Some(t) = t else { return String::new() };
+    let (a, b) = (local(t), local(now()));
+    let days = day_number(b.0, b.1, b.2) - day_number(a.0, a.1, a.2);
+    match days {
+        ..=0 => "Played today".into(),
+        1 => "Played yesterday".into(),
+        2..=6 => format!("Played {days} days ago"),
+        7..=13 => "Played last week".into(),
+        14..=30 => format!("Played {} weeks ago", days / 7),
+        _ if a.0 == b.0 => format!("Played in {}", month_name(a.1)),
+        _ => format!("Played in {} {}", month_name(a.1), a.0),
+    }
+}
+
+fn sort_name(n: &str) -> String {
+    n.to_lowercase()
+}
+
+/// a picture not higher than `h`, and the square of its upper part for the small tile
+fn picture(p: &Path, h: u32) -> Option<image::RgbaImage> {
+    let i = image::open(p).ok()?;
+    if i.height() > h {
+        // the small one is made from the large one, which goes before the copy
+        let small = i.resize(u32::MAX, h, image::imageops::FilterType::CatmullRom);
+        drop(i);
+        return Some(small.into_rgba8());
+    }
+    Some(i.into_rgba8())
+}
+
+fn square(i: &image::RgbaImage) -> Pixels {
+    let (w, h) = i.dimensions();
+    let s = w.min(h);
+    let y = if h > w { (h - s) / 5 } else { (h - s) / 2 };
+    // the view, not a copy of the square
+    let cut = image::imageops::crop_imm(i, (w - s) / 2, y, s, s);
+    let t = image::imageops::resize(&*cut, 192, 192, image::imageops::FilterType::Triangle);
+    Pixels {
+        w: 192,
+        h: 192,
+        px: t.into_raw(),
+    }
+}
+
+/// What becomes another word once Lutris' cover has changed.
+pub fn mark(cover: Option<&Path>) -> String {
+    let Some(m) = cover.and_then(|p| std::fs::metadata(p).ok()) else {
+        return "0".into();
+    };
+    let t = m
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .unwrap_or_default();
+    format!("{:x}x{:x}", t.as_nanos(), m.len())
+}
+
+/// a cover and the tile made of it
+pub fn cover(p: &Path) -> Option<Art> {
+    let i = picture(p, 720)?;
+    let tile = square(&i);
+    let (w, h) = i.dimensions();
+    Some(Art {
+        cover: Some(Pixels {
+            w,
+            h,
+            px: i.into_raw(),
+        }),
+        tile,
+        generated: false,
+    })
+}
+
+/// a game without any picture: a plain square, its colour from the name
+fn plain(name: &str) -> Pixels {
+    let k = name
+        .bytes()
+        .fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
+    let hue = [
+        [86u8, 124, 150],
+        [108, 136, 64],
+        [148, 112, 74],
+        [116, 96, 140],
+        [70, 130, 120],
+        [140, 88, 96],
+    ][(k % 6) as usize];
+    let mut px = Vec::with_capacity(192 * 192 * 4);
+    for y in 0..192u32 {
+        for _ in 0..192u32 {
+            let f = 1.15 - 0.45 * y as f32 / 192.0;
+            px.extend(hue.map(|v| (v as f32 * f).min(255.0) as u8));
+            px.push(255);
+        }
+    }
+    Pixels { w: 192, h: 192, px }
+}
+
+/// Where a game comes from: its service, else its runner.
+pub(crate) fn source_of(g: &Game) -> String {
+    if g.service.is_empty() {
+        g.runner.clone()
+    } else {
+        g.service.clone()
+    }
+}
+
+/// The categories a game shows: not the favourites and not those that start with a dot.
+pub(crate) fn shown_categories(g: &Game) -> Vec<String> {
+    g.categories
+        .iter()
+        .filter(|c| *c != "favorite" && !c.starts_with('.'))
+        .cloned()
+        .collect()
+}
+
+fn row(g: &Game, shown: Option<PathBuf>, icon: Option<PathBuf>, large: &Path, skip: bool) -> Row {
+    let source = source_of(g);
+    let mut no_large = None;
+    let art = (!skip).then(|| {
+        let mark = mark(shown.as_deref());
+        if let Some(a) = cover_file(large, g.id, &g.slug, &mark).and_then(|p| cover(&p)) {
+            return a;
+        }
+        let art = shown.as_deref().and_then(cover);
+        no_large = Some(Cover { file: shown, mark });
+        art.unwrap_or_else(|| match icon.as_deref().and_then(|p| picture(p, 256)) {
+            Some(i) => Art {
+                cover: None,
+                tile: square(&i),
+                generated: false,
+            },
+            None => Art {
+                cover: None,
+                tile: plain(&g.name),
+                generated: true,
+            },
+        })
+    });
+    Row {
+        id: g.id,
+        key: g.id.to_string(),
+        name: g.name.clone(),
+        sort_name: sort_name(&g.name),
+        slug: g.slug.clone(),
+        runner: g.runner.clone(),
+        runner_label: label_of(&g.runner),
+        platform: g.platform.clone(),
+        source_label: label_of(&source),
+        service: g.service.clone(),
+        appid: g.service_id.clone(),
+        source,
+        dir: g.directory.clone(),
+        config: g.configpath.clone(),
+        favourite: g.favorite,
+        hidden: g.hidden,
+        categories: shown_categories(g),
+        last: g.lastplayed.filter(|t| *t > 0),
+        seconds: (g.playtime_hours * 3600.0).round() as i64,
+        new: g.is_new(
+            std::time::UNIX_EPOCH
+                .elapsed()
+                .map_or(0, |d| d.as_secs() as i64),
+        ),
+        art,
+        no_large,
+        banner: Cover {
+            file: None,
+            mark: String::new(),
+        },
+    }
+}
+
+/// Reads the library. The games in `skip` have their pictures already; `large` is the folder of the large covers.
+pub fn load(
+    paths: &LutrisPaths,
+    large: &Path,
+    skip: &BTreeSet<i64>,
+) -> Result<(Vec<Row>, Vec<Game>), String> {
+    let lib =
+        Library::load(paths).map_err(|e| format!("Lutris' library could not be read: {e}"))?;
+    let media = Media::new(paths.clone());
+    let games: Vec<Game> = lib
+        .games()
+        .iter()
+        .filter(|g| g.installed)
+        .cloned()
+        .collect();
+    let mut jobs: Vec<_> = games
+        .iter()
+        .map(|g| {
+            (
+                g,
+                media.cover(g),
+                media.icon(g),
+                media.banner(g),
+                skip.contains(&g.id),
+            )
+        })
+        .collect();
+    let per = jobs.len().div_ceil(8).max(1);
+    let mut rows: Vec<Row> = vec![];
+    std::thread::scope(|s| {
+        let mut threads = vec![];
+        while !jobs.is_empty() {
+            let part: Vec<_> = jobs.drain(..per.min(jobs.len())).collect();
+            threads.push(s.spawn(move || {
+                part.into_iter()
+                    .map(|(g, c, i, b, o)| Row {
+                        banner: Cover {
+                            mark: mark(b.as_deref()),
+                            file: b.clone(),
+                        },
+                        ..row(g, c, i.or(b), large, o)
+                    })
+                    .collect::<Vec<_>>()
+            }));
+        }
+        for t in threads {
+            rows.extend(t.join().unwrap_or_default());
+        }
+    });
+    rows.sort_by(|a, b| a.sort_name.cmp(&b.sort_name));
+    Ok((rows, games))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_date_text_names_the_weekday_of_the_day() {
+        assert_eq!(weekday_name(2026, 12, 8), "Tuesday");
+        assert_eq!(weekday_name(2024, 2, 29), "Thursday");
+        assert_eq!(weekday_name(2000, 1, 1), "Saturday");
+        assert_eq!(month_name(12), "December");
+        assert_eq!(month_name(0), "January");
+        assert_eq!(month_name(13), "December");
+    }
+
+    fn paint(p: &Path, w: u32, h: u32) {
+        image::RgbImage::from_pixel(w, h, image::Rgb([40, 90, 160]))
+            .save(p)
+            .expect("a picture");
+    }
+    fn size(r: &Row) -> Option<(u32, u32)> {
+        let c = r.art.as_ref()?.cover.as_ref()?;
+        Some((c.w, c.h))
+    }
+    #[test]
+    fn the_large_cover_is_shown_while_lutris_one_is_the_same() {
+        let d = std::env::temp_dir().join(format!("lco-nxe-data-{}", std::process::id()));
+        std::fs::create_dir_all(&d).expect("a folder");
+        let lutris = d.join("x-lutris.jpg");
+        paint(&lutris, 264, 352);
+        let g = Game {
+            id: 5,
+            slug: "x".into(),
+            name: "X".into(),
+            ..Game::default()
+        };
+        let read = |skip| row(&g, Some(lutris.clone()), None, &d, skip);
+
+        // not there: Lutris' own, and it is asked for
+        let r = read(false);
+        assert_eq!(size(&r), Some((264, 352)));
+        let c = r.no_large.expect("is asked for");
+        assert_eq!(c.file.as_ref(), Some(&lutris));
+        let known = |c: char| c.is_ascii_alphanumeric();
+        assert!(c.mark.len() <= 40 && c.mark.chars().all(known));
+
+        // there, not larger than it is shown
+        let large = d.join(format!("5-x-{}.jpg", c.mark));
+        paint(&large, 600, 900);
+        let r = read(false);
+        assert_eq!(size(&r), Some((480, 720)));
+        assert!(r.no_large.is_none());
+        let r = read(true);
+        assert!(r.art.is_none() && r.no_large.is_none());
+
+        // a file that is no picture
+        std::fs::write(&large, b"no").expect("written");
+        assert_eq!(size(&read(false)), Some((264, 352)));
+        paint(&large, 600, 900);
+
+        // another cover was chosen in Lutris
+        paint(&lutris, 300, 450);
+        let t = std::time::SystemTime::now() + std::time::Duration::from_secs(9);
+        let f = std::fs::File::options().write(true).open(&lutris);
+        f.and_then(|f| f.set_modified(t)).expect("a later time");
+        let r = read(false);
+        assert_eq!(size(&r), Some((300, 450)));
+        assert!(r.no_large.is_some_and(|n| n.mark != c.mark));
+
+        // no cover in Lutris
+        let r = row(&g, None, None, &d, false);
+        assert_eq!(r.no_large.map(|c| c.mark), Some("0".into()));
+        assert!(r.art.is_some_and(|a| a.generated && a.cover.is_none()));
+        paint(&d.join("5-x-0.jpg"), 660, 930);
+        let r = row(&g, None, None, &d, false);
+        assert_eq!(size(&r).map(|s| s.1), Some(720));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

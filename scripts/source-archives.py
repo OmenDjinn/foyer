@@ -1,0 +1,495 @@
+#!/usr/bin/env python3
+"""The source archives of the changed programs, which go out beside the downloads of a release.
+
+  scripts/source-archives.py OUT_DIR
+
+One foyer-source-<program>-<version>.tar.gz each, of the commit its Arch package is built from, without history.
+The clones are named as for packaging/arch/build.sh: FOYER_ARIA2_CLONE, FOYER_RECORDER_CLONE,
+FOYER_INPUTPLUMBER_CLONE, FOYER_LUTRIS_CLONE, FOYER_STEAMGRID_CLONE, FOYER_PRESENTMON_CLONE, and FOYER_SCSKILLER_CLONE.
+The two git crates of InputPlumber come from cargo's store, so InputPlumber must have been built here once.
+
+It stops when an archive would hold the name or a private mail address of whoever made our commits, or a path of
+this PC. A folder of /mnt is replaced by /mnt/games first. Nothing in any clone is changed.
+"""
+import gzip
+import io
+import os
+import pathlib
+import pwd
+import re
+import socket
+import subprocess
+import sys
+import tarfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+ARCH = ROOT / "packaging" / "arch"
+HANDLE = "OmenDjinn"
+
+
+def die(text):
+    sys.exit(f"source-archives: {text}")
+
+
+def git(repo, *args, data=None):
+    r = subprocess.run(["git", "-C", str(repo), *args], input=data, capture_output=True)
+    if r.returncode:
+        die(f"git {args[0]} in {repo}: {r.stderr.decode(errors='replace').strip()}")
+    return r.stdout
+
+
+def clone(name):
+    value = os.environ.get(f"FOYER_{name}_CLONE")
+    if not value:
+        die(f"FOYER_{name}_CLONE names the folder to pack from")
+    return pathlib.Path(value)
+
+
+def pkgbuild(package, key):
+    found = re.search(rf"^{key}=(\S+)", (ARCH / package / "PKGBUILD").read_text(), re.M)
+    if not found:
+        die(f"no {key} in the PKGBUILD of {package}")
+    return found.group(1)
+
+
+def tree(repo, commit, prefix="", want=lambda path: True):
+    """The files of a commit as {path: (mode, bytes)}, exactly as git holds them."""
+    listed = []
+    for line in git(repo, "ls-tree", "-r", "-z", "--full-tree", commit).split(b"\0"):
+        if not line:
+            continue
+        meta, path = line.split(b"\t", 1)
+        mode, kind, blob = meta.decode().split()
+        path = path.decode()
+        if kind == "blob" and want(path):
+            listed.append((mode, blob, path))
+    stream = io.BytesIO(git(repo, "cat-file", "--batch", data="".join(f"{b}\n" for _, b, _ in listed).encode()))
+    files = {}
+    for mode, blob, path in listed:
+        size = int(stream.readline().split()[2])
+        files[prefix + path] = (mode, stream.read(size))
+        stream.read(1)
+    return files
+
+
+def submodules(repo, commit, prefix="", want=lambda path: True):
+    """The submodules of a commit, and theirs, as far as they are checked out and wanted."""
+    files, listed = {}, []
+    for line in git(repo, "ls-tree", "-r", "-z", "--full-tree", commit).split(b"\0"):
+        if line.startswith(b"160000"):
+            meta, path = line.split(b"\t", 1)
+            listed.append((path.decode(), meta.split()[2].decode()))
+    for path, at in listed:
+        sub, full = pathlib.Path(repo) / path, prefix + path
+        if not (sub / ".git").exists():
+            continue
+        files.update(tree(sub, at, full + "/", lambda p, full=full: want(f"{full}/{p}")))
+        files.update(submodules(sub, at, full + "/", want))
+    return files
+
+
+def crate(folder, url_name, at):
+    """One of InputPlumber's git crates, from cargo's store."""
+    store = pathlib.Path(os.environ.get("CARGO_HOME") or pathlib.Path.home() / ".cargo") / "git" / "db"
+    for repo in sorted(store.glob(f"{url_name}-*")):
+        if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{at}^{{commit}}"], capture_output=True).returncode == 0:
+            return tree(repo, at, f"foyer-crates/{folder}/")
+    die(f"{url_name} at {at} is not in cargo's store: build foyer-inputplumber once")
+
+
+def packaging(package):
+    """The build file of our package and what lies beside it."""
+    files = {}
+    paths = git(ROOT, "ls-files", "-z", "-co", "--exclude-standard", "--", f"packaging/arch/{package}", "packaging/arch/makepkg.conf")
+    for path in filter(None, paths.decode().split("\0")):
+        source = ROOT / path
+        mode = "100755" if os.access(source, os.X_OK) else "100644"
+        files[f"foyer-packaging/{source.name}"] = (mode, source.read_bytes())
+    return files
+
+
+# ---- what each program is -------------------------------------------------------------------------------------------
+
+def day(repo, commit):
+    return git(repo, "show", "-s", "--format=%cs", commit).decode().strip()
+
+
+def change_dates(repo, base, commit):
+    days = sorted(set(git(repo, "log", "--format=%as", f"{base}..{commit}").decode().split()))
+    return ", ".join(days)
+
+
+def changed_files(repo, base, commit):
+    words = {"A": "added", "M": "changed", "D": "removed", "T": "changed"}
+    out = []
+    for line in git(repo, "diff", "--name-status", "--no-renames", base, commit).decode().splitlines():
+        kind, path = line.split("\t", 1)
+        out.append(f"- {words.get(kind[0], 'changed')}: {path}")
+    return "\n".join(out)
+
+
+def build_words(package, checkout=True):
+    text = "`foyer-packaging/` holds the build file of the Arch package Foyer installs (`PKGBUILD`) and what it needs.\n"
+    if checkout:
+        var = f"FOYER_{package.removeprefix('foyer-').upper()}_GIT"
+        text += f"""The PKGBUILD reads a git repository. To build from this folder, make it one and name it:
+
+```
+git init -q && git add -A -f && git commit -qm source
+sed -i "s/^_commit=.*/_commit=$(git rev-parse HEAD)/" foyer-packaging/PKGBUILD
+cd foyer-packaging && {var}="file://$(realpath ..)" makepkg -s
+```
+"""
+    return text
+
+
+def document(title, based, dates, words, files, building, more=""):
+    changes = "\n".join(f"- {w}" for w in words)
+    text = f"""# {title}: what Foyer's copy changes
+
+This is the source of the program as it comes with Foyer. Changed by {HANDLE} (and, where a part was taken from another
+branch of the program's project, by its authors). The history is not in this archive.
+
+## Based on
+
+{based}
+
+## When it was changed
+
+{dates}
+
+## What was changed
+
+{changes}
+"""
+    if files:
+        text += f"\n## Which files\n\n{files}\n"
+    text += f"\n## Building\n\n{building}"
+    if more:
+        text += f"\n{more}"
+    return text.encode()
+
+
+def forked(repo, package, base, title, address, base_name, words, building=None, more="", at=None):
+    commit = pkgbuild(package, "_commit")
+    full = git(repo, "rev-parse", f"{commit}^{{commit}}").decode().strip()
+    files = tree(repo, full)
+    files.update(packaging(package))
+    based = f"{base_name} of {address} ({at or f'commit {base}'}). This archive is our commit {full}."
+    files["FOYER-CHANGES.md"] = ("100644", document(
+        title, based, change_dates(repo, base, full), words, changed_files(repo, base, full),
+        building or build_words(package), more))
+    return files, repo, full
+
+
+def aria2():
+    # the first commit of our clone is that release as it was published; upstream does not know it
+    return forked(
+        clone("ARIA2"), "foyer-aria2", "d10e697", "aria2", "https://github.com/aria2/aria2", "aria2 1.37.0",
+        ["The speed limit is a token bucket with a quick re-check, instead of the 10 s average.",
+         "A pooled TLS connection is no longer used again for another host name.",
+         "The Arch package also applies `foyer-packaging/openssl4.patch` (building against OpenSSL 4)."],
+        at="its release tarball aria2-1.37.0")
+
+
+def recorder():
+    return forked(
+        clone("RECORDER"), "foyer-recorder", "b8633f7", "gpu-screen-recorder",
+        "https://git.dec05eba.com/gpu-screen-recorder", "gpu-screen-recorder 6.2.2",
+        ["Replay mode can be paused, and takes screenshots and reports its state over IPC.",
+         "A pause leaves no trace in the clip: the join is settled, a leap of the game after it is repaired with "
+         "motion compensated frames or caught up with, and the sound stays with the picture without holes."])
+
+
+def inputplumber():
+    repo = clone("INPUTPLUMBER")
+    words = [
+        "Input layers: button combinations open them, with events, hold and toggle, and checks of the profile.",
+        "D-Bus methods for gyro aiming (gate, right stick offset, mouse motion) and analog trigger gates.",
+        "A file in /etc/inputplumber/devices.d replaces the packaged device file of the same name.",
+        "Gamepad device nodes are published over D-Bus; dead zones and trigger ranges; stick calibration per profile.",
+        "Players keep their seats and can be reordered without rebuilding their pads.",
+        "A composite device stops when its last source dies; a crash is survived.",
+        "A DualSense works fully over Bluetooth.",
+        "steaminput-shim comes along (XInput for Proton games when Steam Input does not reach them).",
+    ]
+    more = """The two crates InputPlumber takes from git are in `foyer-crates/`, at the commits Cargo.lock names:
+evdev 42b58ee08508b7799322a13bf89121a1d29cf0a2 (https://github.com/emberian/evdev) and virtual-usb
+5c4c551a23b56f627a36d6775a5876c174be9eb3 (https://github.com/ShadowBlip/virtual-usb-rs). Cargo fetches them by
+itself; to build with these copies instead, add to Cargo.toml:
+
+```
+[patch."https://github.com/emberian/evdev.git"]
+evdev = { path = "foyer-crates/evdev" }
+[patch."https://github.com/ShadowBlip/virtual-usb-rs.git"]
+virtual-usb = { path = "foyer-crates/virtual-usb-rs" }
+```
+
+and leave `--locked` out of the PKGBUILD: `Cargo.lock` changes then. The other Rust crates are on https://crates.io at the versions and check sums
+in Cargo.lock.
+"""
+    files, repo, full = forked(repo, "foyer-inputplumber", "0f4b199", "InputPlumber",
+                               "https://github.com/ShadowBlip/InputPlumber", "InputPlumber v0.85.0", words, more=more)
+    lock = files["Cargo.lock"][1].decode()
+    for folder, store, repo_name in (("evdev", "evdev", "evdev"), ("virtual-usb-rs", "virtual-usb-rs", "virtual-usb-rs")):
+        at = re.search(rf"/{repo_name}\.git\?rev=[0-9a-f]+#([0-9a-f]{{40}})", lock)
+        if not at:
+            die(f"Cargo.lock of InputPlumber names no {repo_name}")
+        files.update(crate(folder, store, at.group(1)))
+    return files, repo, full
+
+
+def lutris():
+    return forked(
+        clone("LUTRIS"), "foyer-lutris", "b9320331c", "Lutris", "https://github.com/lutris/lutris", "Lutris v0.5.23",
+        ["Uses much less memory while a game runs: the wrapper no longer imports Lutris, less game output is kept, "
+         "Vulkan is asked in a short child process, smaller library and store objects, optional parts loaded when used.",
+         "The game's exit code is kept, a finished game is not reported as still running, and the runner list request "
+         "has a time limit.",
+         "The changes of Arch Linux's 0.5.23-2 package are in as well."])
+
+
+def steamgrid():
+    repo = clone("STEAMGRID")
+    commit = pkgbuild("foyer-steamgrid", "_commit")
+    full = git(repo, "rev-parse", f"{commit}^{{commit}}").decode().strip()
+    files = tree(repo, full)
+    files.update(packaging("foyer-steamgrid"))
+    files.setdefault("LICENSE", files["foyer-packaging/LICENSE"])
+    files["FOYER-CHANGES.md"] = ("100644", document(
+        "SteamGrid for Lutris",
+        f"No other program: it is {HANDLE}'s own code, a mod loaded into Lutris. This is commit {full}.",
+        day(repo, full),
+        ["Covers, wide covers, heroes and logos for Lutris, and Steam shortcuts.",
+         "The Arch package also applies `foyer-packaging/system-folder.patch` (installed for the whole system)."],
+        "", build_words("foyer-steamgrid")))
+    return files, repo, full
+
+
+def presentmon():
+    repo = clone("PRESENTMON")
+    if git(repo, "status", "--porcelain").strip():
+        die(f"{repo} has changes that are not committed: the package would not be built from a commit")
+    full = git(repo, "rev-parse", "HEAD").decode().strip()
+    # as packaging/arch/build.sh: of Granite only what the build reads
+    granite = "third_party/pyrofling/Granite/"
+    read = tuple(granite + "third_party/" + p for p in
+                 ("khronos/vulkan-headers/include/", "khronos/vulkan-headers/LICENSE.md",
+                  "khronos/vulkan-headers/LICENSES/", "stb/"))
+    files = tree(repo, full)
+    files.update(submodules(repo, full, want=lambda p: not p.startswith(granite) or p.startswith(read)))
+    files.update(packaging("foyer-presentmon"))
+    pins = "\n".join(
+        f"- `third_party/{name}`: {address}, commit {git(repo, 'rev-parse', f'HEAD:third_party/{name}').decode().strip()}, unchanged"
+        for name, address in (("PresentMon", "https://github.com/GameTechDev/PresentMon"),
+                              ("imgui", "https://github.com/ocornut/imgui"),
+                              ("pyrofling", "https://github.com/Themaister/pyrofling")))
+    days = sorted(set(git(repo, "log", "--format=%as").decode().split()))
+    files["FOYER-CHANGES.md"] = ("100644", document(
+        "presentmon-linux",
+        f"{HANDLE}'s own program (https://github.com/OmenDjinn/presentmon-linux). This is commit {full}. It builds on:\n\n{pins}",
+        f"Written from {days[0]} to {days[-1]}.",
+        ["A Linux front end and Vulkan layer around Intel's PresentMon: frame times, overlay, recording, frame limits.",
+         "Of pyrofling's Granite only the Vulkan headers and stb are here: the build reads nothing else of it."],
+        "", build_words("foyer-presentmon", checkout=False) +
+        "The PKGBUILD takes a tar file of this folder, named as its `source=` says, with a folder of the same name inside:\n\n"
+        "```\ncd .. && tar -czf foyer-presentmon-0.1.0.tar.gz --transform 's,^[^/]*,foyer-presentmon-0.1.0,' <this folder>\n"
+        "```\n\nPut it into `foyer-packaging/` and run `makepkg -s` there.\n"))
+    return files, repo, full
+
+
+def scskiller():
+    repo = clone("SCSKILLER")
+    full = git(repo, "rev-parse", "299f6e46^{commit}").decode().strip()
+    base = git(repo, "rev-parse", "70aa79d^{commit}").decode().strip()
+    files = tree(repo, full)
+    files.update(tree(repo, base, "foyer-upstream-1.4.10/"))
+    image = ROOT / "packaging" / "appimage" / "scskiller-image.sh"
+    files["foyer-packaging/scskiller-image.sh"] = ("100755", image.read_bytes())
+    building = """The program in Foyer's image is built from this folder: the window (`SCSKiller.Ui`), the command line
+(`scskiller`), what they share and the .NET 10 runtime beside them (10.0.16), all by the project's own script:
+
+```
+build/publish-linux.sh --version 1.4.10 --windows WIN --sums SHA256SUMS --linux-native LINUX
+```
+
+`WIN` holds the Windows tools that run under Proton and `LINUX` the four Linux ones. Of these,
+
+- `d3d12.dll`, `d3d9.dll`, `scskiller_ags.dll` and `VkLayer_scskiller.dll` are ours: cross built from `proxy/` with
+  clang-cl and the xwin copy of the Windows SDK and CRT (below);
+- all others are taken unchanged from `usr/bin/native/` of the published SCSKiller 1.4.10 Linux AppImage:
+  `amd_ags_x64.dll`, `fossilize-replay.exe`, `scskiller_warm.exe`, `segheap/scskiller_warm.exe`, `x86/d3d9.dll`,
+  `preload/dinput8.dll`, `preload/version.dll`, `preload/winmm.dll`, and for Linux `libVkLayer_scskiller.so`,
+  `VkLayer_scskiller.json`, `scskiller_warm`, `fossilize-replay`. Their source is in `foyer-upstream-1.4.10/`
+  (commit %s), built as its `build/publish.ps1` and `build/linux-layer.sh` say.
+
+`SHA256SUMS` lists the files of `WIN` as `SCSKiller/native/<file>`. The folder `dist/SCSKiller-linux` that comes out
+takes the place of `usr/bin` in the published AppImage, whose start files are kept, and
+`foyer-packaging/scskiller-image.sh` packs it: it adds the changed-build notice and a marker that stops SCSKiller's own
+updater.
+
+### The cross build, as far as it is known
+
+The toolchain file used for these four DLLs (`clangcl.cmake`) was not kept. What is known of it: the compiler is
+clang-cl, the headers and libraries are xwin's (the winrt headers added with `/imsvc <xwin>/sdk/include/winrt`), and
+`-DWIN32=ON` has to be passed, or `stubs.asm` is left out. A file written again along these lines is below. It has not
+been tried, and a build with it will not be byte for byte the DLLs in the image.
+
+```
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_C_COMPILER clang-cl)
+set(CMAKE_CXX_COMPILER clang-cl)
+set(CMAKE_LINKER lld-link)
+set(CMAKE_RC_COMPILER llvm-rc)
+set(X $ENV{XWIN})
+set(inc "/imsvc ${X}/crt/include /imsvc ${X}/sdk/include/ucrt /imsvc ${X}/sdk/include/um \\
+/imsvc ${X}/sdk/include/shared /imsvc ${X}/sdk/include/winrt")
+set(CMAKE_C_FLAGS_INIT "--target=x86_64-pc-windows-msvc ${inc}")
+set(CMAKE_CXX_FLAGS_INIT "--target=x86_64-pc-windows-msvc ${inc}")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "/libpath:${X}/crt/lib/x86_64 /libpath:${X}/sdk/lib/um/x86_64 /libpath:${X}/sdk/lib/ucrt/x86_64")
+set(CMAKE_SHARED_LINKER_FLAGS_INIT "${CMAKE_EXE_LINKER_FLAGS_INIT}")
+```
+
+```
+cmake -S proxy -B build-win -DCMAKE_TOOLCHAIN_FILE=clangcl.cmake -DCMAKE_BUILD_TYPE=Release -DWIN32=ON
+```
+
+### Parts the build fetches
+
+`proxy/CMakeLists.txt` downloads Fossilize and what its replayer needs (rapidjson, volk, SPIRV-Headers, dirent,
+SPIRV-Tools), each at a pinned commit with a SHA-256, then applies `proxy/third_party/fossilize/scskiller.patch`. The
+addresses are `https://codeload.github.com/<owner>/<name>/tar.gz/<commit>` with the pins in that file (FZ_SOURCES).
+They are not in this archive. AMD's AGS library is fetched the same way and is covered by LICENSE-EXCEPTION.txt.
+""" % base
+    files["FOYER-CHANGES.md"] = ("100644", document(
+        "SCSKiller", f"SCSKiller 1.4.10 of https://github.com/BlueHeisenberg/SCSKiller (commit {base}). This is commit {full}.",
+        change_dates(repo, base, full),
+        ["The Witcher 3's shader caches of version 6 are read.",
+         "The recorder finds Wine when its exports are hidden, hides its modules from RE Engine's anti-tamper, and its "
+         "preloader loads under Proton. Proton's newer script is understood.",
+         "Recordings can be synced with an rclone remote. The game data folder can be moved.",
+         "The command line tool prints status, queue and game data as JSON.",
+         "Coverage shows the cache hit rate where the driver caches whole pipelines."],
+        changed_files(repo, base, full), building))
+    return files, repo, full
+
+
+PROGRAMS = {  # the name in the archive: (what collects it, the package that has its version)
+    "aria2": (aria2, "foyer-aria2"),
+    "gpu-screen-recorder": (recorder, "foyer-recorder"),
+    "inputplumber": (inputplumber, "foyer-inputplumber"),
+    "lutris": (lutris, "foyer-lutris"),
+    "lutris-steamgrid": (steamgrid, "foyer-steamgrid"),
+    "presentmon-linux": (presentmon, "foyer-presentmon"),
+    "scskiller": (scskiller, None),
+}
+
+
+# ---- what must not go out -------------------------------------------------------------------------------------------
+
+def forbidden(repos):
+    """What no archive may hold, taken from this PC when it runs so that none of it is written here."""
+    people = set()
+    for repo, commit in repos:
+        # the newest commit of each is ours, so who made it is who must not be named
+        people.update(git(repo, "show", "-s", "--format=%an%x00%ae%x00%cn%x00%ce", commit).decode().strip().split("\0"))
+    for key in ("user.name", "user.email"):
+        people.add(subprocess.run(["git", "config", "--global", key], capture_output=True, text=True).stdout.strip())
+    account = pwd.getpwuid(os.getuid())
+    full_name = account.pw_gecos.split(",")[0]
+    people.add(full_name)
+    words = set()
+    for value in people:
+        value = value.strip()
+        if not value or value == HANDLE or value.endswith("noreply.github.com") or value in ("GitHub", "noreply@github.com"):
+            continue
+        words.add(value)
+        if "@" not in value:
+            words.update(part for part in value.split() if len(part) >= 4)
+    words.add(account.pw_name)
+    host = socket.gethostname()
+    if host not in ("localhost", "archlinux", "cachyos"):
+        words.add(host)
+    patterns = [rb"(?<![A-Za-z0-9])" + re.escape(w.encode()) + rb"(?![A-Za-z0-9])" for w in sorted(words) if len(w) >= 3]
+    paths = [str(pathlib.Path.home()), f"/home/{account.pw_name}", "/tmp/claude-"]
+    patterns += [re.escape(p.encode()) for p in paths]
+    patterns += [rb"/mnt/" + re.escape(d.encode()) + rb"/" for d in drives()]
+    return re.compile(b"|".join(patterns), re.I)
+
+
+def drives():
+    try:
+        return [d for d in os.listdir("/mnt") if d != "games"]
+    except OSError:
+        return []
+
+
+def clean(files):
+    replaced = []
+    if drives():
+        mounted = re.compile(rb"/mnt/(" + b"|".join(re.escape(d.encode()) for d in drives()) + rb")(?![A-Za-z0-9_-])")
+        for path, (mode, data) in files.items():
+            new = mounted.sub(b"/mnt/games", data)
+            if new != data:
+                files[path] = (mode, new)
+                replaced.append(path)
+    return replaced
+
+
+def pack(files, top, stamp, out):
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.GNU_FORMAT) as tar:
+        for path in sorted(files):
+            mode, data = files[path]
+            entry = tarfile.TarInfo(f"{top}/{path}")
+            entry.mtime, entry.uid, entry.gid = stamp, 0, 0
+            if mode == "120000":
+                entry.type, entry.linkname, entry.mode = tarfile.SYMTYPE, data.decode(), 0o777
+                tar.addfile(entry)
+            else:
+                entry.size, entry.mode = len(data), 0o755 if mode == "100755" else 0o644
+                tar.addfile(entry, io.BytesIO(data))
+    with open(out, "wb") as f, gzip.GzipFile(filename="", mode="wb", fileobj=f, mtime=0) as z:
+        z.write(raw.getvalue())
+
+
+def main():
+    if len(sys.argv) != 2:
+        die("usage: scripts/source-archives.py OUT_DIR")
+    out = pathlib.Path(sys.argv[1]).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    made = {}
+    for name, (collect, package) in PROGRAMS.items():
+        version = pkgbuild(package, "pkgver") if package else "1.4.10"
+        made[name] = (version, *collect())
+    refused = forbidden([(repo, commit) for _, _, repo, commit in made.values()])
+    bad = []
+    for name, (_, files, _, _) in made.items():
+        replaced = clean(files)
+        for path in replaced:
+            print(f"{name}: {path}: a folder of /mnt replaced by /mnt/games")
+        if replaced:
+            mode, text = files["FOYER-CHANGES.md"]
+            files["FOYER-CHANGES.md"] = (mode, text + (
+                "\n## Not as in the commit\n\nIn these files the name of a folder on the builder's PC reads `/mnt/games`; "
+                "nothing else differs:\n\n" + "".join(f"- {path}\n" for path in replaced)).encode())
+        for path, (_, data) in sorted(files.items()):
+            for text in (path.encode(), data):
+                hit = refused.search(text)
+                if hit:
+                    line = text.count(b"\n", 0, hit.start()) + 1
+                    bad.append(f"{name}: {path}:{line}: {hit.group().decode(errors='replace')!r}")
+    if bad:
+        die("these must not go out; nothing was written:\n  " + "\n  ".join(bad))
+    for name, (version, files, repo, commit) in made.items():
+        top = f"foyer-source-{name}-{version}"
+        for old in out.glob(f"foyer-source-{name}-[0-9]*.tar.gz"):
+            old.unlink()
+        stamp = int(git(repo, "show", "-s", "--format=%ct", commit))
+        pack(files, top, stamp, out / f"{top}.tar.gz")
+        print(f"{top}.tar.gz  {len(files)} files, commit {commit[:8]}, {time.strftime('%Y-%m-%d', time.gmtime(stamp))}")
+
+
+if __name__ == "__main__":
+    main()

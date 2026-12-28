@@ -1,0 +1,29 @@
+// The keyboard of the search page (layer "osk") and of every other text (layer "text-entry"): the same screen, drawn twice by theme.slint. Pad: A takes the key, X backspace, Y space, LB and RB the cursor, LT symbols, RT clears (or a new line where the text has several), the left
+// stick capitals, Start done, B cancels. A real keyboard types; Return is done.
+import { TextEntry, Lco, Input } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Keyboard } from "../components/keyboard.slint";
+
+export component Screen inherits Page {
+    zone: k.part == 4 ? "osk-suggestions" : "osk-keys";
+    own-back: true;
+    own-shoulder: true;
+    out property <bool> there: k.there;
+    k := Keyboard { open: root.on-top; moved => { Lco.sound("list-click"); } pressed-outside => { TextEntry.cancel(); } }
+    // Page has no name for Y, for the left stick and for typed text
+    fs := FocusScope {
+        width: 0px; height: 0px; focus-on-click: false;
+        key-pressed(e) => { return k.raw(e.text, e.modifiers.control || e.modifiers.alt || e.modifiers.meta) ? accept : reject; }
+    }
+    focused => { if (k.opens()) { k.start(); } fs.focus(); }
+    left => { k.across(-1); }
+    right => { k.across(1); }
+    up => { k.along(-1, root.repeating); }
+    down => { k.along(1, root.repeating); }
+    activate => { k.press(); }
+    secondary => { k.lit(1, 0); TextEntry.press("backspace"); }
+    shoulder(d) => { k.lit(d < 0 ? 2 : 3, 0); TextEntry.press(d < 0 ? "left" : "right"); }
+    trigger(d) => { if (Input.last-device != "pad") { TextEntry.move-cursor(d * 100000); } else if (d < 0) { k.lit(2, 1); k.symbols(); } else { k.lit(3, 1); k.third(); } }
+    options => { TextEntry.commit(); }
+    back => { if (!k.from-suggestions()) { TextEntry.cancel(); } }
+}

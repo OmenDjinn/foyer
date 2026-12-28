@@ -1,0 +1,48 @@
+# Maintainer: OmenDjinn
+# InputPlumber 0.85.0 with the changes Foyer's controller pages use: button layouts, action sets, radial menus, gyro, stick
+# calibration, player order. It takes the place of the distribution's inputplumber. Foyer runs without it.
+# steaminput-shim, which the source brings along, is left out: it puts a file into game folders (anti-cheat).
+pkgname=foyer-inputplumber
+pkgver=0.85.0
+pkgrel=3
+_commit=889c080 # branch lco-layers
+pkgdesc="Controller service of Foyer: layouts, action sets, menus, gyro and calibration (patched InputPlumber)"
+arch=(x86_64)
+url='https://github.com/ShadowBlip/InputPlumber' # what it is based on; our changes are in the release of Foyer
+license=(GPL-3.0-or-later)
+provides=("inputplumber=$pkgver")
+conflicts=(inputplumber)
+depends=(dbus glibc libgcc polkit systemd systemd-libs)
+makedepends=(cargo clang git pkgconf)
+optdepends=(
+  'alsa-lib: vibration and sound of a DualSense over Bluetooth'
+  'opus: speaker and headphones of a DualSense over Bluetooth'
+)
+install=foyer-inputplumber.install
+options=(!lto !debug)
+# FOYER_INPUTPLUMBER_GIT: a clone on this PC to build from (build.sh). It is needed: the address after it is not public
+# third-party-licences.txt: the texts of every crate inside (scripts/third-party-licences.py writes it)
+source=("inputplumber::git+${FOYER_INPUTPLUMBER_GIT:-https://github.com/OmenDjinn/InputPlumber.git}#commit=$_commit"
+        61-foyer-motion-uaccess.rules foyer-manage.conf third-party-licences.txt)
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+build() {
+  cd inputplumber
+  export CARGO_TARGET_DIR=target
+  RUSTFLAGS+=" --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+  export RUSTFLAGS
+  cargo build --release --locked
+}
+
+package() {
+  cd inputplumber
+  install -Dm755 -t "$pkgdir/usr/bin" target/release/inputplumber
+  cp -r rootfs/usr/{lib,share} "$pkgdir/usr/"
+  # as the distribution's package: the service is started by the user's choice, not by the first program that asks for it
+  rm -r "$pkgdir/usr/share/dbus-1/system-services"
+  find "$pkgdir" -type d -exec chmod 755 {} +
+  find "$pkgdir/usr/lib" "$pkgdir/usr/share" -type f -exec chmod 644 {} +
+  install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" "$srcdir/61-foyer-motion-uaccess.rules"
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system/inputplumber.service.d" "$srcdir/foyer-manage.conf"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE "$srcdir/third-party-licences.txt"
+}

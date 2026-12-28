@@ -1,0 +1,233 @@
+// A game's own page over the Shaders list: Overview, Last play, Settings. The host says every word; this lays them out.
+import { Lco, Motion, Shaders, ShaderCard } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { RowList, Line } from "../components/list.slint";
+import { Bar, Touch, Chip } from "../components/parts.slint";
+import { Square } from "../components/machine-rows.slint";
+import { Plot } from "../components/machine-chart.slint";
+
+global Tone {
+    pure public function ink(t: string) -> color {
+        return t == "good" ? Look.good : t == "warn" || t == "busy" ? Look.warn : t == "bad" ? Look.danger : t == "info" ? Look.accent
+            : t == "hitch" ? #ffffff : t == "compile" ? #ffa24a : Look.ink-3;
+    }
+}
+
+/// a figure: what it is, the number, a line about it
+export component Card inherits Rectangle {
+    in property <ShaderCard> d;
+    // Larger text: the lines move apart, and the note keeps its second line
+    property <bool> big: Look.fs > 1.05;
+    height: (root.big ? 168 : 150) * Look.u;
+    border-radius: Look.corner * Look.u;
+    background: Look.card;
+    T { x: 18 * Look.u; y: (root.big ? 6 : 12) * Look.u; width: parent.width - 36 * Look.u; height: (root.big ? 34 : 30) * Look.u; text: root.d.label; size: 22; color: Look.ink-3; }
+    T { x: 18 * Look.u; y: (root.big ? 40 : 42) * Look.u; width: parent.width - 36 * Look.u; height: (root.big ? 50 : 46) * Look.u; text: root.d.value == "" ? "—" : root.d.value; size: 36; }
+    Lines { x: 18 * Look.u; y: (root.big ? 89 : 83) * Look.u; width: parent.width - 28 * Look.u; height: (root.big ? 78 : 66) * Look.u; text: root.d.note; size: 22; color: Look.ink-3; vertical-alignment: top; overflow: elide; }
+}
+
+/// a heading and lines of "what: how much"
+component Facts inherits VerticalLayout {
+    in property <string> head;
+    in property <[ShaderCard]> items;
+    spacing: 4 * Look.u;
+    alignment: start;
+    if root.head != "" : T { height: 40 * Look.u; text: root.head; size: 24; color: Look.ink-3; }
+    for f in root.items : VerticalLayout {
+        HorizontalLayout {
+            spacing: 16 * Look.u;
+            T { height: 36 * Look.u; horizontal-stretch: 1; text: f.label; size: 24; color: Look.ink-2; }
+            T { width: Math.min(self.preferred-width, 340 * Look.u); text: f.value == "" ? "—" : f.value; size: 24; }
+        }
+        if f.note != "" : T { height: 28 * Look.u; text: f.note; size: 22; color: Look.ink-3; }
+    }
+}
+
+export component GameView inherits Rectangle {
+    property <int> tab: Shaders.game-tab;
+    property <int> cursor: Shaders.game-cursor;
+    property <bool> has-chart: Shaders.game-chart != "";
+    in property <bool> on: true;
+
+    function sync() {
+        if (root.cursor >= 0 && root.tab == 0 && root.cursor != actions.current) { actions.jump(root.cursor); }
+        if (root.cursor >= 0 && root.tab == 2 && root.cursor != prefs.current) { prefs.jump(root.cursor); }
+    }
+    changed cursor => { root.sync(); }
+    changed tab => { root.sync(); }
+    init => { root.sync(); }
+
+    public function step(d: int, held: bool) {
+        if (root.tab == 0) { actions.step(d, held); }
+        else if (root.tab == 2) { prefs.step(d, held); }
+    }
+    public function press() {
+        if (root.tab == 0) {
+            if (actions.current < Shaders.game-actions.length && Shaders.game-actions[actions.current].enabled) { Shaders.act("row:" + Shaders.game-actions[actions.current].id); }
+            else { Lco.sound("bump"); }
+        } else if (root.tab == 2) {
+            if (prefs.current < Shaders.game-settings.length && Shaders.game-settings[prefs.current].enabled) { Shaders.act("row:" + Shaders.game-settings[prefs.current].id); }
+            else { Lco.sound("bump"); }
+        }
+    }
+    public function side(d: int) {
+        if (root.tab == 2 && prefs.current < Shaders.game-settings.length && Shaders.game-settings[prefs.current].enabled) {
+            Lco.sound("move");
+            Shaders.act("step:" + Shaders.game-settings[prefs.current].id + ":" + d);
+        } else if (root.tab == 1 && Shaders.game-sessions.length > 1) {
+            Shaders.act("session:" + d);
+        }
+    }
+
+    // ---- Overview
+    Rectangle {
+        visible: root.tab == 0;
+        Square {
+            x: Look.ox + 160 * Look.u; y: Look.oy + 230 * Look.u; width: 200 * Look.u; height: self.width; corner: Look.corner; letter: 72;
+            art: Shaders.detail-art; has-art: Shaders.detail-has-art; initial: Shaders.detail-initial; generated: Shaders.detail-tile-generated;
+        }
+        VerticalLayout {
+            x: Look.ox + 388 * Look.u; y: Look.oy + 230 * Look.u; width: 660 * Look.u; height: 200 * Look.u; alignment: start; spacing: 6 * Look.u;
+            T { height: 46 * Look.u; text: Shaders.detail-name; size: 36; bold: 500; }
+            for l in Shaders.detail-lines : T { height: 32 * Look.u; text: l; size: 24; color: Look.ink-3; }
+            if Shaders.detail-chips.length > 0 : HorizontalLayout {
+                height: 34 * Look.u; spacing: 8 * Look.u; alignment: start;
+                for c in Shaders.detail-chips : Chip { text: c.text; size: 22; plate: c.warn ? Look.warn : Look.ink; }
+            }
+        }
+        if Shaders.game-verdict != "" : Rectangle {
+            x: Look.ox + 160 * Look.u; y: Look.oy + 448 * Look.u; width: 890 * Look.u; height: (Look.fs > 1.05 ? 92 : 84) * Look.u;
+            border-radius: Look.corner * Look.u; background: Look.card; clip: true;
+            Rectangle { x: 0px; width: 6 * Look.u; background: Tone.ink(Shaders.game-verdict-tone); }
+            Lines { x: 26 * Look.u; y: (parent.height - self.height) / 2; width: parent.width - 52 * Look.u; height: Math.min(self.preferred-height, parent.height); text: Shaders.game-verdict; size: 24; overflow: elide; }
+            if Shaders.game-progress >= 0 : Bar { x: 6 * Look.u; y: parent.height - self.height; width: parent.width - 6 * Look.u; value: Shaders.game-progress; ink: Tone.ink(Shaders.game-verdict-tone); tall: 6; }
+        }
+        if Shaders.game-ring >= 0 : Rectangle {
+            x: Look.ox + 160 * Look.u; y: Look.oy + 548 * Look.u; width: 248 * Look.u; height: 150 * Look.u;
+            border-radius: Look.corner * Look.u; background: Look.card;
+            T { x: 18 * Look.u; y: 12 * Look.u; width: parent.width - 36 * Look.u; height: 62 * Look.u; text: Shaders.game-ring-text; size: 45; }
+            T { x: 18 * Look.u; y: 74 * Look.u; width: parent.width - 36 * Look.u; height: 28 * Look.u; text: Shaders.game-ring-note; size: 22; color: Look.ink-3; }
+            Bar { x: 18 * Look.u; y: 108 * Look.u; width: parent.width - 36 * Look.u; value: Shaders.game-ring; ink: Look.accent; tall: 8; }
+        }
+        HorizontalLayout {
+            x: Look.ox + (Shaders.game-ring >= 0 ? 424 : 160) * Look.u; y: Look.oy + 548 * Look.u;
+            width: (Shaders.game-ring >= 0 ? 626 : 890) * Look.u; height: 150 * Look.u; spacing: 16 * Look.u;
+            for c in Shaders.game-cards : Card { d: c; horizontal-stretch: 1; preferred-width: 200px; }
+        }
+        T { x: Look.ox + 160 * Look.u; y: Look.oy + 718 * Look.u; width: 560 * Look.u; height: 34 * Look.u; text: Shaders.game-play-head; size: 24; color: Look.ink-3; }
+        T { x: Look.ox + 730 * Look.u; y: Look.oy + 718 * Look.u; width: 320 * Look.u; height: 34 * Look.u; text: Shaders.game-play-side; size: 24; color: Look.ink-2; horizontal-alignment: right; }
+        VerticalLayout {
+            x: Look.ox + 160 * Look.u; y: Look.oy + 756 * Look.u; width: 890 * Look.u; height: self.preferred-height; spacing: 8 * Look.u;
+            if Shaders.game-play-segments.length > 0 : Rectangle {
+                height: 14 * Look.u; border-radius: 7 * Look.u; clip: true; background: Look.track;
+                for s[i] in Shaders.game-play-segments : Rectangle {
+                    property <float> before: (i > 0 ? Shaders.game-play-segments[0].share : 0) + (i > 1 ? Shaders.game-play-segments[1].share : 0)
+                        + (i > 2 ? Shaders.game-play-segments[2].share : 0) + (i > 3 ? Shaders.game-play-segments[3].share : 0);
+                    x: parent.width * self.before; width: parent.width * s.share; height: 100%; background: Tone.ink(s.tone);
+                }
+            }
+            for s in Shaders.game-play-segments : HorizontalLayout {
+                height: 30 * Look.u; spacing: 12 * Look.u;
+                VerticalLayout { alignment: center; Rectangle { width: 14 * Look.u; height: self.width; border-radius: self.width / 2; background: Tone.ink(s.tone); } }
+                T { text: s.label; size: 22; color: Look.ink-2; horizontal-stretch: 1; }
+            }
+            if Shaders.game-play-segments.length == 0 && Shaders.game-play-text != "" : Lines { text: Shaders.game-play-text; size: 24; color: Look.ink-2; }
+            if Shaders.game-note != "" : Lines { text: Shaders.game-note; size: 22; color: Look.ink-3; }
+        }
+
+        T { x: Look.ox + 1134 * Look.u; y: Look.oy + 228 * Look.u; width: 614 * Look.u; height: 34 * Look.u; text: Shaders.game-actions-head; size: 24; color: Look.ink-3; }
+        actions := RowList {
+            x: Look.ox + 1110 * Look.u; y: Look.oy + 270 * Look.u; width: 638 * Look.u; height: 5 * 72 * Look.u;
+            pitch: 72; size: 26; count: Shaders.game-actions.length;
+            on: root.on && root.tab == 0;
+            line(i) => { let a = Shaders.game-actions[i]; return { text: a.label, value: a.value, off: !a.enabled }; }
+            moved(i) => { Shaders.select(i); }
+            chosen => { root.press(); }
+        }
+        VerticalLayout {
+            x: Look.ox + 1134 * Look.u; y: Look.oy + 646 * Look.u; width: 614 * Look.u; height: self.preferred-height; spacing: 16 * Look.u;
+            if Shaders.game-help != "" : Lines { text: Shaders.game-help; size: 22; color: Look.ink-2; }
+            Facts { head: Shaders.game-facts-head; items: Shaders.game-facts; }
+        }
+    }
+
+    // ---- Last play
+    Rectangle {
+        visible: root.tab == 1;
+        T { x: Look.ox + 172 * Look.u; y: Look.oy + 226 * Look.u; width: 1100 * Look.u; height: 46 * Look.u; text: Shaders.game-last-head; size: 30; bold: 500; }
+        T { x: Look.ox + 1290 * Look.u; y: Look.oy + 232 * Look.u; width: 458 * Look.u; height: 34 * Look.u; text: Shaders.game-last-side; size: 24; color: Look.ink-3; horizontal-alignment: right; }
+        Lines { x: Look.ox + 172 * Look.u; y: Look.oy + 276 * Look.u; width: 1576 * Look.u; height: 68 * Look.u; text: Shaders.game-last-text; size: 24; color: Look.ink-2; overflow: elide; }
+        if root.has-chart : Rectangle {
+            x: Look.ox + 172 * Look.u; y: Look.oy + 352 * Look.u; width: 1270 * Look.u; height: 396 * Look.u;
+            border-radius: Look.corner * Look.u; background: Look.card;
+            Plot {
+                x: 12 * Look.u; y: 18 * Look.u; width: 1240 * Look.u;
+                paths: [Shaders.game-chart]; area: Shaders.game-chart-area;
+                x-ticks: Shaders.game-chart-x; y-ticks: Shaders.game-chart-y; marks: Shaders.game-chart-marks;
+                ink(i) => { return Look.accent; }
+                thick(i) => { return 2; }
+            }
+            HorizontalLayout {
+                x: 104 * Look.u; y: parent.height - 38 * Look.u; width: self.preferred-width; height: 30 * Look.u; spacing: 30 * Look.u;
+                for k in Shaders.game-chart-keys : HorizontalLayout {
+                    spacing: 10 * Look.u;
+                    VerticalLayout { alignment: center; Rectangle { width: 14 * Look.u; height: self.width; border-radius: self.width / 2; background: Tone.ink(k.tone); } }
+                    T { width: self.preferred-width; text: k.label; size: 22; color: Look.ink-3; }
+                }
+            }
+        }
+        if !root.has-chart && Shaders.game-chart-note != "" : Lines {
+            x: Look.ox + 172 * Look.u; y: Look.oy + 500 * Look.u; width: 1270 * Look.u; text: Shaders.game-chart-note; size: 30; color: Look.ink-3; horizontal-alignment: center;
+        }
+        for c[i] in Shaders.game-last-cards : Card { x: Look.ox + (172 + i * 398) * Look.u; y: Look.oy + 772 * Look.u; width: 382 * Look.u; d: c; }
+        T { x: Look.ox + 1462 * Look.u; y: Look.oy + 352 * Look.u; width: 286 * Look.u; height: 34 * Look.u; text: Shaders.game-sessions-head; size: 22; color: Look.ink-3; }
+        T { x: Look.ox + 1462 * Look.u; y: Look.oy + 384 * Look.u; width: 286 * Look.u; height: 30 * Look.u; text: Shaders.game-sessions-side; size: 22; color: Look.ink-3; }
+        Rectangle {
+            x: Look.ox + 1462 * Look.u; y: Look.oy + 424 * Look.u; width: 286 * Look.u; height: 4 * 80 * Look.u; clip: true;
+            VerticalLayout {
+                // the lit one stays in sight
+                y: -Math.max(0, Shaders.game-session - 3) * 80 * Look.u;
+                height: self.preferred-height; width: parent.width; spacing: 8 * Look.u; alignment: start;
+                for w[k] in Shaders.game-sessions : Rectangle {
+                    height: 72 * Look.u; border-radius: Look.corner * Look.u;
+                    background: k == Shaders.game-session ? #ffffff : #ffffff1c;
+                    T { x: 8 * Look.u; width: parent.width - 16 * Look.u; height: 100%; horizontal-alignment: center; wrap: word-wrap; text: w; size: 22; color: k == Shaders.game-session ? Look.night : Look.ink; }
+                    Touch { clicked => { if (k != Shaders.game-session) { Shaders.act("session:" + (k - Shaders.game-session)); } } }
+                }
+            }
+        }
+    }
+
+    // ---- Settings
+    Rectangle {
+        visible: root.tab == 2;
+        T { x: Look.ox + 184 * Look.u; y: Look.oy + 228 * Look.u; width: 960 * Look.u; height: 34 * Look.u; text: Shaders.game-settings-head; size: 24; color: Look.ink-3; }
+        prefs := RowList {
+            x: Look.ox + 160 * Look.u; y: Look.oy + 270 * Look.u; width: (Look.fs > 1.05 ? 750 : 990) * Look.u; height: 8 * 72 * Look.u;
+            pitch: 72; size: 26; count: Shaders.game-settings.length;
+            on: root.on && root.tab == 2;
+            line(i) => { let a = Shaders.game-settings[i]; return { text: a.label, value: a.value, off: !a.enabled }; }
+            moved(i) => { Shaders.select(i); }
+            chosen => { root.press(); }
+        }
+        Lines { x: Look.ox + 184 * Look.u; y: Look.oy + (Look.fs > 1.05 ? 850 : 866) * Look.u; width: (Look.fs > 1.05 ? 720 : 960) * Look.u; height: (Look.fs > 1.05 ? 130 : 100) * Look.u; text: Shaders.game-settings-note; size: 22; color: Look.ink-3; overflow: elide; }
+        Rectangle {
+            // Larger text: a wider card, so that it ends above the prompts
+            x: Look.ox + (Look.fs > 1.05 ? 950 : 1190) * Look.u; y: Look.oy + 270 * Look.u; width: (Look.fs > 1.05 ? 798 : 558) * Look.u; height: Math.min(about.preferred-height, 710 * Look.u);
+            border-radius: Look.corner * Look.u; background: Look.card; clip: true;
+            about := VerticalLayout {
+                padding: 26 * Look.u; spacing: 16 * Look.u;
+                if Shaders.game-settings-title != "" : Lines { text: Shaders.game-settings-title; size: 30; }
+                if Shaders.game-settings-text != "" : Lines { text: Shaders.game-settings-text; size: 24; color: Look.ink-2; }
+                if Shaders.game-record-head != "" : Facts { head: Shaders.game-record-head; items: Shaders.game-record-facts; }
+                if Shaders.game-last-compile-head != "" : VerticalLayout {
+                    spacing: 8 * Look.u;
+                    T { height: 34 * Look.u; text: Shaders.game-last-compile-head; size: 24; color: Look.ink-3; }
+                    Lines { text: Shaders.game-last-compile-text; size: 24; color: Look.ink-2; }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+// Where a figure stands, said by what can be seen of it: the tips of its shoes and the top of its hair. `Figure` takes the line of its feet and its height
+// from there to the top of the head; the tips lie .0119 of its picture under that line, and from hair to tips it is .69 of the picture (read off the pictures).
+// The plain outline that stands in for it stands on that line.
+import { Avatar } from "@lco/api.slint";
+
+export global Footing {
+    pure public function feet(tips: length, tall: length) -> length { return Avatar.available ? tips - 0.01725 * tall : tips; }
+    pure public function body(tall: length) -> length { return Avatar.available ? 0.9855 * tall : tall; }
+}

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<defs><linearGradient id="bg" x1="0" y1="16" x2="0" y2="240" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#241a3c"/><stop offset="1" stop-color="#0a0814"/></linearGradient><radialGradient id="sheen" cx="70" cy="30" r="170" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><linearGradient id="lit" x1="0" y1="48" x2="0" y2="208" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff5ad9"/><stop offset="1" stop-color="#8a4dff"/></linearGradient><linearGradient id="cur" x1="0" y1="112" x2="0" y2="144" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff7b8"/><stop offset="1" stop-color="#ffd23a"/></linearGradient><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter><filter id="cglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+<rect x="16" y="16" width="224" height="224" rx="50" fill="url(#bg)"/>
+<rect x="16" y="16" width="224" height="224" rx="50" fill="url(#sheen)"/>
+<rect x="115" y="83" width="26" height="26" rx="5" fill="#ffffff" opacity=".07"/>
+<rect x="147" y="83" width="26" height="26" rx="5" fill="#ffffff" opacity=".07"/>
+<rect x="115" y="147" width="26" height="26" rx="5" fill="#ffffff" opacity=".07"/>
+<rect x="147" y="147" width="26" height="26" rx="5" fill="#ffffff" opacity=".07"/>
+<rect x="115" y="179" width="26" height="26" rx="5" fill="#ffffff" opacity=".07"/>
+<rect x="147" y="179" width="26" height="26" rx="5" fill="#ffffff" opacity=".07"/>
+<g opacity=".6" filter="url(#glow)"><rect x="83" y="51" width="26" height="26" rx="5" fill="#d94cff"/><rect x="115" y="51" width="26" height="26" rx="5" fill="#d94cff"/><rect x="147" y="51" width="26" height="26" rx="5" fill="#d94cff"/><rect x="83" y="83" width="26" height="26" rx="5" fill="#d94cff"/><rect x="83" y="115" width="26" height="26" rx="5" fill="#d94cff"/><rect x="115" y="115" width="26" height="26" rx="5" fill="#d94cff"/><rect x="83" y="147" width="26" height="26" rx="5" fill="#d94cff"/><rect x="83" y="179" width="26" height="26" rx="5" fill="#d94cff"/></g>
+<rect x="83" y="51" width="26" height="26" rx="5" fill="url(#lit)"/>
+<rect x="115" y="51" width="26" height="26" rx="5" fill="url(#lit)"/>
+<rect x="147" y="51" width="26" height="26" rx="5" fill="url(#lit)"/>
+<rect x="83" y="83" width="26" height="26" rx="5" fill="url(#lit)"/>
+<rect x="83" y="115" width="26" height="26" rx="5" fill="url(#lit)"/>
+<rect x="115" y="115" width="26" height="26" rx="5" fill="url(#lit)"/>
+<rect x="83" y="147" width="26" height="26" rx="5" fill="url(#lit)"/>
+<rect x="83" y="179" width="26" height="26" rx="5" fill="url(#lit)"/>
+<rect x="87" y="55" width="18" height="5" rx="2.5" fill="#fff" opacity=".32"/>
+<rect x="119" y="55" width="18" height="5" rx="2.5" fill="#fff" opacity=".32"/>
+<rect x="151" y="55" width="18" height="5" rx="2.5" fill="#fff" opacity=".32"/>
+<rect x="87" y="87" width="18" height="5" rx="2.5" fill="#fff" opacity=".32"/>
+<rect x="87" y="119" width="18" height="5" rx="2.5" fill="#fff" opacity=".32"/>
+<rect x="119" y="119" width="18" height="5" rx="2.5" fill="#fff" opacity=".32"/>
+<rect x="87" y="151" width="18" height="5" rx="2.5" fill="#fff" opacity=".32"/>
+<rect x="87" y="183" width="18" height="5" rx="2.5" fill="#fff" opacity=".32"/>
+<rect x="147" y="115" width="26" height="26" rx="5" fill="#ffd84a" opacity=".85" filter="url(#cglow)"/>
+<rect x="147" y="115" width="26" height="26" rx="5" fill="url(#cur)"/>
+<rect x="16" y="16" width="224" height="224" rx="50" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="2"/>
+<!-- Foyer Setup: the Foyer icon with a gear -->
+<circle cx="190" cy="190" r="52" fill="#0a0814" stroke="#fff" stroke-opacity=".25" stroke-width="2"/>
+<path fill="#fff" fill-rule="evenodd" d="M219.0 182.3 L230.5 183.9 L230.5 196.1 L219.0 197.7 L216.0 205.0 L223.0 214.3 L214.3 223.0 L205.0 216.0 L197.7 219.0 L196.1 230.5 L183.9 230.5 L182.3 219.0 L175.0 216.0 L165.7 223.0 L157.0 214.3 L164.0 205.0 L161.0 197.7 L149.5 196.1 L149.5 183.9 L161.0 182.3 L164.0 175.0 L157.0 165.7 L165.7 157.0 L175.0 164.0 L182.3 161.0 L183.9 149.5 L196.1 149.5 L197.7 161.0 L205.0 164.0 L214.3 157.0 L223.0 165.7 L216.0 175.0Z M203 190a13 13 0 1 0 -26 0a13 13 0 1 0 26 0Z"/>
+</svg>

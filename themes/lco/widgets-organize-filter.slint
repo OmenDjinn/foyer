@@ -1,0 +1,337 @@
+// Widget library, part 6 (theme API 1.2, phase 4), organizing screens: the filter panel.
+// The rules of widgets-core.slint hold: style in as `st`, data in as API structs, intent out as
+// callbacks; no widget reads or writes a contract global.
+
+import { Preset, Facet, FacetValue, FilterChip, Choice } from "api.slint";
+import { NavMath } from "nav.slint";
+import { WStyle, WDefaults, Focusable } from "widgets-core.slint";
+import { RowControl } from "widgets-organize-marks.slint";
+import { ChoiceIndex } from "widgets-organize-lists.slint";
+
+/// The filter panel (layer `filter`, spec 6.7): four panes, Sort, Group, Filter, Presets, one shown
+/// at a time; LB and RB (and a click on a pane title) change the pane, never past the ends. Sort and
+/// Group are one-of lists (zone `filter-oneof`), Filter lists the facets and the row "Save as
+/// playlist" (zone `filter-sections`), A on a facet goes one level down to its values (zone
+/// `filter-values`, A cycles off, include, exclude) or, for a ranged facet, to the stepper (zone
+/// `filter-range`, Left and Right move the active end, A switches ends); B goes back up, B on the
+/// top level and Select anywhere close the panel. Presets (zone `presets`): "Save changes to <name>"
+/// first while the filter has drifted (`dirty`), "Save current as preset", then the presets (name,
+/// summary, count); A applies, X renames, Y deletes, Menu asks for the Undo menu; each preset row
+/// has Rename and Delete controls for the pointer. While the filter differs from the applied preset
+/// a "Modified" marker sits beside the pane titles (6.7). Chips of the active filters sit on top; a
+/// click on one removes it.
+export component FilterPanes inherits Rectangle {
+    in-out property <int> pane: 2;
+    in property <[Choice]> sorts;
+    in property <string> sort;
+    in property <bool> sort-desc;
+    in property <[Choice]> group-modes;
+    in property <string> group-by;
+    in property <[Facet]> facets;
+    in property <[FilterChip]> chips;
+    in property <[Preset]> presets;
+    in property <string> active-id;
+    in property <bool> dirty;
+    in property <length> row-h: root.st.font * 2.8;
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: fs.has-focus;
+    /// "list" | "values" | "range"
+    out property <string> level: "list";
+    /// the zone of the focus, for Nav.zone
+    out property <string> zone: root.level == "values" ? "filter-values" : root.level == "range" ? "filter-range" : root.p == 3 ? "presets" : root.p == 2 ? "filter-sections" : "filter-oneof";
+    in-out property <int> current: 0;
+    in-out property <int> vcur: 0;
+    /// the active end of a range: 0 from, 1 to
+    in-out property <int> end: 0;
+    callback set-sort(string);
+    callback toggle-sort-dir();
+    callback set-group(string);
+    callback cycle-facet(string, string);
+    callback clear-facet(string);
+    callback search-facet(string);
+    callback set-range(string, float, float);
+    callback save-as-playlist();
+    callback remove-filter(string);
+    callback apply-preset(string);
+    callback save-new();
+    callback overwrite(string);
+    callback rename-preset(string);
+    callback delete-preset(string);
+    callback undo-menu();
+    callback closed();
+    /// the focused row really changed by a key: a row of a pane (Up, Down, Home, End), another
+    /// pane (LB, RB) or a value of a facet. A theme plays `Lco.sound("move")` from it. Not when the
+    /// panel opens or a level opens or closes, not for the pointer, not at an end (6a gate, record
+    /// M5-o3)
+    callback moved(int);
+    public function take-focus() { fs.focus(); }
+    /// open on a pane: resets the level and the cursor
+    public function open-pane(p: int) { root.pane = Math.max(0, Math.min(3, p)); root.level = "list"; root.current = root.first-row(); root.vcur = 0; root.seen-phead = root.phead; }
+    property <int> p: Math.max(0, Math.min(3, root.pane));
+    property <bool> save-changes: root.dirty && root.active-id != "";
+    property <int> phead: root.save-changes ? 2 : 1;
+    // "Save changes to <name>" (row 0) comes or goes with the Modified state: the focus stays on its
+    // row (6.0), so a preset just applied keeps it and a deleted active preset passes it to the next
+    // preset; when row 0 itself leaves (after "Save changes"), the row now in its place has it.
+    // The index counts the header rows, so it moves with them. `seen-phead` is taken again when the
+    // panel opens: a panel made while the app fills its globals can see a change of `phead` that is
+    // only its first value (it then opens one row too low).
+    property <int> seen-phead: 1;
+    changed phead => {
+        if (root.p == 3) { root.current = Math.max(0, root.current + root.phead - root.seen-phead); }
+        root.seen-phead = root.phead;
+    }
+    /// the rows of the pane on the top level
+    property <int> n: root.p == 0 ? root.sorts.length + 1 : root.p == 1 ? root.group-modes.length : root.p == 2 ? root.facets.length + 1 : root.presets.length + root.phead;
+    out property <int> cur: NavMath.clamp-index(root.current, root.n);
+    property <Facet> f: root.facets[NavMath.clamp-index(root.fi, root.facets.length)];
+    property <int> fi: 0;
+    out property <int> vc: NavMath.clamp-index(root.vcur, root.f.values.length);
+    /// a value that is included or excluded
+    pure function on-value(v: FacetValue) -> bool {
+        return v.state == "include" || v.state == "exclude" || (v.state == "" && v.active);
+    }
+    property <[FacetValue]> no-values;
+    pure function state-of(v: FacetValue) -> string { return v.state != "" ? v.state : (v.active ? "include" : "off"); }
+    // the rows of the current sort and grouping, over lists of any length (custom fields make them
+    // long, 6.8)
+    sort-at := ChoiceIndex { items: root.sorts; id: root.sort; }
+    group-at := ChoiceIndex { items: root.group-modes; id: root.group-by; }
+    pure function sort-index() -> int { return sort-at.index; }
+    pure function group-index() -> int { return group-at.index; }
+    pure function first-row() -> int {
+        return root.p == 0 ? Math.max(0, root.sort-index()) : root.p == 1 ? Math.max(0, root.group-index()) : 0;
+    }
+    function switch(d: int) {
+        if (root.level != "list") { return; }
+        let np = Math.max(0, Math.min(3, root.p + d));
+        if (np != root.p) { root.pane = np; root.current = root.first-row(); }
+    }
+    function act() {
+        if (root.level == "values") { if (root.f.values.length > 0) { root.cycle-facet(root.f.field, root.f.values[root.vc].value); } return; }
+        if (root.level == "range") { root.end = 1 - root.end; return; }
+        if (root.p == 0) {
+            if (root.cur < root.sorts.length) { root.set-sort(root.sorts[root.cur].id); } else { root.toggle-sort-dir(); }
+        } else if (root.p == 1) {
+            if (root.group-modes.length > 0) { root.set-group(root.group-modes[root.cur].id); }
+        } else if (root.p == 2) {
+            if (root.cur < root.facets.length) {
+                root.fi = root.cur; root.vcur = 0; root.end = 0;
+                root.level = root.facets[root.cur].ranged ? "range" : "values";
+            } else { root.save-as-playlist(); }
+        } else {
+            if (root.save-changes && root.cur == 0) { root.overwrite(root.active-id); }
+            else if (root.cur == root.phead - 1) { root.save-new(); }
+            else if (root.presets.length > 0) { root.apply-preset(root.presets[root.cur - root.phead].id); }
+        }
+    }
+    function clear() {
+        if (root.level != "list") { root.clear-facet(root.f.field); return; }
+        if (root.p == 0) { if (root.sorts.length > 0) { root.set-sort(root.sorts[0].id); } }
+        else if (root.p == 1) { root.set-group("none"); }
+        else if (root.p == 2) { if (root.cur < root.facets.length) { root.clear-facet(root.facets[root.cur].field); } }
+        else if (root.cur >= root.phead) { root.rename-preset(root.presets[root.cur - root.phead].id); }
+    }
+    function lr(d: int) {
+        if (root.level == "range") {
+            let s = root.f.step > 0 ? root.f.step : 1.0;
+            if (root.end == 0) { root.set-range(root.f.field, Math.max(root.f.min, Math.min(root.f.cur-max, root.f.cur-min + d * s)), root.f.cur-max); }
+            else { root.set-range(root.f.field, root.f.cur-min, Math.min(root.f.max, Math.max(root.f.cur-min, root.f.cur-max + d * s))); }
+        } else if (root.level == "list" && root.p == 0 && root.cur < root.sorts.length) {
+            root.toggle-sort-dir();
+        }
+    }
+    function back() {
+        if (root.level != "list") { root.level = "list"; root.current = root.fi; } else { root.closed(); }
+    }
+    fs := Focusable {
+        moved(dir) => {
+            if (root.level == "values") {
+                let was-v = root.vc;
+                if (dir == "up") { root.vcur = Math.max(0, root.vc - 1); }
+                else if (dir == "down") { root.vcur = Math.min(root.f.values.length - 1, root.vc + 1); }
+                else if (dir == "home") { root.vcur = 0; }
+                else if (dir == "end") { root.vcur = root.f.values.length - 1; }
+                if (root.vc != was-v) { root.moved(root.vc); }
+                return;
+            }
+            let was = root.cur;
+            let was-p = root.p;
+            if (dir == "left") { root.lr(-1); }
+            else if (dir == "right") { root.lr(1); }
+            else if (root.level == "range") { }
+            else if (dir == "up") { root.current = Math.max(0, root.cur - 1); }
+            else if (dir == "down") { root.current = Math.min(root.n - 1, root.cur + 1); }
+            else if (dir == "home") { root.current = 0; }
+            else if (dir == "end") { root.current = root.n - 1; }
+            else if (dir == "page-up") { root.switch(-1); }
+            else if (dir == "page-down") { root.switch(1); }
+            if (root.level == "list" && (root.cur != was || root.p != was-p)) { root.moved(root.cur); }
+        }
+        activated => { root.act(); }
+        cancelled => { root.back(); }
+        view => { root.closed(); }
+        option => { root.clear(); }
+        search => {
+            if (root.level == "values" && root.f.searchable) { root.search-facet(root.f.field); }
+            else if (root.level == "list" && root.p == 3 && root.cur >= root.phead) { root.delete-preset(root.presets[root.cur - root.phead].id); }
+        }
+        menu => { if (root.p == 3 && root.level == "list") { root.undo-menu(); } }
+    }
+    VerticalLayout {
+        spacing: root.st.font * 0.6;
+        // pane titles
+        HorizontalLayout {
+            spacing: root.st.font * 0.5; alignment: start;
+            for t[i] in ["Sort", "Group", "Filter", "Presets"] : Rectangle {
+                width: pt.preferred-width + root.st.font * 1.6; height: root.st.font * 2;
+                accessible-role: tab;
+                accessible-label: "Pane: " + t;
+                border-radius: self.height / 2;
+                background: i == root.p ? root.st.accent-2 : root.st.surface-pill;
+                pt := Text { text: t; color: i == root.p ? root.st.text-on-accent : root.st.text; font-size: Math.max(root.st.min-text, root.st.font * 0.9); font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.level = "list"; root.pane = i; root.current = root.first-row(); fs.focus(); } }
+            }
+            // the filter differs from the applied preset (6.7): "Save changes to <name>" keeps it
+            if root.save-changes : Rectangle {
+                width: mk.preferred-width + root.st.font * 1.2; height: root.st.font * 2;
+                accessible-role: text;
+                accessible-label: "Modified";
+                border-radius: self.height / 2;
+                border-width: 1px; border-color: root.st.warning;
+                mk := Text { text: "Modified"; color: root.st.warning; font-size: Math.max(root.st.min-text, root.st.font * 0.85); font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        // the active filters as chips (pointer only: X on the facet row is the pad's way)
+        if root.chips.length > 0 : HorizontalLayout {
+            spacing: root.st.font * 0.4; alignment: start; height: root.st.font * 1.8;
+            for c in root.chips : Rectangle {
+                width: ct.preferred-width + root.st.font * 1.4;
+                accessible-role: button;
+                accessible-label: "Chip: " + c.label;
+                border-radius: self.height / 2; background: c.negated ? root.st.danger : root.st.surface-raised;
+                ct := Text { text: c.label + (c.removable ? "  \u{00d7}" : ""); color: c.negated ? root.st.text-on-accent : root.st.text; font-size: Math.max(root.st.min-text, root.st.font * 0.85); font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { if (c.removable) { root.remove-filter(c.id); } } }
+            }
+        }
+        if root.level == "values" || root.level == "range" : Text {
+            text: root.f.label + (root.level == "range" ? "" : (root.f.searchable ? "   (Y: search)" : ""));
+            color: root.st.accent-2; font-size: root.st.font * 1.05; font-weight: 800;
+        }
+        list := Rectangle {
+            clip: true;
+            vertical-stretch: 1;
+            // the top level of each pane
+            if root.level == "list" : Rectangle {
+                y: -NavMath.centered-scroll(root.cur, root.row-h, 0px, root.n, parent.height);
+                height: root.n * root.row-h;
+                for k[i] in root.p == 0 ? root.sorts.length + 1 : root.p == 1 ? root.group-modes.length : root.p == 2 ? root.facets.length + 1 : root.presets.length + root.phead : prow := Rectangle {
+                    property <bool> foc: fs.has-focus && root.cur == i;
+                    property <string> rid: root.p == 0 ? (i < root.sorts.length ? root.sorts[i].id : "direction") : root.p == 1 ? root.group-modes[i].id : root.p == 2 ? (i < root.facets.length ? root.facets[i].field : "save-as-playlist") : (root.save-changes && i == 0 ? "save-changes" : i == root.phead - 1 ? "save-new" : root.presets[i - root.phead].id);
+                    property <bool> is-preset: root.p == 3 && i >= root.phead;
+                    // a facet row: how many of its values are included or excluded, over all of them
+                    // (TB-27: a 1 px high row per value that is on)
+                    sel := VerticalLayout {
+                        x: 0px; y: 0px; width: 0px; height: 0px;
+                        for v in root.p == 2 && i < root.facets.length ? root.facets[i].values : root.no-values : Rectangle { width: 0px; height: root.on-value(v) ? 1px : 0px; }
+                    }
+                    property <int> n-sel: Math.round(sel.preferred-height / 1px);
+                    y: i * root.row-h; height: root.row-h - root.st.font * 0.25;
+                    accessible-role: list-item;
+                    accessible-label: "Row: " + self.rid;
+                    border-radius: root.st.radius-button;
+                    background: self.foc ? root.st.surface-raised : (rta.has-hover ? root.st.surface : transparent);
+                    border-width: self.foc ? 2px : 0px; border-color: root.st.accent;
+                    rta := TouchArea { clicked => { root.current = i; fs.focus(); root.act(); } }
+                    property <bool> is-save-changes: root.p == 3 && root.save-changes && i == 0;
+                    // "Save changes to <name>": the name of the preset whose id is active-id, wherever
+                    // it is in the list (one Text, from the matching row only)
+                    if self.is-save-changes : Rectangle {
+                        x: root.st.font; width: parent.width - root.st.font * 1.6;
+                        for ap in root.presets : Rectangle {
+                            if ap.id == root.active-id : Text {
+                                width: parent.width; height: parent.height;
+                                text: "Save changes to " + ap.name;
+                                color: root.st.accent-2; font-size: root.st.font; font-weight: 700; vertical-alignment: center; overflow: elide;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: root.st.font; padding-right: root.st.font * 0.6; spacing: root.st.font * 0.6;
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: root.p == 0 ? (i < root.sorts.length ? root.sorts[i].label : (root.sort-desc ? "Direction: descending" : "Direction: ascending"))
+                                    : root.p == 1 ? root.group-modes[i].label
+                                    : root.p == 2 ? (i < root.facets.length ? root.facets[i].label + (root.facets[i].ranged ? "" : (prow.n-sel > 0 ? ": " + prow.n-sel + " selected" : "")) : "Save as playlist")
+                                    : (prow.is-save-changes ? "" : i == root.phead - 1 ? "Save current as preset" : root.presets[i - root.phead].name);
+                                color: (root.p == 2 && i == root.facets.length) || (root.p == 3 && i < root.phead) ? root.st.accent-2 : root.st.text;
+                                font-size: root.st.font; font-weight: 700; vertical-alignment: center; overflow: elide;
+                            }
+                            // a preset's summary under its name (6.7: name, summary, count)
+                            if prow.is-preset && root.presets[i - root.phead].summary != "" : Text {
+                                text: root.presets[i - root.phead].summary;
+                                color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.8); overflow: elide;
+                            }
+                        }
+                        if (root.p == 0 && i < root.sorts.length && root.sorts[i].id == root.sort) || (root.p == 1 && root.group-modes[i].id == root.group-by) || (parent.is-preset && root.presets[i - root.phead].active) : Text {
+                            text: "\u{2713}"; color: root.st.success; font-size: root.st.font; font-weight: 800; vertical-alignment: center;
+                        }
+                        if parent.is-preset : Text {
+                            text: root.presets[i - root.phead].has-count ? root.presets[i - root.phead].count + " games" : "\u{2014}";
+                            color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.85); vertical-alignment: center; horizontal-alignment: right; width: root.st.font * 5;
+                        }
+                        if parent.is-preset && (parent.foc || rta.has-hover) : RowControl {
+                            y: (parent.height - self.height) / 2; label: "Rename"; a11y: "Rename: " + root.presets[i - root.phead].id; st: root.st;
+                            clicked => { root.rename-preset(root.presets[i - root.phead].id); }
+                        }
+                        if parent.is-preset && (parent.foc || rta.has-hover) : RowControl {
+                            y: (parent.height - self.height) / 2; label: "Delete"; a11y: "Delete: " + root.presets[i - root.phead].id; danger: true; st: root.st;
+                            clicked => { root.delete-preset(root.presets[i - root.phead].id); }
+                        }
+                    }
+                }
+            }
+            // one level down: a facet's values
+            if root.level == "values" : Rectangle {
+                y: -NavMath.centered-scroll(root.vc, root.row-h, 0px, root.f.values.length, parent.height);
+                height: root.f.values.length * root.row-h;
+                for v[i] in root.f.values : vrow := Rectangle {
+                    property <bool> foc: fs.has-focus && root.vc == i;
+                    property <string> s: root.state-of(v);
+                    y: i * root.row-h; height: root.row-h - root.st.font * 0.25;
+                    accessible-role: list-item;
+                    accessible-label: "Row: " + (v.unknown ? "unknown" : v.value);
+                    border-radius: root.st.radius-button;
+                    background: self.foc ? root.st.surface-raised : transparent;
+                    border-width: self.foc ? 2px : 0px; border-color: root.st.accent;
+                    TouchArea { clicked => { root.vcur = i; fs.focus(); root.cycle-facet(root.f.field, v.value); } }
+                    HorizontalLayout {
+                        padding-left: root.st.font; padding-right: root.st.font; spacing: root.st.font * 0.6;
+                        Text { width: root.st.font * 1.4; text: vrow.s == "include" ? "\u{2713}" : vrow.s == "exclude" ? "\u{2715}" : ""; color: vrow.s == "exclude" ? root.st.danger : root.st.success; font-size: root.st.font; font-weight: 800; vertical-alignment: center; }
+                        Text { text: v.unknown ? "Unknown" : v.label; color: root.st.text; font-size: root.st.font; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                        Text { text: v.has-count ? "" + v.count : "\u{2014}"; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.85); vertical-alignment: center; horizontal-alignment: right; width: root.st.font * 4; }
+                    }
+                }
+            }
+            // one level down: the range stepper of a ranged facet
+            if root.level == "range" : HorizontalLayout {
+                height: root.row-h * 1.4; spacing: root.st.font; alignment: start;
+                for e[i] in ["From", "To"] : Rectangle {
+                    width: root.st.font * 9;
+                    accessible-role: spinbox;
+                    accessible-label: "Range: " + e;
+                    border-radius: root.st.radius-button;
+                    background: root.end == i ? root.st.surface-raised : root.st.surface;
+                    border-width: root.end == i && fs.has-focus ? 2px : 0px; border-color: root.st.accent;
+                    VerticalLayout {
+                        alignment: center; padding: root.st.font * 0.3;
+                        Text { text: e; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.8); horizontal-alignment: center; }
+                        Text { text: "\u{2039} " + Math.round(i == 0 ? root.f.cur-min : root.f.cur-max) + " \u{203a}"; color: root.st.text; font-size: root.st.font * 1.2; font-weight: 800; horizontal-alignment: center; }
+                    }
+                    TouchArea { clicked => { root.end = i; fs.focus(); } }
+                }
+            }
+        }
+    }
+}

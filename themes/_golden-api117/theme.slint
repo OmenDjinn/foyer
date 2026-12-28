@@ -1,0 +1,128 @@
+// Golden theme for the members theme API 1.17 added (the globals GamePage, Scenery, WideCovers, LogoEditor and Blanks, the
+// struct WideCover, Field verdict and live, Params preview-key and preview-id). Like _golden-api110 it is not a design: the
+// part below the marker is generated and reads every member added after 1.15, so a later 1.x edit that drops or retypes one
+// of them stops this theme from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Choice as T_Choice, Badge as T_Badge, Hint as T_Hint, Diagnostic as T_Diagnostic, Field as T_Field, MediaItem as T_MediaItem, MediaSet as T_MediaSet, Game as T_Game, GameDetail as T_GameDetail, Collection as T_Collection, Section as T_Section, FacetValue as T_FacetValue, Facet as T_Facet, FilterChip as T_FilterChip, ActionItem as T_ActionItem, DialogSpec as T_DialogSpec, ToastItem as T_ToastItem, Pair as T_Pair, FormRow as T_FormRow, Form as T_Form, Preset as T_Preset, ManagedItem as T_ManagedItem, RuleNode as T_RuleNode, OskKey as T_OskKey, OskRow as T_OskRow, NavRoot as T_NavRoot, ThemeInfo as T_ThemeInfo, PermissionItem as T_PermissionItem, ExtensionInfo as T_ExtensionInfo, ConsentSpec as T_ConsentSpec, RunningInfo as T_RunningInfo, SplashInfo as T_SplashInfo, PanelRow as T_PanelRow, Panel as T_Panel, AchievementItem as T_AchievementItem, StatSeries as T_StatSeries, SessionRow as T_SessionRow, StatRank as T_StatRank, ReaderMark as T_ReaderMark, Param as T_Param, NewsItem as T_NewsItem, ArtItem as T_ArtItem, LogoPlace as T_LogoPlace, SaveBackup as T_SaveBackup, MusicItem as T_MusicItem, DeckCard as T_DeckCard, DeckItem as T_DeckItem, ChannelItem as T_ChannelItem, Channel as T_Channel, DropSlot as T_DropSlot, AvatarPreset as T_AvatarPreset, IntroItem as T_IntroItem, PadItem as T_PadItem, FrameSession as T_FrameSession, FrameGame as T_FrameGame, FrameTile as T_FrameTile, FrameTick as T_FrameTick, FrameCompareRow as T_FrameCompareRow, GraphicsMode as T_GraphicsMode, FormFact as T_FormFact, GuideRow as T_GuideRow, WideCover as T_WideCover, Params as G_Params, GamePage as G_GamePage, Scenery as G_Scenery, WideCovers as G_WideCovers, LogoEditor as G_LogoEditor, Blanks as G_Blanks } from "@lco/api.slint";
+component GoldenMembers117 inherits Rectangle {
+    property <T_Field> s-Field;
+    property <string> f0: s-Field.verdict;
+    property <bool> f1: s-Field.live;
+    property <T_WideCover> s-WideCover;
+    property <string> f2: s-WideCover.key;
+    property <int> f3: s-WideCover.at;
+    property <image> f4: s-WideCover.image;
+    property <bool> f5: s-WideCover.has-image;
+    property <string> p6: G_Params.preview-key;
+    property <string> p7: G_Params.preview-id;
+    property <string> p8: G_GamePage.game-key;
+    property <string> p9: G_GamePage.line;
+    property <string> p10: G_GamePage.about;
+    property <string> p11: G_GamePage.tier;
+    property <float> p12: G_GamePage.played-hours;
+    property <float> p13: G_GamePage.beat-main;
+    property <float> p14: G_GamePage.beat-extras;
+    property <float> p15: G_GamePage.beat-all;
+    property <string> p16: G_GamePage.beat-words;
+    property <int> p17: G_GamePage.fresh;
+    property <[T_Field]> p18: G_GamePage.tiles;
+    property <[T_Field]> p19: G_GamePage.more;
+    property <[T_Field]> p20: G_GamePage.glance;
+    property <[T_Field]> p21: G_GamePage.strip;
+    property <[T_Field]> p22: G_GamePage.details;
+    property <string> p23: G_Scenery.key;
+    property <image> p24: G_Scenery.art;
+    property <int> p25: G_Scenery.art-revision;
+    property <bool> p26: G_Scenery.has-art;
+    property <image> p27: G_Scenery.logo;
+    property <int> p28: G_Scenery.logo-revision;
+    property <bool> p29: G_Scenery.has-logo;
+    property <T_LogoPlace> p30: G_Scenery.logo-place;
+    property <[T_WideCover]> p31: G_WideCovers.items;
+    property <bool> p32: G_LogoEditor.open;
+    property <string> p33: G_LogoEditor.key;
+    property <string> p34: G_LogoEditor.name;
+    property <bool> p35: G_LogoEditor.alone;
+    property <T_Choice> p37: G_Blanks.choice;
+    property <T_Badge> p38: G_Blanks.badge;
+    property <T_Hint> p39: G_Blanks.hint;
+    property <T_Diagnostic> p40: G_Blanks.diagnostic;
+    property <T_Field> p41: G_Blanks.field;
+    property <T_MediaItem> p42: G_Blanks.media-item;
+    property <T_MediaSet> p43: G_Blanks.media-set;
+    property <T_Game> p44: G_Blanks.game;
+    property <T_GameDetail> p45: G_Blanks.game-detail;
+    property <T_Collection> p46: G_Blanks.collection;
+    property <T_Section> p47: G_Blanks.section;
+    property <T_FacetValue> p48: G_Blanks.facet-value;
+    property <T_Facet> p49: G_Blanks.facet;
+    property <T_FilterChip> p50: G_Blanks.filter-chip;
+    property <T_ActionItem> p51: G_Blanks.action-item;
+    property <T_DialogSpec> p52: G_Blanks.dialog-spec;
+    property <T_ToastItem> p53: G_Blanks.toast-item;
+    property <T_Pair> p54: G_Blanks.pair;
+    property <T_FormRow> p55: G_Blanks.form-row;
+    property <T_Form> p56: G_Blanks.form;
+    property <T_Preset> p57: G_Blanks.preset;
+    property <T_ManagedItem> p58: G_Blanks.managed-item;
+    property <T_RuleNode> p59: G_Blanks.rule-node;
+    property <T_OskKey> p60: G_Blanks.osk-key;
+    property <T_OskRow> p61: G_Blanks.osk-row;
+    property <T_NavRoot> p62: G_Blanks.nav-root;
+    property <T_ThemeInfo> p63: G_Blanks.theme-info;
+    property <T_PermissionItem> p64: G_Blanks.permission-item;
+    property <T_ExtensionInfo> p65: G_Blanks.extension-info;
+    property <T_ConsentSpec> p66: G_Blanks.consent-spec;
+    property <T_RunningInfo> p67: G_Blanks.running-info;
+    property <T_SplashInfo> p68: G_Blanks.splash-info;
+    property <T_PanelRow> p69: G_Blanks.panel-row;
+    property <T_Panel> p70: G_Blanks.panel;
+    property <T_AchievementItem> p71: G_Blanks.achievement-item;
+    property <T_StatSeries> p72: G_Blanks.stat-series;
+    property <T_SessionRow> p73: G_Blanks.session-row;
+    property <T_StatRank> p74: G_Blanks.stat-rank;
+    property <T_ReaderMark> p75: G_Blanks.reader-mark;
+    property <T_Param> p76: G_Blanks.param;
+    property <T_NewsItem> p77: G_Blanks.news-item;
+    property <T_ArtItem> p78: G_Blanks.art-item;
+    property <T_LogoPlace> p79: G_Blanks.logo-place;
+    property <T_SaveBackup> p80: G_Blanks.save-backup;
+    property <T_MusicItem> p81: G_Blanks.music-item;
+    property <T_DeckCard> p82: G_Blanks.deck-card;
+    property <T_DeckItem> p83: G_Blanks.deck-item;
+    property <T_ChannelItem> p84: G_Blanks.channel-item;
+    property <T_Channel> p85: G_Blanks.channel;
+    property <T_DropSlot> p86: G_Blanks.drop-slot;
+    property <T_AvatarPreset> p87: G_Blanks.avatar-preset;
+    property <T_IntroItem> p88: G_Blanks.intro-item;
+    property <T_PadItem> p89: G_Blanks.pad-item;
+    property <T_FrameSession> p90: G_Blanks.frame-session;
+    property <T_FrameGame> p91: G_Blanks.frame-game;
+    property <T_FrameTile> p92: G_Blanks.frame-tile;
+    property <T_FrameTick> p93: G_Blanks.frame-tick;
+    property <T_FrameCompareRow> p94: G_Blanks.frame-compare-row;
+    property <T_GraphicsMode> p95: G_Blanks.graphics-mode;
+    property <T_FormFact> p96: G_Blanks.form-fact;
+    property <T_GuideRow> p97: G_Blanks.guide-row;
+    property <T_WideCover> p98: G_Blanks.wide-cover;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_LogoEditor.finish("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api117";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers117 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

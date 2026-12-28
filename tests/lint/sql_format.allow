@@ -1,0 +1,13 @@
+# lint_no_sql_format baseline (spec 10.1 "Lints" and "Baselines"; tests/lint/no_sql_format.sh). `format!` with
+# SELECT, INSERT, UPDATE or DELETE outside crates/lco-rules and the lco-state migrations. Every line here builds an
+# identifier (a column or a table name) from a constant, never a value. Format: path | what | reason | removed by.
+# Seeded by the gate branch from the tree at af53271.
+crates/lco-core/src/library.rs | read_games | identifier from a constant (slug_col: the slug column name) | permanent
+crates/lco-ext/src/cache.rs | migrate | identifier from a constant (the cache table name) | permanent
+crates/lco-ext/tests/lifecycle.rs | remove_returns_an_error_when_the_saved_data_cannot_be_cleared | identifier from a constant (a test makes a trigger per table name read from sqlite_master) | permanent
+crates/lco-state/src/ext.rs | ext_forget_all | identifier from a constant (the extension table names) | permanent
+crates/lco-state/tests/epoch.rs | state_epoch_every_table | identifier from a constant (the test writes one row of every table named in sqlite_master) | permanent
+crates/lco-state/tests/state.rs | migration_4_keeps_data_and_a_deleted_status_clears_instead_of_failing | identifier from a constant (a test counts rows per table name) | permanent
+
+# added 2026-12-19
+crates/lco-media/src/facts/sources.rs | wikidata | identifier from a constant, not a value (listed 2026-12-19) | permanent

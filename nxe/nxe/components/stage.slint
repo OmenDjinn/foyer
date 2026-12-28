@@ -1,0 +1,98 @@
+// What is behind everything, from back to front: the sky, the picture of the game in front (`Hero`), the floor (its alpha is the horizon), the wide picture a page wants (`Behind`), the rings
+// and ripples, our sign. On pages of lists and forms the sky stands alone: the second background.
+// The user's own pictures: a sky for every channel, one for the pages, a floor, a colour for the floor.
+import { Lco, Motion, Nav, Params } from "@lco/api.slint";
+import { Ease, Timeline } from "@lco/motion.slint";
+import { Behind, Look, Test } from "look.slint";
+import { Orb } from "orb.slint";
+import { Hero } from "hero.slint";
+import { Ornaments } from "ornaments.slint";
+import { Skies } from "skies.slint";
+
+/// Over the whole window. Ours may be drawn wider (it is light and colour, and its horizon has to stay where it is), a user's picture is cut.
+component Wide inherits Image {
+    in property <bool> own: false;
+    width: 100%; height: 100%;
+    image-fit: !root.own && Look.w > 1.79 * Look.h ? fill : cover;
+}
+
+/// Comes and goes with the second background, from where it stands.
+component Coming {
+    in property <bool> on;
+    out property <float> value: !turn.running ? root.goal : root.goal > 0.5 ? root.from + (1 - root.from) * Ease.out-quad(turn.at(302ms, 506ms)) : root.from * (1 - turn.at(0ms, 268ms));
+    /// where it goes
+    out property <bool> coming: root.goal > 0.5;
+    property <float> goal: 0;
+    property <float> from: 0;
+    changed on => { root.from = root.value; root.goal = root.on ? 1 : 0; turn.play(); }
+    init => { root.goal = root.on ? 1 : 0; }
+    turn := Timeline { length: 520ms; scale: Motion.scale; }
+}
+
+export component Stage inherits Rectangle {
+    /// a page of lists, slates of the library or settings is in front: the sky alone
+    in property <bool> on-page: false;
+    /// the editor and the line-up of figures: the warm sky, no sign and no ripples
+    in property <bool> warm: false;
+    /// the channel in front; "" = none
+    in property <string> channel;
+    clip: true;
+    // ---- the second background: 0 = the stage, 1 = the sky alone
+    out property <float> second: page.value;
+    changed second => { Test.second = root.second; }
+    page := Coming { on: root.on-page; }
+    warmth := Coming { on: root.warm; }
+    wide := Coming { on: Behind.on && (Nav.route == "game" || Nav.route == "details" || Nav.route == "splash"); }
+    // ---- the sky: a channel's own one comes over the last one while the names move
+    pure function user(slot: string) -> bool { return Lco.revision >= 0 && Lco.asset-source(slot) == "user"; }
+    property <string> want: root.channel != "" && root.user("background-" + root.channel) ? "background-" + root.channel : "background";
+    property <string> now: root.want;
+    property <string> before;
+    changed want => { root.before = root.now; root.now = root.want; if (!over.running) { root.design-before = root.design-now; } if (root.before != root.now) { over.play(); } }
+    over := Timeline { length: 317ms; scale: Motion.scale; }
+    // ---- the backdrop: one of our skies, unless the user has put a picture of their own in that place. The themes page shows one on the cursor (Params.preview-id)
+    pure function sky(slot: string, d: string) -> image { return root.user(slot) ? Lco.asset(slot) : Skies.of(d); }
+    property <string> design: Nav.route == "theme-picker" ? Params.shown("backdrop") : Params.text("backdrop");
+    property <string> design-now: root.design;
+    property <string> design-before;
+    // a change while one is still fading keeps the design that was whole, so a held key never pops the sky
+    changed design => { if (!over.running) { root.design-before = root.design-now; } root.design-now = root.design; if (root.design-before != root.design-now) { over.play(); } }
+    // ---- after a game the plain stage is there in one frame, what the user has put on it comes 0.4 s later
+    property <bool> own: root.user(root.now) || root.user("floor") || Params.color("floor-tint").alpha > 0;
+    property <float> mine: !after.running ? 1 : after.at(400ms, 633ms);
+    property <bool> again: Lco.starting && Lco.returning;
+    changed again => { if (root.again && !Motion.reduced) { after.play(); } }
+    init => { if (root.again && !Motion.reduced) { after.play(); } }
+    changed mine => { Test.picture = root.mine; }
+    after := Timeline { length: 700ms; scale: Motion.scale; }
+    if root.own && root.mine < 1 : Wide { source: Skies.of(root.design-now); }
+    if over.running : Wide { own: root.user(root.before); source: root.sky(root.before, root.design-before); }
+    Wide { own: root.user(root.now); source: root.sky(root.now, root.design-now); opacity: over.running ? over.t / over.length : root.user(root.now) ? root.mine : 1; }
+    if warmth.value > 0 : Wide { source: @image-url("../assets/sky-warm.png"); opacity: warmth.value; }
+    // ---- the picture of the game in front; on a page the sky stands alone
+    // a game's own picture comes over Home's, and goes from over it: Home's stays whole under it, the sky never shows between them
+    property <bool> under: root.second < 1 && (wide.value > 0 || (wide.coming && Behind.on));
+    property <float> stage: root.under ? 1 : 1 - root.second;
+    if root.second < 1 : Rectangle { opacity: root.stage; hero := Hero { } property <float> strength: hero.strength; changed strength => { root.picture = self.strength; } }
+    property <float> picture: 0;
+    // ---- the floor
+    if root.own && root.mine < 1 && root.second < 1 : Wide { source: @image-url("../assets/floor.png"); opacity: root.stage; }
+    Wide { source: Lco.revision >= 0 ? Lco.asset("floor") : Lco.asset("floor"); opacity: (root.second < 1 ? root.stage : 0) * (root.user("floor") ? root.mine : 1); visible: self.opacity > 0; }
+    if Params.color("floor-tint").alpha > 0 && root.second < 1 : Wide { source: Lco.asset("floor"); colorize: Params.color("floor-tint"); opacity: root.stage * root.mine; }
+    if Params.color("floor-tint").alpha > 0 && root.second < 1 : Wide { source: Lco.asset("floor"); opacity: 0.3 * root.stage * root.mine; }
+    // ---- pages: the user's own picture, then what the page itself wants
+    if root.second > 0 && root.user("background-page") : Wide { own: true; source: Lco.asset("background-page"); opacity: root.second; }
+    property <image> art: Behind.art;
+    property <image> first;
+    property <image> next;
+    changed art => { root.first = wide.value > 0 && Behind.swap > 0ms ? root.next : root.art; root.next = root.art; if (wide.value > 0 && Behind.swap > 0ms) { swap.play(); } }
+    swap := Timeline { length: Math.max(16ms, Behind.swap); scale: Motion.scale; }
+    if wide.value > 0 : Rectangle {
+        opacity: wide.value;
+        if swap.running : Wide { own: true; source: root.first; }
+        Wide { own: true; source: root.next; opacity: swap.running ? swap.t / swap.length : 1; }
+    }
+    // ---- what lives
+    Ornaments { on-floor: 1 - root.second; warm: root.warm; sky: 1 - root.picture * (1 - root.second); }
+    if !root.warm : Orb { x: Look.w - 122.7 * Lco.px - self.width / 2; y: Look.oy + 634 * Lco.px - self.height / 2; }
+}

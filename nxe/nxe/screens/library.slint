@@ -1,0 +1,179 @@
+// Part "pages": the game library as a row of slates (memo 1.2, 3.5, look 5.9): what was played last, what there is to show, how lists are grouped.
+// What other pages take from here: PageSlates (coming and going), PageName (its title), Working (a page that loads), GameFacts (what is known about a game).
+import { Library, Collection, Game, Field, Nav, Lco, Session, Input, Motion } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Slates, Slate } from "../components/slate.slint";
+import { RowList } from "../components/list.slint";
+import { PageTitle, TextHead, TextBody } from "../components/text.slint";
+import { Counter } from "../components/counter.slint";
+import { Doors } from "../components/doors.slint";
+import { Clock } from "../components/look.slint";
+
+/// The facts of the selected game: where a field stands in the app's list (Slint has no loops: eight at a time), and how its value reads.
+export global GameFacts {
+    out property <[Field]> all: Library.selected.fields;
+    pure function is(i: int, key: string) -> bool { return i < root.all.length && root.all[i].key == key; }
+    pure function in8(i: int, key: string) -> int {
+        return root.is(i, key) ? i : root.is(i + 1, key) ? i + 1 : root.is(i + 2, key) ? i + 2 : root.is(i + 3, key) ? i + 3 : root.is(i + 4, key) ? i + 4 : root.is(i + 5, key) ? i + 5 : root.is(i + 6, key) ? i + 6 : root.is(i + 7, key) ? i + 7 : -1;
+    }
+    pure public function at(key: string) -> int {
+        let a = root.in8(0, key); if (a >= 0) { return a; }
+        let b = root.in8(8, key); if (b >= 0) { return b; }
+        let c = root.in8(16, key); if (c >= 0) { return c; }
+        let d = root.in8(24, key); if (d >= 0) { return d; }
+        return root.in8(32, key);
+    }
+    /// where the field the API names `short_description` stands in the list (details.slint)
+    out property <int> about-at: root.at("short_description");
+    /// a value; an em dash for what nobody knows. "Last played yesterday" needs no label beside it
+    pure public function value(f: Field) -> string { return f.state == "value" || f.text != "" ? f.text : "\u{2014}"; }
+    pure public function alone(f: Field) -> bool { return f.label != "" && f.text.starts-with(f.label); }
+}
+
+/// The name over a page: it goes at +1 to +10 and comes at +14 to +22, from the dashboard (where the channel names stood) at +44 to +52. B while the next
+/// page is still coming: the same from there.
+export component PageName inherits Rectangle {
+    in property <string> text;
+    in property <string> how;
+    in property <float> t-in: 9999;
+    in property <float> t-out: 0;
+    in property <int> turns: 0;
+    in property <float> broke: 0;
+    /// how wide the title may be: PageHeader.room on a page with a text at the right
+    in property <length> room: 900 * Lco.px;
+    property <float> from: 14;
+    x: 0px; y: 0px; width: 1280 * Lco.px; height: 100 * Lco.px;
+    init => { if (Nav.previous-route == "home") { root.from = 44; } }
+    changed turns => { again.play(); }
+    again := Timeline { length: 370ms; scale: Motion.scale; }
+    property <float> there: again.running ? Math.max(Math.clamp((10 - root.broke) / 9, 0, 1), Math.clamp((again.t / 1000ms * 60 - 14) / 8, 0, 1))
+        : root.how == "none" ? 1 : Math.clamp((root.t-in - root.from) / 8, 0, 1);
+    PageTitle { text: root.text; room: root.room; strength: root.t-out > 0 ? Math.min(root.there, Math.clamp((10 - root.t-out) / 9, 0, 1)) : root.there; }
+}
+
+/// The slates of a page: only the front one comes by the door; the others are dealt out at +75, or at once when a key needs them, and fold away
+/// when the page goes (B: at once, A: from +3). Call begin() from Page.focused, turn() from the keys left and right.
+export component PageSlates inherits Slates {
+    in property <string> how;
+    in property <float> t-in: 9999;
+    in property <float> t-out: 0;
+    /// Doors.turns: B was pressed while the next page was still coming
+    in property <int> turns: 0;
+    in property <bool> leaving;
+    property <bool> begun: false;
+    property <bool> due: false;
+    property <bool> folding: false;
+    public function begin() {
+        if (root.begun) { return; }
+        root.begun = true;
+        if (root.how != "none" && root.t-in < 75) { root.due = true; root.folded(); }
+    }
+    public function deal() { if (root.due) { root.due = false; root.deal-out(); } }
+    public function turn(d: int) -> bool { root.deal(); return root.step(d); }
+    function go-away() { if (!root.folding) { root.folding = true; if (root.due) { root.due = false; } else { root.fold(); } } }
+    changed t-in => { if (!root.leaving && root.t-in >= 75) { root.deal(); } }
+    changed t-out => { if (root.t-out >= 3) { root.go-away(); } }
+    changed leaving => { if (root.leaving && Nav.action == "pop") { root.go-away(); } }
+    changed turns => { if (root.folding) { root.folding = false; root.due = true; } }
+}
+
+/// A page that waits for its data: three lights that take turns (the one clock, so it rests when nobody looks).
+export component Working inherits Rectangle {
+    width: 90 * Lco.px; height: 26 * Lco.px;
+    for k in 3 : Rectangle {
+        x: k * 32 * Lco.px; width: 26 * Lco.px; height: 26 * Lco.px; border-radius: 3 * Lco.px; background: #aab4bb;
+        opacity: 0.25;
+        Rectangle { border-radius: 3 * Lco.px; background: #7bcc18; opacity: Clock.strength * Math.pow(Math.max(0, Math.cos((Clock.t * 1.2 - k / 3) * 360deg)), 2); }
+    }
+}
+
+export component Screen inherits Page {
+    route: "library";
+    zone: slates.current == 0 && Library.recent.length > 0 ? "recent" : "rows";
+    own-shoulder: true;
+    own-search: true;
+    /// everything that can be shown: the app's whole list, or the tabs while it has none (the host chooses)
+    property <[Collection]> sets: Library.collection-list;
+    doors := Doors { leaving: root.leaving; }
+    slates := PageSlates {
+        count: Library.group-modes.length > 1 ? 3 : 2;
+        how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; leaving: root.leaving;
+        turned(i) => { Nav.remember("library/slate", i); }
+    }
+    PageName { text: "Game library"; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; }
+    Slate {
+        index: 2; n: slates.n-of(2); strength: slates.strength-of(2); dim: slates.dim-of(slates.n-of(2)); shown: slates.shown(2);
+        door: slates.current == 2 ? doors.door : 0deg;
+        wanted => { slates.go(2); }
+        TextHead { x: 128.7 * Lco.px; baseline: 154.5 * Lco.px; text: Lco.tr("Group by"); shadow: #00000059; width: Math.min(self.text-width, 400 * Lco.px); }
+        modes := RowList {
+            active: slates.current == 2; count: Library.group-modes.length;
+            row-of(i) => { return { text: Library.group-modes[i].label, icon: Library.group-modes[i].checked ? "check" : "" }; }
+            first-y: 175 * Lco.px; cap: 16.3 * Lco.px; icon-x: 498 * Lco.px; bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 514.3 * Lco.px;
+            moved(i) => { Lco.sound("list-click"); Nav.remember("library/row-2", i); }
+            chosen => { root.act(); }
+        }
+    }
+    Slate {
+        index: 1; n: slates.n-of(1); strength: slates.strength-of(1); dim: slates.dim-of(slates.n-of(1)); shown: slates.shown(1);
+        door: slates.current == 1 ? doors.door : 0deg;
+        wanted => { slates.go(1); }
+        TextHead { x: 128.7 * Lco.px; baseline: 154.5 * Lco.px; text: Lco.tr("Collections"); shadow: #00000059; width: Math.min(self.text-width, 400 * Lco.px); }
+        shows := RowList {
+            active: slates.current == 1; count: root.sets.length;
+            row-of(i) => { let c = root.sets[i]; return { text: c.name, value: c.has-count ? "" + c.count : "", off: !c.enabled }; }
+            first-y: 175 * Lco.px; cap: 16.3 * Lco.px; bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 514.3 * Lco.px;
+            moved(i) => { Lco.sound("list-click"); Nav.remember("library/row-1", i); }
+            chosen => { root.act(); }
+        }
+    }
+    Slate {
+        n: slates.n-of(0); strength: slates.strength-of(0); dim: slates.dim-of(slates.n-of(0)); shown: slates.shown(0);
+        door: slates.current == 0 ? doors.door : 0deg;
+        wanted => { slates.go(0); }
+        TextHead { x: 127.3 * Lco.px; baseline: 154.5 * Lco.px; text: Lco.tr("Recently played"); shadow: #00000059; width: Math.min(self.text-width, 400 * Lco.px); }
+        games := RowList {
+            active: slates.current == 0; two: true; count: Library.recent.length;
+            row-of(i) => { let g = Library.recent[i]; return { text: g.name, second: g.last-played-text != "" ? g.last-played-text : g.subtitle, second-value: g.hours-text, picture: g.tile, has-picture: true }; }
+            first-y: 175.6 * Lco.px; ink-x: 211.3 * Lco.px; picture-x: 133.3 * Lco.px; cap: 16.5 * Lco.px; bar-strength: doors.bar; fit: 5; down: Input.down == "a"; arrow-x: 514.3 * Lco.px;
+            moved(i) => { Lco.sound("list-click"); Library.select-key(Library.recent[i].key); Nav.remember("library/row-0", i); }
+            chosen => { root.act(); }
+            options(i) => { Library.select-key(Library.recent[i].key); root.options(); }
+        }
+        if Library.recent.length == 0 && !Library.loading : TextBody { x: 132 * Lco.px; baseline: 200 * Lco.px; text: "Nothing played yet"; width: 380 * Lco.px; shadow: #00000059; }
+        if Library.recent.length == 0 && Library.loading : Working { x: 281 * Lco.px; y: 340 * Lco.px; }
+    }
+    Counter { at: Math.round(slates.position); count: slates.count; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : doors.in-at(68, 70); }
+    focused => {
+        slates.begin();
+        if (!root.placed) {
+            root.placed = true;
+            slates.jump(Math.max(0, Nav.recall("library/slate")));
+            games.jump(Math.max(0, Nav.recall("library/row-0"))); shows.jump(Math.max(0, Nav.recall("library/row-1"))); modes.jump(Math.max(0, Nav.recall("library/row-2")));
+            if (Library.recent.length > 0) { Library.select-key(Library.recent[games.current].key); }
+        }
+    }
+    property <bool> placed: false;
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } slates.deal(); }
+    function act() {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (slates.current == 0) { if (Library.recent.length > 0) { Nav.go("game", Library.recent[games.current].key); } }
+        else if (slates.current == 1) { if (root.sets.length > 0) { Library.activate-collection(root.sets[shows.current].id); } }
+        else if (Library.group-modes.length > 0) { Library.set-group(Library.group-modes[modes.current].id); Library.open-collection(Library.view-id != "" && Library.view-id != "recent" && Library.view-id != "hidden" ? Library.view-id : "all"); }
+    }
+    function step(d: int, held: bool) { root.wake(); if (slates.current == 0) { games.step(d, held); } else if (slates.current == 1) { shows.step(d, held); } else { modes.step(d, held); } }
+    left => { root.wake(); slates.turn(-1); }
+    right => { root.wake(); slates.turn(1); }
+    up => { root.step(-1, root.repeating); }
+    down => { root.step(1, root.repeating); }
+    wheel(d) => { root.step(d, true); }
+    shoulder(d) => { root.wake(); if (slates.current == 0) { games.page(d); } else if (slates.current == 1) { shows.page(d); } else { modes.page(d); } }
+    trigger(d) => { root.wake(); if (slates.current == 0) { games.end(d > 0); } else if (slates.current == 1) { shows.end(d > 0); } else { modes.end(d > 0); } }
+    activate => { root.act(); }
+    secondary => { if (slates.current == 0 && Library.recent.length > 0 && !doors.deaf) { Session.launch(Library.recent[games.current].key, ""); } }
+    options => { if (slates.current == 0 && Library.recent.length > 0) { Nav.open-layer("context-menu", Library.recent[games.current].key); } }
+    view => { Nav.open-layer("filter", ""); }
+}

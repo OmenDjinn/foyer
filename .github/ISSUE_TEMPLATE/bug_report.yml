@@ -1,0 +1,68 @@
+name: Something does not work
+description: Tell what went wrong in Foyer or in Foyer Setup
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Foyer was made on one PC, so reports from others help a lot.
+        Everything you write here is public. Please read logs and pictures before you add them: they can hold names of games, folders and accounts.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: I pressed … and then …
+    validations:
+      required: true
+  - type: textarea
+    id: again
+    attributes:
+      label: How can one see it again?
+      description: The steps, one per line. "It happened once" is fine too.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Foyer
+      description: Settings › Updates shows it. For Foyer Setup, the version in the file name.
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: copy
+    attributes:
+      label: Which copy is it?
+      options:
+        - The AppImage
+        - Built from the source with scripts/install.sh
+        - A package built with packaging/arch
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and desktop
+      placeholder: CachyOS, KDE Plasma 6.5, Wayland
+    validations:
+      required: true
+  - type: input
+    id: card
+    attributes:
+      label: Graphics card and driver
+      placeholder: AMD RX 7800 XT, Mesa 26.1
+    validations:
+      required: true
+  - type: input
+    id: pad
+    attributes:
+      label: Controller, and how it is connected
+      placeholder: Xbox Series controller, Bluetooth
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        In a terminal, right after it happened:
+        `journalctl --user -b -o cat _COMM=lutris-console | tail -n 200`
+        For Foyer Setup, start the file from a terminal with `--setup` and copy what it prints.
+      render: text

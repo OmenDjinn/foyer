@@ -1,0 +1,39 @@
+[package]
+name = "lco-api"
+description = "The Rust side of the theme API (themes/lco/api.slint): typed mirrors, ApiHost, ApiState and the logic behind the globals."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# the list write counters of the hosts `--bench` reads (lco-ui's `e2e` turns it on)
+e2e = []
+# The test helpers (`testing`, `contract_tests`, `widget_fix_tests`) outside this crate's own unit
+# tests: lco-ui turns it on in its dev-dependencies for the tests that stayed there.
+test-support = ["e2e", "dep:tempfile", "dep:i-slint-backend-testing"]
+
+[dependencies]
+lco-base.workspace = true
+lco-core.workspace = true
+lco-state.workspace = true
+lco-themes.workspace = true
+libc.workspace = true
+slint.workspace = true
+slint-interpreter.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+unicode-segmentation = "1.13"
+tempfile = { workspace = true, optional = true }
+i-slint-backend-testing = { workspace = true, optional = true }
+
+[dev-dependencies]
+image.workspace = true
+lco-input.workspace = true
+lco-ext.workspace = true
+i-slint-backend-testing.workspace = true
+tempfile.workspace = true
+regex.workspace = true

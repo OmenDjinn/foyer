@@ -1,0 +1,4 @@
+#!/bin/sh
+# No-op shim from tests/bench/shims: records the call and does nothing.
+echo "$(date +%T) shim reboot $*" >> "${LGUI_SHIM_LOG:-/dev/null}" 2>/dev/null
+exit 0

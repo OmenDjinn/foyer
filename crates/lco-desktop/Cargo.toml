@@ -1,0 +1,27 @@
+[package]
+name = "lco-desktop"
+description = "KDE/Linux desktop integration for lutris-console: window activation and power/session actions, each behind a trait with a fake. No UI code, no Lutris code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+zbus.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+libc.workspace = true
+wayland-client.workspace = true
+wayland-protocols-plasma.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+lco-core.workspace = true
+lco-gyro.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,5 @@
+game:
+  appid: '99901'
+  args: -novid -console
+steam:
+  args: -silent

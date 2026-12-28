@@ -1,0 +1,210 @@
+// The editor of the figure on a stage of its own. Its rows are the Forms page "avatar"; the figure stands at the left and
+// always shows what the form says. Its cards are the host's (eight); "Face and body", "Clothes" and "Extras" open a grid of
+// parts, a part a grid of its choices (pictures of the own figure with each choice). For parts of the face the camera goes near, for clothes a mirror shows the back. LT and RT turn the figure, the right stick
+// moves its head, LB and RB change its expression. Leaving with changes asks.
+import { Avatar, AvatarEditCard, Choice, Forms, FormRow, Nav, Lco, Input, Motion, Profile } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Figure } from "@lco/figure.slint";
+import { Timeline } from "@lco/motion.slint";
+import { EditorPlane, EditorTitle, EditorCard, EditorChosenCard, EditorTile, EditorChosenTile, EditorSheet, Mirror } from "../components/mirror.slint";
+import { Txt } from "../components/text.slint";
+import { Doors } from "../components/doors.slint";
+import { Look, Test } from "../components/look.slint";
+
+// there is another page of tiles: the inner edges of its three nearest tiles, which fade out, and an arrow as tall as a tile (read off a console)
+component Beside inherits Rectangle {
+    in property <bool> right;
+    x: (root.right ? 980.8 : 589) * Lco.px; y: 172 * Lco.px; width: 42 * Lco.px; height: 316 * Lco.px;
+    for r in 3 : Rectangle {
+        x: root.right ? 0px : parent.width - self.width; y: (2 + 108.8 * r) * Lco.px; width: 26 * Lco.px; height: 92 * Lco.px;
+        transform-rotation: root.right ? (r == 0 ? 0.6deg : r == 1 ? -0.8deg : 1deg) : (r == 0 ? 1.4deg : r == 1 ? 0.6deg : -1.2deg);
+        Rectangle { x: root.right ? 0px : parent.width - self.width; width: 3 * Lco.px; background: #24364f8c; }
+        for end in 2 : Rectangle {
+            x: root.right ? 3 * Lco.px : 0px; y: end * (parent.height - self.height); width: 23 * Lco.px; height: 3 * Lco.px;
+            background: root.right ? @linear-gradient(90deg, #24364f80 0%, #24364f58 35%, #24364f00 100%) : @linear-gradient(90deg, #24364f00 0%, #24364f58 65%, #24364f80 100%);
+        }
+    }
+    Path {
+        x: root.right ? 5.4 * Lco.px : 0px; y: 118 * Lco.px; width: 38 * Lco.px; height: 78 * Lco.px; viewbox-width: 38; viewbox-height: 78; fill: #24364f;
+        commands: root.right ? "M0 0 L38 39 L0 78 C4 58 5.5 49 5.5 39 C5.5 29 4 20 0 0 Z" : "M38 0 L0 39 L38 78 C34 58 32.5 49 32.5 39 C32.5 29 34 20 38 0 Z";
+    }
+}
+
+export component Screen inherits Page {
+    route: "home";
+    page: "editor";
+    // "locked": the tile under the cursor cannot be taken, so the hint of A is not there
+    zone: root.level == 0 ? "cards" : root.stuck ? "locked" : root.level < 3 ? "parts" : "leave";
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+    /// 0 = the cards, 1 = the parts of one, 2 = the choices of a part, 3 = the question before leaving, 4 = saving
+    property <int> level: 0;
+    property <int> card: 0;
+    property <int> part: 0;
+    property <int> choice: 0;
+    property <int> answer: 0;
+    property <[FormRow]> rows: Forms.current.rows;
+    // ---- the cards are `Avatar.edit-cards`; a card with action "parts" lists the rows it opens (`parts`, indexes into the rows)
+    property <int> cards: Avatar.edit-cards.length;
+    property <AvatarEditCard> cur: root.card < root.cards ? Avatar.edit-cards[root.card] : { };
+    /// from card to card: the column is as tall as seven cards are, however many there are
+    property <float> pitch: root.cards > 7 ? 490.4 / (root.cards - 1) : 81.73;
+    property <int> parts: root.cur.parts.length;
+    pure function part-row(k: int) -> FormRow { return k >= 0 && k < root.parts && root.cur.parts[k] < root.rows.length ? root.rows[root.cur.parts[k]] : { }; }
+    property <FormRow> now: root.part-row(root.part);
+    // rows leave the grid when they would change nothing: never stand after the last one
+    changed parts => { if (root.part >= root.parts) { root.part = Math.max(0, root.parts - 1); if (root.level == 2) { root.to(1); } else { root.see(root.part); } } }
+    /// the tile under the cursor cannot be taken: a part that something else hides, a choice that has to be earned
+    property <bool> stuck: root.level == 1 ? root.shut(root.now) : (root.level == 2 && !root.pick(root.now, root.choice).enabled);
+    pure function shut(r: FormRow) -> bool { return r.choices.length > 0 && !r.enabled; }
+    // ---- what stands in the grid now
+    property <int> n: root.level == 1 ? root.parts : root.now.choices.length;
+    property <int> at: root.level == 1 ? root.part : root.choice;
+    /// the first tile of the page that is seen; it is set when it changes, not worked out, so that a step does not make all nine tiles anew
+    property <int> first: 0;
+    property <int> pages: Math.ceil(root.n / 9);
+    function see(i: int) { let f = 9 * Math.floor(Math.max(0, i) / 9); if (f != root.first) { root.first = f; } }
+    function put(i: int) { if (root.level == 1) { root.part = i; } else { root.choice = i; } root.see(i); }
+    // ---- how a level comes: the old one is gone at once, the new one fades in within 0.2 s
+    over := Timeline { length: 200ms; scale: Motion.scale; }
+    property <float> there: over.running ? over.t / 200ms : 1;
+    function to(level: int) { root.see(level == 1 ? root.part : level == 2 ? root.choice : 0); root.level = level; if (!Motion.reduced) { over.play(); } }
+    property <bool> begun: false;
+    doors := Doors { leaving: root.leaving; fades: true; }
+    property <float> strength: root.leaving ? 1 - doors.out-at(0, 14) : doors.how == "none" ? 1 : Math.max(doors.still(0, 14), doors.in-at(40, 56));
+    focused => {
+        if (root.begun) { return; }
+        root.begun = true;
+        Forms.set-page-id("avatar");
+        if (doors.how == "pop") { root.card = Nav.recall("editor/card"); }
+        // the first card, or "Your own file" where the form has no rows (there is no avatar host)
+        else { root.card = Avatar.edit-start; }
+    }
+    /// whose picture a tile shows: the own figure, or the own figure with this choice
+    pure function picture(r: FormRow, i: int) -> string { return root.level == 1 ? "me" : i < r.choices.length ? r.choices[i].figure : ""; }
+    /// the choice a tile stands for (level 2); the host says whether it can be had (`enabled`), why not or why it would not show now (`detail`),
+    /// and the sign of that (`icon`)
+    pure function pick(r: FormRow, i: int) -> Choice { return root.level == 2 && i >= 0 && i < r.choices.length ? r.choices[i] : { enabled: true }; }
+    /// a faint picture: a closed part; a choice that cannot be had, or that can be had and would not show now
+    pure function faint(r: FormRow, i: int) -> bool { return root.level == 1 ? root.shut(r) : !root.pick(r, i).enabled || root.pick(r, i).detail != ""; }
+    pure function off(i: int) -> bool { return i < root.cards && !Avatar.edit-cards[i].enabled; }
+
+    Txt { x: 96 * Lco.px; baseline: 78.4 * Lco.px; cap: 17.4 * Lco.px; color: #f4efe6; shadow: #00000080; opacity: root.strength; text: Profile.name != "" ? Profile.name : Avatar.name; width: Math.min(self.text-width, 480 * Lco.px); }
+
+    // ---- the mirror, for clothes and for what is worn over them; not when the figure is near
+    property <float> mirrored: root.cur.mirrored && (root.level == 1 || (root.level == 2 && root.now.camera != "near")) ? 1 : 0;
+    animate mirrored { duration: 250ms * Motion.scale; easing: ease-out; }
+    if Look.figures && !Test.faces && root.mirrored > 0 : Mirror { opacity: root.mirrored * root.strength; }
+
+    // ---- the figure: 470 tall with its soles at 600; near, its head is 250 tall and the rest goes off the lower edge
+    property <float> near: root.level == 2 && root.now.camera == "near" ? 1 : 0;
+    animate near { duration: 450ms * Motion.scale; easing: ease-in-out; }
+    // drawn for the two sizes it rests in, not for every one between them; set when it changes, so that its picture is asked for once
+    property <bool> close: false;
+    changed near => { if (root.close != (root.near > 0.4)) { root.close = root.near > 0.4; } }
+    property <length> body: (470 + root.near * 363) * Lco.px;
+    property <length> feet: (594 + root.near * 420) * Lco.px;
+    property <length> middle: (448 + root.near * 7) * Lco.px;
+    if Look.figures && !Test.faces && Avatar.available : Image {
+        property <length> h: root.body / Math.max(0.1, Avatar.fill);
+        opacity: root.strength;
+        x: root.middle - self.width / 2; y: root.feet - self.h * Avatar.feet; width: self.h * Avatar.aspect; height: self.h; image-fit: fill;
+        source: Avatar.frame("editor", "me", "body", (root.close ? 833 : 470) * Lco.px / Math.max(0.1, Avatar.fill));
+        accessible-role: image; accessible-label: Avatar.name;
+    }
+    if Look.figures && !Test.faces && !Avatar.available : Figure { place: "editor"; center-x: 448 * Lco.px; feet-y: 594 * Lco.px; body: 470 * Lco.px; outline: #061a22; opacity: root.strength; }
+
+    // ---- what is on the plane at the right
+    EditorPlane {
+        opacity: root.strength;
+        // its shadow on the floor
+        Image { x: 670 * Lco.px; y: 600 * Lco.px; width: 300 * Lco.px; height: 46 * Lco.px; image-fit: fill; source: @image-url("../assets/parts/floor-shadow.png"); opacity: 0.4; }
+        if root.level == 0 : Rectangle {
+            opacity: root.there;
+            for i in root.cards : EditorCard { at: i; card: Avatar.edit-cards[i].id; pitch: root.pitch; off: root.off(i); text: Lco.tr(Avatar.edit-cards[i].label); sign: Avatar.edit-cards[i].sign; clicked => { root.card = i; Lco.sound("list-click"); } }
+            EditorChosenCard { at: root.card; card: root.cur.id; pitch: root.pitch; off: root.off(root.card); text: Lco.tr(root.cur.label); sign: root.cur.sign; clicked => { root.activate(); } }
+        }
+        if root.level == 1 || root.level == 2 : Rectangle {
+            opacity: root.there;
+            EditorTitle { text: root.level == 1 ? Lco.tr(root.cur.label) : root.now.label; second: root.level == 1 ? root.now.label : root.choice < root.now.choices.length ? root.now.choices[root.choice].label : ""; reason: root.level == 1 ? root.now.help : root.pick(root.now, root.choice).detail; }
+            if root.pages > 1 && root.first > 0 : Beside { }
+            if root.pages > 1 && root.first + 9 < root.n : Beside { right: true; }
+            for k in Math.max(0, Math.min(9, root.n - root.first)) : EditorTile {
+                property <int> i: root.first + k;
+                property <FormRow> r: root.level == 1 ? root.part-row(self.i) : root.now;
+                at: k; about: self.r.id; figure: root.picture(self.r, self.i); near: self.r.camera == "near"; ticked: root.level == 2 && self.i == self.r.selected; off: root.faint(self.r, self.i); sign-off: root.pick(self.r, self.i).icon; brush: root.level == 1 && self.r.swatch; part: root.level == 1;
+                clicked => { root.put(self.i); Lco.sound("list-click"); }
+            }
+            if root.n > 0 : EditorChosenTile {
+                property <FormRow> r: root.level == 1 ? root.part-row(root.at) : root.now;
+                at: root.at - root.first; about: self.r.id; figure: root.picture(self.r, root.at); near: self.r.camera == "near"; ticked: root.level == 2 && root.at == self.r.selected; off: root.faint(self.r, root.at); sign-off: root.pick(self.r, root.at).icon; brush: root.level == 1 && self.r.swatch; part: root.level == 1;
+                clicked => { root.activate(); }
+            }
+            if root.pages > 1 : Txt { x: 808 * Lco.px - self.width / 2; baseline: 604.5 * Lco.px; cap: 15 * Lco.px; color: #d9dde0c0; text: (Math.floor(root.at / 9) + 1) + " " + Lco.tr("of") + " " + root.pages; width: self.text-width; }
+        }
+        if root.level >= 3 : Rectangle {
+            opacity: root.there;
+            EditorSheet { text: root.level == 4 ? Lco.tr("Saving") : Lco.tr("Your avatar has changed. Keep it like this?"); if root.level == 4 : Image { x: 118 * Lco.px; y: 150 * Lco.px; width: 40 * Lco.px; height: 40 * Lco.px; source: @image-url("../assets/working/dots.svg"); colorize: #1d2a36; transform-rotation: Math.floor(saving.t / 83ms) * 30deg; } }
+            if root.level == 3 : Rectangle {
+                for k in 3 : EditorTile { at: k; mid-x: 722 + 104.5 * k; mid-y: 494; sign: k == 0 ? "check" : k == 1 ? "error" : "restart"; clicked => { root.answer = k; Lco.sound("list-click"); } }
+                EditorChosenTile { at: root.answer; mid-x: 722 + 104.5 * root.answer; mid-y: 494; sign: root.answer == 0 ? "check" : root.answer == 1 ? "error" : "restart"; clicked => { root.activate(); } }
+                Txt { x: 805.8 * Lco.px - self.width / 2; baseline: 606 * Lco.px; cap: 14 * Lco.px; color: #eef1f3; shadow: #00000070; text: root.answer == 0 ? Lco.tr("Save") : root.answer == 1 ? Lco.tr("Do not save") : Lco.tr("Go on"); width: self.text-width; }
+            }
+        }
+    }
+    saving := Timeline { length: 700ms; scale: Motion.scale; done => { root.out(); } }
+
+    // the figure takes notice when the section changes (the host decides what it does with it)
+    changed level => { if (root.level < 3) { Avatar.notice("editor", "focus"); } }
+
+    // ---- keys
+    function out() { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+    function save() { Avatar.notice("editor", "saved"); Forms.save(); root.to(4); if (Motion.reduced) { root.out(); } else { saving.play(); } }
+    function move(dx: int, dy: int) {
+        if (root.level == 0) {
+            let to = root.card + dy;
+            if (dy != 0 && to >= 0 && to < root.cards) { root.card = to; Nav.remember("editor/card", to); Lco.sound("list-click"); } else if (dy != 0 && !root.repeating) { Lco.sound("list-click"); }
+        } else if (root.level < 3) {
+            let k = root.at - root.first; let column = Math.mod(k, 3);
+            let to = dy != 0 ? (k + 3 * dy < 0 || k + 3 * dy > 8 ? -1 : root.at + 3 * dy)
+                : dx < 0 ? (column > 0 ? root.at - 1 : root.first > 0 ? root.at - 7 : -1) : (column < 2 ? root.at + 1 : root.first + 9 < root.n ? Math.min(root.n - 1, root.at + 7) : -1);
+            if (to >= 0 && to < root.n) { root.put(to); Lco.sound("list-click"); } else if (!root.repeating) { Lco.sound("list-click"); }
+        } else if (root.level == 3 && root.answer + dx >= 0 && root.answer + dx <= 2 && dx != 0) { root.answer = root.answer + dx; Lco.sound("list-click"); }
+    }
+    left => { root.move(-1, 0); }
+    right => { root.move(1, 0); }
+    up => { root.move(0, -1); }
+    down => { root.move(0, 1); }
+    wheel(d) => { root.move(0, d); }
+    activate => {
+        if (doors.deaf || root.level == 4) { return; }
+        if (root.level == 0) {
+            if (root.off(root.card)) { Lco.sound("error"); return; }
+            if (root.cur.action == "parts") { root.part = 0; root.to(1); }
+            else if (root.cur.action == "save") { root.save(); }
+            else if (root.cur.action == "page") { Nav.open-page(root.cur.id); }
+            else { Forms.activate(root.cur.id); }
+        } else if (root.level == 1) {
+            if (root.stuck) { Lco.sound("error"); }
+            else if (root.now.choices.length > 0) { root.choice = Math.max(0, root.now.selected); root.to(2); }
+        } else if (root.level == 2) { Forms.choose(root.now.id, root.choice); } // the host plays "error" when it refuses
+        else if (root.answer == 0) { root.save(); }
+        else if (root.answer == 1) { Avatar.notice("editor", "discarded"); Forms.revert(); root.out(); }
+        else { root.to(0); }
+    }
+    back => {
+        if (root.level == 2) { root.to(1); }
+        else if (root.level == 1 || root.level == 3) { root.to(0); }
+        else if (root.level == 0) { if (Forms.current.dirty) { root.answer = 0; root.to(3); } else { root.out(); } }
+    }
+    // ---- turning, the head, the face
+    function turn(by: float) { Avatar.turn("editor", by); if (root.mirrored > 0) { Avatar.turn("mirror", by); } }
+    trigger(d) => { root.turn(12 * d); }
+    Timer { interval: 16ms; running: root.on-top && !root.leaving && (Input.down == "lt" || Input.down == "rt"); triggered => { root.turn(Input.down == "rt" ? 3 : -3); } }
+    property <float> stick-x: Input.right-stick-x;
+    property <float> stick-y: Input.right-stick-y;
+    changed stick-x => { if (root.on-top) { Avatar.look("editor", root.stick-x, root.stick-y); } }
+    changed stick-y => { if (root.on-top) { Avatar.look("editor", root.stick-x, root.stick-y); } }
+    shoulder(d) => { Avatar.cycle-face("editor", d); }
+}

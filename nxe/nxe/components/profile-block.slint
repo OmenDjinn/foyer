@@ -1,0 +1,25 @@
+// The user's name, one fact and his picture at the top right, in the look the user chose (corner.slint). The known facts take turns:
+// every 5.5 s the old one goes out in 0.25 s and the next one comes in 0.25 s. With one fact, under reduced motion or when nobody is
+// there it stands.
+import { Profile, Lco, Motion, Params } from "@lco/api.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Corner, FactSign, FactText } from "corner.slint";
+import { ProfileFacts } from "face.slint";
+import { Look, Test } from "look.slint";
+export { FactSign, FactText }
+
+export component ProfileBlock inherits Rectangle {
+    /// 0 to 1: it fades by the page's timeline
+    in property <float> strength: 1;
+    opacity: root.strength;
+    visible: root.strength > 0 && Profile.name != "";
+    changed strength => { Test.block = root.strength; }
+    init => { Test.block = root.strength; ProfileFacts.strength = 1; }
+    property <float> turn-strength: !turn.running ? 1 : turn.t < 250ms ? 1 - turn.t / 250ms : (turn.t - 250ms) / 250ms;
+    changed turn-strength => { ProfileFacts.strength = root.turn-strength; }
+    property <bool> half: turn.running && turn.t >= 250ms;
+    changed half => { if (root.half) { Profile.fact-next(); } }
+    turn := Timeline { length: 500ms; scale: Motion.scale; }
+    Timer { interval: 5500ms; running: root.visible && Profile.fact-several && !Motion.reduced && !Motion.idle; triggered => { turn.play(); } }
+    Corner { width: 100%; height: 100%; dx: Look.w - 1280 * Lco.px; look: Params.text("corner"); turn: root.turn-strength; }
+}

@@ -1,0 +1,18 @@
+// The second level: its title and one or two lines about it at the top right, in place of the profile.
+import { Lco } from "@lco/api.slint";
+import { TextPlayer, TextSub, Type } from "text.slint";
+import { Look } from "look.slint";
+
+export component TitleBlock inherits Rectangle {
+    in property <string> title;
+    /// wrapped into two lines at most
+    in property <string> detail;
+    in property <float> strength: 1;
+    opacity: root.strength;
+    visible: root.strength > 0;
+    TextPlayer { x: Look.w - 96.5 * Lco.px - self.width; baseline: 84.8 * Lco.px; cap: 22.1 * Lco.px; embolden: Type.own ? 0 : 0.012; text: root.title; width: Math.min(self.text-width, 620 * Lco.px); }
+    TextSub {
+        x: Look.w - 97 * Lco.px - self.width; baseline: 120.2 * Lco.px; color: #c9cfc4; text: root.detail;
+        width: 410 * Lco.px; height: 62 * Lco.px; pitch: 28.7 * Lco.px; wrap: word-wrap; horizontal-alignment: right;
+    }
+}

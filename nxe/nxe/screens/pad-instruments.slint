@@ -1,0 +1,148 @@
+// The instrument row under the pad: the two sticks as dials, the two triggers as gauges, their names, and (on Calibration) the values and the key to the rings.
+// Placed by centre in design px like the parts of the pad.
+import { Lco, Tokens } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { TextBody } from "../components/text.slint";
+import { Spot, Pal } from "pad-parts.slint";
+
+/// A stick with its range: the dot is where the stick is (kept on the circle), the dead ring (inner, red) and the limit ring (outer, blue) show with the zones.
+/// The dot travels `r - 7 px` per unit and the rings are drawn on the same scale, so a stick at value v sits exactly on the ring of radius v.
+export component Dial inherits Spot {
+    in property <float> x-value;
+    in property <float> y-value;
+    in property <float> inner: 0;
+    in property <float> outer: 1;
+    in property <bool> zones;
+    in property <bool> pushed;
+    property <length> r: root.width / 2;
+    property <length> travel: root.r - 7 * Lco.px;
+    property <float> mag: Math.sqrt(root.x-value * root.x-value + root.y-value * root.y-value);
+    property <float> k: root.mag > 1 ? 1 / root.mag : 1;
+    property <length> dx: root.x-value * root.k * root.travel;
+    property <length> dy: root.y-value * root.k * root.travel;
+    property <bool> moved: root.mag > 0.04;
+    // with the zones shown the dot is small, and pale red while the stick is inside the dead ring
+    property <length> dot: root.zones ? 9 * Lco.px : 14 * Lco.px;
+    property <bool> in-dead: root.zones && root.inner > 0.005 && root.mag < root.inner;
+    Rectangle {
+        width: root.width; height: root.height; border-radius: root.r;
+        background: @radial-gradient(circle, #1a2125 0%, #0d1215 100%);
+        border-width: 2 * Lco.px; border-color: root.pushed ? Pal.lime : root.moved ? #9fb27a : #6d7881;
+        drop-shadow-blur: root.pushed || root.moved ? 6 * Lco.px : 0px; drop-shadow-color: root.pushed || root.moved ? #c5f04c66 : transparent;
+    }
+    // half range, faint
+    Rectangle { width: root.travel; height: root.travel; x: root.r - root.travel / 2; y: self.x; border-radius: root.travel / 2; border-width: 1 * Lco.px; border-color: #ffffff1c; }
+    // the dead ring: inside it the stick says nothing (its fill under the dot, its line over it)
+    if root.zones && root.inner > 0.005 : Rectangle {
+        width: 2 * root.travel * root.inner; height: self.width; x: root.r - self.width / 2; y: self.x; border-radius: self.width / 2;
+        background: #c8321e99;
+    }
+    Rectangle { x: root.r - 0.5 * Lco.px; y: 5 * Lco.px; width: 1 * Lco.px; height: root.height - 10 * Lco.px; background: #ffffff22; }
+    Rectangle { x: 5 * Lco.px; y: root.r - 0.5 * Lco.px; width: root.width - 10 * Lco.px; height: 1 * Lco.px; background: #ffffff22; }
+    // the lead from the middle to the dot: a thin bar turned to point at it
+    if root.mag > 0.02 : Rectangle {
+        x: root.r; y: root.r - 1 * Lco.px; height: 2 * Lco.px; background: #c5f04ccc; border-radius: 1 * Lco.px;
+        width: Math.min(1, root.mag) * root.travel;
+        transform-origin: { x: 0px, y: 1 * Lco.px };
+        transform-rotation: Math.atan2(root.dy / 1px, root.dx / 1px);
+    }
+    Rectangle {
+        width: root.dot; height: root.dot; border-radius: root.dot / 2; x: root.r + root.dx - root.dot / 2; y: root.r + root.dy - root.dot / 2;
+        background: root.in-dead ? #ffd9d0 : #f3fbff; border-width: 1.5 * Lco.px; border-color: #0a0f12;
+        drop-shadow-blur: 5 * Lco.px; drop-shadow-color: Pal.lime;
+    }
+    // the rings' lines stand over the dot, so that they stay readable while the stick rests inside them
+    if root.zones && root.inner > 0.005 : Rectangle {
+        width: 2 * root.travel * root.inner; height: self.width; x: root.r - self.width / 2; y: self.x; border-radius: self.width / 2;
+        background: transparent; border-width: 2 * Lco.px; border-color: #f0856f;
+    }
+    if root.zones && root.outer < 0.995 : Rectangle {
+        width: 2 * root.travel * root.outer; height: self.width; x: root.r - self.width / 2; y: self.x; border-radius: self.width / 2;
+        background: transparent; border-width: 1.5 * Lco.px; border-color: #6fb3e8;
+    }
+}
+
+/// A trigger: a tall gauge that fills with the pull; with the zones shown the dead start of the pull is shaded and a red tick marks the minimum.
+/// Fill, shade and tick share one frame (inside the border), so a trigger pulled to exactly its minimum meets the tick.
+export component Gauge inherits Spot {
+    in property <float> value;
+    in property <float> min: 0;
+    in property <bool> zones;
+    property <float> start: Math.min(1, root.min);
+    property <length> inside: root.height - 4 * Lco.px;
+    Rectangle {
+        width: root.width; height: root.height; border-radius: 5 * Lco.px;
+        background: @linear-gradient(180deg, #0d1215 0%, #1a2125 100%); border-width: 2 * Lco.px; border-color: root.value > 0.02 ? #9fb27a : #6d7881;
+    }
+    Rectangle {
+        x: 2 * Lco.px; y: 2 * Lco.px; width: root.width - 4 * Lco.px; height: root.inside; border-radius: 3 * Lco.px; clip: true;
+        Rectangle {
+            width: parent.width; height: root.inside * Math.min(1, Math.max(0, root.value)); y: parent.height - self.height;
+            background: @linear-gradient(180deg, #d6ecab 0%, #9cc457 100%);
+        }
+        if root.zones && root.min > 0.004 : Rectangle {
+            width: parent.width; height: root.inside * root.start; y: parent.height - self.height;
+            background: #c8321e77;
+        }
+    }
+    if root.zones && root.min > 0.004 : Rectangle {
+        x: -5 * Lco.px; width: root.width + 10 * Lco.px; height: 3 * Lco.px; border-radius: 1.5 * Lco.px;
+        y: root.height - 2 * Lco.px - root.inside * root.start - 1.5 * Lco.px; background: #ee7e68;
+    }
+}
+
+/// The name under an instrument; with `shown` the value stands beside it (name left of the centre, value right of it).
+export component InstName inherits TextBody {
+    in property <float> cx;
+    in property <float> line;
+    in property <bool> shown: false;
+    width: self.text-width;
+    x: root.shown ? root.cx * Lco.px - self.width - 2.5 * Lco.px : root.cx * Lco.px - self.width / 2;
+    baseline: root.line * Lco.px;
+    cap: 15 * Lco.px;
+    wrap: no-wrap;
+    color: Look.counter-in;
+    shadow: #00000059;
+}
+
+/// The value of an instrument, 0.00 to 1.00, beside its name (Calibration only).
+export component InstValue inherits TextBody {
+    in property <float> cx;
+    in property <float> line;
+    in property <float> number;
+    width: self.text-width;
+    x: root.cx * Lco.px + 2.5 * Lco.px;
+    baseline: root.line * Lco.px;
+    cap: 14 * Lco.px;
+    wrap: no-wrap;
+    color: Look.head-value;
+    shadow: #00000059;
+    text: Math.min(1, Math.max(0, root.number)).to-fixed(2);
+}
+
+/// The key to the rings, one line centred on `cx`: dead zone (red disc), limit (blue ring), start of the triggers (red tick).
+export component CalibKey inherits Rectangle {
+    in property <float> cx;
+    in property <float> line;
+    property <float> gap: 18;
+    property <float> pre: 17;
+    property <length> total: root.pre * Lco.px + t1.width + root.gap * Lco.px + root.pre * Lco.px + t2.width + root.gap * Lco.px + (root.pre + 2) * Lco.px + t3.width;
+    property <length> x0: root.cx * Lco.px - root.total / 2;
+    // dead zone
+    Rectangle {
+        x: root.x0; y: (root.line - 12) * Lco.px; width: 12 * Lco.px; height: 12 * Lco.px; border-radius: 6 * Lco.px;
+        background: #c8321e99; border-width: 1.6 * Lco.px; border-color: #f0856f;
+    }
+    t1 := TextBody { x: root.x0 + root.pre * Lco.px; width: self.text-width; baseline: root.line * Lco.px; cap: 12.5 * Lco.px; wrap: no-wrap; color: Look.counter-in; shadow: #00000059; text: "Dead zone"; }
+    // limit
+    Rectangle {
+        x: t1.x + t1.width + root.gap * Lco.px; y: (root.line - 12) * Lco.px; width: 12 * Lco.px; height: 12 * Lco.px; border-radius: 6 * Lco.px;
+        background: transparent; border-width: 1.6 * Lco.px; border-color: #6fb3e8;
+    }
+    t2 := TextBody { x: t1.x + t1.width + (root.gap + root.pre) * Lco.px; width: self.text-width; baseline: root.line * Lco.px; cap: 12.5 * Lco.px; wrap: no-wrap; color: Look.counter-in; shadow: #00000059; text: "Limit"; }
+    // trigger start
+    Rectangle {
+        x: t2.x + t2.width + root.gap * Lco.px; y: (root.line - 7) * Lco.px; width: 14 * Lco.px; height: 3 * Lco.px; border-radius: 1.5 * Lco.px; background: #ee7e68;
+    }
+    t3 := TextBody { x: t2.x + t2.width + (root.gap + root.pre + 2) * Lco.px; width: self.text-width; baseline: root.line * Lco.px; cap: 12.5 * Lco.px; wrap: no-wrap; color: Look.counter-in; shadow: #00000059; text: "Trigger start"; }
+}

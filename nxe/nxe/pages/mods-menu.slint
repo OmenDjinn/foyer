@@ -1,0 +1,193 @@
+// The parts the Mods menu adds to the page "nexus" (Theme API 1.40, the global ModsMenu): the two tabs over the panel with LB and RB at
+// their ends, the row of sub tabs with an arrow at both ends, and Manage: the mods of the game, their load order and its downloads.
+// Every word, which tab is in front and which mod is in the hand come from the host; this file only lays them out. Sizes are px of a
+// 1280 x 720 frame.
+import { Lco, Input, Motion, ModsMenu, ModsRow } from "@lco/api.slint";
+import { TextSecond, TextRow, TextBody, TextTitle } from "../components/text.slint";
+import { RowList, Triangle } from "../components/list.slint";
+import { Look } from "../components/look.slint";
+import { PromptIcons } from "../components/icons.slint";
+import { Bar } from "downloads.slint";
+import { Working } from "../screens/library.slint";
+
+/// one sub tab: its name, white and cast when in front
+export component Tab inherits TouchArea {
+    in property <string> name;
+    in property <bool> front;
+    height: 36 * Lco.px;
+    width: word.text-width;
+    accessible-role: tab;
+    accessible-label: root.name;
+    accessible-item-selected: root.front;
+    word := TextTitle {
+        cap: 14.5 * Lco.px; baseline: 26 * Lco.px; text: root.name; width: self.text-width;
+        color: root.front ? #ffffff : Look.name; shadow: root.front ? #0000004d : transparent; opacity: root.front ? 1 : 0.66;
+    }
+    Rectangle { visible: root.front; y: parent.height - 3 * Lco.px; height: 3 * Lco.px; width: parent.width; border-radius: 1.5 * Lco.px; background: #8cc63a; }
+}
+
+/// the small arrow at an end of the sub tabs: there is one more that way, or (dim) there is none
+component Arrow inherits TouchArea {
+    in property <bool> back;
+    in property <bool> more;
+    width: 9 * Lco.px; height: 36 * Lco.px;
+    Path {
+        x: 0px; y: 11 * Lco.px; width: 9 * Lco.px; height: 14 * Lco.px; viewbox-width: 9; viewbox-height: 14;
+        fill: #e8eef1; opacity: root.more ? 1 : 0.28;
+        commands: root.back ? "M9 0 L0 7 L9 14 Z" : "M0 0 L9 7 L0 14 Z";
+    }
+}
+
+/// over the panel: LB, Browse and Manage, RB, and the game at the right
+export component MenuHead inherits Rectangle {
+    callback woken();
+    x: 0px; y: 0px; width: Look.w; height: 0px;
+    HorizontalLayout {
+        x: Look.ox + 96 * Lco.px; y: 58 * Lco.px; height: 36 * Lco.px; alignment: start; spacing: 30 * Lco.px;
+        opacity: ModsMenu.locked ? 0.38 : 1;
+        animate opacity { duration: 120ms * Motion.scale; }
+        Image { width: 40 * Lco.px; height: 32 * Lco.px; source: PromptIcons.source("lb"); image-fit: contain; }
+        for t[i] in ModsMenu.tabs : TouchArea {
+            property <bool> lit: i == ModsMenu.tab;
+            width: word.text-width; height: 36 * Lco.px;
+            accessible-role: tab; accessible-label: t; accessible-item-selected: self.lit;
+            clicked => { root.woken(); ModsMenu.set-tab(i); }
+            word := TextRow { baseline: 25 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.02; cast: true; text: t; color: parent.lit ? #ffffff : #c3ced5; shadow: #00000099; width: self.text-width; }
+            if lit : Rectangle { y: 34 * Lco.px; height: 3 * Lco.px; background: #9be04a; }
+        }
+        Image { width: 40 * Lco.px; height: 32 * Lco.px; source: PromptIcons.source("rb"); image-fit: contain; }
+    }
+    TextRow {
+        x: Look.w - 96 * Lco.px - self.width; baseline: 81.5 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; cast: true; text: ModsMenu.title; color: #eef3f5;
+        width: Math.min(self.text-width, 560 * Lco.px); overflow: elide;
+    }
+}
+
+/// in the panel: the sub tabs of the tab in front, with an arrow at both ends
+export component SubTabs inherits Rectangle {
+    callback woken();
+    x: 0px; y: 0px; width: 1px; height: 1px;
+    HorizontalLayout {
+        x: 110 * Lco.px; y: 112 * Lco.px; height: 36 * Lco.px; spacing: 0px; alignment: start;
+        opacity: ModsMenu.locked ? 0.38 : 1;
+        animate opacity { duration: 120ms * Motion.scale; }
+        Arrow { back: true; more: ModsMenu.sub-tab > 0; clicked => { root.woken(); ModsMenu.step-sub(-1); } }
+        Rectangle { width: 16 * Lco.px; }
+        HorizontalLayout {
+            spacing: 31 * Lco.px; alignment: start;
+            for t[i] in ModsMenu.sub-tabs : Tab { name: t; front: i == ModsMenu.sub-tab; clicked => { root.woken(); ModsMenu.set-sub(i); } }
+        }
+        Rectangle { width: 16 * Lco.px; }
+        Arrow { more: ModsMenu.sub-tab < ModsMenu.sub-tabs.length - 1; clicked => { root.woken(); ModsMenu.step-sub(1); } }
+    }
+    Rectangle { x: 112 * Lco.px; y: 150 * Lco.px; width: 628 * Lco.px; height: 1 * Lco.px; background: #ffffff1f; }
+}
+
+/// Manage: the list of the sub tab in front at the left, the row in front at the right
+export component Manage inherits Rectangle {
+    /// the page is in front and not on its way out
+    in property <bool> live;
+    in property <float> bar-strength: 1;
+    callback woken();
+    callback pressed();
+    property <bool> has: ModsMenu.items.length > 0;
+    property <int> cursor: ModsMenu.cursor;
+    x: 0px; y: 0px; width: 1px; height: 1px;
+    changed cursor => { root.follow(); }
+    /// the bar goes to the row the host has in front
+    public function follow() { if (ModsMenu.cursor >= 0 && ModsMenu.cursor != list.current) { list.jump(ModsMenu.cursor); } }
+    // a mod in the hand is carried by the host; the bar follows it
+    public function step(d: int, repeating: bool) {
+        if (ModsMenu.locked) { ModsMenu.act(d > 0 ? "down" : "up"); } else if (root.has) { list.step(d, repeating); }
+    }
+    public function end(last: bool) { if (!ModsMenu.locked && root.has) { list.end(last); } }
+
+    // ---- nothing to list: the dots while it is read, else the host's words
+    if !root.has && (ModsMenu.state == "" || ModsMenu.state == "starting") : Working { x: 595 * Lco.px; y: 330 * Lco.px; }
+    if !root.has && ModsMenu.state-text != "" : TextBody {
+        x: 270 * Lco.px; y: 340 * Lco.px; baseline: 372 * Lco.px; width: 740 * Lco.px; horizontal-alignment: center; text: ModsMenu.state-text;
+        color: ModsMenu.state == "failed" ? #ffc87a : #dde3e8;
+    }
+    TextSecond { x: 112 * Lco.px; baseline: 167 * Lco.px; cap: 8.4 * Lco.px; spacing: 0.04; text: ModsMenu.count-text; color: #a9b5bc; width: Math.min(self.text-width, 600 * Lco.px); }
+
+    list := RowList {
+        // its places are the page's: without these a 1px parent would centre it
+        x: 0px; y: 0px;
+        visible: root.has;
+        active: root.live; count: ModsMenu.items.length; fit: 9;
+        row-of(i) => {
+            let it = ModsMenu.items[i];
+            return { text: it.name, value: it.value, switch: it.switched };
+        }
+        bar-x: 112 * Lco.px; bar-w: 628 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 176 * Lco.px; line-y: 0px;
+        ink-x: (root.numbered ? 156 : 124) * Lco.px; icon-x: 736 * Lco.px; icon-size: 1px; value-right: (root.switches ? 670 : 732) * Lco.px;
+        base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 9.8 * Lco.px; spacing: 0.02;
+        bar-strength: root.bar-strength; down: Input.down == "a";
+        moved(i) => { if (ModsMenu.locked) { list.jump(ModsMenu.cursor); } else { Lco.sound("list-click"); ModsMenu.select(i); } }
+        chosen(i) => { root.pressed(); }
+    }
+    // the first row says how the list is laid out: all its rows are of one kind
+    property <bool> numbered: root.has && ModsMenu.items[0].number != "";
+    property <bool> switches: root.has && ModsMenu.items[0].switched != 0;
+    for it[i] in ModsMenu.items : Rectangle {
+        property <int> at: i - list.top;
+        property <bool> front: i == ModsMenu.cursor;
+        visible: self.at >= 0 && self.at < list.slots;
+        x: 112 * Lco.px; y: list.first-y + self.at * list.pitch; width: 628 * Lco.px; height: list.pitch;
+        if it.number != "" : TextSecond {
+            x: 32 * Lco.px - self.width; baseline: 29.3 * Lco.px; cap: 9.8 * Lco.px; spacing: 0; text: it.number; color: front ? #e9f6d4 : #a6d867; width: Math.min(self.text-width, 26 * Lco.px);
+        }
+        // a download on its way: how far it is, along the foot of its row
+        if it.progress >= 0 : Rectangle {
+            x: 10 * Lco.px; y: 38 * Lco.px; width: parent.width - 16 * Lco.px; height: 3 * Lco.px; background: front ? #00000059 : #ffffff1f;
+            Rectangle { x: 0px; width: parent.width * Math.clamp(it.progress, 0, 1); background: front ? #ffffff : #8cc63a; }
+        }
+        // the one in the hand: a white frame, with the two ways it can go
+        if ModsMenu.locked && front : Rectangle {
+            x: -3 * Lco.px; y: -3 * Lco.px; width: parent.width + 6 * Lco.px; height: 51 * Lco.px; border-radius: 5 * Lco.px; border-width: 2 * Lco.px; border-color: #ffffff;
+            Triangle { x: (parent.width - self.width) / 2; y: 5 * Lco.px; up: true; }
+            Triangle { x: (parent.width - self.width) / 2; y: parent.height - self.height - 5 * Lco.px; }
+        }
+    }
+    // where the list stands, under the panel
+    TextRow {
+        visible: root.has;
+        x: 466 * Lco.px - self.width; baseline: 615.6 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; cast: true; text: ModsMenu.position-text; color: #dde3e8; width: Math.min(self.text-width, 300 * Lco.px);
+    }
+    Rectangle { visible: root.has; x: 748 * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
+
+    // ---- the row in front
+    if ModsMenu.head != "" : side := Rectangle {
+        x: 764 * Lco.px; y: 0px; width: 404 * Lco.px; height: 600 * Lco.px;
+        property <bool> meter: ModsMenu.percent-text != "";
+        // the name can take two lines: what is under it goes down with the second
+        property <length> shift: name.preferred-height > 40 * Lco.px ? 24 * Lco.px : 0px;
+        // the foot of the facts or of the line under the bar; the note comes after it
+        property <length> line: (side.meter ? 267 : 188) * Lco.px + side.shift;
+        property <length> under: ModsMenu.facts.length > 0 ? 176 * Lco.px + side.shift + ModsMenu.facts.length * 36 * Lco.px + 6 * Lco.px : (ModsMenu.left-text != "" || side.meter ? side.line : 160 * Lco.px + side.shift);
+        name := TextTitle { baseline: 149 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.01; pitch: 28 * Lco.px; wrap: word-wrap; height: 60 * Lco.px; text: ModsMenu.head; width: parent.width; color: #ffffff; overflow: elide; }
+        for f[i] in ModsMenu.facts : Rectangle {
+            y: 176 * Lco.px + side.shift + i * 36 * Lco.px; height: 34 * Lco.px;
+            TextSecond { x: 0px; baseline: 22 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: f.label; color: #a9b5bc; width: Math.min(self.text-width, 190 * Lco.px); overflow: elide; }
+            TextSecond { x: parent.width - self.width; baseline: 22 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: f.value; color: #ffffff; width: Math.min(self.text-width, 210 * Lco.px); overflow: elide; }
+            Rectangle { y: 33 * Lco.px; height: 1 * Lco.px; background: #ffffff1f; }
+        }
+        if side.meter : TextTitle { baseline: 205 * Lco.px + side.shift; cap: 23 * Lco.px; spacing: 0; text: ModsMenu.percent-text; color: #ffffff; width: parent.width; }
+        if side.meter : Bar { y: 222 * Lco.px + side.shift; height: 20 * Lco.px; width: parent.width; progress: ModsMenu.progress; }
+        TextSecond { baseline: side.line; cap: 10.5 * Lco.px; spacing: 0.02; text: ModsMenu.left-text; color: #ffffff; width: Math.min(self.text-width, 260 * Lco.px); overflow: elide; }
+        TextSecond { x: parent.width - self.width; baseline: side.line; cap: 10.5 * Lco.px; spacing: 0.02; text: ModsMenu.right-text; color: #a9b5bc; width: Math.min(self.text-width, 180 * Lco.px); overflow: elide; }
+        if ModsMenu.note != "" : TextBody {
+            y: side.under; baseline: 30 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; pitch: 20 * Lco.px; wrap: word-wrap; height: 100 * Lco.px; width: parent.width; text: ModsMenu.note; color: #c3ced5; shadow: transparent; overflow: elide;
+        }
+        if ModsMenu.notice != "" : TextBody {
+            y: 440 * Lco.px; baseline: 16 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; pitch: 20 * Lco.px; wrap: word-wrap; height: 84 * Lco.px; width: parent.width; text: ModsMenu.notice; color: #ffc87a; shadow: transparent; overflow: elide;
+        }
+        // at the foot: what is being done to the mods, else a word about the list
+        if ModsMenu.foot != "" && !ModsMenu.busy : TextSecond { baseline: 565 * Lco.px; cap: 9.8 * Lco.px; spacing: 0.02; text: ModsMenu.foot; color: #c3ced5; width: parent.width; overflow: elide; }
+    }
+    if ModsMenu.busy : Rectangle {
+        x: 764 * Lco.px; y: 536 * Lco.px; width: 404 * Lco.px; height: 48 * Lco.px;
+        TextSecond { baseline: 22 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: ModsMenu.busy-text; color: #c9ea9c; width: parent.width; overflow: elide; }
+        if ModsMenu.busy-progress >= 0 : Bar { y: 34 * Lco.px; height: 6 * Lco.px; width: parent.width; progress: ModsMenu.busy-progress; }
+    }
+}

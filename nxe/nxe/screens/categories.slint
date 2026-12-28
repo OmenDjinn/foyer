@@ -1,0 +1,116 @@
+// Part "pages": the user's collections, the editors of tags, statuses and fields, the rules of a playlist (memo 1.2): rows with a column beside them.
+// Shared with the extensions and the panels: PanelRows, SideText.
+import { Library, Collection, Manage, ManagedItem, Rules, RuleNode, Actions, Nav, Lco, Input, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { NavMath } from "@lco/nav.slint";
+import { BigPanel } from "../components/big.slint";
+import { RowList, ListRow } from "../components/list.slint";
+import { PageHeader, TextHead, TextBody } from "../components/text.slint";
+import { Doors } from "../components/doors.slint";
+import { Look } from "../components/look.slint";
+import { PageName } from "library.slint";
+
+/// The left half of a list with detail, rows of one line.
+export component PanelRows inherits RowList {
+    bar-x: 210.2 * Lco.px; bar-w: 552.8 * Lco.px; first-y: 129 * Lco.px; ink-x: 220.8 * Lco.px; value-right: 749 * Lco.px; cap: 16.3 * Lco.px;
+    fit: 9; arrow-x: 742.4 * Lco.px; arrow-y: 569 * Lco.px; counter-right: 698.5 * Lco.px; down: Input.down == "a";
+}
+
+/// The right half: a title and a text; it changes by a cut.
+export component SideText inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <string> error;
+    x: 787 * Lco.px; y: 0px; width: 285 * Lco.px; height: 590 * Lco.px; clip: true;
+    TextHead { x: 1 * Lco.px; baseline: 158.3 * Lco.px; cap: 16.3 * Lco.px; spacing: 0.045; color: Look.body; shadow: #00000059; text: root.title; width: Math.min(self.text-width, 280 * Lco.px); }
+    TextBody { x: 1.7 * Lco.px; baseline: 200.6 * Lco.px; shadow: #00000059; text: root.text; width: 270 * Lco.px; height: (root.error == "" ? 360 : 240) * Lco.px; }
+    if root.error != "" : TextBody { x: 1.7 * Lco.px; baseline: 480 * Lco.px; cap: 15 * Lco.px; pitch: 27 * Lco.px; color: Tokens.danger; shadow: #00000059; text: root.error; width: 270 * Lco.px; height: 108 * Lco.px; }
+}
+
+export component Screen inherits Page {
+    route: "categories";
+    property <bool> organizer: Nav.params.starts-with("organizer:");
+    property <bool> rules: Nav.params.starts-with("rules:");
+    zone: root.rules ? "rule-tree" : "manage-list";
+    own-search: true;
+    own-back: root.rules;
+    own-shoulder: true;
+    // ---- the rows that are no collection stand first
+    property <[ListRow]> first: [{ text: Lco.tr("New collection"), icon: "new" }, { text: Lco.tr("New smart playlist"), icon: "new" }, { text: Lco.tr("Tags"), icon: "tag" }, { text: Lco.tr("Statuses"), icon: "flag" }, { text: Lco.tr("Custom fields"), icon: "edit" }];
+    property <int> add: Manage.can-add ? 1 : 0;
+    /// the item the bar is on, -1 = a row that is none
+    property <int> i: root.rules ? list.current - 3 : root.organizer ? list.current - root.add : list.current - 5;
+    property <Collection> c: !root.organizer && !root.rules && root.i >= 0 ? Library.collections[root.i] : Library.collections[-1];
+    property <ManagedItem> m: root.organizer && root.i >= 0 ? Manage.items[root.i] : Manage.items[-1];
+    property <RuleNode> n: root.rules && root.i >= 0 ? Rules.nodes[root.i] : Rules.nodes[-1];
+    pure function space(d: int) -> string { return d <= 0 ? "" : d == 1 ? "      " : d == 2 ? "            " : d == 3 ? "                  " : "                        "; }
+    pure function row-at(i: int) -> ListRow {
+        if (root.rules) {
+            if (i == 0) { return { text: Lco.tr("Name"), value: Rules.name }; }
+            if (i == 1) { return { text: Lco.tr("Order"), value: Rules.sort-text }; }
+            if (i == 2) { return { text: Lco.tr("Limit"), value: Rules.limit-text }; }
+            if (i >= 3 + Rules.nodes.length) { return { text: Lco.tr("Save"), off: !Rules.can-save }; }
+            let r = Rules.nodes[i - 3];
+            return r.kind == "group" ? { text: root.space(r.depth) + r.line }
+                : { text: root.space(r.depth) + r.line, value: r.value-text };
+        }
+        if (root.organizer) {
+            if (i < root.add) { return { text: Manage.add-label, icon: "new" }; }
+            let m = Manage.items[i - root.add];
+            return { text: m.label, value: m.has-count ? "" + m.count : "" };
+        }
+        if (i < 5) { return root.first[i]; }
+        let c = Library.collections[i - 5];
+        return { text: c.name, value: c.has-count ? "" + c.count : "", off: !c.enabled };
+    }
+    doors := Doors { leaving: root.leaving; fades: true; }
+    PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: root.rules ? Rules.title-text : root.organizer ? Manage.title : Lco.tr("Collections"); }
+    header := PageHeader { opacity: doors.fade; text: root.rules ? Rules.match-text : ""; }
+    BigPanel {
+        strength: doors.fade;
+        list := PanelRows {
+            count: root.rules ? 4 + Rules.nodes.length : root.organizer ? root.add + Manage.items.length : 5 + Library.collections.length;
+            row-of(i) => { return root.row-at(i); }
+            icon-x: 725 * Lco.px; bar-strength: doors.bar;
+            moved(i) => { Lco.sound("list-click"); Nav.remember("categories/" + Nav.params, i); }
+            chosen => { root.act(); }
+            options => { root.options(); }
+        }
+        SideText {
+            title: root.rules ? Lco.tr("Rule") : root.organizer ? root.m.label : root.c.name;
+            text: root.rules ? (root.n.hint != "" ? root.n.hint : Rules.sentence)
+                : root.organizer ? (root.m.side-text)
+                : root.c.side-text;
+            error: root.rules ? (root.n.error != "" ? root.n.error : root.n.warning != "" ? root.n.warning : Rules.error) : root.organizer ? root.m.error : "";
+        }
+    }
+    property <string> params: Nav.params;
+    changed params => { if (!root.leaving) { list.jump(Math.max(0, Nav.recall("categories/" + Nav.params))); } }
+    property <int> told: Manage.selected;
+    changed told => { if (root.organizer && root.told + root.add >= 0) { list.jump(root.told + root.add); } }
+    property <bool> placed: false;
+    focused => { if (!root.placed) { root.placed = true; list.jump(Math.max(0, Nav.recall("categories/" + Nav.params))); } }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function act() {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (root.rules) {
+            if (list.current == 0) { Rules.set-name(); } else if (list.current == 1) { Rules.edit-sort(); } else if (list.current == 2) { Rules.edit-limit(); }
+            else if (root.i >= Rules.nodes.length) { if (Rules.can-save) { Rules.save(); } }
+            else if (root.n.kind == "group") { Rules.set-mode(root.n.id, root.n.next-mode); } else { Rules.pick-field(root.n.id); }
+        } else if (root.organizer) { if (root.i < 0) { Manage.add(); } else { Manage.edit(root.m.id); } }
+        else if (list.current < 2) { Actions.invoke-on("collection.new", "none", list.current == 0 ? "category" : "playlist"); }
+        else if (root.i < 0) { Nav.go("categories", list.current == 2 ? "organizer:tags" : list.current == 3 ? "organizer:statuses" : "organizer:fields"); }
+        else if (root.c.kind == "hidden") { if (root.c.count > 0) { Nav.go("hidden", ""); } } else { Nav.go("collection", root.c.id); }
+    }
+    up => { root.wake(); list.step(-1, root.repeating); }
+    down => { root.wake(); list.step(1, root.repeating); }
+    wheel(d) => { root.wake(); list.step(d, true); }
+    shoulder(d) => { root.wake(); list.page(d); }
+    trigger(d) => { root.wake(); list.end(d > 0); }
+    activate => { root.act(); }
+    secondary => { if (root.organizer && root.i >= 0 && root.m.can-rename) { Manage.rename(root.m.id); } else if (!root.rules && !root.organizer && root.i >= 0 && root.c.can-rename) { Actions.invoke-on("collection.rename", "collection", root.c.id); } }
+    options => { Nav.open-layer("context-menu", root.rules ? root.n.id : root.organizer ? root.m.id : root.c.id); }
+    back => { Rules.cancel(); }
+}

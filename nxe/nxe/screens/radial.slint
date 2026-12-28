@@ -1,0 +1,148 @@
+// The radial virtual menu: a ring of slices around a centre disc, slice 0 on top, clockwise. One component for two hosts:
+// the radial overlay process over a game (crates/lco-overlay/src/radial, which embeds this file with include_str! and
+// draws it with the software renderer) and the layout editor's preview in the console (`import { RadialView } from
+// "radial.slint"`). It imports nothing, so it compiles alone, and it draws no sound or animation of its own: the host
+// sets `appear` (0 to 1, the 80 ms fade-in) and `fired` (the 120 ms flash) when it wants them.
+// Slices are Paths (the software renderer needs the `software-renderer-path` feature of slint for them).
+
+/// One slice of the ring: from angle `a0` to `a1` (degrees clockwise from up), between the radii `r0` and `r1`, in the
+/// square of side `s` it is drawn in.
+component RadialSlice inherits Path {
+    in property <float> a0;
+    in property <float> a1;
+    in property <float> r0;
+    in property <float> r1;
+    in property <float> s;
+    in property <color> tint;
+    // the end points, in pixels of the square
+    property <float> c: root.s / 2;
+    property <float> ox0: root.c + root.r1 * Math.sin(root.a0 * 1deg);
+    property <float> oy0: root.c - root.r1 * Math.cos(root.a0 * 1deg);
+    property <float> ox1: root.c + root.r1 * Math.sin(root.a1 * 1deg);
+    property <float> oy1: root.c - root.r1 * Math.cos(root.a1 * 1deg);
+    property <float> ix0: root.c + root.r0 * Math.sin(root.a0 * 1deg);
+    property <float> iy0: root.c - root.r0 * Math.cos(root.a0 * 1deg);
+    property <float> ix1: root.c + root.r0 * Math.sin(root.a1 * 1deg);
+    property <float> iy1: root.c - root.r0 * Math.cos(root.a1 * 1deg);
+    x: 0px;
+    y: 0px;
+    width: root.s * 1px;
+    height: root.s * 1px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: root.s;
+    viewbox-height: root.s;
+    fill: root.tint;
+    commands: "M \{root.ox0} \{root.oy0} A \{root.r1} \{root.r1} 0 0 1 \{root.ox1} \{root.oy1} L \{root.ix1} \{root.iy1} A \{root.r0} \{root.r0} 0 0 0 \{root.ix0} \{root.iy0} Z";
+}
+
+export component RadialView inherits Rectangle {
+    /// The text of each slice, slice 0 on top, then clockwise. 2 to 12 of them.
+    in property <[string]> labels;
+    /// The slice the stick points at (-1: none: the centre, which cancels when `center-cancel`).
+    in property <int> selected: -1;
+    /// The menu's name, shown in the centre while nothing is selected.
+    in property <string> title;
+    /// The small text under the title while the centre is the cancel zone.
+    in property <string> cancel-text: "Cancel";
+    in property <bool> center-cancel: true;
+    /// The menu's own opacity, 0.3 to 1.
+    in property <float> alpha: 0.9;
+    /// 0 to 1: the fade-in; the host steps it (80 ms). 1 is a menu that is simply there.
+    in property <float> appear: 1.0;
+    /// The chosen slice flashes (120 ms) before the menu goes.
+    in property <bool> fired: false;
+    in property <color> accent: #7ac943;
+    in property <color> base: #12161c;
+    in property <color> ink: #f2f5f7;
+    in property <color> ink-on-accent: #0b0f12;
+
+    // the square the ring is drawn in, in the middle of the view
+    property <length> side: min(root.width, root.height);
+    property <float> s: root.side / 1px;
+    property <float> r1: root.s * 0.49;
+    property <float> r0: root.s * 0.20;
+    property <int> n: root.labels.length;
+    // the open space between two slices, in degrees
+    property <float> gap: root.n <= 2 ? 3.0 : 2.0;
+    property <float> shown: max(0.0, min(1.0, root.alpha)) * max(0.0, min(1.0, root.appear));
+    property <color> flash: root.accent.brighter(0.6);
+
+    background: transparent;
+
+    sq := Rectangle {
+        x: (root.width - root.side) / 2;
+        y: (root.height - root.side) / 2;
+        width: root.side;
+        height: root.side;
+
+        // the centre disc
+        Rectangle {
+            width: root.r0 * 2px - root.s * 0.02 * 1px;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            background: root.base.with-alpha(0.82 * root.shown);
+            border-width: root.selected < 0 && root.center-cancel ? max(1px, root.side * 0.008) : 0px;
+            border-color: root.accent.with-alpha(root.shown);
+        }
+
+        for label[i] in root.labels: RadialSlice {
+            s: root.s;
+            r0: root.r0;
+            r1: root.r1;
+            a0: i * 360.0 / root.n - 180.0 / root.n + root.gap / 2;
+            a1: i * 360.0 / root.n + 180.0 / root.n - root.gap / 2;
+            tint: i == root.selected
+                ? (root.fired ? root.flash.with-alpha(root.shown) : root.accent.with-alpha(root.shown))
+                : root.base.with-alpha(0.78 * root.shown);
+        }
+
+        for label[i] in root.labels: Text {
+            property <float> mid: i * 360.0 / root.n;
+            property <float> rm: (root.r0 + root.r1) / 2;
+            // the room a label has: the chord of its slice, never more than a third of the ring
+            width: min(root.s * 0.30, max(root.s * 0.12, self.rm * 2 * Math.sin(180deg / root.n))) * 1px;
+            x: (root.s / 2 + self.rm * Math.sin(self.mid * 1deg)) * 1px - self.width / 2;
+            y: (root.s / 2 - self.rm * Math.cos(self.mid * 1deg)) * 1px - self.height / 2;
+            text: label;
+            font-family: "Titillium Web";
+            font-size: max(10px, root.side * 0.043);
+            font-weight: i == root.selected ? 700 : 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            overflow: elide;
+            color: i == root.selected ? root.ink-on-accent.with-alpha(root.shown) : root.ink.with-alpha(root.shown);
+        }
+
+        // the centre: the selected slice's text, else the menu's name (and what the centre does)
+        Text {
+            width: root.r0 * 2px * 0.84;
+            height: root.r0 * 2px * 0.5;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2 - (root.selected < 0 && root.center-cancel && root.cancel-text != "" ? root.side * 0.02 : 0px);
+            text: root.selected >= 0 && root.selected < root.labels.length ? root.labels[root.selected] : root.title;
+            font-family: "Titillium Web";
+            font-size: max(11px, root.side * 0.048);
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            overflow: elide;
+            color: root.ink.with-alpha(root.shown);
+        }
+        Text {
+            visible: root.selected < 0 && root.center-cancel && root.cancel-text != "";
+            width: root.r0 * 2px * 0.84;
+            x: (parent.width - self.width) / 2;
+            y: parent.height / 2 + root.side * 0.03;
+            text: root.cancel-text;
+            font-family: "Titillium Web";
+            font-size: max(9px, root.side * 0.034);
+            horizontal-alignment: center;
+            color: root.ink.with-alpha(0.6 * root.shown);
+        }
+    }
+}

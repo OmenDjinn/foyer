@@ -1,0 +1,1 @@
+# sha256 of files that must never ship (one per line)

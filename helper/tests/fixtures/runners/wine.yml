@@ -1,0 +1,9 @@
+system:
+  env:
+    RUNNER_ONLY: runner-level
+  prefix_command: gamelaunch
+wine:
+  esync: true
+  overrides:
+    d3d9: native
+    dinput8: native,builtin

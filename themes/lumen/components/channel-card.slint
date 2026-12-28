@@ -1,0 +1,51 @@
+// A card of a grid of channels or collections, 370 x 250: up to four pictures edge to edge (or a sign) above, a name and a line below.
+import { ChannelItem } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Touch } from "parts.slint";
+
+export component ChannelCard inherits Rectangle {
+    in property <string> name;
+    in property <string> under;
+    in property <[ChannelItem]> items;
+    in property <string> sign: "folder";
+    in property <bool> on;
+    callback came();
+    callback pressed();
+    callback options();
+    property <int> pics: Math.min(root.items.length, 4);
+    // a thing with no picture of its own shows its sign
+    property <bool> drawn: root.pics > 0 && (root.items[0].has-game || root.items[0].has-art);
+    Rectangle {
+        border-radius: Look.corner * Look.u;
+        clip: true;
+        background: Look.card;
+        Rectangle {
+            y: 0;
+            height: 164 * Look.u;
+            clip: true;
+            if !root.drawn : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.sign; size: 72; ink: Look.ink-2; }
+            if root.drawn : Rectangle {
+                for k in root.pics : Image {
+                    property <ChannelItem> it: root.items[k];
+                    x: k * parent.width / root.pics;
+                    y: 0;
+                    width: parent.width / root.pics;
+                    height: parent.height;
+                    source: !self.it.has-game || (root.pics == 1 && self.it.has-art) ? self.it.art : self.it.game.has-cover ? self.it.game.cover : self.it.game.tile;
+                    image-fit: self.it.face == "icon" ? contain : cover;
+                }
+            }
+        }
+        T { x: 20 * Look.u; y: 172 * Look.u; width: parent.width - 40 * Look.u; height: 38 * Look.u; text: root.name; size: 28; bold: 500; }
+        T { x: 20 * Look.u; y: 210 * Look.u; width: parent.width - 40 * Look.u; height: 32 * Look.u; text: root.under; size: 24; color: Look.ink-3; }
+    }
+    Ring { on: root.on; corner: Look.corner; }
+    Touch {
+        came => { root.came(); }
+        clicked => { root.pressed(); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.options(); } }
+    }
+}

@@ -1,0 +1,198 @@
+// Golden theme for the members theme API 1.2 added (phase 4). Like _golden-api1 it is not a design: the part
+// below the marker is generated and reads every member added after 1.1, so a later 1.x edit that
+// drops or retypes one of them stops this theme from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Choice as T_Choice, Badge as T_Badge, Collection as T_Collection, Section as T_Section, FacetValue as T_FacetValue, Facet as T_Facet, FilterChip as T_FilterChip, Pair as T_Pair, FormRow as T_FormRow, Form as T_Form, Preset as T_Preset, ManagedItem as T_ManagedItem, RuleNode as T_RuleNode, NavRoot as T_NavRoot, Lco as G_Lco, Library as G_Library, Presets as G_Presets, Manage as G_Manage, Rules as G_Rules, TextEntry as G_TextEntry, Actions as G_Actions, Picker as G_Picker, Forms as G_Forms, Extensions as G_Extensions } from "@lco/api.slint";
+component GoldenMembers12 inherits Rectangle {
+    property <T_Choice> s-Choice;
+    property <bool> f0: s-Choice.mixed;
+    property <color> f1: s-Choice.color;
+    property <bool> f2: s-Choice.has-color;
+    property <int> f3: s-Choice.count;
+    property <bool> f4: s-Choice.has-count;
+    property <T_Badge> s-Badge;
+    property <int> f5: s-Badge.importance;
+    property <string> f6: s-Badge.scope;
+    property <string> f7: s-Badge.color-token;
+    property <string> f8: s-Badge.source;
+    property <string> f9: s-Badge.description;
+    property <T_Collection> s-Collection;
+    property <bool> f10: s-Collection.pinned;
+    property <bool> f11: s-Collection.builtin;
+    property <bool> f12: s-Collection.smart;
+    property <string> f13: s-Collection.summary;
+    property <string> f14: s-Collection.color-token;
+    property <bool> f15: s-Collection.has-count;
+    property <T_Section> s-Section;
+    property <bool> f16: s-Section.collapsed;
+    property <string> f17: s-Section.color-token;
+    property <string> f18: s-Section.icon;
+    property <string> f19: s-Section.field;
+    property <string> f20: s-Section.value;
+    property <T_FacetValue> s-FacetValue;
+    property <string> f21: s-FacetValue.state;
+    property <color> f22: s-FacetValue.color;
+    property <bool> f23: s-FacetValue.has-color;
+    property <bool> f24: s-FacetValue.unknown;
+    property <bool> f25: s-FacetValue.has-count;
+    property <T_Facet> s-Facet;
+    property <string> f26: s-Facet.mode;
+    property <string> f27: s-Facet.group;
+    property <bool> f28: s-Facet.searchable;
+    property <string> f29: s-Facet.icon;
+    property <T_FilterChip> s-FilterChip;
+    property <string> f30: s-FilterChip.field;
+    property <bool> f31: s-FilterChip.negated;
+    property <T_Pair> s-Pair;
+    property <string> f32: s-Pair.id;
+    property <string> f33: s-Pair.key;
+    property <string> f34: s-Pair.value;
+    property <bool> f35: s-Pair.secret;
+    property <bool> f36: s-Pair.secret-set;
+    property <string> f37: s-Pair.error;
+    property <bool> f38: s-Pair.inherited;
+    property <string> f39: s-Pair.source;
+    property <T_FormRow> s-FormRow;
+    property <bool> f40: s-FormRow.inherited;
+    property <string> f41: s-FormRow.inherited-from;
+    property <string> f42: s-FormRow.default-text;
+    property <[T_Pair]> f43: s-FormRow.pairs;
+    property <bool> f44: s-FormRow.unset;
+    property <T_Form> s-Form;
+    property <[string]> f45: s-Form.page-icons;
+    property <string> f46: s-Form.save-label;
+    property <[string]> f47: s-Form.page-ids;
+    property <T_Preset> s-Preset;
+    property <string> f48: s-Preset.id;
+    property <string> f49: s-Preset.name;
+    property <string> f50: s-Preset.summary;
+    property <int> f51: s-Preset.count;
+    property <bool> f52: s-Preset.has-count;
+    property <bool> f53: s-Preset.builtin;
+    property <bool> f54: s-Preset.active;
+    property <T_ManagedItem> s-ManagedItem;
+    property <string> f55: s-ManagedItem.id;
+    property <string> f56: s-ManagedItem.label;
+    property <string> f57: s-ManagedItem.detail;
+    property <int> f58: s-ManagedItem.count;
+    property <bool> f59: s-ManagedItem.has-count;
+    property <string> f60: s-ManagedItem.color-token;
+    property <bool> f61: s-ManagedItem.builtin;
+    property <bool> f62: s-ManagedItem.can-rename;
+    property <bool> f63: s-ManagedItem.can-delete;
+    property <bool> f64: s-ManagedItem.can-move;
+    property <bool> f65: s-ManagedItem.flag;
+    property <string> f66: s-ManagedItem.flag-label;
+    property <string> f67: s-ManagedItem.summary;
+    property <string> f68: s-ManagedItem.error;
+    property <T_RuleNode> s-RuleNode;
+    property <string> f69: s-RuleNode.id;
+    property <int> f70: s-RuleNode.depth;
+    property <string> f71: s-RuleNode.kind;
+    property <string> f72: s-RuleNode.mode;
+    property <string> f73: s-RuleNode.field;
+    property <string> f74: s-RuleNode.field-label;
+    property <string> f75: s-RuleNode.op;
+    property <string> f76: s-RuleNode.op-label;
+    property <string> f77: s-RuleNode.value-kind;
+    property <string> f78: s-RuleNode.value-text;
+    property <float> f79: s-RuleNode.value-num;
+    property <string> f80: s-RuleNode.error;
+    property <bool> f81: s-RuleNode.missing;
+    property <string> f82: s-RuleNode.warning;
+    property <string> f83: s-RuleNode.hint;
+    property <T_NavRoot> s-NavRoot;
+    property <int> f84: s-NavRoot.count;
+    property <bool> f85: s-NavRoot.has-count;
+    property <color> c86: G_Lco.token-color("");
+    property <string> p87: G_Library.empty-reason;
+    property <string> p88: G_Library.empty-action;
+    property <string> p89: G_Library.empty-note;
+    property <string> p90: G_Library.selected-section;
+    property <[T_Preset]> p98: G_Presets.items;
+    property <string> p99: G_Presets.active-id;
+    property <bool> p100: G_Presets.dirty;
+    property <string> p107: G_Manage.kind;
+    property <string> p108: G_Manage.title;
+    property <[T_ManagedItem]> p109: G_Manage.items;
+    property <int> p110: G_Manage.selected;
+    property <bool> p111: G_Manage.can-add;
+    property <string> p112: G_Manage.add-label;
+    property <string> p120: G_Rules.name;
+    property <[T_RuleNode]> p121: G_Rules.nodes;
+    property <int> p122: G_Rules.match-count;
+    property <string> p123: G_Rules.sentence;
+    property <[T_Choice]> p124: G_Rules.fields;
+    property <string> p125: G_Rules.sort;
+    property <[T_Choice]> p126: G_Rules.sorts;
+    property <int> p127: G_Rules.limit;
+    property <bool> p128: G_Rules.dirty;
+    property <bool> p129: G_Rules.can-save;
+    property <string> p130: G_Rules.error;
+    property <[T_Choice]> p143: G_TextEntry.suggestions;
+    property <bool> p144: G_TextEntry.multiline;
+    property <string> p145: G_TextEntry.hint;
+    property <string> p147: G_Actions.menu-state;
+    property <string> p156: G_Extensions.host-state;
+    property <string> p157: G_Extensions.host-note;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Library.select-in("", "");
+        G_Library.select-tab-id("");
+        G_Library.toggle-group("");
+        G_Library.cycle-facet("", "");
+        G_Library.set-facet-mode("", "");
+        G_Library.search-facet("");
+        G_Library.clear-facet("");
+        G_Presets.apply("");
+        G_Presets.save-new();
+        G_Presets.save-as-playlist();
+        G_Presets.overwrite("");
+        G_Presets.rename("");
+        G_Presets.delete("");
+        G_Manage.add();
+        G_Manage.rename("");
+        G_Manage.delete("");
+        G_Manage.move("", 0);
+        G_Manage.set-flag("", false);
+        G_Manage.edit("");
+        G_Manage.done();
+        G_Rules.add-rule("");
+        G_Rules.add-group("", "");
+        G_Rules.remove("");
+        G_Rules.pick-field("");
+        G_Rules.pick-op("");
+        G_Rules.edit-value("");
+        G_Rules.set-mode("", "");
+        G_Rules.edit-sort();
+        G_Rules.edit-limit();
+        G_Rules.set-name();
+        G_Rules.save();
+        G_Rules.cancel();
+        G_TextEntry.pick-suggestion("");
+        G_Picker.pick-id("");
+        G_Picker.toggle-id("");
+        G_Forms.set-page-id("");
+        G_Forms.add-pair("");
+        G_Forms.remove-pair("", "");
+        G_Forms.edit-pair("", "", "");
+        G_Forms.override-pair("", "");
+        G_Forms.disable-pair("", "");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api12";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers12 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

@@ -1,0 +1,9313 @@
+{
+ "atari800": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "bios_path",
+    "type": "directory"
+   },
+   {
+    "choices": true,
+    "key": "machine",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "azahar": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "cemu": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "wua_rom",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "mlc",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "ud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "nsight",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "legacy",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "dolphin": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   },
+   {
+    "choices": true,
+    "key": "platform",
+    "type": "choice"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "batch",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "user_directory",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "dosbox": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "config_file",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "args",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "working_dir",
+    "type": "directory"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "exit",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "duckstation": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "easyrpg": {
+  "game": [
+   {
+    "choices": false,
+    "key": "project_path",
+    "type": "directory"
+   },
+   {
+    "choices": true,
+    "key": "encoding",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "engine",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "patch",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "language",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "save_path",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "new_game",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "load_game_id",
+    "type": "range"
+   },
+   {
+    "choices": false,
+    "key": "record_input",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "replay_input",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "test_play",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "hide_title",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "start_map_id",
+    "type": "range"
+   },
+   {
+    "choices": false,
+    "key": "start_position",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "start_party",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "battle_test",
+    "type": "string"
+   }
+  ],
+  "runner": [
+   {
+    "choices": true,
+    "key": "autobattle_algo",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "enemyai_algo",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "seed",
+    "type": "range"
+   },
+   {
+    "choices": false,
+    "key": "audio",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "music_volume",
+    "type": "range"
+   },
+   {
+    "choices": false,
+    "key": "sound_volume",
+    "type": "range"
+   },
+   {
+    "choices": false,
+    "key": "soundfont",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "game_resolution",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "scaling",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "stretch",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "vsync",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "fps_limit",
+    "type": "range"
+   },
+   {
+    "choices": true,
+    "key": "show_fps",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "rtp",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "rpg2k_rtp_path",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "rpg2k3_rtp_path",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "rpg_rtp_path",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "flatpak": {
+  "game": [
+   {
+    "choices": false,
+    "key": "appid",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "arch",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "branch",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "install_type",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "args",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "fcommand",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "working_dir",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "env_vars",
+    "type": "string"
+   }
+  ],
+  "runner": [],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "fsuae": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "disks",
+    "type": "multiple_file"
+   },
+   {
+    "choices": false,
+    "key": "cdrom_image",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": true,
+    "key": "platform",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "kickstart_file",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "kickstart_ext_file",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "gfx_fullscreen_amiga",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "scanlines",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "grafixcard",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "grafixmemory",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "cpumodel",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "fmemory",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "ziiimem",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "fdvolume",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "fdspeed",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "jitcompiler",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "govwarning",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "bsdsocket",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "hatari": {
+  "game": [
+   {
+    "choices": false,
+    "key": "disk-a",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "disk-b",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "bios_file",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "zoom",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "borders",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "status",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "joy0",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "joy1",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "jzintv": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "bios_path",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "libretro": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   },
+   {
+    "choices": true,
+    "key": "core",
+    "type": "choice"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "config_file",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "verbose",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "linux": {
+  "game": [
+   {
+    "choices": false,
+    "key": "exe",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "args",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "working_dir",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "ld_preload",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "ld_library_path",
+    "type": "directory"
+   }
+  ],
+  "runner": [],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "mame": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   },
+   {
+    "choices": true,
+    "key": "machine",
+    "type": "choice_with_search"
+   },
+   {
+    "choices": true,
+    "key": "device",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "args",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "slots",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "autoboot_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "autoboot_delay",
+    "type": "range"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "rompath",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "crt",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "verbose",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "video",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "waitvsync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "uimodekey",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "mednafen": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   },
+   {
+    "choices": true,
+    "key": "platform",
+    "type": "choice"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fs",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "stretch",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "scaler",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "sound_device",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "dont_map_controllers",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "mupen64plus": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "hideosd",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "o2em": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": true,
+    "key": "platform",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "controller1",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "controller2",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "scanlines",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "osmose": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "pcsx2": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "full_boot",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "nogui",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "pico8": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "window_size",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "splore",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "args",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "engine",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "redream": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fs",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "ar",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "region",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "language",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "broadcast",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "time_sync",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "int_res",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "reicast": {
+  "game": [
+   {
+    "choices": false,
+    "key": "iso",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "device_id_1",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "device_id_2",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "device_id_3",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "device_id_4",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "rpcs3": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "nogui",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "ryujinx": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "application_id",
+    "type": "string"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "prod_keys",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "title_keys",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "scummvm": {
+  "game": [
+   {
+    "choices": false,
+    "key": "game_id",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "path",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "args",
+    "type": "string"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "subtitles",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "aspect",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "scaler",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "scale-factor",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "renderer",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "render-mode",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "stretch-mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "filtering",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "datadir",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "platform",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "joystick",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "language",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "engine-speed",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "talk-speed",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "music-tempo",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "dimuse-tempo",
+    "type": "string"
+   },
+   {
+    "choices": true,
+    "key": "music-driver",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "output-rate",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "opl-driver",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "music-volume",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "sfx-volume",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "speech-volume",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "midi-gain",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "soundfont",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "multi-midi",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "native-mt32",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "enable-gs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "alt-intro",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "copy-protection",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "demo-mode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "debug-level",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "debug-flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "shadps4": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "directory"
+   }
+  ],
+  "runner": [
+   {
+    "choices": true,
+    "key": "emulator",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "custom_emulator_path",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "snes9x": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "maintain_aspect_ratio",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sound_driver",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "steam": {
+  "game": [
+   {
+    "choices": false,
+    "key": "appid",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "args",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "run_without_steam",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "steamless_binary",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "start_in_big_picture",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "args",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "launch_grace_seconds",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "vice": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "joy",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "double",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "aspect_ratio",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "renderer",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "drivesound",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "platform",
+    "type": "choice"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "vita3k": {
+  "game": [
+   {
+    "choices": false,
+    "key": "title_id",
+    "type": "string"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "load-config",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "web": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "string"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "maximize_window",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "window_size",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "disable_resizing",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "frameless",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_menu_bar",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_scrolling",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "hide_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "open_links",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "remove_margin",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "enable_flash",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "user_agent",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "devtools",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "external_browser",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "custom_browser_executable",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "custom_browser_args",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "wine": {
+  "game": [
+   {
+    "choices": false,
+    "key": "exe",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "args",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "working_dir",
+    "type": "directory"
+   },
+   {
+    "choices": false,
+    "key": "prefix",
+    "type": "directory"
+   },
+   {
+    "choices": true,
+    "key": "arch",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "desktop_integration",
+    "type": "bool"
+   }
+  ],
+  "runner": [
+   {
+    "choices": true,
+    "key": "version",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "custom_wine_path",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "system_winetricks",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "dxvk",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "dxvk_version",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "vkd3d",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "vkd3d_version",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "d3d_extras",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "d3d_extras_version",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "dxvk_nvapi",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "dxvk_nvapi_version",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "proton_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "esync",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "fsync",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "fsr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "battleye",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "eac",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "Desktop",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "WineDesktop",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "Dpi",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "ExplicitDpi",
+    "type": "string"
+   },
+   {
+    "choices": true,
+    "key": "MouseWarpOverride",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "Audio",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "Graphics",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "overrides",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "show_debug",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "ShowCrashDialog",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "autoconf_joypad",
+    "type": "bool"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "xemu": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "xenia": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prefix",
+    "type": "directory"
+   },
+   {
+    "choices": true,
+    "key": "arch",
+    "type": "choice"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "version",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "custom_wine_path",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "system_winetricks",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "dxvk",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "dxvk_version",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "vkd3d",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "vkd3d_version",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "d3d_extras",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "d3d_extras_version",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "dxvk_nvapi",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "dxvk_nvapi_version",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "proton_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "esync",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "fsync",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "fsr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "battleye",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "eac",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "Desktop",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "WineDesktop",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "Dpi",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "ExplicitDpi",
+    "type": "string"
+   },
+   {
+    "choices": true,
+    "key": "MouseWarpOverride",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "Audio",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "Graphics",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "overrides",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "show_debug",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "ShowCrashDialog",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "autoconf_joypad",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "yuzu": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "prod_keys",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "title_keys",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "fullscreen",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ },
+ "zdoom": {
+  "game": [
+   {
+    "choices": false,
+    "key": "main_file",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "args",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "files",
+    "type": "multiple_file"
+   },
+   {
+    "choices": false,
+    "key": "warp",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "savedir",
+    "type": "directory"
+   }
+  ],
+  "runner": [
+   {
+    "choices": false,
+    "key": "2",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "4",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "nostartup",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "skill",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "runner_executable",
+    "type": "file"
+   }
+  ],
+  "system": [
+   {
+    "choices": false,
+    "key": "disable_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "prefer_system_libs",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_sniper_runtime",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "cloud_save_sync",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gpu",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "mangohud",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "reset_desktop",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_compositor",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "disable_screen_saver",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "sdl_video_fullscreen",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "display",
+    "type": "choice"
+   },
+   {
+    "choices": true,
+    "key": "resolution",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_hdr",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_force_grab_cursor",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_output_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_game_res",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": true,
+    "key": "gamescope_window_mode",
+    "type": "choice"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fsr_sharpness",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_fps_limiter",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamescope_flags",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "single_cpu",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "limit_cpu_count",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "gamemode",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "pulse_latency",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "use_us_layout",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "antimicro_config",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "sdl_gamecontrollerconfig",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "terminal",
+    "type": "bool"
+   },
+   {
+    "choices": true,
+    "key": "terminal_app",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "env",
+    "type": "mapping"
+   },
+   {
+    "choices": true,
+    "key": "locale",
+    "type": "choice_with_entry"
+   },
+   {
+    "choices": false,
+    "key": "prefix_command",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "manual_command",
+    "type": "file"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "prelaunch_wait",
+    "type": "bool"
+   },
+   {
+    "choices": false,
+    "key": "postexit_command",
+    "type": "command_line"
+   },
+   {
+    "choices": false,
+    "key": "include_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "exclude_processes",
+    "type": "string"
+   },
+   {
+    "choices": false,
+    "key": "killswitch",
+    "type": "string"
+   }
+  ]
+ }
+}

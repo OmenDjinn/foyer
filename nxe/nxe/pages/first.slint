@@ -1,0 +1,49 @@
+// The line-up, also shown once when the look is used for the first time: ten figures, one line above them. A takes one, X shows others, B goes on
+// without one (opened later, from "Your avatars" or the editor: back).
+import { Nav, Lco, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Lineup } from "../components/lineup.slint";
+import { Txt } from "../components/text.slint";
+import { Doors } from "../components/doors.slint";
+import { Look, Test } from "../components/look.slint";
+
+export component Screen inherits Page {
+    route: "home";
+    page: "first";
+    zone: "lineup";
+    own-shoulder: true;
+    own-search: true;
+    property <bool> begun: false;
+    doors := Doors { leaving: root.leaving; fades: true; }
+    // the stage stands, the line and the prompts come, then the figures: the first is seen about a second after the stage (after the old page has left)
+    property <float> t-in: doors.t-in;
+    property <float> from: doors.how == "start" ? 40 : 46;
+    changed t-in => { root.start(); }
+    function start() {
+        if (!root.begun && Look.figures && !Test.faces && (doors.how == "none" || doors.how == "pop" || root.t-in >= root.from)) { root.begun = true; line.come(doors.how != "none" && doors.how != "pop"); }
+    }
+    focused => { root.start(); }
+    property <float> strength: root.leaving ? 1 - doors.out-at(0, 14) : 1;
+    line := Lineup {
+        width: 100%; height: 100%; opacity: root.strength;
+        taken => { Nav.back(); }
+        clicked(i) => { if (line.current == i) { root.activate(); } else if (line.phase != "taken") { line.current = i; Lco.sound("list-click"); } }
+    }
+    Rectangle {
+        opacity: root.strength * line.words * (root.leaving || doors.how == "none" ? 1 : doors.how == "start" ? doors.in-at(6, 22) : doors.in-at(38, 54));
+        Txt {
+            x: (root.width - self.width) / 2; baseline: 118 * Lco.px; cap: 21.2 * Lco.px; color: #f6f3e8; font-family: Tokens.font; shadow: #00000066;
+            text: line.count == 0 ? Lco.tr("There are no ready-made avatars here") : Lco.tr("Choose your avatar"); width: Math.min(self.text-width, 1100 * Lco.px);
+        }
+    }
+    function step(dx: int, dy: int) { if (line.move(dx, dy) || !root.repeating) { Lco.sound("list-click"); } }
+    left => { root.step(-1, 0); }
+    right => { root.step(1, 0); }
+    up => { root.step(0, -1); }
+    down => { root.step(0, 1); }
+    shoulder(d) => { if (line.end(d > 0)) { Lco.sound("list-click"); } }
+    trigger(d) => { if (line.end(d > 0)) { Lco.sound("list-click"); } }
+    wheel(d) => { root.step(d, 0); }
+    activate => { if (!doors.deaf) { if (!root.begun) { root.begun = true; line.come(false); } line.take(); } }
+    secondary => { line.others(); }
+}

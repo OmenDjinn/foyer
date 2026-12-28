@@ -1,0 +1,256 @@
+// Home: the line above, the row of tiles, and under it the page of what stands in front. Up, down, left and right run through all of it
+// without a page being opened; the page is pushed up as the user goes down.
+import { Channel, ChannelItem, Channels, GamePage, Lco, Library, Motion, Nav, Params, Search, Session, Video } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Look, Test } from "../components/look.slint";
+import { Here } from "../components/state.slint";
+import { TopBar } from "../components/topbar.slint";
+import { Row } from "../components/row.slint";
+import { Hub } from "../components/hub.slint";
+import { Board, Shelf, Door } from "../components/board.slint";
+
+export component Screen inherits Page {
+    route: "home";
+    zone: hub.over ? hub.lies : Here.place == "top" ? "top" : Here.place == "row" ? (Here.hush ? "opening" : root.what == "game" ? (Here.fresh ? "start" : "shelf") : root.what == "welcome" ? "welcome-tile" : "tiles") : root.what == "game" ? "primary" : root.what == "shelf" ? "covers" : root.what == "welcome" ? board.lies : "grid";
+    own-back: true;
+    own-shoulder: true;
+    // Y is the search, but for the cards that are arranged
+    own-search: root.arranges;
+    // (a game starts: the door it stands in fades it alone, half of it in 60 ms)
+    opacity: Nav.route == "splash" ? 1 : self.shown;
+
+    property <Channel> here: Channels.list[Here.tab];
+    out property <ChannelItem> front: root.here.items[root.here.at];
+    property <string> what: root.front.has-game ? "game" : root.front.id == "tip:welcome" ? "welcome" : root.front.id == "page:library" ? "shelf" : root.front.id != "" ? "door" : "";
+    out property <string> key: root.front.has-game ? root.front.game.key : "";
+    property <bool> arranges: root.what == "welcome" && Here.place == "hub" && board.editing;
+    // the page of an app keeps what it says while it leaves for a game's
+    property <ChannelItem> kept;
+    property <string> app: root.what == "door" ? root.front.id : "";
+    function keep() { if (root.app != "") { root.kept = root.front; } }
+    changed app => { root.keep(); }
+
+    // ---- steps that follow each other fast (a held key, quick taps): the row runs, and what lies under it comes back shortly after the
+    // last one. (restart() alone does nothing to a timer that never ran)
+    quick := Timer { interval: 200ms; running: false; triggered => { self.running = false; } }
+    property <duration> wait: 60ms;
+    settle := Timer { interval: root.wait; running: false; triggered => { self.running = false; Here.rest = true; } }
+    /// before the row moves, by a step or to the other half; `side` is where it goes
+    function leave(side: int) {
+        root.side-of-step = side;
+        if (quick.running) {
+            // a held key steps every 130 ms (theme.toml): the wait must outlast that
+            root.wait = root.repeating ? 165ms : 60ms;
+            Here.rest = false;
+            settle.start(); settle.restart();
+        }
+        quick.start(); quick.restart();
+    }
+    property <int> side-of-step: 1;
+    asks := Timer { interval: 480ms; running: false; triggered => { self.running = false; GamePage.look(root.key); } }
+    // from a game to something else: the game's words leave first, then the other words come
+    handing := Timer { interval: 110ms; running: false; triggered => { self.running = false; } }
+    changed key => { asks.start(); asks.restart(); if (root.key == "" && Motion.dur(100) > 0ms) { handing.start(); handing.restart(); } }
+    function to(i: int) -> bool {
+        if (i < 0 || i >= root.here.count || i == root.here.at) { return false; }
+        root.leave(i > root.here.at ? 1 : -1);
+        Here.sent = "";
+        Here.fresh = false;
+        Channels.front(i);
+        hub.reset();
+        return true;
+    }
+    function step(d: int) { Lco.sound(root.to(root.here.at + d) ? "row-step" : root.repeating ? "" : "bump"); }
+    function half(t: int) {
+        if (t < 0 || t > 1 || t >= Channels.list.length) { Lco.sound("bump"); return; }
+        Here.place = "row";
+        if (t == Here.tab) { Lco.sound("accept"); return; }
+        root.leave(t > Here.tab ? 1 : -1);
+        Here.tab = t;
+        Here.top = t;
+        Channels.select(t, -1);
+        Channels.front(Channels.list[t].at);
+        hub.reset();
+        Lco.sound("tab");
+    }
+    /// the first game of the row, or what is there instead of it
+    pure function first() -> int { return root.here.items[1].has-game ? 1 : 0; }
+    property <int> count: Channels.list[0].count;
+    function begin() {
+        if (!Here.begun && root.count > 0) {
+            Here.begun = true;
+            Here.tab = 0;
+            Channels.select(0, -1);
+            Channels.front(Channels.list[0].items[1].has-game ? 1 : 0);
+        }
+        asks.start(); asks.restart();
+    }
+    changed count => { root.begin(); }
+    // a game that was played has gone to the front of the row: the cursor goes with it, not on to whatever took its place
+    property <string> lead: root.here.items[root.first()].has-game ? root.here.items[root.first()].game.key : "";
+    pure function is-sent(i: ChannelItem) -> bool { return i.has-game && i.game.key == Here.sent; }
+    function follow() {
+        if (Here.sent == "" || root.lead != Here.sent) { return; }
+        Here.sent = "";
+        if (Here.tab == 0 && root.here.at != root.first()) { Channels.front(root.first()); hub.reset(); }
+    }
+    changed lead => { root.follow(); }
+    init => {
+        root.under-menu = Nav.layer == "main-menu";
+        root.keep();
+        Here.rest = true;
+        // what a page left behind is not what is shown now: a change is only told for what differs from the start
+        Here.push(root.push);
+        // a game is over, or the app went back to its beginning: the row is in front, on the game that was played. It may still stand
+        // where it was started: it goes to the front once the app has noted that it was played (follow)
+        if (Nav.action == "root" && Here.begun) {
+            Here.place = "row"; Here.tab = 0; Channels.select(0, -1);
+            Channels.front(Here.sent != "" && root.lead != Here.sent && root.is-sent(Channels.list[0].items[Here.sent-at]) ? Here.sent-at : root.first());
+        }
+        // the page that was in front had chosen a game of its own (the library, another game's page): its pictures and its actions are not
+        // those of the game that stands here
+        else if (Here.begun && root.key != "" && Library.selected.game.key != root.key) { Channels.front(root.here.at); }
+        root.follow();
+        root.begin();
+    }
+
+    // ---- the keys
+    up => {
+        if (Here.place == "top") { if (!root.repeating) { Lco.sound("bump"); } }
+        else if (Here.place == "row") { Here.place = "top"; Here.top = Here.tab; Lco.sound("channel"); }
+        else if (!(root.what == "game" ? hub.up() : root.what == "welcome" ? board.move(0, -1) : root.what == "shelf" ? shelf.move(0, -1) : false) && !root.repeating) {
+            Here.place = "row"; Lco.sound("channel");
+        }
+    }
+    down => {
+        if (Here.place == "top") { Here.place = "row"; Lco.sound("channel"); }
+        else if (Here.place == "row") { if (root.what != "") { Here.place = "hub"; Lco.sound("channel"); } else { root.miss(); } }
+        else if (!(root.what == "game" ? hub.down() : root.what == "welcome" ? board.move(0, 1) : root.what == "shelf" ? shelf.move(0, 1) : false) && !root.repeating) { Lco.sound("bump"); }
+    }
+    function side(d: int) {
+        if (Here.place == "top") {
+            let t = Here.top + d;
+            if (t < 0 || t > 4) { if (!root.repeating) { Lco.sound("bump"); } } else { Here.top = t; Lco.sound("move"); }
+        }
+        else if (Here.place == "row") { root.step(d); }
+        else if (!(root.what == "game" ? hub.side(d) : root.what == "welcome" ? board.move(d, 0) : root.what == "shelf" ? shelf.move(d, 0) : root.what == "door" ? door.move(d, 0) : false) && !root.repeating) { Lco.sound("bump"); }
+    }
+    left => { root.side(-1); }
+    right => { root.side(1); }
+    shoulder(d) => { if (hub.over) { root.miss(); } else if (!root.repeating) { root.half(Here.tab + d); } }
+    function miss() { if (!root.repeating) { Lco.sound("bump"); } }
+    // the triggers walk five games at once, in the row alone
+    trigger(d) => { if (Here.place == "row" && root.to(Math.clamp(root.here.at + d * 5, 0, root.here.count - 1))) { Lco.sound("row-step"); } else { root.miss(); } }
+    wheel(d) => { if (hub.over) { hub.turn(d); return; } if (Here.place == "row") { root.step(d); } else if (d > 0) { root.down(); } else { root.up(); } }
+    function press-top(t: int) {
+        if (t < 2) { root.half(t); Here.place = "row"; }
+        else if (t == 2) { Search.begin(""); }
+        else if (t == 3) { Nav.go("settings", ""); }
+        else { Nav.open-page("profile"); }
+    }
+    function press-tile() {
+        if (root.what == "game") {
+            if (Params.text("tile-press") == "page") { Here.place = "hub"; Lco.sound("accept"); } else { Here.send(root.key); Session.play(root.key); }
+        }
+        else if (root.what == "welcome") { Here.place = "hub"; Lco.sound("accept"); }
+        else if (root.what != "") { Channels.activate(root.front.id); }
+    }
+    activate => {
+        if (Here.place == "top") { root.press-top(Here.top); }
+        else if (Here.place == "row") { root.press-tile(); }
+        else if (root.what == "game") { hub.activate(); }
+        else if (root.what == "welcome") { board.activate(); }
+        else if (root.what == "shelf") { shelf.activate(); }
+        else { door.activate(); }
+    }
+    options => {
+        if (hub.over || Here.place == "top") { root.miss(); return; }
+        if (root.what == "game") {
+            if (Here.place == "hub") { hub.options(); return; }
+            Here.ask(172, 340, 126);
+            Nav.open-layer("context-menu", root.key);
+        }
+        else if (root.what == "shelf" && Here.place == "hub") { shelf.options(); }
+        else if (root.what == "welcome") { Here.place = "hub"; board.options(); }
+        else { Nav.open-layer("main-menu", ""); }
+    }
+    view => { root.miss(); }
+    secondary => { if (root.arranges) { board.secondary(); } else { root.miss(); } }
+    tertiary => { if (root.arranges) { board.tertiary(); } else { root.miss(); } }
+    back => {
+        if (root.arranges) { board.back(); return; }
+        if (Here.place == "hub" && root.what == "game" && hub.back()) { return; }
+        if (Here.place != "row") { Here.place = "row"; Lco.sound("back"); }
+        else if (root.to(root.first())) { Lco.sound("back"); }
+        else { Lco.sound("bump"); }
+    }
+
+    // ---- how far the page is up. The first step down lifts it a little and takes the row away; only further down the picture behind it goes
+    // dark. (250 ms for any way, fast at first)
+    property <float> push: Here.place != "hub" ? 0 : root.what == "game" ? hub.want : root.what == "welcome" ? board.want : root.what == "shelf" ? shelf.want : Here.lift;
+    animate push { duration: Motion.dur(250); easing: cubic-bezier(0.3, 0.6, 0.2, 1); }
+    changed push => { Here.push(root.push); Test.scroll = root.push; }
+
+    // ---- a film behind the page of a game, once the user has gone down to it
+    property <bool> stays: root.on-top && Here.place == "hub" && root.what == "game" && hub.line == 0;
+    film := Timer { interval: 1300ms; running: root.stays; triggered => { self.running = false; if (root.stays) { Here.film = true; Video.request("hub", root.key); } } }
+    changed stays => { if (root.stays) { film.start(); film.restart(); } else { film.running = false; if (Here.film) { Here.film = false; Video.release("hub"); } } }
+
+    // one thing has the light: while a menu or the guide lies over the page nothing under it is lit
+    property <string> lit: root.on-top ? Here.place : "";
+
+    // behind the big menu the line above and the row stay to be seen; what would lie under its cards goes. A layer the menu opens over
+    // itself keeps it that way
+    property <string> over: Nav.layer;
+    property <bool> under-menu: false;
+    changed over => { root.under-menu = root.over == "main-menu" || (root.under-menu && root.over != "none"); }
+    Rectangle {
+        width: root.width;
+        height: root.height;
+        // (its words and the cards of the menu are not read through each other: they go before those are there, and come once they have gone)
+        property <bool> covered: root.under-menu || root.over == "main-menu";
+        opacity: self.covered ? 0 : 1;
+        animate opacity { duration: Motion.dur(self.covered ? 50 : 120); delay: self.covered ? 0ms : Motion.dur(80); easing: ease-out; }
+        hub := Hub {
+            width: root.width; height: root.height;
+            key: root.key;
+            game: root.front.game;
+            rest: Here.rest;
+            keys: root.lit == "hub";
+            held: root.repeating;
+            pushed: root.push;
+        }
+        board := Board { width: root.width; height: root.height; there: Here.rest && root.what == "welcome" && !handing.running; keys: Here.place == "hub"; lit: root.lit == "hub"; pushed: root.push; }
+        shelf := Shelf { width: root.width; height: root.height; there: Here.rest && root.what == "shelf" && !handing.running; keys: root.lit == "hub"; pushed: root.push; }
+        door := Door { y: -root.push * Look.u; width: root.width; height: root.height; there: Here.rest && root.what == "door" && !handing.running; keys: root.lit == "hub"; item: root.what == "door" ? root.front : root.kept; }
+    }
+    Rectangle {
+        width: root.width;
+        height: root.height;
+        visible: !hub.over;
+        TopBar {
+            x: 0px;
+            y: -root.push * Look.u;
+            width: root.width;
+            height: 126 * Look.u;
+            opacity: Math.clamp(1 - 3.4 * root.push / Here.lift, 0, 1);
+            visible: self.opacity > 0;
+            keys: root.lit == "top";
+            pressed(t) => { root.press-top(t); }
+        }
+        Row {
+            width: root.width;
+            height: root.height;
+            channel: root.here;
+            keys: root.lit == "row";
+            dir: root.side-of-step;
+            pushed: root.push;
+            // the small picture at the top left leads back to the row
+            pressed(i) => {
+                if (Here.place == "hub" && i == root.here.at) { Here.place = "row"; hub.reset(); Lco.sound("back"); }
+                else if (i == root.here.at) { Here.place = "row"; root.press-tile(); }
+                else { Here.place = "row"; root.step(i - root.here.at); }
+            }
+        }
+    }
+}

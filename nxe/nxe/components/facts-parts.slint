@@ -1,0 +1,318 @@
+// Part "game page": what the four layouts of a game's page are made of. What they show comes from GamePage and Library.selected (the app fills them), the film from Video.
+import { Library, Nav, Lco, Params, Video, Online, NewsItem, Field, GamePage } from "@lco/api.slint";
+import { Txt, TextName } from "text.slint";
+import { SlateFill } from "big.slint";
+import { Bar } from "bar.slint";
+import { Triangle } from "list.slint";
+import { Look, Behind } from "look.slint";
+
+// ---- words
+export component T inherits Txt { in property <float> px: 16; cap: root.px * Lco.px; cast: false; color: #e8f3f8; spacing: 0.02; width: self.text-width; }
+export component Dim inherits T { color: #a9b5bd; }
+export component Para inherits Txt { in property <float> px: 13.6; cap: root.px * Lco.px; pitch: root.px * 1.78 * Lco.px; color: #cad5dc; cast: false; wrap: word-wrap; }
+
+// ---- grounds
+/// the fill of a panel with a dark edge around it
+export component Pane inherits Rectangle {
+    Rectangle { x: -0.6 * Lco.px; y: -0.8 * Lco.px; width: parent.width + 1.2 * Lco.px; height: parent.height + 1.6 * Lco.px; border-radius: 5 * Lco.px; background: #00000070; }
+    SlateFill { x: 0px; y: 0px; width: 100%; height: 100%; }
+    @children
+}
+export component Well inherits Rectangle { background: #0b141b66; border-radius: 4 * Lco.px; border-width: 1px; border-color: #ffffff12; }
+export component Capsule inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: #14202a;
+    in property <brush> fill: #b4c7dc;
+    in property <float> px: 11;
+    height: root.px * 2.1 * Lco.px; width: t.text-width + root.px * 1.7 * Lco.px; border-radius: root.height / 2; background: root.fill;
+    Rectangle { x: 1px; y: 1px; width: parent.width - 2px; height: parent.height / 2; border-radius: self.height / 2; background: #ffffff38; }
+    t := Txt { x: (root.width - self.width) / 2; cap: root.px * Lco.px; baseline: root.height / 2 + self.cap / 2; text: root.text; color: root.ink; cast: false; spacing: 0.01; embolden: 0.012; width: self.text-width; }
+}
+export component Dot inherits Rectangle {
+    in property <color> c: #8fd419;
+    width: 9 * Lco.px; height: 9 * Lco.px; border-radius: self.width / 2; background: root.c;
+    Rectangle { x: -4 * Lco.px; y: -4 * Lco.px; width: 17 * Lco.px; height: self.width; border-radius: self.width / 2; background: root.c.with-alpha(0.2); }
+}
+/// A sign in the colour of what it says: the rating in the rating's own
+export component Badge inherits Capsule {
+    in property <Field> fact;
+    property <bool> tier: root.fact.kind == "tier";
+    text: root.fact.text.to-uppercase();
+    ink: root.tier ? (GamePage.tier == "gold" ? #2b1e00 : GamePage.tier == "bronze" ? #2a1404 : GamePage.tier == "borked" ? #ffffff : GamePage.tier == "silver" ? #1c2226 : #14202a)
+        : root.fact.verdict == "good" ? #173000 : root.fact.verdict == "ok" ? #2b1e00 : root.fact.verdict == "bad" ? #ffffff : #dfe8ed;
+    fill: root.tier ? (GamePage.tier == "gold" ? @linear-gradient(180deg, #ffd45e, #e8a91c) : GamePage.tier == "silver" ? @linear-gradient(180deg, #d3d8db, #9fa8ad)
+            : GamePage.tier == "bronze" ? @linear-gradient(180deg, #e0a06a, #b8703a) : GamePage.tier == "borked" ? @linear-gradient(180deg, #e0564a, #a82a22) : @linear-gradient(180deg, #d6e2ee, #a3b9cf))
+        : root.fact.verdict == "good" ? @linear-gradient(180deg, #b6dd5e, #86b92e) : root.fact.verdict == "ok" ? @linear-gradient(180deg, #ffd45e, #e8a91c)
+        : root.fact.verdict == "bad" ? @linear-gradient(180deg, #d2574c, #a13129) : #ffffff24;
+}
+/// NEW or HOT, on a piece of news
+export component Flag inherits Capsule {
+    in property <NewsItem> item;
+    visible: root.item.is-new || root.item.hot;
+    text: root.item.flag-text;
+    fill: root.item.hot ? #ff9a2e : #9fd531;
+    ink: root.item.hot ? #331600 : #173000;
+}
+/// the place on a key where a hand rests
+export component Key inherits Rectangle {
+    in property <string> text;
+    width: 30 * Lco.px; height: 18 * Lco.px; border-radius: 5 * Lco.px; background: @linear-gradient(180deg, #e3e7ea, #9aa4ab);
+    T { x: (parent.width - self.width) / 2; baseline: 13.4 * Lco.px; px: 9.4; color: #26313a; embolden: 0.02; text: root.text; }
+}
+
+// ---- pictures
+/// where the trailer plays, as the settings say
+export global Trailer {
+    out property <string> way: Params.text("trailer") == "auto" ? (Params.text("game-page") == "cinema" ? "background" : "window") : Params.text("trailer");
+    out property <bool> plays: Video.active && Video.ready && Online.game-key != "" && Video.game-key == Online.game-key;
+    out property <bool> window: root.way == "window" && root.plays;
+    out property <bool> behind: root.way == "background" && root.plays;
+}
+/// A picture that fills its frame in its own shape; what is too much is cut off around the point (cx, cy).
+export component Fill inherits Rectangle {
+    in property <image> source;
+    in property <float> cx: 0.5;
+    in property <float> cy: 0.5;
+    property <float> own: root.source.width > 0 && root.source.height > 0 ? root.source.width / root.source.height : 16 / 9;
+    property <float> frame: root.height > 0px ? root.width / root.height : 1;
+    clip: true;
+    Image {
+        width: root.frame > root.own ? root.width : root.height * root.own;
+        height: root.frame > root.own ? root.width / root.own : root.height;
+        x: (root.width - self.width) * root.cx; y: (root.height - self.height) * root.cy;
+        source: root.source; image-fit: fill;
+    }
+}
+/// The game's wide picture and, where `live`, its trailer over it.
+export component Film inherits Fill {
+    in property <bool> live: false;
+    property <bool> big: Library.selected.media.has-hero;
+    source: root.big ? Library.selected.media.hero : Library.selected.media.has-banner ? Library.selected.media.banner : Library.selected.game.tile;
+    if root.live : Fill { x: 0px; y: 0px; width: root.width; height: root.height; source: Video.frame; opacity: Video.fade; }
+}
+/// The picture of a piece of news; without one, the game's own.
+export component NewsFilm inherits Film {
+    in property <NewsItem> item;
+    if root.item.has-image : Fill { x: 0px; y: 0px; width: root.width; height: root.height; source: root.item.image; }
+}
+export component Shot inherits Rectangle {
+    in property <image> source;
+    in property <bool> has;
+    in property <bool> front;
+    callback clicked();
+    if root.front : Rectangle {
+        x: -5 * Lco.px; y: -5 * Lco.px; width: parent.width + 10 * Lco.px; height: parent.height + 10 * Lco.px; border-radius: 4 * Lco.px;
+        background: @linear-gradient(180deg, #b6e05a, #6fa81c);
+    }
+    Rectangle { background: @linear-gradient(180deg, #4a5866 0%, #36424e 100%); }
+    if root.has : Fill { x: 0px; y: 0px; width: root.width; height: root.height; source: root.source; }
+    TouchArea { clicked => { root.clicked(); } }
+}
+/// what is playing here is the trailer
+export component Muted inherits Rectangle {
+    visible: false;
+    width: t.text-width + 38 * Lco.px; height: 22 * Lco.px; border-radius: 11 * Lco.px; background: #000000a0;
+    Path { x: 11 * Lco.px; y: 6 * Lco.px; width: 9 * Lco.px; height: 10 * Lco.px; commands: "M 0 0 L 9 5 L 0 10 Z"; fill: #e8f3f8; }
+    t := T { x: 26 * Lco.px; baseline: 15.6 * Lco.px; px: 9.6; text: Lco.tr("Trailer"); }
+}
+/// The game's logo, or its name where it has none.
+export component Logo inherits Rectangle {
+    in property <bool> left: false;
+    property <image> art: Library.selected.media.logo;
+    property <bool> has: Library.selected.media.has-logo;
+    property <float> own: root.art.width > 0 && root.art.height > 0 ? root.art.width / root.art.height : 1;
+    property <length> w: Math.min(root.width, root.height * root.own);
+    if root.has : Image { width: root.w; height: root.w / root.own; x: root.left ? 0px : (root.width - self.width) / 2; y: root.height - self.height - (root.height - self.height) / 2; source: root.art; image-fit: fill; }
+    if !root.has : TextName {
+        x: 0px; baseline: root.height - 14 * Lco.px; width: root.width * (root.left ? 2 : 1); horizontal-alignment: root.left ? start : end; overflow: elide;
+        text: Library.selected.game.name; cap: 27 * Lco.px; shadow: #000000a0;
+    }
+}
+/// The cover; without one, the square picture.
+export component CoverArt inherits Rectangle {
+    property <bool> has: Library.selected.media.has-cover;
+    Rectangle { background: #11171d; }
+    Fill { x: 0px; y: 0px; width: root.width; height: root.height; source: root.has ? Library.selected.media.cover : Library.selected.game.tile; }
+}
+
+// ---- numbers
+component Mark inherits Rectangle {
+    in property <float> at;
+    in property <string> hours;
+    in property <string> name;
+    in property <float> px;
+    /// where its words stand
+    in property <length> words;
+    x: 0px; y: 0px; width: 0px; height: 0px;
+    Rectangle { x: root.at * 1px - 1 * Lco.px; y: 0px; width: 2 * Lco.px; height: 18 * Lco.px; background: #dfe9efb0; }
+    T { x: root.words - self.width / 2; baseline: (18 + root.px * 1.6) * Lco.px; px: root.px; text: root.hours; }
+    Dim { x: root.words - self.width / 2; baseline: (18 + root.px * 3.25) * Lco.px; px: root.px * 0.86; text: root.name; }
+}
+/// The time played against the times it takes to beat the game; only the known ones have a mark.
+export component Beat inherits Rectangle {
+    in property <float> px: 10.4;
+    out property <bool> any: GamePage.beat-main > 0 || GamePage.beat-extras > 0 || GamePage.beat-all > 0;
+    property <float> most: Math.max(0.1, GamePage.beat-main, GamePage.beat-extras, GamePage.beat-all, GamePage.played-hours) * 1.04;
+    pure function at(v: float) -> length { return root.width * Math.min(1, v / root.most); }
+    property <length> gap: root.px * 4.6 * Lco.px;
+    // the words stand under their marks, but not over each other: the last one first, the others give way to the left
+    property <length> edge: root.width - root.px * 1.6 * Lco.px;
+    property <length> wc: Math.min(root.edge, root.at(GamePage.beat-all));
+    property <length> wb: Math.min(GamePage.beat-all > 0 ? root.wc - root.gap : root.edge, Math.max(root.at(GamePage.beat-extras), root.px * 6 * Lco.px));
+    property <length> wa: Math.min(GamePage.beat-extras > 0 ? root.wb - root.gap : GamePage.beat-all > 0 ? root.wc - root.gap : root.edge, Math.max(root.at(GamePage.beat-main), root.px * 1.4 * Lco.px));
+    visible: root.any;
+    height: 18 * Lco.px;
+    Rectangle {
+        background: #040607; border-radius: root.height / 2; clip: true;
+        Rectangle { x: 1px; y: 1px; width: Math.max(0px, root.at(GamePage.played-hours) - 2px); height: parent.height - 2px; border-radius: self.height / 2; background: @linear-gradient(180deg, #4e7423 0%, #70a028 18%, #85bd29 34%, #9fd531 52%, #a6d543 100%); }
+    }
+    if GamePage.beat-main > 0 : Mark { at: root.at(GamePage.beat-main) / 1px; words: root.wa; px: root.px; hours: GamePage.beat-main-text; name: Lco.tr("Story"); }
+    if GamePage.beat-extras > 0 : Mark { at: root.at(GamePage.beat-extras) / 1px; words: root.wb; px: root.px; hours: GamePage.beat-extras-text; name: Lco.tr("Extras"); }
+    if GamePage.beat-all > 0 : Mark { at: root.at(GamePage.beat-all) / 1px; words: root.wc; px: root.px; hours: GamePage.beat-all-text; name: Lco.tr("All"); }
+}
+export component Stat inherits Rectangle {
+    in property <Field> fact;
+    width: Math.max(a.text-width + (root.fact.live ? 18 * Lco.px : 0px), Math.max(Math.min(v.text-width, 220 * Lco.px), Math.min(n.text-width, 220 * Lco.px)));
+    height: 60 * Lco.px;
+    a := Dim { x: 0px; baseline: 11 * Lco.px; px: 10.4; text: root.fact.label; }
+    if root.fact.live : Dot { x: a.text-width + 9 * Lco.px; y: 1.6 * Lco.px; }
+    v := T { x: 0px; baseline: 40 * Lco.px; px: 20; text: root.fact.text; width: Math.min(self.text-width, 220 * Lco.px); }
+    n := Dim { x: 0px; baseline: 59 * Lco.px; px: 10.4; text: root.fact.secondary; width: Math.min(self.text-width, 220 * Lco.px); }
+}
+export component Tile inherits Well {
+    in property <Field> fact;
+    Dim { x: 14 * Lco.px; baseline: 23 * Lco.px; px: 10.4; text: root.fact.label; width: Math.min(self.text-width, root.width - 24 * Lco.px); }
+    if root.fact.live : Dot { x: root.width - 24 * Lco.px; y: 14 * Lco.px; }
+    if root.fact.kind == "tier" : Badge { x: 14 * Lco.px; y: 30 * Lco.px; px: 11.4; fact: root.fact; }
+    if root.fact.kind != "tier" : T {
+        x: 14 * Lco.px; baseline: 50 * Lco.px; px: root.fact.text.character-count > 13 ? 14 : 18.5; text: root.fact.text; width: Math.min(self.text-width, root.width - 24 * Lco.px);
+    }
+    Dim { x: 14 * Lco.px; baseline: 69 * Lco.px; px: 10.4; text: root.fact.secondary; width: Math.min(self.text-width, root.width - 24 * Lco.px); }
+}
+/// One fact on a line: its name, what it is, and a word about that.
+export component Line inherits Rectangle {
+    in property <Field> fact;
+    in property <float> px: 13;
+    in property <length> at: 130 * Lco.px;
+    height: 1px;
+    Dim { x: 0px; baseline: 0px; px: root.px; text: root.fact.label; width: Math.min(self.text-width, root.at - 10 * Lco.px); }
+    v := T {
+        x: root.at; baseline: 0px; px: root.px; text: root.fact.text; width: Math.min(self.text-width, root.width - root.at);
+        color: root.fact.verdict == "good" ? #b6dd5e : root.fact.verdict == "ok" ? #ffd45e : root.fact.verdict == "bad" ? #ff8b7d : #e8f3f8;
+    }
+    if root.fact.secondary != "" && root.width - v.x - v.width > 40 * Lco.px : Dim { x: v.x + v.width + 9 * Lco.px; baseline: 0px; px: root.px * 0.86; text: root.fact.secondary; width: Math.min(self.text-width, root.width - self.x); }
+}
+
+// ---- what can be chosen
+export component Btn inherits TouchArea {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> off;
+    in property <bool> down;
+    in property <float> bar: 1;
+    width: t.text-width + 44 * Lco.px; height: 44 * Lco.px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    if !root.on : Rectangle { border-radius: 5 * Lco.px; background: #10191fb0; border-width: 1px; border-color: #ffffff22; }
+    if root.on : Bar { x: 0px; y: 0px; width: root.width; height: root.height; down: root.down; off: root.off; strength: root.bar; }
+    t := T { x: 22 * Lco.px; baseline: 28.6 * Lco.px; px: 14.6; text: root.text; color: root.on ? #e0f5d2 : root.off ? #7d8890 : #cbd6dc; }
+}
+export component Tab inherits TouchArea {
+    in property <string> name;
+    in property <bool> front;
+    in property <int> fresh;
+    width: word.text-width + (root.fresh > 0 ? 26 * Lco.px : 0px); height: 46 * Lco.px;
+    accessible-role: tab;
+    accessible-label: root.name;
+    accessible-item-selected: root.front;
+    word := T { x: 0px; baseline: 31 * Lco.px; px: 17; text: root.name; color: root.front ? #ffffff : #93a2ab; shadow: #00000090; }
+    if root.front : Rectangle { x: 0px; y: 41 * Lco.px; width: word.text-width; height: 3 * Lco.px; border-radius: 1.5 * Lco.px; background: #9fd531; }
+    if root.fresh > 0 : Capsule { x: word.text-width + 7 * Lco.px; y: 14 * Lco.px; px: 8.6; text: root.fresh; fill: #9fd531; ink: #173000; }
+}
+
+// ---- pages over the page
+/// A text that may be longer than its frame: write `line`.
+export component Scroll inherits Rectangle {
+    in property <string> text;
+    in property <float> px: 14;
+    in-out property <int> line: 0;
+    in property <bool> arrows: true;
+    property <int> seen: 0;
+    property <length> pitch: root.px * 1.78 * Lco.px;
+    property <int> fit: Math.max(1, Math.floor(root.height / root.pitch));
+    out property <int> page: Math.max(1, root.fit - 1);
+    out property <int> more: Math.max(0, Math.round(body.height / root.pitch) - root.fit);
+    changed line => {
+        if (root.line < 0) { root.line = 0; } else if (root.line > root.more) { root.line = root.more; }
+        if (root.line != root.seen) { root.seen = root.line; Lco.sound("list-click"); }
+    }
+    Rectangle {
+        x: -2 * Lco.px; y: 0px; width: root.width + 4 * Lco.px; height: root.fit * root.pitch; clip: true;
+        body := Para { x: 2 * Lco.px; baseline: root.px * 1.32 * Lco.px - Math.min(root.line, root.more) * root.pitch; width: root.width; px: root.px; overflow: clip; text: root.text; }
+    }
+    if root.arrows && root.line < root.more : Triangle { x: root.width - 19.5 * Lco.px; y: root.height + 5 * Lco.px; }
+    if root.arrows && root.line > 0 : Triangle { up: true; x: root.width - (root.line < root.more ? 48 : 19.5) * Lco.px; y: root.height + 5 * Lco.px; }
+}
+/// A piece of news, read on the page. It lies over everything; its ground dims the page.
+export component NewsReader inherits Rectangle {
+    in property <NewsItem> item;
+    in-out property <int> line: 0;
+    out property <int> page: words.page;
+    x: 0px; y: 0px;
+    Rectangle { x: 0px; y: -Look.oy; width: root.width; height: root.height + 2 * Look.oy; background: #04080bd0; TouchArea { } }
+    Pane {
+        x: 96 * Lco.px; y: 70 * Lco.px; width: 1088 * Lco.px; height: 532 * Lco.px;
+        NewsFilm { x: 24 * Lco.px; y: 24 * Lco.px; width: 400 * Lco.px; height: 225 * Lco.px; border-radius: 3 * Lco.px; item: root.item; }
+        Flag { x: 36 * Lco.px; y: 36 * Lco.px; px: 10.4; item: root.item; }
+        Para { x: 24 * Lco.px; baseline: 284 * Lco.px; px: 19; pitch: 32 * Lco.px; width: 400 * Lco.px; height: 160 * Lco.px; color: #eef6fa; text: root.item.title; overflow: elide; }
+        Dim { x: 24 * Lco.px; baseline: 502 * Lco.px; px: 12; text: root.item.byline; width: Math.min(self.text-width, 400 * Lco.px); }
+        words := Scroll { x: 456 * Lco.px; y: 18 * Lco.px; width: 604 * Lco.px; height: 480 * Lco.px; px: 14.4; text: root.item.text; line <=> root.line; }
+    }
+}
+/// A picture on the whole screen.
+export component ShotView inherits Rectangle {
+    in property <int> at;
+    in property <int> count;
+    callback closed();
+    callback turned(int);
+    x: 0px; y: 0px;
+    Rectangle {
+        x: 0px; y: -Look.oy; width: root.width; height: root.height + 2 * Look.oy; background: #000000;
+        if Online.has-shot : Image { width: parent.width; height: parent.height; source: Online.shot; image-fit: contain; }
+        TouchArea { clicked => { root.turned(1); } }
+    }
+    Rectangle {
+        x: root.width - 98 * Lco.px - self.width; y: 636 * Lco.px; width: t.text-width + 24 * Lco.px; height: 28 * Lco.px; border-radius: 14 * Lco.px; background: #000000a0;
+        t := T { x: 12 * Lco.px; baseline: 19 * Lco.px; px: 11.6; text: (root.at + 1) + " " + Lco.tr("of") + " " + root.count; }
+    }
+}
+
+// ---- behind a page
+/// What GamePicture does, with the picture that was looked up where the game has none of its own. It draws nothing itself.
+export component Backdrop inherits Rectangle {
+    in property <bool> here: true;
+    property <bool> has: Library.selected.media.has-hero;
+    property <image> art: Library.selected.media.hero;
+    width: 0px; height: 0px;
+    function tell() {
+        if (Nav.route == "game" || Nav.route == "details") {
+            if (root.here) { Behind.swap = 500ms; Behind.art = Library.selected.media.hero; Behind.on = root.has; }
+        } else if (Nav.route != "splash" || root.here) { Behind.on = false; }
+    }
+    init => { root.tell(); }
+    changed has => { root.tell(); }
+    changed art => { root.tell(); }
+    changed here => { root.tell(); }
+}
+/// The trailer on the whole screen under a page, and what darkens it. The page lies at y = Look.oy.
+export component Under inherits Rectangle {
+    in property <float> strength: 1;
+    in property <brush> shade;
+    in property <float> cx: 0.5;
+    in property <float> cy: 0.5;
+    x: 0px; y: -Look.oy; height: Look.h;
+    visible: root.strength > 0;
+    if Trailer.behind : Fill { x: 0px; y: 0px; width: root.width; height: root.height; cx: root.cx; cy: root.cy; source: Video.frame; opacity: Video.fade * root.strength; }
+    Rectangle { x: 0px; y: 0px; width: root.width; height: root.height; background: root.shade; opacity: root.strength; }
+}

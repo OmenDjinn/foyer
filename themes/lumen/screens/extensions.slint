@@ -1,0 +1,209 @@
+// The extensions: the list at the left, what the one in front is and may do at the right, and under it what can be done with it.
+import { Lco, Extensions, ExtensionInfo, Motion } from "@lco/api.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { RowList, Line } from "../components/list.slint";
+import { Here } from "../components/state.slint";
+import { Pill, Switch, Chip } from "../components/parts.slint";
+
+export component Screen inherits Sheet {
+    route: "extensions";
+    property <[ExtensionInfo]> items: Extensions.installed;
+    property <string> host-note: Extensions.host-note;
+    property <string> failed: Extensions.last-error;
+    property <int> count: root.items.length;
+    property <ExtensionInfo> now: root.items[list.current];
+    // the keys are on the buttons at the right
+    property <bool> buttons: false;
+    property <int> button: 0;
+    property <bool> can-settings: root.count > 0 && root.now.has-settings;
+    property <bool> can-remove: root.count > 0 && root.now.removable;
+    // the buttons: on or off, then settings and remove where there are such, then reload
+    property <int> at-settings: root.can-settings ? 1 : -1;
+    property <int> at-remove: !root.can-remove ? -1 : root.can-settings ? 2 : 1;
+    property <int> at-reload: 1 + (root.can-settings ? 1 : 0) + (root.can-remove ? 1 : 0);
+    zone: root.count == 0 ? "empty" : root.buttons ? "buttons"
+        : root.can-settings ? (root.can-remove ? "list" : "list-settings")
+        : root.can-remove ? "list-remove" : "list-switch";
+    own-shoulder: true;
+    own-back: root.buttons;
+    title: Lco.tr("Extensions");
+    nothing: root.count == 0 ? Extensions.empty-text : "";
+    nothing-sign: "extensions";
+
+    // the host's own word about how it stands: off, recovered, read-only, or what just failed
+    property <string> notice: root.count == 0 ? "" : root.failed != "" ? root.failed : root.host-note;
+    if root.notice != "" : Rectangle {
+        x: Look.ox + 184 * Look.u;
+        y: Look.oy + 144 * Look.u;
+        width: 1560 * Look.u;
+        height: 36 * Look.u;
+        Icon { y: (parent.height - self.height) / 2; x: 0px; name: "warning"; size: 28; ink: root.failed != "" ? Look.danger : Look.warn; }
+        T { x: 42 * Look.u; width: parent.width - self.x; height: parent.height; text: root.notice; size: 24; color: root.failed != "" ? Look.danger : Look.warn; }
+    }
+
+    list := RowList {
+        x: Look.ox + 160 * Look.u;
+        y: Look.oy + 188 * Look.u;
+        width: 560 * Look.u;
+        height: 784 * Look.u;
+        count: root.count;
+        visible: root.count > 0;
+        on: !root.buttons;
+        rest: root.buttons;
+        line(i) => {
+            let e = root.items[i];
+            return { text: e.name, under: e.second-line != "" ? e.second-line : e.state-text, kind: "switch", on: e.enabled };
+        }
+        moved => { root.buttons = false; }
+        chosen => { root.buttons = false; root.toggle(); }
+        options => { root.drop(); }
+    }
+
+    if root.count > 0 : Rectangle {
+        x: Look.ox + 780 * Look.u;
+        y: Look.oy + 196 * Look.u;
+        width: 968 * Look.u;
+        height: 670 * Look.u;
+        clip: true;
+        VerticalLayout {
+            x: 0px; y: 0px;
+            width: parent.width;
+            height: self.preferred-height;
+            alignment: start;
+            spacing: 14 * Look.u;
+            Lines { text: root.now.name; size: 45; max-height: 130 * Look.u; overflow: elide; }
+            T {
+                height: 34 * Look.u;
+                text: (root.now.version != "" ? Lco.tr("Version") + " " + root.now.version : "")
+                    + (root.now.version != "" && root.now.author != "" ? "  ·  " : "")
+                    + root.now.author
+                    + (root.now.bundled ? (root.now.version != "" || root.now.author != "" ? "  ·  " : "") + Lco.tr("Comes with the app") : "");
+                size: 24;
+                color: Look.ink-3;
+            }
+            HorizontalLayout {
+                height: 40 * Look.u;
+                alignment: start;
+                spacing: 16 * Look.u;
+                VerticalLayout {
+                    alignment: center;
+                    Chip {
+                        text: root.now.state-text;
+                        plate: root.now.state == "crashed" || root.now.state == "error" || root.now.state == "incompatible" ? Look.danger
+                            : root.now.state == "needs-consent" ? Look.warn
+                            : root.now.enabled ? Look.ink : #ffffff33;
+                        ink: root.now.enabled || root.now.state == "crashed" || root.now.state == "error" || root.now.state == "incompatible" || root.now.state == "needs-consent" ? Look.dark : Look.ink;
+                    }
+                }
+                if root.now.attention != "" : T { text: root.now.attention; size: 26; color: Look.warn; width: Math.min(self.preferred-width, 640 * Look.u); }
+            }
+            if root.now.error != "" : Lines { text: root.now.error; size: 26; color: Look.danger; max-height: 108 * Look.u; overflow: elide; }
+            if root.now.summary != "" : Lines { text: root.now.summary; size: 26; color: Look.ink; max-height: 144 * Look.u; overflow: elide; }
+            if root.now.permissions.length > 0 : T { height: 44 * Look.u; vertical-alignment: bottom; text: Lco.tr("It may:"); size: 26; bold: 500; color: Look.ink-2; }
+            for p[i] in root.now.permissions : HorizontalLayout {
+                height: 34 * Look.u;
+                spacing: 14 * Look.u;
+                alignment: start;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 10 * Look.u; height: 10 * Look.u; border-radius: 5 * Look.u; background: p.level == "high" ? Look.danger : p.level == "medium" ? Look.warn : Look.ink-3; }
+                }
+                T { text: p.label; size: 24; color: Look.ink-2; width: Math.min(self.preferred-width, 930 * Look.u); }
+            }
+        }
+    }
+
+    if root.count > 0 : HorizontalLayout {
+        x: Look.ox + 780 * Look.u;
+        y: Look.oy + 890 * Look.u;
+        width: self.preferred-width;
+        height: 72 * Look.u;
+        spacing: (Look.fs > 1.15 ? 16 : 20) * Look.u;
+        Pill {
+            least: 200;
+            size: Look.fs > 1.15 ? 26 : 30;
+            text: root.now.enabled ? Lco.tr("Turn off") : Lco.tr("Turn on");
+            on: root.buttons && root.button == 0;
+            came => { root.buttons = true; root.button = 0; }
+            pressed => { root.buttons = true; root.button = 0; root.act(); }
+        }
+        if root.can-settings : Pill {
+            least: 200;
+            size: Look.fs > 1.15 ? 26 : 30;
+            text: Lco.tr("Settings");
+            on: root.buttons && root.button == root.at-settings;
+            came => { root.buttons = true; root.button = root.at-settings; }
+            pressed => { root.buttons = true; root.button = root.at-settings; root.act(); }
+        }
+        if root.can-remove : Pill {
+            least: 200;
+            size: Look.fs > 1.15 ? 26 : 30;
+            text: Lco.tr("Remove");
+            danger: true;
+            on: root.buttons && root.button == root.at-remove;
+            came => { root.buttons = true; root.button = root.at-remove; }
+            pressed => { root.buttons = true; root.button = root.at-remove; root.act(); }
+        }
+        Pill {
+            least: 200;
+            size: Look.fs > 1.15 ? 26 : 30;
+            text: Lco.tr("Reload");
+            on: root.buttons && root.button == root.at-reload;
+            came => { root.buttons = true; root.button = root.at-reload; }
+            pressed => { root.buttons = true; root.button = root.at-reload; root.act(); }
+        }
+    }
+
+    // (one more or one less may have come before it meanwhile)
+    pure function was-at(i: int) -> bool { return Here.extension != "" && i >= 0 && i < root.count && root.items[i].id == Here.extension; }
+    init => {
+        let i = Here.extension-at;
+        if (root.was-at(i)) { list.jump(i); } else if (root.was-at(i + 1)) { list.jump(i + 1); } else if (root.was-at(i - 1)) { list.jump(i - 1); }
+        Here.extension = "";
+    }
+    function settings() { Here.extension = root.now.id; Here.extension-at = list.current; Extensions.open-settings(root.now.id); }
+    function toggle() { if (root.count > 0) { Extensions.set-enabled(root.now.id, !root.now.enabled); } else { root.bump(); } }
+    function drop() { if (root.can-remove) { Extensions.remove(root.now.id); } else { root.bump(); } }
+    function act() {
+        if (!root.buttons) { root.toggle(); }
+        else if (root.button == 0) { root.toggle(); }
+        else if (root.button == root.at-settings) { root.settings(); }
+        else if (root.button == root.at-remove) { root.drop(); }
+        else { root.reload(); }
+    }
+    // nothing on the page may change when the folder is read again: the sound says that the key was heard
+    function reload() { Lco.sound("accept"); Extensions.reload(); }
+    function bump() { if (!root.repeating) { Lco.sound("bump"); } }
+    up => {
+        if (root.buttons) { root.buttons = false; Lco.sound("move"); }
+        else { list.step(-1, root.repeating); }
+    }
+    down => {
+        if (root.buttons) { root.bump(); }
+        else { list.step(1, root.repeating); }
+    }
+    left => {
+        if (!root.buttons) { root.bump(); }
+        else if (root.button == 0) { root.buttons = false; Lco.sound("move"); }
+        else { root.button -= 1; Lco.sound("move"); }
+    }
+    right => {
+        if (root.count == 0) { root.bump(); return; }
+        if (!root.buttons) { root.buttons = true; root.button = 0; Lco.sound("move"); }
+        else if (root.button < root.at-reload) { root.button += 1; Lco.sound("move"); }
+        else { root.bump(); }
+    }
+    back => { root.buttons = false; Lco.sound("back"); }
+    wheel(d) => { root.buttons = false; list.step(d, true); }
+    shoulder(d) => { root.buttons = false; list.page(d); }
+    trigger(d) => { root.buttons = false; list.end(d > 0); }
+    activate => { root.act(); }
+    secondary => { if (root.can-settings) { root.settings(); } else { root.bump(); } }
+    // the app asks before it removes anything
+    options => { root.drop(); }
+    view => { root.reload(); }
+    changed count => { if (root.count == 0) { root.buttons = false; } }
+}

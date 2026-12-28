@@ -1,0 +1,101 @@
+// The parts the Shaders page and a game's own page (shaders-game.slint) share: the wide panel, a cover tile, the state dot, a section
+// head, a chip, a figure card, a switch row and a finished job. Moved here from shaders.slint as they were (1.28); every word comes from the host.
+import { Lco, Motion, ShaderCard, ShaderSwitch, ShaderJob } from "@lco/api.slint";
+import { SlateFill } from "../components/big.slint";
+import { TextSlateHead, TextSecond, TextSection, TextRow } from "../components/text.slint";
+import { Look } from "../components/look.slint";
+
+/// the wide panel of this page: 1088 x 496 at (96, 106); what lies in it is in the page's own coordinates, as in the BigPanel
+export component WidePanel inherits Rectangle {
+    in property <float> strength: 1;
+    x: Look.ox + 96 * Lco.px; y: 106 * Lco.px; width: 1088 * Lco.px; height: 496 * Lco.px;
+    visible: root.strength > 0; opacity: root.strength;
+    Rectangle { x: -0.4 * Lco.px; y: -0.7 * Lco.px; width: parent.width + 0.7 * Lco.px; height: parent.height + 1.3 * Lco.px; border-radius: 4 * Lco.px; background: #00000044; }
+    SlateFill {
+        x: 0.7 * Lco.px; y: 0.7 * Lco.px; width: parent.width - 1.3 * Lco.px; height: parent.height - 0.7 * Lco.px;
+        reflection-height: 44 * Lco.px; reflection-offset: 1.4 * Lco.px; reflection-opacity: 0.19;
+    }
+    Rectangle { x: -96 * Lco.px; y: -106 * Lco.px; width: 1280 * Lco.px; height: 720 * Lco.px; @children }
+}
+
+/// a game's picture, or a dark ramp with its initial
+export component Tile inherits Rectangle {
+    in property <image> art;
+    in property <bool> has-art;
+    in property <string> initial;
+    in property <bool> generated;
+    in property <bool> dim;
+    background: @linear-gradient(135deg, #46606d 0%, #222d35 100%);
+    border-radius: 3 * Lco.px;
+    clip: true;
+    if root.has-art : Image { width: parent.width; height: parent.height; source: root.art; image-fit: cover; opacity: root.dim ? 0.45 : 1; }
+    if !root.has-art || root.generated : TextSlateHead {
+        x: 0px; baseline: root.height * 0.68; cap: root.height * 0.4; width: parent.width; horizontal-alignment: center; text: root.initial; color: #ffffffcc; cast: false;
+    }
+}
+
+/// the dot at the lower right of a cover: 9 px with a 2 px ring
+export component Dot inherits Rectangle {
+    in property <string> state;
+    width: 13 * Lco.px; height: 13 * Lco.px; border-radius: 6.5 * Lco.px;
+    visible: root.state != "";
+    background: root.state == "warm" ? #8cc63a : root.state == "record" ? #e86a5a : root.state == "blocked" ? #6f7a82 : root.state == "first" ? #f2a33a : #24313c;
+    border-width: 2 * Lco.px;
+    border-color: root.state == "warm" || root.state == "record" ? #24313c : root.state == "blocked" ? #3a454d : root.state == "first" ? #24313c : #c9d3d9;
+}
+
+/// a section's head in a list: green capitals with the count at the right and a rule under it
+export component Head inherits Rectangle {
+    in property <string> text;
+    in property <string> count;
+    height: 28 * Lco.px;
+    Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #8cc63a99; }
+    TextSection { x: 10 * Lco.px; baseline: 21 * Lco.px; cap: 9.1 * Lco.px; spacing: 0.115; color: #a6d867; text: root.text.to-uppercase(); width: Math.min(self.text-width, root.width - 60 * Lco.px); }
+    TextSecond { x: root.width - 10 * Lco.px - self.width; baseline: 21 * Lco.px; cap: 9.1 * Lco.px; spacing: 0; color: #8b98a0; text: root.count; width: Math.min(self.text-width, 90 * Lco.px); }
+}
+
+/// a small tag; warm ones are outlined in amber
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> warn;
+    out property <length> w: label.text-width + 22 * Lco.px;
+    width: root.w; height: 25 * Lco.px; border-radius: 3 * Lco.px;
+    background: root.warn ? transparent : #ffffff1a;
+    border-width: root.warn ? 1 * Lco.px : 0px; border-color: #f2a33a;
+    label := TextSecond {
+        x: 10 * Lco.px; baseline: 17.4 * Lco.px; cap: 9.8 * Lco.px; spacing: 0.02; text: root.text; color: root.warn ? #ffc87a : #c3ced5; width: self.text-width;
+    }
+}
+
+/// a figure card: its label, a big value, a small note
+export component Figure inherits Rectangle {
+    in property <ShaderCard> c;
+    in property <length> value-cap: 19.6 * Lco.px;
+    border-radius: 3 * Lco.px; background: #121e288c;
+    TextSecond { x: 14 * Lco.px; baseline: 24 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: root.c.label; color: #b9c4cb; width: root.width - 24 * Lco.px; overflow: elide; }
+    TextRow { x: 14 * Lco.px; baseline: 56 * Lco.px; cap: root.value-cap; spacing: 0.01; text: root.c.value; color: #ffffff; width: root.width - 24 * Lco.px; overflow: elide; }
+    TextSecond { x: 14 * Lco.px; baseline: 75 * Lco.px; cap: 9.1 * Lco.px; spacing: 0.02; text: root.c.note; color: #9fabb3; width: root.width - 24 * Lco.px; overflow: elide; }
+}
+
+/// a row of the pane that A changes: its name at the left, its value at the right, a rule under it; green bar when it has the keys
+export component SwitchRow inherits Rectangle {
+    in property <ShaderSwitch> s;
+    in property <bool> lit;
+    height: 40 * Lco.px;
+    if root.lit : Rectangle { x: -4 * Lco.px; width: parent.width + 8 * Lco.px; height: parent.height - 2 * Lco.px; border-radius: 3 * Lco.px; background: @linear-gradient(180deg, #8cc63ae0 0%, #4f8f0ce0 100%); }
+    TextRow { x: 12 * Lco.px; baseline: 26.6 * Lco.px; cap: 13.3 * Lco.px; spacing: 0.02; text: root.s.label; color: root.lit ? #ffffff : (root.s.enabled ? #b1bbc2 : #7f8b94); shadow: transparent; width: Math.min(self.text-width, 300 * Lco.px); }
+    value := TextRow { x: parent.width - 12 * Lco.px - self.width; baseline: 26.6 * Lco.px; cap: 13.3 * Lco.px; spacing: 0.02; text: root.s.value; color: root.lit ? #ffffff : #a0acb2; shadow: transparent; width: Math.min(self.text-width, parent.width - 330 * Lco.px); horizontal-alignment: right; overflow: elide; }
+    Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #ffffff1f; }
+}
+
+/// a finished job: a check mark (or the sign of an error), its cover, its name and a word at the right
+export component Job inherits Rectangle {
+    in property <ShaderJob> j;
+    height: 46 * Lco.px;
+    if root.j.state != "failed" : Image { x: 8 * Lco.px; y: 15 * Lco.px; width: 16 * Lco.px; height: 16 * Lco.px; source: Lco.icon("check"); colorize: #8cc63a; }
+    if root.j.state == "failed" : Image { x: 8 * Lco.px; y: 15 * Lco.px; width: 16 * Lco.px; height: 16 * Lco.px; source: @image-url("../assets/signs/dialog-error.svg"); }
+    Tile { x: 36 * Lco.px; y: 5 * Lco.px; width: 36 * Lco.px; height: 36 * Lco.px; art: root.j.art; has-art: root.j.has-art; initial: root.j.initial; generated: root.j.tile-generated; }
+    side := TextSecond { x: parent.width - 8 * Lco.px - self.width; baseline: 28 * Lco.px; cap: 9.8 * Lco.px; spacing: 0.02; text: root.j.side-text; color: #8f9ca4; width: Math.min(self.text-width, 150 * Lco.px); }
+    TextRow { x: 84 * Lco.px; baseline: 29.3 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; text: root.j.name; color: #b1bbc2; shadow: transparent; width: Math.max(1px, side.x - 96 * Lco.px); overflow: elide; }
+    Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #ffffff1a; }
+}

@@ -1,0 +1,44 @@
+// Golden theme for the members theme API 1.13 added (the global Modes and GraphicsMode: the graphics modes of a game). Like _golden-api110 it is not a design:
+// the part below the marker is generated and reads every member added after 1.12, so a later 1.x edit that drops or
+// retypes one of them stops this theme from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { GraphicsMode as T_GraphicsMode, Modes as G_Modes } from "@lco/api.slint";
+component GoldenMembers113 inherits Rectangle {
+    property <T_GraphicsMode> s-GraphicsMode;
+    property <string> f0: s-GraphicsMode.id;
+    property <string> f1: s-GraphicsMode.name;
+    property <bool> f2: s-GraphicsMode.on-now;
+    property <bool> f3: s-GraphicsMode.last-used;
+    property <string> f4: s-GraphicsMode.when-text;
+    property <bool> p5: G_Modes.available;
+    property <string> p6: G_Modes.game-key;
+    property <string> p7: G_Modes.state;
+    property <string> p8: G_Modes.message;
+    property <[T_GraphicsMode]> p9: G_Modes.modes;
+    property <string> p10: G_Modes.suggested-name;
+    property <bool> p11: G_Modes.can-put-back;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Modes.look("");
+        G_Modes.use("", "");
+        G_Modes.save("", "");
+        G_Modes.remove("", "");
+        G_Modes.put-back("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api113";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers113 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

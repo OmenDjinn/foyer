@@ -1,0 +1,830 @@
+{
+  "controllers": {
+    "controllers": [],
+    "main": [
+      "nav.home",
+      "nav.profile",
+      "nav.layout",
+      "nav.controller-order",
+      "nav.controller-settings",
+      "nav.settings"
+    ],
+    "overlay": false,
+    "player": [
+      "nav.home",
+      "quick",
+      "nav.profile"
+    ],
+    "power": [],
+    "system": [
+      "nav.settings"
+    ]
+  },
+  "empty": {
+    "controllers": [],
+    "main": [],
+    "overlay": false,
+    "player": [],
+    "power": [],
+    "system": []
+  },
+  "empty-overlay": {
+    "controllers": [],
+    "main": [],
+    "overlay": true,
+    "player": [],
+    "power": [],
+    "system": []
+  },
+  "full": {
+    "controllers": [],
+    "main": [
+      "nav.home",
+      "nav.search",
+      "nav.profile",
+      "nav.library",
+      "nav.figures",
+      "nav.themes",
+      "nav.power",
+      "nav.controller-order",
+      "nav.controller-settings",
+      "nav.layout",
+      "nav.settings",
+      "nav.extensions"
+    ],
+    "overlay": false,
+    "player": [
+      "nav.home",
+      "quick",
+      "nav.search",
+      "nav.profile"
+    ],
+    "power": [
+      [
+        "power.sleep",
+        false
+      ],
+      [
+        "power.restart",
+        false
+      ],
+      [
+        "power.shutdown",
+        false
+      ],
+      [
+        "power.quit",
+        true
+      ]
+    ],
+    "system": [
+      "nav.settings",
+      "nav.extensions",
+      "power.sleep",
+      "power.restart",
+      "power.shutdown",
+      "power.quit"
+    ]
+  },
+  "full-overlay": {
+    "controllers": [],
+    "main": [
+      "nav.home",
+      "nav.search",
+      "nav.profile",
+      "nav.library",
+      "nav.figures",
+      "nav.themes",
+      "nav.power",
+      "nav.controller-order",
+      "nav.controller-settings",
+      "nav.layout",
+      "nav.settings",
+      "nav.extensions"
+    ],
+    "overlay": true,
+    "player": [
+      "nav.home",
+      "nav.search",
+      "nav.profile"
+    ],
+    "power": [
+      [
+        "power.sleep",
+        false
+      ],
+      [
+        "power.restart",
+        false
+      ],
+      [
+        "power.shutdown",
+        false
+      ],
+      [
+        "power.quit",
+        true
+      ]
+    ],
+    "system": [
+      "nav.settings",
+      "nav.extensions",
+      "power.sleep",
+      "power.restart",
+      "power.shutdown"
+    ]
+  },
+  "home-after-cap": {
+    "controllers": [],
+    "main": [
+      "nav.row0",
+      "nav.row1",
+      "nav.row2",
+      "nav.row3",
+      "nav.row4",
+      "nav.row5",
+      "nav.row6",
+      "nav.row7",
+      "nav.row8",
+      "nav.row9",
+      "nav.row10",
+      "nav.row11",
+      "nav.row12",
+      "nav.row13",
+      "nav.row14",
+      "nav.row15",
+      "nav.row16",
+      "nav.row17",
+      "nav.row18",
+      "nav.row19",
+      "nav.row20",
+      "nav.row21",
+      "nav.row22",
+      "nav.row23",
+      "nav.home",
+      "nav.settings"
+    ],
+    "overlay": false,
+    "player": [
+      "nav.row0",
+      "nav.row1",
+      "nav.row2",
+      "nav.row3",
+      "nav.row4",
+      "nav.row5",
+      "nav.row6",
+      "nav.row7",
+      "nav.row8",
+      "nav.row9",
+      "nav.row10",
+      "nav.row11",
+      "nav.row12",
+      "nav.row13",
+      "nav.row14",
+      "nav.row15",
+      "nav.row16",
+      "nav.row17",
+      "nav.row18",
+      "nav.row19",
+      "nav.row20",
+      "nav.row21",
+      "nav.row22"
+    ],
+    "power": [],
+    "system": []
+  },
+  "home-at-cap": {
+    "controllers": [],
+    "main": [
+      "nav.row0",
+      "nav.row1",
+      "nav.row2",
+      "nav.row3",
+      "nav.row4",
+      "nav.row5",
+      "nav.row6",
+      "nav.row7",
+      "nav.row8",
+      "nav.row9",
+      "nav.row10",
+      "nav.row11",
+      "nav.row12",
+      "nav.row13",
+      "nav.row14",
+      "nav.row15",
+      "nav.row16",
+      "nav.row17",
+      "nav.row18",
+      "nav.row19",
+      "nav.row20",
+      "nav.home",
+      "nav.row21",
+      "nav.row22",
+      "nav.settings"
+    ],
+    "overlay": false,
+    "player": [
+      "nav.row0",
+      "nav.row1",
+      "nav.row2",
+      "nav.row3",
+      "nav.row4",
+      "nav.row5",
+      "nav.row6",
+      "nav.row7",
+      "nav.row8",
+      "nav.row9",
+      "nav.row10",
+      "nav.row11",
+      "nav.row12",
+      "nav.row13",
+      "nav.row14",
+      "nav.row15",
+      "nav.row16",
+      "nav.row17",
+      "nav.row18",
+      "nav.row19",
+      "nav.row20",
+      "nav.home",
+      "quick"
+    ],
+    "power": [],
+    "system": []
+  },
+  "home-dropped": {
+    "controllers": [],
+    "main": [
+      "nav.row0",
+      "nav.row1",
+      "nav.row2",
+      "nav.row3",
+      "nav.row4",
+      "nav.row5",
+      "nav.row6",
+      "nav.row7",
+      "nav.row8",
+      "nav.row9",
+      "nav.row10",
+      "nav.row11",
+      "nav.row12",
+      "nav.row13",
+      "nav.row14",
+      "nav.row15",
+      "nav.row16",
+      "nav.row17",
+      "nav.row18",
+      "nav.row19",
+      "nav.row20",
+      "nav.row21",
+      "nav.row22",
+      "nav.home"
+    ],
+    "overlay": false,
+    "player": [
+      "nav.row0",
+      "nav.row1",
+      "nav.row2",
+      "nav.row3",
+      "nav.row4",
+      "nav.row5",
+      "nav.row6",
+      "nav.row7",
+      "nav.row8",
+      "nav.row9",
+      "nav.row10",
+      "nav.row11",
+      "nav.row12",
+      "nav.row13",
+      "nav.row14",
+      "nav.row15",
+      "nav.row16",
+      "nav.row17",
+      "nav.row18",
+      "nav.row19",
+      "nav.row20",
+      "nav.row21",
+      "nav.row22",
+      "quick"
+    ],
+    "power": [],
+    "system": []
+  },
+  "home-only": {
+    "controllers": [],
+    "main": [
+      "nav.home"
+    ],
+    "overlay": false,
+    "player": [
+      "nav.home",
+      "quick"
+    ],
+    "power": [],
+    "system": []
+  },
+  "home-only-overlay": {
+    "controllers": [],
+    "main": [
+      "nav.home"
+    ],
+    "overlay": true,
+    "player": [
+      "nav.home"
+    ],
+    "power": [],
+    "system": []
+  },
+  "quit-0": {
+    "controllers": [],
+    "main": [
+      "nav.home",
+      "nav.settings"
+    ],
+    "overlay": true,
+    "player": [
+      "nav.home"
+    ],
+    "power": [
+      [
+        "power.p0",
+        true
+      ],
+      [
+        "power.p1",
+        false
+      ],
+      [
+        "power.p2",
+        false
+      ],
+      [
+        "power.p3",
+        false
+      ],
+      [
+        "power.p4",
+        false
+      ],
+      [
+        "power.p5",
+        false
+      ],
+      [
+        "power.p6",
+        false
+      ],
+      [
+        "power.p7",
+        false
+      ],
+      [
+        "power.p8",
+        false
+      ],
+      [
+        "power.p9",
+        false
+      ]
+    ],
+    "system": [
+      "nav.settings",
+      "power.p1",
+      "power.p2",
+      "power.p3",
+      "power.p4",
+      "power.p5",
+      "power.p6",
+      "power.p7",
+      "power.p8",
+      "power.p9"
+    ]
+  },
+  "quit-5": {
+    "controllers": [],
+    "main": [
+      "nav.home",
+      "nav.settings"
+    ],
+    "overlay": true,
+    "player": [
+      "nav.home"
+    ],
+    "power": [
+      [
+        "power.p0",
+        false
+      ],
+      [
+        "power.p1",
+        false
+      ],
+      [
+        "power.p2",
+        false
+      ],
+      [
+        "power.p3",
+        false
+      ],
+      [
+        "power.p4",
+        false
+      ],
+      [
+        "power.p5",
+        true
+      ],
+      [
+        "power.p6",
+        false
+      ],
+      [
+        "power.p7",
+        false
+      ],
+      [
+        "power.p8",
+        false
+      ],
+      [
+        "power.p9",
+        false
+      ]
+    ],
+    "system": [
+      "nav.settings",
+      "power.p0",
+      "power.p1",
+      "power.p2",
+      "power.p3",
+      "power.p4",
+      "power.p6",
+      "power.p7",
+      "power.p8",
+      "power.p9"
+    ]
+  },
+  "quit-5-console": {
+    "controllers": [],
+    "main": [
+      "nav.home",
+      "nav.settings"
+    ],
+    "overlay": false,
+    "player": [
+      "nav.home",
+      "quick"
+    ],
+    "power": [
+      [
+        "power.p0",
+        false
+      ],
+      [
+        "power.p1",
+        false
+      ],
+      [
+        "power.p2",
+        false
+      ],
+      [
+        "power.p3",
+        false
+      ],
+      [
+        "power.p4",
+        false
+      ],
+      [
+        "power.p5",
+        true
+      ],
+      [
+        "power.p6",
+        false
+      ],
+      [
+        "power.p7",
+        false
+      ],
+      [
+        "power.p8",
+        false
+      ],
+      [
+        "power.p9",
+        false
+      ]
+    ],
+    "system": [
+      "nav.settings",
+      "power.p0",
+      "power.p1",
+      "power.p2",
+      "power.p3",
+      "power.p4",
+      "power.p5",
+      "power.p6",
+      "power.p7",
+      "power.p8",
+      "power.p9"
+    ]
+  },
+  "quit-7": {
+    "controllers": [],
+    "main": [
+      "nav.home",
+      "nav.settings"
+    ],
+    "overlay": true,
+    "player": [
+      "nav.home"
+    ],
+    "power": [
+      [
+        "power.p0",
+        false
+      ],
+      [
+        "power.p1",
+        false
+      ],
+      [
+        "power.p2",
+        false
+      ],
+      [
+        "power.p3",
+        false
+      ],
+      [
+        "power.p4",
+        false
+      ],
+      [
+        "power.p5",
+        false
+      ],
+      [
+        "power.p6",
+        false
+      ],
+      [
+        "power.p7",
+        true
+      ],
+      [
+        "power.p8",
+        false
+      ],
+      [
+        "power.p9",
+        false
+      ]
+    ],
+    "system": [
+      "nav.settings",
+      "power.p0",
+      "power.p1",
+      "power.p2",
+      "power.p3",
+      "power.p4",
+      "power.p5",
+      "power.p6",
+      "power.p8",
+      "power.p9"
+    ]
+  },
+  "quit-9-not-scanned": {
+    "controllers": [],
+    "main": [
+      "nav.home",
+      "nav.settings"
+    ],
+    "overlay": true,
+    "player": [
+      "nav.home"
+    ],
+    "power": [
+      [
+        "power.p0",
+        false
+      ],
+      [
+        "power.p1",
+        false
+      ],
+      [
+        "power.p2",
+        false
+      ],
+      [
+        "power.p3",
+        false
+      ],
+      [
+        "power.p4",
+        false
+      ],
+      [
+        "power.p5",
+        false
+      ],
+      [
+        "power.p6",
+        false
+      ],
+      [
+        "power.p7",
+        false
+      ],
+      [
+        "power.p8",
+        false
+      ],
+      [
+        "power.p9",
+        true
+      ]
+    ],
+    "system": [
+      "nav.settings",
+      "power.p0",
+      "power.p1",
+      "power.p2",
+      "power.p3",
+      "power.p4",
+      "power.p5",
+      "power.p6",
+      "power.p7",
+      "power.p8",
+      "power.p9"
+    ]
+  },
+  "settings-extensions-power": {
+    "controllers": [],
+    "main": [
+      "nav.home",
+      "nav.settings",
+      "nav.extensions"
+    ],
+    "overlay": false,
+    "player": [
+      "nav.home",
+      "quick"
+    ],
+    "power": [
+      [
+        "power.sleep",
+        false
+      ],
+      [
+        "power.restart",
+        false
+      ],
+      [
+        "power.shutdown",
+        false
+      ],
+      [
+        "power.quit",
+        true
+      ]
+    ],
+    "system": [
+      "nav.settings",
+      "nav.extensions",
+      "power.sleep",
+      "power.restart",
+      "power.shutdown",
+      "power.quit"
+    ]
+  },
+  "thirty": {
+    "controllers": [],
+    "main": [
+      "nav.home",
+      "nav.row1",
+      "nav.row2",
+      "nav.row3",
+      "nav.row4",
+      "nav.row5",
+      "nav.row6",
+      "nav.row7",
+      "nav.row8",
+      "nav.row9",
+      "nav.row10",
+      "nav.row11",
+      "nav.row12",
+      "nav.row13",
+      "nav.row14",
+      "nav.row15",
+      "nav.row16",
+      "nav.row17",
+      "nav.row18",
+      "nav.row19",
+      "nav.row20",
+      "nav.row21",
+      "nav.row22",
+      "nav.row23",
+      "nav.row24",
+      "nav.row25",
+      "nav.row26",
+      "nav.row27",
+      "nav.row28",
+      "nav.row29"
+    ],
+    "overlay": false,
+    "player": [
+      "nav.home",
+      "quick",
+      "nav.row1",
+      "nav.row2",
+      "nav.row3",
+      "nav.row4",
+      "nav.row5",
+      "nav.row6",
+      "nav.row7",
+      "nav.row8",
+      "nav.row9",
+      "nav.row10",
+      "nav.row11",
+      "nav.row12",
+      "nav.row13",
+      "nav.row14",
+      "nav.row15",
+      "nav.row16",
+      "nav.row17",
+      "nav.row18",
+      "nav.row19",
+      "nav.row20",
+      "nav.row21"
+    ],
+    "power": [],
+    "system": []
+  },
+  "thirty-overlay": {
+    "controllers": [],
+    "main": [
+      "nav.home",
+      "nav.row1",
+      "nav.row2",
+      "nav.row3",
+      "nav.row4",
+      "nav.row5",
+      "nav.row6",
+      "nav.row7",
+      "nav.row8",
+      "nav.row9",
+      "nav.row10",
+      "nav.row11",
+      "nav.row12",
+      "nav.row13",
+      "nav.row14",
+      "nav.row15",
+      "nav.row16",
+      "nav.row17",
+      "nav.row18",
+      "nav.row19",
+      "nav.row20",
+      "nav.row21",
+      "nav.row22",
+      "nav.row23",
+      "nav.row24",
+      "nav.row25",
+      "nav.row26",
+      "nav.row27",
+      "nav.row28",
+      "nav.row29"
+    ],
+    "overlay": true,
+    "player": [
+      "nav.home",
+      "nav.row1",
+      "nav.row2",
+      "nav.row3",
+      "nav.row4",
+      "nav.row5",
+      "nav.row6",
+      "nav.row7",
+      "nav.row8",
+      "nav.row9",
+      "nav.row10",
+      "nav.row11",
+      "nav.row12",
+      "nav.row13",
+      "nav.row14",
+      "nav.row15",
+      "nav.row16",
+      "nav.row17",
+      "nav.row18",
+      "nav.row19",
+      "nav.row20",
+      "nav.row21",
+      "nav.row22"
+    ],
+    "power": [],
+    "system": []
+  }
+}

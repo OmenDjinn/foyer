@@ -1,0 +1,20 @@
+// A row goes back.
+import { Motion } from "@lco/api.slint";
+
+/// How strong and how bright the panel at the left of a row is. One that leaves is as DepthRow says; one that comes back (a step to the
+/// left) is stronger at the same place, 1 - 0.96 |n| ^ 1.1, and a little brighter (read off a console). Say which way the row goes when it starts:
+///     comes := Comes { moving: row.moving; }      row := DepthRow { moved(i) => { comes.turned(i < row.position); } }
+///     opacity: comes.strength(row.strength-of(i), n);      light: comes.light(row.dim-of(n), n);
+export component Comes {
+    in property <bool> moving;
+    property <bool> back: false;
+    property <float> part: root.back ? 1 : 0;
+    // turned round on the way: it goes over from one to the other, without a jump
+    animate part { duration: root.moving ? 100ms * Motion.scale : 0ms; }
+    changed moving => { if (!root.moving) { root.back = false; } }
+    public function turned(back: bool) { root.back = back; }
+    public pure function strength(leaving: float, n: float) -> float {
+        return n >= 0 || root.part <= 0 ? leaving : leaving + root.part * (Math.max(0, 1 - 0.96 * Math.pow(-n, 1.1)) * Math.min(1, 10 * (1 + n)) - leaving);
+    }
+    public pure function light(leaving: float, n: float) -> float { return n >= 0 || root.part <= 0 ? leaving : leaving + root.part * (1 + 0.64 * n - leaving); }
+}

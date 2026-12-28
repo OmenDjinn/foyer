@@ -1,0 +1,195 @@
+// Widget library, part 6 (theme API 1.2, phase 4), organizing screens: the rule editor list and its tree lookups.
+// The rules of widgets-core.slint hold: style in as `st`, data in as API structs, intent out as
+// callbacks; no widget reads or writes a contract global.
+
+import { RuleNode } from "api.slint";
+import { NavMath } from "nav.slint";
+import { WStyle, WDefaults, Focusable } from "widgets-core.slint";
+
+/// Two lookups over a rule tree, over the whole list without a loop (Slint has none): each node
+/// is a zero-high row whose width holds the answer, and a vertical layout is as wide as its widest
+/// row. `parent`: the last node before `before` whose depth is at most `depth` (-1 when none);
+/// `subtree-end`: the first node after `at` that is not deeper than it (`nodes.length` when none).
+component RuleScan inherits Rectangle {
+    in property <[RuleNode]> nodes;
+    in property <int> before;
+    in property <int> depth;
+    in property <int> at;
+    property <int> at-depth: root.at >= 0 && root.at < root.nodes.length ? root.nodes[root.at].depth : -1;
+    out property <int> parent: Math.round(pl.preferred-width / 1px) - 1;
+    out property <int> subtree-end: root.nodes.length - Math.round(sl.preferred-width / 1px);
+    width: 0px; height: 0px;
+    pl := VerticalLayout {
+        width: 0px; height: 0px;
+        for x[j] in root.nodes : Rectangle { width: j < root.before && x.depth <= root.depth ? (j + 1) * 1px : 0px; height: 0px; }
+    }
+    sl := VerticalLayout {
+        width: 0px; height: 0px;
+        for x[j] in root.nodes : Rectangle { width: root.at-depth >= 0 && j > root.at && x.depth <= root.at-depth ? (root.nodes.length - j) * 1px : 0px; height: 0px; }
+    }
+}
+
+
+/// The rule editor (spec 6.10): the rows Name, Sort and Limit, then the rule tree (`Rules.nodes`,
+/// flat, pre-order, indented by `depth`; nodes[0] is the root group), then Save. A on Name, Sort and
+/// Limit asks Rust for the entry (`set-name`, `edit-sort`, `edit-limit`); A on a group steps its mode
+/// (all, any, none, all), A on a leaf starts the field, operator, value chain (`pick-field`); A on
+/// Save saves when it can. Menu opens the row menu of a group or a leaf only (`menu(id)`). The rows
+/// are labelled "Row: name", "Row: sort", "Row: limit", "Row: <node id>" and "Row: save".
+/// LB and RB (PageUp, PageDown) call `page(-1)` and `page(1)`: 6.0 gives them no use here, and a
+/// look whose top level is `Nav.roots` changes the root with them (6.10 item 6).
+/// A deleted node leaves the focus on its parent group row (spec 6.0): the list remembers the node
+/// whose menu the user opened (Menu or a right-click); when the node count then drops by exactly
+/// that node's subtree (the node and everything under it) while the focus is still on its row, the
+/// focus goes to the last earlier node one level up. (Node ids are tree paths: the next sibling
+/// takes a deleted node's id, so the id cannot tell a deleted node.)
+export component RuleList inherits Rectangle {
+    in property <string> name;
+    in property <string> sort-text;
+    in property <int> limit;
+    in property <[RuleNode]> nodes;
+    in property <bool> can-save;
+    in property <string> error;
+    in-out property <int> current: 0;
+    in property <length> row-h: root.st.font * 3.2;
+    in property <length> indent: root.st.font * 1.6;
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: fs.has-focus;
+    property <int> n: root.nodes.length + 4;
+    out property <int> cur: NavMath.clamp-index(root.current, root.n);
+    /// "name" | "sort" | "limit" | "save" | the focused node's id
+    out property <string> cur-id: root.cur == 0 ? "name" : root.cur == 1 ? "sort" : root.cur == 2 ? "limit" : root.cur == root.n - 1 ? "save" : root.nodes[root.cur - 3].id;
+    callback set-name();
+    callback edit-sort();
+    callback edit-limit();
+    callback set-mode(string, string);
+    callback pick-field(string);
+    callback save();
+    callback menu(string);
+    callback cancelled();
+    callback guide();
+    /// LB (-1) or RB (+1)
+    callback page(int);
+    /// the focused row really changed by a key (Up, Down, Home, End): a theme plays
+    /// `Lco.sound("move")` from it. Not when the list opens or the app moves the focus, not for the
+    /// pointer, not at an end (6a gate, record M5-o3)
+    callback moved(int);
+    public function take-focus() { root.current = root.cur; fs.focus(); }
+    // the node whose menu the user opened (every delete starts there): its row, depth and subtree
+    // size, and the node count then. It is taken when the menu opens, while the tree is settled,
+    // and used once, by the next change of the count
+    property <int> f-row: -1;
+    property <int> f-depth: 0;
+    property <int> f-size: 0;
+    property <int> f-count: 0;
+    scan := RuleScan { nodes: root.nodes; before: root.f-row - 3; depth: root.f-depth - 1; at: root.cur - 3; }
+    function note() {
+        let on-node = root.cur >= 3 && root.cur < root.n - 1;
+        root.f-row = on-node ? root.cur : -1;
+        root.f-depth = on-node ? root.nodes[root.cur - 3].depth : 0;
+        root.f-size = on-node ? scan.subtree-end - (root.cur - 3) : 0;
+        root.f-count = root.nodes.length;
+    }
+    // that node and its subtree left the tree (the count dropped by exactly its size, the focus is
+    // still on its row): the focus goes to its parent group, which the rows above kept in place
+    changed n => {
+        if (root.f-row >= 3 && root.current == root.f-row && root.nodes.length == root.f-count - root.f-size && scan.parent >= 0) {
+            root.current = scan.parent + 3;
+        }
+        root.f-row = -1;
+    }
+    pure function next-mode(m: string) -> string { return m == "all" ? "any" : m == "any" ? "none" : "all"; }
+    pure function mode-text(m: string) -> string { return m == "any" ? "Any of:" : m == "none" ? "None of:" : "All of:"; }
+    function act-at(i: int) {
+        if (i == 0) { root.set-name(); }
+        else if (i == 1) { root.edit-sort(); }
+        else if (i == 2) { root.edit-limit(); }
+        else if (i == root.n - 1) { if (root.can-save) { root.save(); } }
+        else if (root.nodes[i - 3].kind == "group") { root.set-mode(root.nodes[i - 3].id, root.next-mode(root.nodes[i - 3].mode)); }
+        else { root.pick-field(root.nodes[i - 3].id); }
+    }
+    function menu-at(i: int) {
+        if (i >= 3 && i < root.n - 1) { root.menu(root.nodes[i - 3].id); }
+    }
+    clip: true;
+    fs := Focusable {
+        moved(dir) => {
+            let was = root.cur;
+            if (dir == "up") { root.current = Math.max(0, root.cur - 1); }
+            else if (dir == "down") { root.current = Math.min(root.n - 1, root.cur + 1); }
+            else if (dir == "home") { root.current = 0; }
+            else if (dir == "end") { root.current = root.n - 1; }
+            else if (dir == "page-up") { root.page(-1); }
+            else if (dir == "page-down") { root.page(1); }
+            if (root.cur != was) { root.moved(root.cur); }
+        }
+        activated => { root.act-at(root.cur); }
+        menu => { root.note(); root.menu-at(root.cur); }
+        cancelled => { root.cancelled(); }
+        guide => { root.guide(); }
+    }
+    Rectangle {
+        y: -NavMath.centered-scroll(root.cur, root.row-h, 0px, root.n, parent.height);
+        height: root.n * root.row-h;
+        animate y { duration: root.st.motion * 120ms; }
+        for k[i] in ["name", "sort", "limit"] : Rectangle {
+            y: i * root.row-h; height: root.row-h - root.st.font * 0.3;
+            accessible-role: list-item;
+            accessible-label: "Row: " + k;
+            border-radius: root.st.radius-button;
+            background: fs.has-focus && root.cur == i ? root.st.surface-raised : transparent;
+            border-width: fs.has-focus && root.cur == i ? 2px : 0px; border-color: root.st.accent;
+            HorizontalLayout {
+                padding-left: root.st.font; padding-right: root.st.font; spacing: root.st.font;
+                Text { text: i == 0 ? "Name" : i == 1 ? "Sort" : "Limit"; color: root.st.text-dim; font-size: root.st.font; font-weight: 700; vertical-alignment: center; width: root.st.font * 7; }
+                Text { text: i == 0 ? root.name : i == 1 ? root.sort-text : (root.limit <= 0 ? "No limit" : "" + root.limit); color: root.st.text; font-size: root.st.font * 1.05; font-weight: 700; vertical-alignment: center; overflow: elide; }
+            }
+            TouchArea { clicked => { root.current = i; fs.focus(); root.act-at(i); } }
+        }
+        for r[j] in root.nodes : Rectangle {
+            property <int> idx: j + 3;
+            property <bool> foc: fs.has-focus && root.cur == self.idx;
+            y: self.idx * root.row-h; height: root.row-h - root.st.font * 0.3;
+            accessible-role: list-item;
+            accessible-label: "Row: " + r.id;
+            border-radius: root.st.radius-button;
+            background: foc ? root.st.surface-raised : transparent;
+            border-width: foc ? 2px : 0px; border-color: r.error != "" ? root.st.danger : root.st.accent;
+            opacity: r.missing ? 0.5 : 1.0;
+            TouchArea {
+                clicked => { root.current = parent.idx; fs.focus(); root.act-at(parent.idx); }
+                pointer-event(e) => {
+                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { root.current = parent.idx; fs.focus(); root.note(); root.menu-at(parent.idx); }
+                }
+            }
+            VerticalLayout {
+                x: root.st.font + r.depth * root.indent; width: parent.width - self.x - root.st.font;
+                alignment: center;
+                Text {
+                    text: r.kind == "group" ? root.mode-text(r.mode) : (r.missing ? "Field not available (extension missing?)" : r.field-label + " " + r.op-label + (r.value-text != "" ? " " + r.value-text : ""));
+                    color: r.kind == "group" ? root.st.accent-2 : root.st.text;
+                    font-size: root.st.font * 1.05; font-weight: 700; overflow: elide;
+                }
+                if r.error != "" || r.warning != "" || r.hint != "" : Text {
+                    text: r.error != "" ? r.error : r.warning != "" ? r.warning : r.hint;
+                    color: r.error != "" ? root.st.danger : r.warning != "" ? root.st.warning : root.st.text-dim;
+                    font-size: Math.max(root.st.min-text, root.st.font * 0.8); overflow: elide;
+                }
+            }
+        }
+        Rectangle {
+            y: (root.n - 1) * root.row-h; height: root.row-h - root.st.font * 0.3;
+            accessible-role: button;
+            accessible-label: "Row: save";
+            border-radius: root.st.radius-button;
+            background: fs.has-focus && root.cur == root.n - 1 ? (root.can-save ? root.st.accent : root.st.surface-raised) : root.st.surface-pill;
+            opacity: root.can-save ? 1.0 : 0.55;
+            HorizontalLayout {
+                padding-left: root.st.font; padding-right: root.st.font; spacing: root.st.font;
+                Text { text: "Save"; color: fs.has-focus && root.cur == root.n - 1 && root.can-save ? root.st.text-on-accent : root.st.text; font-size: root.st.font * 1.05; font-weight: 800; vertical-alignment: center; }
+                if !root.can-save && root.error != "" : Text { text: root.error; color: root.st.danger; font-size: Math.max(root.st.min-text, root.st.font * 0.85); vertical-alignment: center; overflow: elide; }
+            }
+            TouchArea { clicked => { root.current = root.n - 1; fs.focus(); root.act-at(root.n - 1); } }
+        }
+    }
+}

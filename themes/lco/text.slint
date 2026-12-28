@@ -1,0 +1,57 @@
+// Widget library: text by what you measure (new in 1.9). Reads no contract global.
+
+/// Text that stands where you measured it in a picture: `cap` is the height of a capital letter and `baseline` the line the letters
+/// stand on, in the parent's coordinates. Both come out right with every font, the user's own too (a font-size does not).
+/// Several lines: `pitch` from one baseline to the next, and `width` with `wrap`.
+export component CapText {
+    in property <string> text;
+    in property <length> cap: 16px;
+    in property <length> baseline: 0px;
+    in property <length> pitch: 0px;
+    in property <brush> color: white;
+    in property <string> font-family;
+    in property <int> font-weight: 400;
+    /// space between letters as a part of the font size: 0.02 = 2 %
+    in property <float> tracking: 0;
+    /// a little heavier than the file's own weight, as a part of the font size: 0.008 makes Titillium Web Regular about a 480 to
+    /// 500. Use opaque colours with it (fade with `opacity`), and 0 for a font that the user dropped in
+    in property <float> embolden: 0;
+    /// for a renderer that cannot stroke text (the software one): a second copy of the text this far to the right, which makes the
+    /// stems about this much heavier; 0 = none
+    in property <length> fatten: 0px;
+    /// a second copy under the text, moved by shadow-x and shadow-y; transparent = none
+    in property <color> shadow: transparent;
+    in property <length> shadow-x: 1px;
+    in property <length> shadow-y: 1px;
+    in property <TextHorizontalAlignment> horizontal-alignment: start;
+    in property <TextOverflow> overflow: clip;
+    in property <TextWrap> wrap: no-wrap;
+    // a font file without a cap height (old ones) is taken as 0.715 of the size, about 2 % off
+    out property <length> font-size: Math.max(1px, root.cap / (probe.font-metrics.cap-height > 1px ? probe.font-metrics.cap-height / 100px : 0.715));
+    /// how wide the text is when nothing cuts it (also when `width` is smaller): `width: Math.min(self.text-width, 300px)` leaves no empty
+    /// box behind it, and a name can be put left of something
+    out property <length> text-width: t.preferred-width;
+    property <length> natural: Math.max(1px, t.font-metrics.ascent - t.font-metrics.descent);
+    property <float> factor: root.pitch > 0 ? root.pitch / root.natural : 1;
+    x: 0px;
+    y: root.baseline - t.font-metrics.ascent - (root.factor - 1) * root.natural / 2;
+    width: t.preferred-width;
+    height: t.preferred-height;
+    probe := Text { visible: false; width: 0px; height: 0px; font-size: 100px; font-family: root.font-family; font-weight: root.font-weight; }
+    if root.shadow.alpha > 0 : Text {
+        x: root.shadow-x; y: root.shadow-y; width: root.width; height: root.height; accessible-role: none;
+        text: root.text; color: root.shadow; font-size: root.font-size; font-family: root.font-family; font-weight: root.font-weight; letter-spacing: root.tracking * root.font-size;
+        line-height-factor: root.factor; horizontal-alignment: root.horizontal-alignment; overflow: root.overflow; wrap: root.wrap;
+    }
+    if root.fatten > 0 : Text {
+        x: root.fatten; y: 0px; width: root.width; height: root.height; accessible-role: none;
+        text: root.text; color: root.color; font-size: root.font-size; font-family: root.font-family; font-weight: root.font-weight; letter-spacing: root.tracking * root.font-size;
+        line-height-factor: root.factor; horizontal-alignment: root.horizontal-alignment; overflow: root.overflow; wrap: root.wrap;
+    }
+    t := Text {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        text: root.text; color: root.color; font-size: root.font-size; font-family: root.font-family; font-weight: root.font-weight; letter-spacing: root.tracking * root.font-size;
+        line-height-factor: root.factor; horizontal-alignment: root.horizontal-alignment; overflow: root.overflow; wrap: root.wrap;
+        stroke: root.embolden > 0 ? root.color : transparent; stroke-width: root.embolden * root.font-size; stroke-style: center;
+    }
+}

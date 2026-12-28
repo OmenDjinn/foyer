@@ -1,0 +1,96 @@
+// The sums of a grid: which cells can be seen, where each stands, where the cursor goes. The page draws the cells itself:
+//     cells := Cells { y: ..; height: ..; width: root.width; count: 120;
+//         for k in cells.slots : Rectangle { property <int> i: cells.base + k; x: cells.left-of(self.i); y: cells.top-of(self.i); .. }
+//     }
+// It lies over the whole width of the window, so that the light round a cell is not cut off; `left` is where the first column begins.
+import { Lco, Motion } from "@lco/api.slint";
+import { Look } from "look.slint";
+
+export component Cells inherits Rectangle {
+    in property <int> count;
+    in property <int> columns: 5;
+    in property <float> cell-w: 296;
+    in property <float> cell-h: 296;
+    in property <float> gap: 24;
+    in property <float> gap-y: root.gap;
+    in property <float> left: Look.left;
+    /// room above the first line: for the light round a cell, or for a head that goes up with the grid
+    in property <float> pad: 10;
+    /// room under the last line, where the prompts stand
+    in property <float> foot: 10;
+    /// a window taller than 16:9 has a strip under the stage: a grid that runs to the window's edge must stop above it, as the prompts do
+    property <float> strip: Math.max(0, (root.y + root.height - Look.h + Look.oy) / Look.u);
+    /// what the next line shows of itself
+    in property <float> peek: 60;
+    in-out property <int> current;
+    callback moved(int);
+    /// the key is held: the end says nothing
+    in property <bool> quiet;
+    /// how many cells exist, and the first of them: cell k is thing base + k
+    out property <int> slots: Math.clamp(root.count - root.base, 0, root.most-slots);
+    out property <int> base: Math.clamp(Math.floor((root.scroll - root.pad) / root.pitch), 0, Math.max(0, root.lines - Math.ceil(root.most-slots / root.columns))) * root.columns;
+    property <int> most-slots: Math.min(root.count, (Math.ceil(root.tall / root.pitch) + 1) * root.columns);
+    /// design pixels the grid has gone up
+    out property <float> scroll: root.top;
+    animate scroll { duration: root.glide; easing: cubic-bezier(0.22, 0.8, 0.24, 1); }
+    out property <int> lines: Math.ceil(root.count / root.columns);
+    out property <int> line: Math.floor(root.current / root.columns);
+    property <float> pitch: root.cell-h + root.gap-y;
+    property <float> tall: root.height / Look.u;
+    property <float> top;
+    property <duration> glide;
+    public pure function left-of(i: int) -> length { return Look.ox + (root.left + Math.mod(i, root.columns) * (root.cell-w + root.gap)) * Look.u; }
+    public pure function top-of(i: int) -> length { return (root.pad + Math.floor(i / root.columns) * root.pitch - root.scroll) * Look.u; }
+    function place() {
+        let above = root.pad + root.line * root.pitch;
+        let room = root.tall - root.foot - root.strip;
+        let most = Math.max(0, root.pad + root.lines * root.pitch - root.gap-y - room);
+        // a grid that begins under a head moves by whole lines, so nothing is cut through under it. One that reaches the window's top runs off it.
+        if (root.y > 40px) {
+            let first = Math.max(0, Math.ceil((above + root.cell-h - room) / root.pitch));
+            root.top = Math.min(root.line, Math.max(first, Math.round(root.top / root.pitch))) * root.pitch;
+        }
+        else if (root.line == 0) { root.top = 0; }
+        else if (above - root.peek < root.top) { root.top = Math.clamp(above - root.peek, 0, most); }
+        else if (above + root.pitch + root.peek > root.top + room) { root.top = Math.clamp(above + root.pitch + root.peek - room, 0, most); }
+        else if (root.top > most) { root.top = most; }
+    }
+    /// one cell to the side (dx) or one line (dy). false: there is none, and nothing was heard: the page may go somewhere else
+    public function step(dx: int, dy: int) -> bool {
+        let to = dy != 0 ? Math.min(root.count - 1, root.current + dy * root.columns) : root.current + dx;
+        if (to < 0 || to >= root.count || to == root.current || (dy > 0 && Math.floor(to / root.columns) == root.line) || (dy < 0 && root.line == 0) || (dx != 0 && Math.floor(to / root.columns) != root.line)) { return false; }
+        root.glide = Motion.dur(260);
+        root.current = to;
+        root.place();
+        root.moved(to);
+        Lco.sound("move");
+        return true;
+    }
+    /// the lines of a screenful, where the page knows better than the sum below: two that stand whole, the second a little way beside the prompts
+    in property <int> page-lines;
+    /// a screenful of lines: under a head only the lines that fit whole, so none is passed over unseen
+    public function page(d: int) {
+        let fit = root.page-lines > 0 ? root.page-lines : root.y > 40px ? Math.floor((root.tall - root.foot - root.strip - root.pad - root.cell-h) / root.pitch) + 1 : Math.floor(root.tall / root.pitch);
+        let to = Math.clamp(root.current + d * root.columns * Math.max(1, fit), 0, Math.max(0, root.count - 1));
+        if (to == root.current) { if (!root.quiet) { Lco.sound("bump"); } return; }
+        root.glide = Motion.dur(300);
+        root.current = to;
+        root.place();
+        root.moved(to);
+        Lco.sound("move");
+    }
+    /// there at once, without a sound
+    public function jump(i: int) { root.glide = 0ms; root.current = Math.clamp(i, 0, Math.max(0, root.count - 1)); root.place(); }
+    changed count => { if (root.count > 0) { root.jump(root.current); } }
+    changed tall => { root.jump(root.current); }
+    init => { root.place(); }
+    clip: true;
+    @children
+    // a wall that has gone up past the window's top fades out there: a short dark, only as long as there is something above
+    if root.y <= 40px && root.scroll > 1 : Rectangle {
+        y: 0;
+        height: 60 * Look.u;
+        opacity: Math.clamp(root.scroll / 40, 0, 1);
+        background: @linear-gradient(180deg, #05070df2 0%, #05070d99 45%, #05070d00 100%);
+    }
+}

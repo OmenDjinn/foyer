@@ -1,0 +1,354 @@
+// Widget library, part 4: renderers for the API's data models: fields, panels and forms.
+
+import { Field, Panel, Form, FormRow } from "api.slint";
+import { NavMath } from "nav.slint";
+import { WStyle, WDefaults, Focusable, Pill, Toggle, ProgressBar, Skeleton, Button } from "widgets-core.slint";
+
+/// One metadata field. Rules (spec 5.2): `value` shows the text, `loading` a skeleton, `unknown` an
+/// em dash (never a zero or a default); `stale` and `overridden` get a small mark.
+export component FieldRow inherits Rectangle {
+    in property <Field> field;
+    in property <WStyle> st: WDefaults.dracula;
+    in property <length> label-w: 150px;
+    in property <bool> show-provenance: false;
+    /// keep every value on one line, elided (a summary such as the game page's; Details wraps)
+    in property <bool> one-line: false;
+    /// the label column is `label-w` (a length: the theme scales it itself, as the base theme does with
+    /// its unit) and never narrower than eight text heights, so a large text size does not squeeze
+    /// the label. It is not derived from `st.u`: that unit means something else in every theme (1 px
+    /// in the test theme, a twelfth of the screen height in the base theme; r26-WL-1)
+    property <length> lw: Math.max(root.label-w, root.st.font * 8);
+    /// the width of the label column, for tests and for themes that line other things up with it
+    out property <length> label-col: root.lw;
+    /// the value already starts with the label ("Last played today"): the label column stays empty
+    /// instead of saying it twice
+    out property <bool> label-repeated: root.field.state == "value" && root.field.label != "" && root.field.text.starts-with(root.field.label);
+    /// the sizes of the row's texts, each at least the text floor (the tests read them)
+    out property <length> label-font: Math.max(root.st.min-text, root.st.font * 0.9);
+    out property <length> value-font: root.st.font;
+    out property <length> chip-font: Math.max(root.st.min-text, root.st.font * 0.85);
+    out property <length> note-font: Math.max(root.st.min-text, root.st.font * 0.8);
+    property <bool> wrapped: !root.one-line && (root.field.kind == "text" || root.field.kind == "list" || root.field.kind == "description");
+    // long text and list values wrap over several lines (the field is the one home of a
+    // description); everything else stays on one line. The height is measured: an invisible copy of
+    // the value wraps at the width the real one gets, so the last line is never cut (r26-WL-9)
+    property <length> value-w: Math.max(1px, root.width - root.lw - root.st.font);
+    property <length> text-h: Math.max(root.st.font * 1.35, vt.preferred-height);
+    property <bool> multi: root.wrapped && root.field.state == "value";
+    property <length> prov-h: root.show-provenance && root.field.provenance != "" ? root.st.font * 0.9 : 0px;
+    out property <length> natural-h: root.multi ? Math.max(root.st.font * 2.0, root.text-h + root.st.font * 0.7) + root.prov-h : root.st.font * (root.show-provenance && root.field.provenance != "" ? 2.9 : 2.0);
+    // a wrapped value starts below this much room, and its label sits in the first line's box, so the
+    // label lines up with the first line of the value however many lines follow (r26 P1M-4)
+    property <length> top-pad: root.multi ? (Math.max(root.st.font * 2.0, root.text-h + root.st.font * 0.7) - root.text-h) / 2 : 0px;
+    height: root.natural-h;
+    vt := Text { visible: false; width: root.value-w; text: root.field.text; font-size: root.st.font; font-weight: 600; wrap: word-wrap; }
+    // one line of the value font: the height of the label's box in a wrapped row
+    lh := Text { visible: false; text: "Ag"; font-size: root.st.font; font-weight: 600; }
+    HorizontalLayout {
+        spacing: root.st.font;
+        Rectangle {
+            width: root.lw;
+            Text { y: root.multi ? root.top-pad : 0px; width: parent.width; height: root.multi ? lh.preferred-height : parent.height; text: root.label-repeated ? "" : root.field.label; color: root.st.text-dim; font-size: root.label-font; vertical-alignment: center; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: root.multi ? start : center;
+            padding-top: root.top-pad;
+            HorizontalLayout {
+                spacing: root.st.font * 0.5;
+                alignment: start;
+                if root.field.state == "loading" : Skeleton { width: root.st.font * 6; height: root.st.font * 1.1; base: root.st.surface-raised; motion: root.st.motion; y: (parent.height - self.height) / 2; }
+                if root.field.state == "unknown" : Text { text: "\u{2014}"; color: root.st.text-dim; font-size: root.st.font; vertical-alignment: center; }
+                if root.field.state == "value" && root.field.kind == "progress" : Rectangle {
+                    width: root.st.font * 7; height: root.st.font * 2.0;
+                    ProgressBar { y: (parent.height - self.height) / 2; width: parent.width; value: root.field.progress; fill: root.field.has-color ? root.field.color : root.st.accent-2; track: root.st.surface-raised; motion: root.st.motion; }
+                }
+                if root.field.state == "value" && (root.field.kind == "tier" || root.field.kind == "chip") : Rectangle {
+                    height: root.st.font * 1.45;
+                    width: tt.preferred-width + root.st.font;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: self.height / 2;
+                    background: root.field.has-color ? root.field.color : root.st.surface-pill;
+                    tt := Text { text: root.field.text; color: root.field.has-color ? root.st.text-on-accent : root.st.text; font-size: root.chip-font; font-weight: 800; x: root.st.font * 0.5; y: (parent.height - self.height) / 2; }
+                }
+                if root.field.state == "value" && root.field.kind != "tier" && root.field.kind != "chip" && root.field.kind != "progress" : Text {
+                    text: root.field.text;
+                    color: root.field.kind == "url" ? root.st.accent-2 : root.st.text;
+                    font-size: root.value-font; font-weight: 600;
+                    wrap: root.wrapped ? word-wrap : no-wrap;
+                    overflow: root.wrapped ? TextOverflow.clip : TextOverflow.elide;
+                    horizontal-stretch: 1;
+                }
+                if root.field.state == "value" && root.field.secondary != "" : Text { text: root.field.secondary; color: root.st.text-dim; font-size: root.note-font; vertical-alignment: center; }
+                if root.field.stale : Text { text: "cached"; color: root.st.warning; font-size: root.note-font; vertical-alignment: center; }
+                if root.field.overridden : Text { text: "edited"; color: root.st.accent; font-size: root.note-font; vertical-alignment: center; }
+            }
+            if root.show-provenance && root.field.provenance != "" : Text { text: root.field.provenance; color: root.st.text-dim; font-size: root.note-font; overflow: elide; }
+        }
+    }
+}
+
+/// A list of fields. `group`: "" shows every field, "generic" shows the fields of groups no theme
+/// is guaranteed to know (extension groups) so a new field never disappears, any other value shows
+/// that group only.
+export component FieldList inherits VerticalLayout {
+    in property <[Field]> fields;
+    in property <string> group: "";
+    in property <bool> hide-unknown: false;
+    /// 1.2: hide the unknown fields of this group only ("organize" on a read-only page, spec 6.2)
+    in property <string> hide-unknown-group: "";
+    in property <bool> show-provenance: false;
+    in property <length> label-w: 150px;
+    in property <WStyle> st: WDefaults.dracula;
+    alignment: start;
+    for f in root.fields : FieldRow {
+        // hidden rows take no room: collapse them instead of using `if` (which would also work, but
+        // this keeps the model index stable for a theme that wants to animate)
+        visible: (root.group == "" || (root.group == "generic" ? !NavMath.known-group(f.group) : f.group == root.group)) && (!root.hide-unknown || f.state != "unknown") && !(root.hide-unknown-group != "" && f.group == root.hide-unknown-group && f.state == "unknown");
+        height: self.visible ? self.natural-h : 0px;
+        field: f; st: root.st; label-w: root.label-w; show-provenance: root.show-provenance;
+    }
+}
+
+/// One generic panel (extension or core info block). Display rows draw as they are; enabled
+/// buttons and links take focus with Up and Down and report `activated(row-id)`.
+export component PanelView inherits Rectangle {
+    in property <Panel> panel;
+    in-out property <int> current: -1;
+    in property <bool> show-title: true;
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: fs.has-focus;
+    callback activated(string);
+    callback cancelled();
+    /// Up or Down with nothing left to focus ("up" | "down")
+    callback edge(string);
+    /// the row really focused: `current` when it is a focusable row, else the first one (rows replaced
+    /// under the focus), -1 when no row can take focus
+    /// where the focused row is inside the panel (top and height), for a parent that scrolls
+    out property <length> cur-top: 0px;
+    out property <length> cur-h: 0px;
+    out property <int> cur: root.current >= 0 && root.current < root.panel.rows.length && NavMath.panel-row-focusable(root.panel.rows[root.current]) ? root.current : NavMath.next-panel-row(root.panel.rows, -1, 1);
+    public function take-focus() {
+        root.current = root.cur;
+        fs.focus();
+    }
+    background: root.st.surface;
+    border-radius: root.st.radius-panel;
+    height: lay.preferred-height;
+    fs := Focusable {
+        moved(dir) => {
+            if (dir == "up" || dir == "down") {
+                let n = NavMath.next-panel-row(root.panel.rows, root.cur, dir == "up" ? -1 : 1);
+                if (n == root.cur) { root.edge(dir); } else { root.current = n; }
+            }
+        }
+        activated => { if (root.cur >= 0) { root.activated(root.panel.rows[root.cur].id); } }
+        cancelled => { root.cancelled(); }
+    }
+    lay := VerticalLayout {
+        padding: root.st.font * 0.9; spacing: root.st.font * 0.3;
+        if root.show-title : Text { text: root.panel.title; color: root.st.text; font-size: root.st.font * 1.1; font-weight: 800; overflow: elide; }
+        for r[i] in root.panel.rows : Rectangle {
+            // the focused row reports where it is, so a scrolling parent can keep it in view
+            property <bool> is-cur: i == root.cur && fs.has-focus;
+            changed is-cur => { if (self.is-cur) { root.cur-top = self.y; root.cur-h = self.height; } }
+            changed y => { if (self.is-cur) { root.cur-top = self.y; root.cur-h = self.height; } }
+            height: r.kind == "divider" ? root.st.font * 0.8 : r.kind == "image" ? root.st.font * 8 : r.kind == "button" || r.kind == "link" ? root.st.font * 2.6 : r.kind == "text" ? Math.min(txt.preferred-height, root.st.font * 12) + root.st.font * 0.4 : root.st.font * 1.9;
+            if r.kind == "divider" : Rectangle { y: parent.height / 2; height: 1px; background: root.st.text.with-alpha(0.11); }
+            if r.kind == "heading" : Text { text: r.text != "" ? r.text : r.label; color: root.st.text; font-weight: 800; font-size: Math.max(root.st.min-text, root.st.font * 0.95); vertical-alignment: center; overflow: elide; }
+            if r.kind == "kv" : HorizontalLayout {
+                spacing: root.st.font;
+                Text { text: r.label; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.9); vertical-alignment: center; }
+                Text { text: r.text; color: r.has-color ? r.color : root.st.text; font-size: root.st.font; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+            }
+            // long text is capped at 12 lines (the rest is cut with an ellipsis)
+            txt := Text { visible: r.kind == "text"; text: r.kind == "text" ? r.text : ""; color: root.st.text; font-size: Math.max(root.st.min-text, root.st.font * 0.95); wrap: word-wrap; overflow: elide; max-height: root.st.font * 12; width: parent.width; }
+            if r.kind == "bar" : HorizontalLayout {
+                spacing: root.st.font;
+                Text { text: r.label; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.9); vertical-alignment: center; }
+                Rectangle { ProgressBar { y: (parent.height - self.height) / 2; width: parent.width; value: r.max > 0 ? r.num / r.max : 0.0; fill: r.has-color ? r.color : root.st.accent-2; track: root.st.surface-raised; motion: root.st.motion; } }
+                Text { text: r.text; color: root.st.text; font-size: Math.max(root.st.min-text, root.st.font * 0.9); vertical-alignment: center; }
+            }
+            if r.kind == "chip" : Pill { label: r.text != "" ? r.text : r.label; st: root.st; }
+            if r.kind == "image" : Image { source: r.image; image-fit: ImageFit.contain; width: parent.width; height: parent.height; }
+            if r.kind == "button" || r.kind == "link" : Rectangle {
+                border-radius: root.st.radius-button;
+                background: fs.has-focus && i == root.cur ? root.st.accent-2 : root.st.surface-raised;
+                opacity: r.enabled ? 1.0 : 0.4;
+                animate background { duration: root.st.motion * 90ms; }
+                Text { text: r.label + (r.kind == "link" ? "  >" : ""); color: fs.has-focus && i == root.cur ? root.st.text-on-accent : root.st.text; font-size: root.st.font; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+/// A row of a form: label on the left, the editor for its kind on the right.
+component FormRowView inherits Rectangle {
+    in property <FormRow> spec;
+    in property <bool> focused: false;
+    in property <WStyle> st: WDefaults.dracula;
+    property <bool> is-section: root.spec.kind == "section";
+    property <bool> is-info: root.spec.kind == "info";
+    property <bool> text-like: root.spec.kind == "text" || root.spec.kind == "path" || root.spec.kind == "color" || root.spec.kind == "secret" || root.spec.kind == "multichoice";
+    height: root.st.font * 3.3;
+    border-radius: root.st.radius-button;
+    background: root.focused ? root.st.surface-raised : transparent;
+    border-width: root.focused ? 2px : 0px;
+    border-color: root.spec.danger ? root.st.danger : root.st.accent;
+    opacity: root.spec.enabled ? 1.0 : 0.45;
+    animate background { duration: root.st.motion * 90ms; }
+    if root.is-section : Text { x: root.st.font; y: parent.height - self.height - root.st.font * 0.3; text: root.spec.label; color: root.st.accent-2; font-size: Math.max(root.st.min-text, root.st.font * 0.9); font-weight: 800; }
+    if root.is-info : Text { x: root.st.font; width: parent.width - 2 * root.st.font; text: root.spec.label; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.85); wrap: word-wrap; vertical-alignment: center; height: parent.height; }
+    if !root.is-section && !root.is-info : HorizontalLayout {
+        padding-left: root.st.font; padding-right: root.st.font; spacing: root.st.font;
+        if root.spec.dirty : Rectangle { width: 6px; height: 6px; y: (parent.height - self.height) / 2; border-radius: 3px; background: root.st.warning; }
+        VerticalLayout {
+            alignment: center; horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: root.st.font * 0.5; alignment: start;
+                Text { text: root.spec.label; color: root.spec.danger ? root.st.danger : root.st.text; font-size: root.st.font * 1.02; font-weight: 600; overflow: elide; vertical-alignment: center; }
+                if root.spec.badge != "" : Pill { label: root.spec.badge; tone: "warn"; st: root.st; y: (parent.height - self.height) / 2; }
+            }
+            if root.spec.error != "" : Text { text: root.spec.error; color: root.st.danger; font-size: Math.max(root.st.min-text, root.st.font * 0.9); overflow: elide; }
+            if root.spec.error == "" && root.spec.help != "" : Text { text: root.spec.help; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.82); overflow: elide; }
+        }
+        if root.spec.kind == "toggle" : Toggle { on: root.spec.flag; enabled: root.spec.enabled; st: root.st; y: (parent.height - self.height) / 2; }
+        if root.spec.kind == "choice" : HorizontalLayout {
+            spacing: root.st.font * 0.5; alignment: end;
+            Text { text: root.focused ? "<" : ""; color: root.st.accent; font-size: root.st.font * 1.2; font-weight: 800; vertical-alignment: center; }
+            Text { text: root.spec.text; color: root.st.text; font-size: root.st.font; font-weight: 600; vertical-alignment: center; }
+            Text { text: root.focused ? ">" : ""; color: root.st.accent; font-size: root.st.font * 1.2; font-weight: 800; vertical-alignment: center; }
+        }
+        if root.spec.kind == "number" : HorizontalLayout {
+            spacing: root.st.font * 0.6; alignment: end;
+            Text { text: root.focused ? "-" : ""; color: root.st.accent; font-size: root.st.font * 1.3; font-weight: 800; vertical-alignment: center; }
+            Text { text: root.spec.text; color: root.st.text; font-size: root.st.font; font-weight: 600; vertical-alignment: center; }
+            Text { text: root.focused ? "+" : ""; color: root.st.accent; font-size: root.st.font * 1.3; font-weight: 800; vertical-alignment: center; }
+        }
+        if root.spec.kind == "slider" : HorizontalLayout {
+            spacing: root.st.font * 0.7; alignment: end;
+            Rectangle { width: root.st.font * 9; ProgressBar { y: (parent.height - self.height) / 2; width: parent.width; value: root.spec.max > root.spec.min ? (root.spec.num - root.spec.min) / (root.spec.max - root.spec.min) : 0.0; fill: root.st.accent-2; track: root.st.surface-pill; motion: root.st.motion; } }
+            Text { text: root.spec.text; color: root.st.text; font-size: Math.max(root.st.min-text, root.st.font * 0.9); font-weight: 600; vertical-alignment: center; }
+        }
+        if root.text-like : Text {
+            text: root.spec.kind == "secret" ? (root.spec.secret-set ? "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}" : "not set") : (root.spec.text != "" ? root.spec.text : root.spec.placeholder);
+            color: root.spec.text == "" && root.spec.kind != "secret" ? root.st.text-dim : root.st.text;
+            font-size: Math.max(root.st.min-text, root.st.font * 0.95); vertical-alignment: center; horizontal-alignment: right; overflow: elide; max-width: root.st.font * 18;
+        }
+        if root.spec.kind == "readonly" : Text { text: root.spec.text; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.95); vertical-alignment: center; horizontal-alignment: right; }
+        if root.spec.kind == "link" : Text { text: ">"; color: root.st.text-dim; font-size: root.st.font * 1.1; font-weight: 700; vertical-alignment: center; }
+        if root.spec.kind == "button" : Text { text: "\u{25b6}"; color: root.st.accent; font-size: Math.max(root.st.min-text, root.st.font * 0.8); vertical-alignment: center; }
+    }
+}
+
+/// Renders a `Form`: page tabs, rows, and Save / Revert when something changed. Up/Down move
+/// between editable rows, Left/Right step choices, numbers and toggles, Return flips toggles and
+/// opens the keyboard for text rows (through `activated`), PageUp/PageDown change page, Home and
+/// End jump to the first and last row.
+export component FormList inherits Rectangle {
+    in property <Form> form;
+    in-out property <int> current: 0;
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: fs.has-focus;
+    callback activated(string);
+    callback flag-set(string, bool);
+    callback stepped(string, int);
+    callback page-changed(int);
+    callback save();
+    callback revert();
+    callback cancelled();
+    /// the focused row really changed by a key (Up, Down, Home, End; Save and Revert count as
+    /// rows): a theme plays `Lco.sound("move")` from it. Not when the form opens, its page changes
+    /// or the app moves the focus, not for Left and Right (they change a value), not at an end (6a
+    /// gate, record M5-o3)
+    callback moved(int);
+    public function take-focus() {
+        // keep the position when focus comes back (after the keyboard closes); start on the first
+        // editable row when there is no valid position
+        root.current = root.cur;
+        fs.focus();
+    }
+    property <int> n: root.form.rows.length;
+    property <bool> actions: root.form.dirty;
+    property <length> row-h: root.st.font * 3.3;
+    property <length> tabs-h: root.form.pages.length > 1 ? root.st.font * 3.0 : 0px;
+    property <length> foot-h: root.actions ? root.st.font * 3.4 : 0px;
+    property <int> cur0: Math.max(0, Math.min(root.current, root.n + (root.actions ? 1 : -1)));
+    // the row really focused: section, info, read-only and disabled rows never are, so a stale
+    // `current` (a page change, rows that arrived late) falls back to the first editable row
+    out property <int> cur: root.cur0 < root.n && !NavMath.row-focusable(root.form.rows[root.cur0]) ? NavMath.first-row(root.form.rows) : root.cur0;
+    // a new page starts on its first editable row once its rows are there
+    property <int> page: root.form.page;
+    changed page => { root.current = NavMath.first-row(root.form.rows); }
+    fs := Focusable {
+        moved(dir) => {
+            // the rows, then Save and Revert as two more stops; trailing rows that cannot take
+            // focus (read-only, info) are skipped on the way
+            let was = root.cur;
+            if (dir == "up") { root.current = root.cur == root.n + 1 ? root.n : NavMath.next-row(root.form.rows, root.cur, -1); }
+            else if (dir == "down") {
+                if (root.cur >= root.n) { if (root.actions && root.cur < root.n + 1) { root.current = root.cur + 1; } }
+                else {
+                    let nx = NavMath.next-row(root.form.rows, root.cur, 1);
+                    if (nx == root.cur && root.actions) { root.current = root.n; } else { root.current = nx; }
+                }
+            }
+            else if (dir == "home") { root.current = NavMath.first-row(root.form.rows); }
+            else if (dir == "end") { root.current = NavMath.next-row(root.form.rows, root.n, -1); }
+            else if (dir == "left" && root.cur < root.n) { root.step(-1); }
+            else if (dir == "right" && root.cur < root.n) { root.step(1); }
+            else if (dir == "page-up" && root.form.page > 0) { root.page-changed(root.form.page - 1); root.current = NavMath.first-row(root.form.rows); }
+            else if (dir == "page-down" && root.form.page < root.form.pages.length - 1) { root.page-changed(root.form.page + 1); root.current = NavMath.first-row(root.form.rows); }
+            if ((dir == "up" || dir == "down" || dir == "home" || dir == "end") && root.cur != was) { root.moved(root.cur); }
+        }
+        activated => {
+            // Save and Revert only when their buttons are enabled
+            if (root.cur == root.n && root.actions) { if (root.form.can-save) { root.save(); } }
+            else if (root.cur == root.n + 1 && root.actions) { if (root.form.can-revert) { root.revert(); } }
+            else if (root.cur < root.n && NavMath.row-focusable(root.form.rows[root.cur])) {
+                let r = root.form.rows[root.cur];
+                if (r.kind == "toggle") { root.flag-set(r.id, !r.flag); }
+                else if (r.kind == "choice") { root.stepped(r.id, 1); }
+                else if (r.kind == "number" || r.kind == "slider") { }
+                else { root.activated(r.id); }
+            }
+        }
+        cancelled => { root.cancelled(); }
+    }
+    function step(d: int) {
+        let r = root.form.rows[root.cur];
+        if (r.kind == "toggle") { root.flag-set(r.id, d > 0); }
+        else if (r.kind == "choice" || r.kind == "number" || r.kind == "slider") { root.stepped(r.id, d); }
+    }
+    VerticalLayout {
+        spacing: root.st.font * 0.4;
+        if root.form.pages.length > 1 : HorizontalLayout {
+            height: root.tabs-h; spacing: root.st.font * 0.6; alignment: start;
+            for p[i] in root.form.pages : Rectangle {
+                width: pt.preferred-width + root.st.font * 2.2; height: root.st.font * 2.2;
+                border-radius: self.height / 2;
+                background: i == root.form.page ? root.st.accent-2 : root.st.surface-raised;
+                pt := Text { text: p; color: i == root.form.page ? root.st.text-on-accent : root.st.text; font-size: Math.max(root.st.min-text, root.st.font * 0.9); font-weight: 700; x: root.st.font * 1.1; y: (parent.height - self.height) / 2; }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            body := Rectangle {
+                y: -NavMath.centered-scroll(root.cur < root.n ? root.cur : root.n - 1, root.row-h, 0px, root.n, parent.height);
+                width: parent.width; height: root.n * root.row-h;
+                animate y { duration: root.st.motion * 140ms; easing: ease-out; }
+                for r[i] in root.form.rows : FormRowView {
+                    y: i * root.row-h; width: parent.width; height: root.row-h;
+                    spec: r; st: root.st;
+                    focused: fs.has-focus && i == root.cur && NavMath.row-focusable(r);
+                }
+            }
+        }
+        if root.actions : HorizontalLayout {
+            height: root.foot-h; spacing: root.st.font; alignment: end;
+            Button { label: "Save"; kind: "primary"; focused: fs.has-focus && root.cur == root.n; enabled: root.form.can-save; st: root.st; }
+            Button { label: "Revert"; focused: fs.has-focus && root.cur == root.n + 1; enabled: root.form.can-revert; st: root.st; }
+        }
+        if root.form.footer != "" : Text { text: root.form.footer; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.82); overflow: elide; }
+    }
+}

@@ -1,0 +1,618 @@
+// What every layer is made of. The dim and the slab that grows and shrinks (`Overlay`), the line above it
+// (`TopLine`), rows with the overlay bar (`OverRows`), a menu of actions (`MenuLayer`). Times are frames of the 60 Hz clock they were read in.
+import { Nav, Lco, Motion, Hint, Input, Profile, System, ActionItem } from "@lco/api.slint";
+import { Page, Ambient } from "@lco/page.slint";
+import { Timeline, Ease, Table } from "@lco/motion.slint";
+import { Look, Mouse, Faces, Test } from "look.slint";
+import { Slab, SlabTexts } from "slab.slint";
+import { ListRow, SectionHead } from "list.slint";
+import { Icons } from "icons.slint";
+import { Disc } from "prompts.slint";
+import { TextGuide, TextDialog, TextClock, TextOverPrompt, Type } from "text.slint";
+import { Tabs, Halo } from "tabs.slint";
+import { Calm } from "calm.slint";
+import { PadMark } from "pad-pic.slint";
+
+/// A layer that opens over another one (a menu of a menu, a question of a menu) stands at once, and the one under it goes at once: only the
+/// first one grows, only the last one shrinks.
+export global Stand { in-out property <bool> any; }
+
+/// The dim and the slab. Put your content into it: it lies in the coordinates of the 1280 x 720 page in the middle of the window and is drawn
+/// when the slab stands (20 frames after the key).
+export component Overlay inherits Rectangle {
+    in property <bool> open;
+    /// the slab at rest
+    in property <length> slab-x: 365.8 * Lco.px;
+    in property <length> slab-y: 91.6 * Lco.px;
+    in property <length> slab-w: 546.9 * Lco.px;
+    in property <length> slab-h: 525 * Lco.px;
+    in property <length> cap: 1 * Lco.px;
+    in property <length> side: 2.3 * Lco.px;
+    in property <string> title;
+    in property <string> body;
+    in property <bool> dims: true;
+    /// a game is behind it: the picture drops further at once (.30 in place of .37)
+    in property <bool> game: false;
+    /// the guide's tabs behind the slab, and the one in front
+    in property <[string]> tabs;
+    /// over a game: the names on the side tabs turned, drawn by the host
+    in property <[image]> side-words;
+    in property <int> tab;
+    callback tab-pressed(int);
+    /// a choice was made (call it before the app is told): the bar fades, and it goes 7 frames later than it does without one
+    public function choose() { root.chosen = root.open; }
+    /// the layer goes on with something else (the next question): nothing was chosen yet
+    public function stay() { root.chosen = false; }
+    /// true once each time it has come to the front: the screen starts where it starts
+    public function opens() -> bool { let was = root.met; root.met = true; return !was; }
+    /// the same, but not when something that it had opened over itself has closed: there the bar stays where it is
+    public function fresh() -> bool { let was = root.known; root.known = true; return !was; }
+    property <bool> met: false;
+    property <bool> known: false;
+    property <string> top: Nav.layer;
+    changed top => { if (Nav.layer == "none") { root.known = false; } }
+    property <bool> chosen;
+    /// the slab stands: content may be drawn
+    out property <bool> standing: root.open ? !grow.running || root.t >= 19.8 : root.there && root.said > 0;
+    /// how strong the content is: all of it while it is open; it fades where it is, in 110 ms, while the slab begins to shrink under it
+    out property <float> said: root.open ? 1 : root.from-said * (1 - Ease.smooth(Math.clamp(root.s / 110, 0, 1)));
+    /// what the guide (`gradual`) has beside its rows comes in 14 frames, a straight line that began one frame before them: the name in its strip and the sign over it; the
+    /// names on the tabs have the last quarter of it (D 52272 to 52286). The rows are there at once
+    in property <bool> gradual: false;
+    out property <float> coming: come.running ? Math.min(1, (come.t / 1s * 60 + 2) / 14) : 1;
+    come := Timeline { length: 217ms; scale: Calm.scale; }
+    changed standing => { if (root.gradual && root.standing && root.open) { come.play(); } else { come.finish(); } }
+    /// anything is drawn (it stays a little longer than `open`)
+    out property <bool> there: root.open || root.leaves || shrink.running;
+    // from the moment it is closed until it shrinks: what is drawn is not made anew for that moment
+    property <bool> leaves: false;
+    /// what is behind is multiplied by this
+    out property <float> dim: !root.there ? 1 : root.open ? root.grown-dim : 1 - (1 - root.from-dim) * (1 + Math.cos(Math.clamp(root.s / 400, 0, 1) * 180deg)) / 2;
+    /// the bar of a row that was chosen fades in 12 frames
+    out property <float> bar-strength: root.open || !root.chosen ? 1 : Math.clamp(1 - root.going / 200ms, 0, 1);
+    // ---- it comes: frames since it opened
+    // over a game the first frame already has a little of the slab (the first frames of the grow are nothing at all)
+    property <float> t: grow.t / 1000ms * 60 + (Lco.overlay && grow.running ? 2 : 0);
+    property <float> settle: Math.max(1, 1.05 - 0.0125 * (root.t - 14.85));
+    property <float> grown-dim: !grow.running ? 0.12 : root.game ? Math.clamp(0.3108 - 0.0108 * root.t, 0.12, 0.30) : Math.clamp(0.3897 - 0.01492 * root.t - 0.00005 * root.t * root.t, 0.12, 0.371);
+    property <float> grown-w: !grow.running ? 1 : root.t < 15 ? 0.489 + 0.561 * Ease.out-sine(Math.clamp((root.t - 0.63) / 14.99, 0, 1)) : root.settle;
+    property <float> grown-h: !grow.running ? 1 : root.t < 15 ? 1.05 * Ease.out-sine(Math.clamp((root.t - 1.05) / 14.08, 0, 1)) : root.settle;
+    property <float> grown-a: !grow.running ? 1 : Math.clamp(root.t / 14.85, 0, 1);
+    // ---- it goes (the user's choice of 2026-12-25; the original swelled to 105 %, snapped shut, and its last 63 % of the light came in one frame): the
+    // content fades, the slab shrinks away in 280 ms without swelling, and the light comes back over the whole 400 ms, slowly at both ends.
+    // From where it stood when it was closed: it may not have been all the way open
+    property <float> from-dim: 0.12;
+    property <float> from-w: 1;
+    property <float> from-h: 1;
+    property <float> from-a: 1;
+    property <float> from-said: 1;
+    // time since it was closed; the same in ms, after a choice from 117 ms on (the bar is seen to fade first)
+    property <duration> going: root.leaves ? 0ms : shrink.t;
+    property <float> s: Math.max(0, root.going / 1ms - (root.chosen ? 117 : 0));
+    property <float> shut: Math.clamp(root.s / 280, 0, 1);
+    property <float> left: 1 - root.shut * root.shut;
+    out property <float> part-w: root.open ? root.grown-w : root.from-w * (0.45 + 0.55 * root.left);
+    out property <float> part-h: root.open ? root.grown-h : root.from-h * root.left;
+    out property <float> part-a: root.open ? root.grown-a : root.from-a * (1 - Ease.smooth(Math.clamp((root.shut - 0.35) / 0.65, 0, 1)));
+    // the box of the slab: at rest (the console, which scales it by a transform) or as grown by `part-w` and `part-h` (over a game)
+    property <float> gsw: Lco.overlay ? root.part-w : 1;
+    property <float> gsh: Lco.overlay ? root.part-h : 1;
+    property <length> gx: root.slab-x + root.slab-w * (1 - root.gsw) / 2;
+    property <length> gy: root.slab-y + root.slab-h * (1 - root.gsh) / 2;
+    property <length> gw: root.slab-w * root.gsw;
+    property <length> gh: root.slab-h * root.gsh;
+    /// a key came while it opens or closes: it stands at once (over a game)
+    public function hurry() { if (root.open) { grow.finish(); come.finish(); } }
+    changed dim => { Test.dim = root.dim; }
+    changed part-w => { Test.wide = root.part-w; }
+    changed part-h => { Test.tall = root.part-h; }
+    changed open => {
+        if (root.open) {
+            shrink.finish();
+            root.leaves = true;
+            root.chosen = false;
+            if (Stand.any && !Lco.overlay) { grow.finish(); } else { grow.play(); }
+            Stand.any = true;
+        } else {
+            root.met = false;
+            root.from-dim = root.grown-dim; root.from-w = root.grown-w; root.from-h = root.grown-h; root.from-a = root.grown-a;
+            root.from-said = !grow.running || root.t >= 19.8 ? 1 : 0;
+            grow.finish();
+            // over a game nothing else stands under it: it always shrinks
+            Stand.any = Nav.layer != "none" && !Lco.overlay;
+            if (!Stand.any && !Motion.reduced) { shrink.play(); }
+            root.leaves = false;
+        }
+    }
+    init => { if (root.open) { Stand.any = true; root.leaves = true; } }
+    grow := Timeline { length: 340ms; scale: Calm.scale; }
+    // 400 ms is also in the overlay over a game, which shuts its window then (`GUIDE_CLOSE_MS`, crates/lco-overlay/src/style.rs)
+    shrink := Timeline { length: root.chosen ? 517ms : 400ms; scale: Calm.scale; }
+    callback pressed-outside();
+    visible: root.there;
+    // over a game the pixels outside the panel stay clear: no dim of the whole window
+    Rectangle { visible: root.dims && !Lco.overlay; background: black.with-alpha(1 - root.dim); }
+    if root.open : TouchArea { clicked => { root.pressed-outside(); } }
+    Rectangle {
+        x: Look.ox; y: Look.oy; width: 1280 * Lco.px; height: 720 * Lco.px;
+        // the slab is laid out once, at its size; it grows and shrinks by a transform, so nothing is worked out while it moves.
+        // The software renderer (over a game) ignores a transform: there it grows by its box, about its middle (`gx`, `gy`, `gw`, `gh`)
+        Halo { visible: slab.visible; opacity: root.part-a; x: root.gx; y: root.gy; width: root.gw; height: root.gh; transform-scale-x: Lco.overlay ? 1 : root.part-w; transform-scale-y: Lco.overlay ? 1 : root.part-h; }
+        if root.tabs.length > 0 : Tabs { word-images: root.side-words; visible: root.standing; opacity: root.said; shown: root.standing; coming: root.coming; labels: root.tabs; current: root.tab; pressed(i) => { root.tab-pressed(i); } }
+        slab := Slab {
+            visible: root.part-h > 0;
+            opacity: root.part-a;
+            x: root.gx; y: root.gy; width: root.gw; height: root.gh;
+            transform-scale-x: Lco.overlay ? 1 : root.part-w; transform-scale-y: Lco.overlay ? 1 : root.part-h;
+            side: root.side; cap: root.cap;
+            TouchArea { }
+        }
+        // on the slab, not in it: it stays where it is while the slab shrinks
+        Rectangle {
+            visible: root.standing;
+            opacity: root.said;
+            SlabTexts { x: root.slab-x; y: root.slab-y; width: root.slab-w; height: root.slab-h; title: root.title; body: root.body; }
+            @children
+        }
+    }
+}
+
+/// A flash of lightning, 0.6 as wide as high: the battery beside it is being charged.
+export component Bolt inherits Path {
+    in property <color> ink: #f6f8f4;
+    height: 14 * Lco.px;
+    width: self.height * 0.6;
+    viewbox-width: 60;
+    viewbox-height: 100;
+    fill: root.ink;
+    commands: "M 38 0 L 4 56 L 27 56 L 20 100 L 56 40 L 33 40 Z";
+}
+
+/// The line above a panel: the user's picture on its top edge, the clock at the right; the guide has signs of the pad and its battery too.
+export component TopLine inherits Rectangle {
+    in property <length> picture-y: 147.3 * Lco.px;
+    in property <length> clock-right: 909.4 * Lco.px;
+    in property <length> clock-base: 193.2 * Lco.px;
+    in property <bool> signs: false;
+    /// how far the signs have come
+    in property <float> coming: 1;
+    /// the name of the game that runs, after the signs (with `signs`; "" = none). It ends before the player's picture
+    in property <string> game;
+    width: 1280 * Lco.px;
+    height: 720 * Lco.px;
+    // the battery in words after the pad's sign. Its own sign stands before both, but not over a game: the name of the game needs the room
+    property <bool> charge: Input.pad-connected && Input.pad-battery-text != "";
+    property <int> bars: Input.pad-connected && root.game == "" ? Input.pad-battery-bars : -1;
+    property <length> pad-x: (root.bars >= 0 ? 417.5 : 374) * Lco.px;
+    property <length> charge-x: root.pad-x + 47 * Lco.px;
+    property <length> bolt: root.charge && Input.pad-charging && Input.pad-battery-bars >= 0 && root.bars < 0 ? 12 * Lco.px : 0px;
+    if root.signs && root.bars >= 0 : Rectangle {
+        x: 374 * Lco.px; y: 172.2 * Lco.px; width: 34.8 * Lco.px; height: 22.8 * Lco.px; opacity: root.coming;
+        Rectangle { x: 0px; width: 31 * Lco.px; border-width: 2.5 * Lco.px; border-radius: 3.2 * Lco.px; border-color: @linear-gradient(180deg, #8f9389 0%, #8f9389 60%, #7d8076 100%); }
+        Rectangle { x: 31.2 * Lco.px; y: 6.8 * Lco.px; width: 3.4 * Lco.px; height: 8.8 * Lco.px; border-radius: 1 * Lco.px; background: #94988e; }
+        if !Input.pad-charging : Rectangle {
+            for k in root.bars : Rectangle { x: (5.9 + 7.4 * k) * Lco.px; y: 3.8 * Lco.px; width: 4.4 * Lco.px; height: 15.2 * Lco.px; border-radius: 0.8 * Lco.px; background: #f6f8f4; }
+        }
+        if Input.pad-charging : Bolt { x: 15.5 * Lco.px - self.width / 2; y: (parent.height - self.height) / 2; }
+    }
+    // the controller in use, as it looks
+    if root.signs && Input.pad-connected : PadMark {
+        x: root.pad-x - 3 * Lco.px; y: 170.4 * Lco.px; width: 44 * Lco.px; height: 25.6 * Lco.px; opacity: root.coming; model: Input.pad-model;
+    }
+    if root.signs && root.bolt > 0 : Bolt { x: root.charge-x; y: 184.2 * Lco.px - self.height / 2; height: 13 * Lco.px; opacity: root.coming; }
+    words := TextClock {
+        visible: root.signs && root.charge; opacity: root.coming;
+        x: root.charge-x + root.bolt; baseline: root.clock-base; cap: 14.1 * Lco.px; spacing: 0.02; embolden: Type.own ? 0 : 0.022;
+        text: root.charge ? Input.pad-battery-text : ""; width: self.text-width;
+        accessible-role: text; accessible-label: self.text;
+    }
+    property <length> game-x: !Input.pad-connected ? 374 * Lco.px : !root.charge ? root.pad-x + 51 * Lco.px : root.charge-x + root.bolt + words.text-width + 14 * Lco.px;
+    if root.signs && root.game != "" : TextClock {
+        x: root.game-x; baseline: root.clock-base; cap: 14.1 * Lco.px; spacing: 0.02; embolden: Type.own ? 0 : 0.022; opacity: root.coming;
+        text: root.game; width: Math.min(self.text-width, 604 * Lco.px - root.game-x);
+        accessible-role: text; accessible-label: root.game;
+    }
+    if Profile.name != "" : Rectangle {
+        x: 616 * Lco.px; y: root.picture-y; width: 48 * Lco.px; height: 48 * Lco.px; clip: true; background: #2b3642;
+        if Profile.has-picture : Image { width: 100%; height: 100%; image-fit: cover; source: Profile.picture; }
+        if !Profile.has-picture : TextGuide { x: (parent.width - self.width) / 2; baseline: 33 * Lco.px; text: Profile.initial; }
+    }
+    TextClock { x: root.clock-right - self.width; baseline: root.clock-base; cap: 14.1 * Lco.px; spacing: 0.02; embolden: Type.own ? 0 : 0.022; text: System.time-text; width: self.text-width; }
+}
+
+/// The line of keys under a panel. The guide, the keyboard and the tall page have it a little smaller than a message: `big`.
+export component OverPrompts inherits Rectangle {
+    /// the layer is in front: the line follows the app; else it stays as it is
+    in property <bool> live: true;
+    property <[Hint]> hints;
+    /// what the line says while it is live: the app's hints, unless the screen has its own
+    in property <[Hint]> news: Input.hints;
+    changed news => { if (root.live) { root.hints = root.news; } }
+    changed live => { if (root.live) { root.hints = root.news; } }
+    init => { if (root.live) { root.hints = root.news; } }
+    /// centre of the first disc, and of the line
+    in property <length> first-x: 382 * Lco.px;
+    in property <length> center-y: 636 * Lco.px;
+    in property <bool> big: false;
+    in property <length> r: (root.big ? 9.7 : 9.3) * Lco.px;
+    in property <float> heavier: root.big ? 0.016 : 0.006;
+    property <length> word: (root.big ? 14.2 : 13.4) * Lco.px;
+    width: 1280 * Lco.px;
+    height: 720 * Lco.px;
+    HorizontalLayout {
+        x: root.first-x - root.r;
+        y: root.center-y - 20 * Lco.px;
+        height: 40 * Lco.px;
+        alignment: start;
+        spacing: (root.big ? 35.8 : 37.6) * Lco.px - root.r;
+        for h in root.hints : Rectangle {
+            width: root.r + root.word + d.extra + label.width;
+            d := Disc { x: 0px; y: 20 * Lco.px - root.r; glyph: h.glyph; mark: h.face; two: true; overlay: true; down: false; r: root.r; opacity: h.enabled ? 1 : 0.5; }
+            label := TextOverPrompt {
+                x: root.r + root.word + d.extra; baseline: (root.big ? 27.2 : 26.7) * Lco.px; cap: (root.big ? 14.65 : 13.8) * Lco.px; spacing: root.big ? 0.056 : 0.051; embolden: Type.own ? 0 : root.heavier;
+                text: h.label; width: self.text-width;
+            }
+        }
+    }
+}
+
+/// There is more above or below: light from the right, a dark edge at the upper left.
+export component Arrow inherits Rectangle {
+    in property <bool> up;
+    property <string> shape: root.up ? "M94 22 Q100 16 106 22 L177 97 Q184 106 179 112 Q175 116 169 113 Q100 83 32 113 Q26 116 22 112 Q17 106 24 97 Z"
+        : "M94 108 Q100 114 106 108 L177 33 Q184 24 179 18 Q175 14 169 17 Q100 47 32 17 Q26 14 22 18 Q17 24 24 33 Z";
+    width: 16.7 * Lco.px; height: 8.7 * Lco.px;
+    Path { x: -2.6 * Lco.px; y: -3.4 * Lco.px; width: 20.1 * Lco.px; height: 13 * Lco.px; viewbox-width: 201; viewbox-height: 130; fill: #131b28b4; commands: root.shape; }
+    Path {
+        x: -1.1 * Lco.px; y: -2.7 * Lco.px; width: 20.1 * Lco.px; height: 13 * Lco.px; viewbox-width: 201; viewbox-height: 130; commands: root.shape;
+        fill: @linear-gradient(90deg, #9fa7b5 8%, #979eac 22%, #99a0ae 46%, #a8afbd 52%, #c6cdda 58%, #cdd4e2 66%, #dde5f2 84%, #d0d8e6 96%);
+    }
+}
+
+/// The bar of overlays: no light rim, no glint; a new one comes in 8 frames, the old one is simply gone.
+export component OverBar inherits Rectangle {
+    in property <bool> off;
+    /// a key of the keyboard is taken: it dips and is back after six frames (D 20480). A row that is chosen fades (Overlay.bar-strength)
+    in property <bool> down;
+    in property <float> strength: 1;
+    public function land() { clock.play(); }
+    clock := Timeline { length: 134ms; scale: Calm.scale; }
+    opacity: root.strength * (clock.running ? Math.clamp(0.256 + 0.093 * (clock.t / 1s * 60 - 1), 0.256, 1) : 1) * (dip.running ? Table.at(root.dips, dip.t / 1s * 60 - 1) : 1);
+    out property <[float]> dips: [1, 0.81, 0.81, 0.84, 0.92, 0.93, 1];
+    dip := Timeline { length: 116ms; scale: Calm.scale; }
+    changed down => { if (root.down) { dip.play(); } }
+    Rectangle {
+        cache-rendering-hint: true;
+        border-radius: 4 * Lco.px;
+        clip: true;
+        background: root.off ? Faces.bar-off : Faces.overlay-bar;
+        // a thin dull edge, greyer and broader at the left and at the bottom; the sides come out of it in 3 to 4 px
+        if !root.off : Rectangle { x: 0px; width: 4.4 * Lco.px; background: @linear-gradient(90deg, #66806a 0%, #66806a 24%, #5c7a5468 28%, #5c7a5450 46%, #5c7a5412 70%, #5c7a5400 100%); }
+        if !root.off : Rectangle { x: parent.width - self.width; width: 4.4 * Lco.px; background: @linear-gradient(90deg, #00000000 0%, #00000008 30%, #0000001c 60%, #00000038 85%, #00000038 100%); }
+        if !root.off : Rectangle { y: parent.height - self.height; height: 1.5 * Lco.px; background: #66806a; }
+        if !root.off : Rectangle { y: 0.8 * Lco.px; height: 2.6 * Lco.px; background: @linear-gradient(180deg, #00000012 0%, #00000012 55%, #00000000 100%); }
+        Rectangle { border-radius: 4 * Lco.px; border-width: 0.8 * Lco.px; border-color: root.off ? #657478 : #5c7a54; }
+    }
+}
+
+/// The sign of a row that opens a small menu: the shape of `Arrow`, flat, in the row's own colour.
+component OpenSign inherits Path {
+    in property <bool> up;
+    width: 20.1 * Lco.px; height: 13 * Lco.px; viewbox-width: 201; viewbox-height: 130;
+    commands: root.up ? "M94 22 Q100 16 106 22 L177 97 Q184 106 179 112 Q175 116 169 113 Q100 83 32 113 Q26 116 22 112 Q17 106 24 97 Z"
+        : "M94 108 Q100 114 106 108 L177 33 Q184 24 179 18 Q175 14 169 17 Q100 47 32 17 Q26 14 22 18 Q17 24 24 33 Z";
+}
+
+/// Rows of an overlay, in the page's coordinates: text, a value or a count, a small picture or an icon at the left or at the right of the text.
+export component OverRows inherits Rectangle {
+    in property <int> count;
+    /// the row with this number, 0 to count - 1. Called once for each row that comes into view
+    pure callback row-of(int) -> ListRow;
+    in-out property <int> current: 0;
+    /// the bar is here
+    in property <bool> active: true;
+    in property <length> bar-x: 401.3 * Lco.px;
+    in property <length> bar-w: 477.4 * Lco.px;
+    in property <length> bar-h: 43 * Lco.px;
+    in property <length> first-y: 116 * Lco.px;
+    in property <length> pitch: 42 * Lco.px;
+    in property <length> ink-x: 408.8 * Lco.px;
+    in property <length> value-right: root.bar-x + root.bar-w - 14 * Lco.px;
+    /// middle and size of the picture or the icon of a row
+    in property <length> side-x: 0px;
+    in property <length> picture: 28.7 * Lco.px;
+    in property <length> icon: 36 * Lco.px;
+    in property <length> base: 30.8 * Lco.px;
+    in property <length> cap: 17.9 * Lco.px;
+    in property <float> spacing: 0.047;
+    in property <float> heavier: Type.own ? 0 : 0.004;
+    in property <int> fit: 11;
+    in property <color> ink: Look.over-row;
+    in property <color> ink-on: #e0f2cd;
+    /// lines between the rows, from x to x + w, so far under the top of a row
+    in property <bool> lines: false;
+    in property <length> line-x: root.bar-x + 6.7 * Lco.px;
+    in property <length> line-w: root.bar-w - 12.7 * Lco.px;
+    in property <length> line-y: root.bar-h;
+    in property <length> arrow-x: 0px;
+    in property <length> arrow-y: 0px;
+    in property <float> bar-strength: 1;
+    /// the meter of a row that has one (`ListRow.meter`): its width, and the room its value has after it
+    in property <length> meter-w: 124 * Lco.px;
+    in property <length> meter-gap: 92 * Lco.px;
+    /// how strongly the rows without the bar are drawn: fainter while a small menu hangs under the row that has it
+    in property <float> others: 1;
+    callback moved(int);
+    callback chosen(int);
+    /// the mouse went over a row (also when the bar is somewhere else)
+    callback pointed(int);
+    out property <int> top: 0;
+    /// false: none of the rows exists (a closed layer)
+    in property <bool> shown: true;
+    out property <int> slots: 0;
+    // written, not bound: what reads it is worked out again only when the number is another one
+    property <int> room: root.shown ? Math.max(0, Math.min(root.fit, root.count)) : 0;
+    changed room => { root.slots = root.room; }
+    pure function row-y(i: int) -> length { return root.first-y + (i - root.top) * root.pitch; }
+    out property <length> bar-y: root.row-y(root.current);
+
+    pure function ok(i: int) -> bool { return i >= 0 && i < root.count && !root.row-of(i).heading; }
+    pure function heading-at(i: int) -> bool { return i >= 0 && i < root.count && root.row-of(i).heading; }
+    function settle() {
+        if (root.count > 0 && !root.ok(root.current)) { if (root.ok(root.current + 1)) { root.current += 1; } else if (root.ok(root.current - 1)) { root.current -= 1; } }
+        if (root.current < root.top) { root.top = root.current; }
+        if (root.current > root.top + root.fit - 1) { root.top = root.current - root.fit + 1; }
+        if (root.top > Math.max(0, root.count - root.fit)) { root.top = Math.max(0, root.count - root.fit); }
+        // a heading above the first chosen row stays in sight (as the console's RowList)
+        if (root.fit > 1 && root.top == root.current && root.top > 0 && root.row-of(root.top - 1).heading) { root.top -= 1; }
+    }
+    function land() { root.settle(); bar.land(); }
+    /// go to row i; true when the current row changed
+    public function go(i: int) -> bool {
+        if (!root.ok(i) || i == root.current) { return false; }
+        root.current = i; root.land(); root.moved(i); return true;
+    }
+    /// one row; down goes round to the first row (not while the key repeats), up stops. Headings are stepped over
+    public function step(d: int, repeating: bool) -> bool {
+        let to = root.current + d;
+        if (root.ok(to)) { return root.go(to); }
+        if (root.ok(to + d)) { return root.go(to + d); }
+        if (d > 0 && !repeating && root.count > 1 && to >= root.count) { return root.go(root.ok(0) ? 0 : 1); }
+        return false;
+    }
+    public function page(d: int) -> bool {
+        let to = Math.max(0, Math.min(root.count - 1, root.current + d * Math.max(1, root.fit - 1)));
+        return root.ok(to) ? root.go(to) : root.ok(to + 1) ? root.go(to + 1) : root.go(to - 1);
+    }
+    public function end(last: bool) -> bool { return last ? root.go(root.ok(root.count - 1) ? root.count - 1 : root.count - 2) : root.go(root.ok(0) ? 0 : 1); }
+    /// the bar comes back from somewhere else
+    public function land-again() { bar.land(); }
+    /// be there without a move; `place`: and without the bar's coming (other rows come with the bar)
+    public function place(i: int) { root.current = Math.max(0, Math.min(Math.max(0, root.count - 1), i)); root.top = Math.max(0, Math.min(root.top, root.current)); root.settle(); }
+    public function jump(i: int) { root.place(i); bar.land(); }
+    changed count => { if (root.count > 0 && root.current > root.count - 1) { root.current = root.count - 1; } root.settle(); }
+    changed current => { if (root.current < root.top || root.current > root.top + root.fit - 1) { root.land(); } }
+    init => { root.slots = root.room; root.land(); }
+
+    width: 1280 * Lco.px;
+    height: 720 * Lco.px;
+    bar := OverBar {
+        visible: root.active && root.count > 0;
+        x: root.bar-x; y: root.bar-y; width: root.bar-w; height: root.bar-h;
+        strength: root.bar-strength; off: root.count > 0 && root.ok(root.current) && root.row-of(root.current).off;
+    }
+    if root.lines : Rectangle {
+        for k in Math.max(0, root.slots - 1) : Rectangle {
+            // none around a heading either: its own rule parts the sections
+            visible: (!root.active || (k + root.top != root.current && k + root.top + 1 != root.current)) && !root.heading-at(k + root.top) && !root.heading-at(k + root.top + 1);
+            x: root.line-x; width: root.line-w; height: 1.5 * Lco.px; y: root.first-y + root.line-y + k * root.pitch; background: #3c4a57;
+        }
+    }
+    for r in root.slots : it := Rectangle {
+        // the row it draws, for as long as that can be seen: written, so that a step works out only the row that comes into view
+        property <int> i;
+        property <int> now: root.top + Math.mod(r - root.top, Math.max(1, root.slots));
+        changed now => { self.i = self.now; }
+        init => { self.i = self.now; }
+        property <ListRow> d: root.row-of(self.i);
+        property <bool> on: root.active && self.i == root.current;
+        property <bool> part: self.d.icon == "mixed";
+        property <bool> signed: self.d.has-picture || self.part || (self.d.icon != "" && Icons.has-row(self.d.icon));
+        property <bool> right: root.side-x > root.ink-x;
+        // a row with a meter (a hot setting): the meter stands before the value, which has the room of its longest word
+        // ("Muted"). A row that is off has no meter: its value says why ("No sound") and takes the room
+        property <bool> metered: self.d.meter && !self.d.heading && !self.d.off;
+        property <length> meter-x: root.value-right - root.meter-gap - root.meter-w;
+        // the sign of a list stands at the right end, before an icon that is there already
+        property <length> sign-x: !self.right ? root.bar-x + root.bar-w - 30 * Lco.px : self.signed ? root.side-x - root.icon / 2 - 28 * Lco.px : root.side-x - 10 * Lco.px;
+        property <length> value-end: self.d.opens > 0 ? Math.min(root.value-right, self.sign-x - 10 * Lco.px) : root.value-right;
+        // where the text has to end
+        property <length> end: self.metered ? self.meter-x - 12 * Lco.px : value.text != "" ? value.x - 12 * Lco.px : self.d.opens > 0 ? self.sign-x - 12 * Lco.px : self.right && self.signed ? root.side-x - root.icon / 2 - 12 * Lco.px : root.bar-x + root.bar-w - 12 * Lco.px;
+        property <color> c: self.d.off ? #596673 : self.on ? root.ink-on : root.ink;
+        x: 0px;
+        y: root.row-y(self.i);
+        opacity: self.i == root.current ? 1 : root.others;
+        width: root.width;
+        height: root.pitch;
+        accessible-role: list-item;
+        accessible-label: it.d.text;
+        accessible-item-index: it.i;
+        accessible-item-count: root.count;
+        accessible-item-selectable: !it.d.heading;
+        accessible-item-selected: it.on;
+        accessible-action-default => { root.chosen(it.i); }
+        if it.d.has-picture : Image { x: root.side-x - root.picture / 2; y: (root.bar-h - root.picture) / 2; width: root.picture; height: root.picture; source: it.d.picture; image-fit: cover; opacity: it.d.off ? 0.4 : 1; }
+        // only some of the games have it
+        if it.part : Rectangle { x: root.side-x - self.width / 2; y: (root.bar-h - self.height) / 2; width: 15 * Lco.px; height: 3.4 * Lco.px; border-radius: 1 * Lco.px; background: it.c; }
+        if it.signed && !it.part && !it.d.has-picture : Image { x: root.side-x - root.icon / 2; y: (root.bar-h - root.icon) / 2; width: root.icon; height: root.icon; source: Lco.icon(it.d.icon); colorize: it.c; }
+        // a section's name, as in every list of the theme
+        if it.d.heading : SectionHead { ink-x: root.ink-x; base: root.pitch - 9 * Lco.px; end-x: root.bar-x + root.bar-w - 12 * Lco.px; text: it.d.text; note: it.d.value; }
+        name := TextGuide {
+            visible: !it.d.heading;
+            x: root.ink-x; baseline: root.base; cap: root.cap; spacing: root.spacing; embolden: root.heavier; text: it.d.text; color: it.c;
+            width: Math.min(self.text-width, Math.max(1px, it.end - self.x));
+        }
+        value := TextGuide {
+            visible: !it.d.heading;
+            x: it.value-end - self.width; baseline: root.base; cap: root.cap; spacing: root.spacing; embolden: root.heavier;
+            text: it.d.value; color: it.c;
+            // a row that opens a list says a state there (the recorder's clock): it may use all the room its name leaves
+            width: Math.min(self.text-width, it.d.opens > 0 ? Math.max(root.bar-w * 0.3, it.value-end - 14 * Lco.px - name.x - name.text-width) : root.bar-w * 0.45);
+        }
+        // the meter: a track, filled from the left as far as the level (a muted volume has the track only)
+        if it.metered : Rectangle {
+            x: it.meter-x; y: (root.bar-h - self.height) / 2; width: root.meter-w; height: 6 * Lco.px;
+            border-radius: self.height / 2;
+            background: it.c.with-alpha(0.26);
+            accessible-role: slider;
+            accessible-label: it.d.text;
+            accessible-value: it.d.value;
+            Rectangle {
+                x: 0px; width: parent.width * Math.clamp(it.d.level, 0, 1); height: parent.height;
+                border-radius: self.height / 2;
+                background: it.c;
+                visible: it.d.level > 0;
+            }
+        }
+        if it.d.opens > 0 : OpenSign { x: it.sign-x; y: (root.bar-h - self.height) / 2; up: it.d.opens == 2; fill: it.c; }
+        ta := TouchArea {
+            x: root.bar-x; width: root.bar-w;
+            pointer-event(e) => { if (e.kind == PointerEventKind.move && !it.d.heading && Mouse.moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) { root.pointed(it.i); root.go(it.i); } }
+            clicked => { if (!it.d.heading) { root.go(it.i); root.chosen(it.i); } }
+        }
+    }
+    property <bool> more: root.slots > 0 && root.arrow-x > 0px && root.top + root.slots < root.count;
+    if root.more : Arrow { x: root.arrow-x; y: root.arrow-y; }
+    if root.slots > 0 && root.arrow-x > 0px && root.top > 0 : Arrow { up: true; x: root.arrow-x - (root.more ? 22 * Lco.px : 0px); y: root.arrow-y; }
+}
+
+/// The working sign, 56 x 56: a block, and three thin rings that close in on it one after another, .9 s each, each on a small way around it (the
+/// original's rings do: r 12, 8.5 and 5.5 in the only frame, 3 px wide, the small ones bright). Its clock runs only while it is shown.
+export component WorkingSign inherits Rectangle {
+    in property <bool> on: true;
+    width: 56 * Lco.px;
+    height: 56 * Lco.px;
+    turns := Ambient { on: root.on; }
+    Image { width: 100%; height: 100%; source: @image-url("../assets/working/block.svg"); }
+    for k in 3 : Rectangle {
+        property <float> p: Math.mod(turns.t / 0.9 + (k + 1) / 3, 1);
+        property <float> r: 13.4 - 9.2 * self.p;
+        property <angle> a: 360deg * (0.45 * self.p + k / 3) + 150deg;
+        x: (28 + 0.36 * (self.r - 3) * Math.cos(self.a) - self.r) * Lco.px;
+        y: (28 + 0.36 * (self.r - 3) * Math.sin(self.a) - self.r) * Lco.px;
+        width: 2 * self.r * Lco.px; height: self.width;
+        border-radius: self.width / 2;
+        border-width: 3 * Lco.px;
+        border-color: #86d724;
+        visible: self.opacity > 0.01;
+        opacity: Math.min(1, self.p / 0.2) * Math.min(1, (1 - self.p) / 0.12) * (0.4 + 0.6 * self.p);
+    }
+}
+
+/// How far something is: the bar of the overlays, filled from the left.
+export component OverProgress inherits Rectangle {
+    in property <float> part;
+    width: 300 * Lco.px;
+    height: 13 * Lco.px;
+    border-radius: 3 * Lco.px;
+    background: #26313c;
+    border-width: 1 * Lco.px;
+    border-color: #4d5965;
+    Rectangle {
+        x: 2 * Lco.px; y: 2 * Lco.px; width: (parent.width - 2 * self.x) * Math.clamp(root.part, 0, 1); height: parent.height - 2 * self.y; border-radius: 2 * Lco.px; background: Faces.overlay-bar;
+        animate width { duration: 150ms * Calm.scale; }
+    }
+}
+
+/// The big panel of the keyboard and of the tall page: its title, the user's picture, the clock and the line of keys.
+export component BigOverlay inherits Overlay {
+    in property <string> head;
+    slab-x: 208.2 * Lco.px; slab-y: 91.6 * Lco.px; slab-w: 860.8 * Lco.px; slab-h: 525 * Lco.px;
+    TextDialog { x: 234.3 * Lco.px; baseline: 78.8 * Lco.px; spacing: 0.037; text: root.head; color: #eaeae7; width: Math.min(self.text-width, 370 * Lco.px); }
+    TopLine { picture-y: 36.4 * Lco.px; clock-right: 1047.3 * Lco.px; clock-base: 80.4 * Lco.px; }
+    OverPrompts { live: root.open; first-x: 230.4 * Lco.px; center-y: 636 * Lco.px; r: 9.7 * Lco.px; heavier: 0.012; }
+    @children
+}
+
+/// A list of actions in a dialog's slab, the choices at the bottom: the menu of a game, the power menu.
+export component MenuLayer inherits Page {
+    in property <string> title;
+    /// a line or two above the rows; not drawn where the rows need the room
+    in property <string> body;
+    /// the sign before the title: true = a question, else a note
+    in property <bool> question: false;
+    in property <[ActionItem]> items;
+    callback invoked(string);
+    /// 1.39: the row that has its small menu open, "" = none. The screen puts that menu (`SmallMenu`) in here as a child: it lies over the rows,
+    /// which are fainter meanwhile, and gets the keys. A on its row closes nothing here
+    in property <string> small-id;
+    in property <float> small-part;
+    out property <bool> small-open: root.small-id != "";
+    out property <length> small-y: l.bar-y;
+    out property <bool> small-shown: root.on-top && root.small-open && over.standing;
+    callback small-step(int);
+    callback small-take();
+    /// a row of the small menu was chosen: what a row of this one does (call it before the app is told)
+    public function choose() { over.choose(); }
+    /// drawn: open, or still shrinking (the root keeps it visible that long)
+    out property <bool> there: over.there;
+    // what is drawn while it closes: the app may already have other rows
+    property <[ActionItem]> rows;
+    property <string> head;
+    property <string> text;
+    property <string> seen;
+    property <[ActionItem]> new-items: root.items;
+    property <string> new-title: root.title;
+    property <string> new-body: root.body;
+    changed new-items => { if (root.on-top) { root.rows = root.items; } }
+    changed new-title => { if (root.on-top) { root.head = root.title; } }
+    changed new-body => { if (root.on-top) { root.text = root.body; } }
+    function take() {
+        if (root.small-open) { root.small-take(); return; }
+        if (l.current >= root.rows.length || !root.rows[l.current].enabled) { return; }
+        if (!root.rows[l.current].has-submenu) { over.choose(); }
+        root.invoked(root.rows[l.current].id);
+    }
+    function step(d: int, repeating: bool) { if (root.small-open) { root.small-step(d); } else { l.step(d, repeating); } }
+    zone: root.small-open ? "guide-menu" : "menu";
+    own-shoulder: true;
+    over := Overlay {
+        open: root.on-top;
+        title: root.head;
+        body: root.rows.length == 0 ? Lco.tr("Nothing here yet") : root.rows.length < 10 ? root.text : "";
+        pressed-outside => { Nav.close-layer(); }
+        if root.head != "" : Image {
+            x: (386 - 16) * Lco.px; y: (66.7 - 16) * Lco.px; width: 32 * Lco.px; height: 32 * Lco.px;
+            source: root.question ? @image-url("../assets/signs/dialog-question.svg") : @image-url("../assets/signs/dialog-info.svg");
+        }
+        l := OverRows {
+            shown: over.there;
+            count: root.rows.length;
+            row-of(i) => { return { text: root.rows[i].label, value: root.rows[i].hint, off: !root.rows[i].enabled, icon: root.rows[i].checked ? "check" : "",
+                opens: !root.rows[i].has-submenu ? 0 : root.rows[i].id == root.small-id ? 2 : 1 }; }
+            active: !root.small-open;
+            others: 1 - 0.65 * root.small-part;
+            first-y: (538.5 - 42 * (Math.min(self.fit, Math.max(1, root.rows.length)) - 1)) * Lco.px;
+            side-x: 862 * Lco.px; icon: 30 * Lco.px;
+            arrow-x: 862 * Lco.px; arrow-y: 588 * Lco.px;
+            bar-strength: over.bar-strength;
+            moved => { Lco.sound("list-click"); }
+            chosen => { root.take(); }
+        }
+        OverPrompts { big: true; first-x: 382.4 * Lco.px; live: root.on-top; }
+        @children
+    }
+    focused => {
+        root.rows = root.items; root.head = root.title; root.text = root.body;
+        if (over.fresh() || root.seen != root.title) { l.jump(0); }
+        root.seen = root.title;
+        over.stay();
+    }
+    up => { root.step(-1, root.repeating); }
+    down => { root.step(1, root.repeating); }
+    shoulder(d) => { if (!root.small-open) { l.page(d); } }
+    trigger(d) => { if (!root.small-open) { l.end(d > 0); } }
+    activate => { root.take(); }
+    options => { Nav.close-layer(); }
+    wheel(d) => { root.step(d, true); }
+}

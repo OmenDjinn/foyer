@@ -1,0 +1,10 @@
+// The skies that ship with the theme (theme.toml `backdrop`): the stage draws one behind everything, the settings page a cut-out of it.
+export global Skies {
+    /// the sky of a design; a word that is not one of them is the classic green
+    public pure function of(d: string) -> image {
+        return d == "blades" ? @image-url("../assets/skies/sky-blades.png") : d == "spectrum" ? @image-url("../assets/skies/sky-spectrum.png")
+            : d == "day" ? @image-url("../assets/skies/sky-day.png") : d == "night" ? @image-url("../assets/skies/sky-night.png")
+            : d == "violet" ? @image-url("../assets/skies/sky-violet.png") : d == "carbon" ? @image-url("../assets/skies/sky-carbon.png")
+            : d == "aurora" ? @image-url("../assets/skies/sky-aurora.png") : @image-url("../assets/sky.png");
+    }
+}

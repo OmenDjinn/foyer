@@ -1,0 +1,11 @@
+// A menu of a menu: the saves of a game, its graphics modes, ...
+import { Actions } from "@lco/api.slint";
+import { MenuLayer } from "../components/menu.slint";
+
+export component Screen inherits MenuLayer {
+    layer: "submenu";
+    title: Actions.menu-title;
+    items: Actions.menu;
+    middle: true;
+    invoked(id) => { Actions.invoke-menu(id); }
+}

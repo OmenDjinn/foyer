@@ -1,0 +1,9 @@
+// How long things take in the guide: the user's motion setting (Motion.scale, 0 = everything is there at once). The console takes it from
+// its settings; the overlay process (`Lco.overlay`, the guide over a running game) from the same setting, which the console wrote into the
+// guide's snapshot (LCO_OVERLAY_CALM=1 cuts it there).
+import { Motion } from "@lco/api.slint";
+
+export global Calm {
+    /// the `scale` of the guide's timelines
+    out property <float> scale: Motion.scale;
+}

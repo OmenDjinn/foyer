@@ -1,0 +1,208 @@
+// Widget library: the shelf (new in 1.9). Each component is the arithmetic and the keys of one console pattern; the
+// theme draws the items. Reads no contract global.
+
+import { Spring, Stagger, Table } from "motion.slint";
+
+/// One place in a `for r in row.slots` of DepthRow or Ladder. `i` is the item it shows now. It is the same item for as long as
+/// that can be seen, so what you draw from `i` is drawn once: put it into a child with `cache-rendering-hint: true`, and what moves or
+/// fades (place, opacity, a shade over the picture) on this element, outside that child.
+export component RowSlot inherits Rectangle {
+    /// `r` of the `for`, and `first` and `slots` of the row
+    in property <int> r;
+    in property <int> first;
+    in property <int> slots: 1;
+    out property <int> i: 0;
+    /// for screen readers: the item's name, how many there are, and whether it is the chosen one
+    in property <string> label;
+    in property <int> count;
+    in property <bool> chosen;
+    /// the pointer pressed this item (the row does nothing by itself: call row.go(slot.i), or activate)
+    callback clicked();
+    property <int> now: root.slots > 0 ? root.first + Math.mod(root.r - root.first, root.slots) : 0;
+    init => { root.i = root.now; }
+    changed now => { root.i = root.now; }
+    accessible-role: list-item;
+    accessible-label: root.label;
+    accessible-item-index: root.i;
+    accessible-item-count: root.count;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    @children
+    if root.visible : TouchArea { clicked => { root.clicked(); } }
+}
+
+/// A row going back into the room: every panel faces the viewer, the panels stand on one line to a vanishing point and
+/// the neighbours touch. Give it the front panel's rectangle and the vanishing point (right or left of it); it says where
+/// panel n is: n = 0 in front, 1 behind it, between 0 and -1 = leaving towards the viewer. It keeps only the panels alive
+/// that can be seen, at any length. Draw them so (in a Rectangle of their own, because z counts among the children of one element):
+///     Rectangle { width: 100%;  height: 100%;
+///     for r in row.slots : s := RowSlot {
+///         r: r;  first: row.first;  slots: row.slots;  property <float> n: row.n-of(s.i);
+///         z: -s.i;  visible: row.shown(s.i);  opacity: row.strength-of(s.i);
+///         x: row.x-of(n);  y: row.front-y;  width: row.panel-w;  height: row.panel-h;
+///         transform-origin: { x: 0px, y: 0px };  transform-translate-z: row.z-of(n);  transform-perspective: row.eye;
+///         transform-perspective-origin: { x: row.eye-x - self.x, y: row.vanish-y - self.y };
+///         reflection-height: 57 * Lco.px;  reflection-opacity: 0.19;                   // a mirror image on the floor
+///         Rectangle { cache-rendering-hint: true;  MyFace { item: root.items[s.i]; } }  // drawn once, however the row moves
+///         if n < 0 : Rectangle { background: black.with-alpha(1 - row.dim-of(n)); }
+///     } }
+/// (Without perspective: x: row.left-of(n); y: row.top-of(n); width: row.panel-w * row.scale-of(n); ... then nothing can be cached.)
+export component DepthRow {
+    in property <int> count;
+    /// the chosen panel. It keeps its value while `count` is 0 (a list that is handed over empty and grows), and is put inside
+    /// the list when the list is shorter
+    in-out property <int> current: 0;
+    in property <length> front-x: 96px;
+    in property <length> front-y: 248.1px;
+    in property <length> panel-w: 420px;
+    in property <length> panel-h: 320px;
+    in property <length> vanish-x: 1728.5px;
+    in property <length> vanish-y: 380.7px;
+    /// from one panel to the next on the front plane: smaller than panel-w = they overlap, larger = a gap
+    in property <length> pitch: root.panel-w;
+    /// how much deeper each panel stands, as a part of the eye's distance. 0: worked out, so that the neighbours touch (that
+    /// needs a vanishing point beside the panel; straight behind it give a number: 0.2)
+    in property <float> depth: 0;
+    /// the width of the window: panels that start behind its edge are not built
+    in property <length> view-w: 1280px;
+    /// the most panels behind the front one (an ultrawide window could see many tiny ones), at most 16
+    in property <int> max-ahead: 14;
+    /// the viewer's eye, for x-of and z-of
+    in property <length> eye: 1003px;
+    in property <length> eye-x: 640px;
+    /// how it moves: see Spring (`scale` too)
+    in property <duration> settle: 200ms;
+    in property <float> accel: 0;
+    in property <float> brake: root.accel;
+    in property <float> end-speed: 0;
+    in property <duration> lead: 0ms;
+    in property <float> scale: 1;
+    /// a panel that leaves towards the viewer has the strength (1 + fade-rate * n) ^ fade-power, and its picture is
+    /// darker by 1 + dim-rate * n (0 = not darker): lay black over it at the opacity 1 - dim-of(n)
+    in property <float> fade-rate: 1;
+    in property <float> fade-power: 1;
+    in property <float> dim-rate: 0;
+    /// how the panels behind the front one come and go: see Stagger. deal-each 0 ms: they are just there
+    in property <duration> deal-each: 0ms;
+    in property <duration> deal-gap: 100ms;
+    in property <float> deal-rate: 0;
+    in property <float> fold-speed: 33;
+    /// the current panel changed (play the sound here)
+    callback moved(int);
+    out property <float> position: sp.value;
+    out property <bool> moving: sp.moving;
+    out property <bool> dealing: deal.running;
+    property <bool> left: root.vanish-x < root.front-x + root.panel-w / 2;
+    out property <float> k: root.depth > 0 ? root.depth
+        : root.pitch / Math.max(root.panel-w / 8, root.left ? root.front-x - root.vanish-x : root.vanish-x - root.front-x - root.panel-w);
+    /// how many panels behind the front one can be seen
+    out property <int> ahead: Math.max(1, Math.min(Math.min(16, root.max-ahead), root.left
+        ? (root.vanish-x >= -1px ? 16 : Math.ceil(((root.front-x + root.panel-w - root.vanish-x) / (-root.vanish-x) - 1) / root.k))
+        : (root.vanish-x <= root.view-w + 1px ? 16 : Math.ceil(((root.vanish-x - root.front-x) / (root.vanish-x - root.view-w) - 1) / root.k))));
+    out property <int> slots: root.ahead + 2;
+    out property <int> first: Math.max(0, Math.min(Math.floor(root.position) - 1, Math.max(0, root.count - root.slots)));
+    property <int> dealt: 0;
+    /// the panels behind the front one come out one after another
+    public function deal-out() { root.dealt = root.current; deal.restart(); }
+    /// they go back behind the front one, the farthest first
+    public function fold() { root.dealt = root.current; deal.leave(); }
+    /// only the front one is there, at once (then deal-out() when the page has come)
+    public function folded() { root.dealt = root.current; deal.leave(); deal.finish(); }
+    public pure function out-of(i: int) -> float { return i <= root.dealt ? 1 : deal.at(i - root.dealt - 1); }
+    /// while they come or go, each panel stands behind the one in front of it, so the gaps add up (panels 1 to k of the deal)
+    pure function missing(k: int) -> float {
+        if (!deal.running && !deal.gone) { return 0; }
+        return (k < 1 ? 0 : 1 - deal.at(0)) + (k < 2 ? 0 : 1 - deal.at(1)) + (k < 3 ? 0 : 1 - deal.at(2)) + (k < 4 ? 0 : 1 - deal.at(3))
+            + (k < 5 ? 0 : 1 - deal.at(4)) + (k < 6 ? 0 : 1 - deal.at(5)) + (k < 7 ? 0 : 1 - deal.at(6)) + (k < 8 ? 0 : 1 - deal.at(7))
+            + (k < 9 ? 0 : 1 - deal.at(8)) + (k < 10 ? 0 : 1 - deal.at(9)) + (k < 11 ? 0 : 1 - deal.at(10)) + (k < 12 ? 0 : 1 - deal.at(11))
+            + (k < 13 ? 0 : 1 - deal.at(12)) + (k < 14 ? 0 : 1 - deal.at(13)) + (k < 15 ? 0 : 1 - deal.at(14)) + (k < 16 ? 0 : 1 - deal.at(15))
+            + (k < 17 ? 0 : 1 - deal.at(16));
+    }
+    public pure function n-of(i: int) -> float { return i - root.position - root.missing(i - root.dealt); }
+    public pure function scale-of(n: float) -> float { return 1 / Math.max(0.05, 1 + root.k * n); }
+    public pure function left-of(n: float) -> length { return root.vanish-x + (root.front-x - root.vanish-x) * root.scale-of(n); }
+    public pure function top-of(n: float) -> length { return root.vanish-y + (root.front-y - root.vanish-y) * root.scale-of(n); }
+    public pure function x-of(n: float) -> length { return root.front-x + n * root.k * (root.vanish-x - root.eye-x); }
+    public pure function z-of(n: float) -> length { return -n * root.k * root.eye; }
+    /// 1 in front and behind it, falling to 0 for the panel that leaves towards the viewer
+    public pure function alpha-of(n: float) -> float { return n >= 0 ? 1 : Math.pow(Math.max(0, 1 + root.fade-rate * n), root.fade-power); }
+    /// how bright the picture of a panel is: 1, and less for the one that leaves
+    public pure function dim-of(n: float) -> float { return n >= 0 ? 1 : Math.max(0, 1 + root.dim-rate * n); }
+    /// the strength of panel i, with the deal
+    public pure function strength-of(i: int) -> float {
+        return root.alpha-of(root.n-of(i)) * (deal.running && root.deal-rate > 0 && !deal.gone ? Math.min(1, Math.pow(4 * root.out-of(i), 2)) : 1);
+    }
+    public pure function shown(i: int) -> bool { return i >= 0 && i < root.count && root.n-of(i) > -1 && root.out-of(i) > 0; }
+    /// go to panel i; true when the current panel really changed
+    public function go(i: int) -> bool {
+        let to = Math.max(0, Math.min(root.count - 1, i));
+        if (root.count < 1 || to == root.current) { return false; }
+        root.current = to; root.moved(to); return true;
+    }
+    public function step(d: int) -> bool { return root.go(root.current + d); }
+    /// be there at once, without a move and without moved()
+    public function jump(i: int) { root.current = i; sp.jump(i); }
+    // the list became shorter (an empty one changes nothing: it is being filled, or there is nothing to choose)
+    changed count => { if (root.count > 0 && root.current > root.count - 1) { root.jump(root.count - 1); } }
+    sp := Spring { target: root.current; settle: root.settle; accel: root.accel; brake: root.brake; end-speed: root.end-speed; lead: root.lead; scale: root.scale; }
+    deal := Stagger { each: root.deal-each; gap: root.deal-gap; rate: root.deal-rate; leave-speed: root.fold-speed; scale: root.scale; count: Math.max(1, Math.min(root.ahead, root.count - 1 - root.dealt)); }
+}
+
+/// Names (or anything) on a line whose places, sizes and strengths come from a table by distance: NXE's channel names, a
+/// cross of icons, a wheel of letters. `entry(table, d)` reads a table between its entries. An item that has just been left
+/// has a d between 0 and -1: to give it a place of its own, begin the tables one earlier and ask with `d + 1`. Only
+/// `behind + 1 + ahead` items exist, at any length:
+///     for r in names.slots : s := RowSlot {
+///         r: r;  first: names.first;  slots: names.slots;  property <int> item: names.index-of(s.i);  property <float> d: names.d-of(s.i);
+///         ...one text at its largest size in a child with cache-rendering-hint, `transform-scale: names.entry(sizes, d)` on this element...
+///     }
+export component Ladder {
+    in property <int> count;
+    /// the chosen item; it keeps its value while `count` is 0 and is put inside the list when the list is shorter
+    in-out property <int> current: 0;
+    /// true: after the last comes the first again
+    in property <bool> wrap: false;
+    /// how many items after the chosen one are drawn, and how many before it
+    in property <int> ahead: 5;
+    in property <int> behind: 0;
+    in property <duration> settle: 200ms;
+    in property <float> accel: 0;
+    in property <float> brake: root.accel;
+    in property <float> end-speed: 0;
+    in property <duration> lead: 0ms;
+    in property <float> scale: 1;
+    callback moved(int);
+    out property <float> position: sp.value;
+    out property <bool> moving: sp.moving;
+    out property <float> speed: sp.speed;
+    out property <int> slots: Math.max(0, Math.min(root.count, root.ahead + root.behind + 1));
+    /// the place of the first slot; with `wrap` places go on below 0 and above count - 1
+    out property <int> first: root.wrap ? Math.floor(root.position) - root.behind
+        : Math.max(0, Math.min(Math.floor(root.position) - root.behind, root.count - root.slots));
+    // where the spring goes; with `wrap` it may leave 0 .. count - 1
+    property <int> at: 0;
+    /// the item at a place
+    public pure function index-of(place: int) -> int { return root.wrap && root.count > 0 ? Math.mod(place, root.count) : place; }
+    /// how far a place is from the chosen one: 0 = chosen, 1 = the next, between 0 and -1 = just left
+    public pure function d-of(place: int) -> float { return place - root.position; }
+    public pure function entry(table: [float], d: float) -> float { return Table.at(table, d); }
+    /// go to the item at a place (a pressed RowSlot's `i`)
+    public function go(place: int) -> bool {
+        let to = root.wrap ? place : Math.max(0, Math.min(root.count - 1, place));
+        if (root.count < 1 || root.index-of(to) == root.current) { return false; }
+        root.at = to;
+        root.current = root.index-of(to);
+        root.moved(root.current);
+        return true;
+    }
+    /// true when the chosen item really changed
+    public function step(d: int) -> bool { return root.go((root.wrap ? root.at : root.current) + d); }
+    /// be there at once, without a move and without moved()
+    public function jump(i: int) { root.at = i; root.current = i; sp.jump(i); }
+    // set from outside
+    changed current => { if (root.index-of(root.at) != root.current) { root.at = root.current; } }
+    changed count => { if (root.count > 0 && root.current > root.count - 1) { root.jump(root.count - 1); } }
+    init => { root.jump(root.current); }
+    sp := Spring { target: root.at; settle: root.settle; accel: root.accel; brake: root.brake; end-speed: root.end-speed; lead: root.lead; scale: root.scale; }
+}

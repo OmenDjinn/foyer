@@ -1,0 +1,63 @@
+// Golden theme for the members theme API 1.18 added (the global Browser and the struct BrowserTab: the web browser of the
+// Apps channel; ChannelItem.state; Blanks.browser-tab). Like _golden-api117 it is not a design: the part below the marker is
+// generated and reads every member added after 1.17, so a later 1.x edit that drops or retypes one of them stops this theme
+// from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { ChannelItem as T_ChannelItem, BrowserTab as T_BrowserTab, Browser as G_Browser, Blanks as G_Blanks } from "@lco/api.slint";
+component GoldenMembers118 inherits Rectangle {
+    property <T_ChannelItem> s-ChannelItem;
+    property <string> f0: s-ChannelItem.state;
+    property <T_BrowserTab> s-BrowserTab;
+    property <string> f1: s-BrowserTab.id;
+    property <string> f2: s-BrowserTab.title;
+    property <string> f3: s-BrowserTab.url;
+    property <bool> f4: s-BrowserTab.loading;
+    property <bool> f5: s-BrowserTab.audible;
+    property <bool> f6: s-BrowserTab.active;
+    property <bool> p7: G_Browser.open;
+    property <bool> p8: G_Browser.connected;
+    property <string> p9: G_Browser.url;
+    property <string> p10: G_Browser.title;
+    property <bool> p11: G_Browser.loading;
+    property <float> p12: G_Browser.progress;
+    property <string> p13: G_Browser.secure;
+    property <bool> p14: G_Browser.can-back;
+    property <bool> p15: G_Browser.can-forward;
+    property <[T_BrowserTab]> p16: G_Browser.tabs;
+    property <string> p17: G_Browser.active;
+    property <int> p18: G_Browser.active-index;
+    property <bool> p19: G_Browser.field;
+    property <string> p20: G_Browser.note;
+    property <T_BrowserTab> p33: G_Blanks.browser-tab;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Browser.go("");
+        G_Browser.back();
+        G_Browser.forward();
+        G_Browser.reload();
+        G_Browser.stop();
+        G_Browser.home();
+        G_Browser.tab-new();
+        G_Browser.tab-select("");
+        G_Browser.tab-close("");
+        G_Browser.edit-url();
+        G_Browser.type-in-page();
+        G_Browser.close();
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api118";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers118 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

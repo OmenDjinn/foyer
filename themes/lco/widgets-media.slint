@@ -1,0 +1,252 @@
+// Widget library, part 2: game art. Tile, backdrop, video surface, runner badge.
+
+import { Game } from "api.slint";
+import { WStyle, WDefaults, RingFrame, CoverArt, Pill, Marquee, ProgressBar } from "widgets-core.slint";
+
+/// Colours of the runner badges by runner id. The default is a neutral pill that reads on any
+/// style; a theme can set `tint` on a badge to override it.
+export global RunnerTints {
+    /// the badge background for `runner`; `fallback` for runners without an entry
+    public pure function of(runner: string, fallback: color) -> color {
+        return runner == "wine" ? #bd93f9 : runner == "steam" ? #8be9fd : runner == "linux" ? #50fa7b : runner == "libretro" ? #ffb86c : runner == "dosbox" ? #f1fa8c : runner == "scummvm" ? #ff9ac1 : fallback;
+    }
+    /// is there a tint for `runner`?
+    public pure function known(runner: string) -> bool {
+        return runner == "wine" || runner == "steam" || runner == "linux" || runner == "libretro" || runner == "dosbox" || runner == "scummvm";
+    }
+}
+
+/// A small capsule naming the runner ("Wine", "RetroArch"), tinted per runner id.
+export component RunnerBadge inherits Rectangle {
+    in property <string> runner;
+    in property <string> label;
+    in property <WStyle> st: WDefaults.dracula;
+    /// overrides the table (leave transparent to use it)
+    in property <color> tint: transparent;
+    /// the widest the capsule may be (the label is elided); 0 for no limit
+    in property <length> max-w: 0px;
+    property <bool> tinted: root.tint.alpha > 0 || RunnerTints.known(root.runner);
+    height: root.st.font * 1.5;
+    width: root.max-w > 0 ? Math.min(root.max-w, t.preferred-width + root.st.font) : t.preferred-width + root.st.font;
+    border-radius: root.st.font * 0.35;
+    /// the colour of the capsule and of its text (tests check their contrast)
+    out property <color> face: root.tint.alpha > 0 ? root.tint : RunnerTints.of(root.runner, root.st.surface-pill);
+    out property <color> ink: root.tinted ? #1b1d2a : root.st.text;
+    background: root.face;
+    t := Text {
+        text: root.label;
+        // dark text on the bright runner tints, the style's own text on the neutral default
+        color: root.ink;
+        font-size: Math.max(root.st.min-text, root.st.font * 0.8); font-weight: 800;
+        x: root.st.font * 0.5; y: (parent.height - self.height) / 2;
+        width: root.max-w > 0 ? parent.width - root.st.font : self.preferred-width;
+        overflow: elide;
+    }
+}
+
+/// A game tile: art with the focus ring, state marks (running dot, favourite star, badges,
+/// progress), a dimmed look for hidden games and an optional title strip. The size comes from the
+/// parent (`width` and `height`); the art is centre-cropped (`fit: "cover"`) or boxed (`"contain"`).
+/// It is labelled "Tile: <game name>" (spec 7.3, 10.2: the tests' pointer finds a tile by it).
+export component Tile inherits Rectangle {
+    in property <Game> game;
+    in property <bool> focused: false;
+    in property <WStyle> st: WDefaults.dracula;
+    /// "always" | "focus" | "never"
+    in property <string> title: "always";
+    in property <string> fit: "cover";
+    in property <bool> show-badges: true;
+    /// raise and grow the tile when focused
+    in property <bool> lift: true;
+    in property <length> radius: root.st.radius;
+    /// how many badges fit in the tile's height (each takes 1.8 text heights)
+    property <int> max-badges: Math.max(1, Math.floor((root.height - root.st.font) / (root.st.font * 1.8)));
+    property <bool> show-title: root.title == "always" || (root.title == "focus" && root.focused);
+    accessible-role: list-item;
+    accessible-label: "Tile: " + root.game.name;
+    border-radius: root.radius;
+    transform-scale: root.lift && root.focused ? 1.045 : 1.0;
+    y: 0px;
+    animate transform-scale { duration: root.st.motion * 160ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+    // the running dot pulses from a slow timer that exists only while a running tile is shown
+    property <float> ph: 0.0;
+    /// true while the dot timer runs: three pulses (about 8.5 s), then the dot rests
+    out property <bool> dot-pulsing: root.game.running && root.st.motion > 0 && root.ph < 18.9;
+    property <bool> is-running: root.game.running;
+    changed is-running => { root.ph = 0.0; }
+    dot-timer := Timer {
+        interval: 100ms;
+        running: root.dot-pulsing;
+        triggered => { root.ph += 0.22; }
+    }
+
+    shadow := Rectangle {
+        border-radius: root.radius;
+        background: #000000;
+        drop-shadow-blur: root.focused ? 22px : 12px;
+        drop-shadow-color: root.focused ? root.st.ring-from.with-alpha(0.35) : #00000070;
+        drop-shadow-offset-y: root.focused ? 8px : 4px;
+        animate drop-shadow-blur { duration: root.st.motion * 160ms; }
+    }
+    /// widths of the ring, the progress bar and the running dot's border, from the text size (`st.u` is a
+    /// different unit in every theme)
+    out property <length> ring-w: Math.max(2px, root.st.font * 0.15);
+    out property <length> bar-h: Math.max(3px, root.st.font * 0.25);
+    out property <length> dot-border: Math.max(1px, root.st.font * 0.1);
+    RingFrame {
+        active: root.focused;
+        radius: root.radius;
+        thickness: root.ring-w;
+        from: root.st.ring-from; to: root.st.ring-to;
+        inner-color: root.st.surface;
+        face-color: root.st.surface-raised;
+        motion: root.st.motion;
+        art := CoverArt {
+            source: root.game.tile;
+            fit: root.fit;
+            letterbox: root.st.surface;
+            opacity: root.game.hidden ? 0.45 : 1.0;
+        }
+        // title strip
+        if root.show-title : Rectangle {
+            y: parent.height - self.height;
+            height: parent.height * 0.3;
+            background: @linear-gradient(180deg, transparent 0%, #000000d0 100%);
+            Marquee {
+                x: root.st.font * 0.6; width: parent.width - root.st.font * 1.2;
+                y: parent.height - self.height - root.st.font * 0.55;
+                text: root.game.name;
+                active: root.focused;
+                font-size: Math.max(root.st.min-text, root.st.font * 0.95);
+                text-color: #ffffff;
+                font-weight: 700;
+                motion: root.st.motion;
+            }
+        }
+        // badges: top left, status first, stacked: two or more never meet the star or the running dot
+        // on the right (the column leaves 2.4 text heights free there), a long label is elided, and
+        // only as many as fit the tile's height are drawn
+        if root.show-badges : VerticalLayout {
+            x: root.st.font * 0.5; y: root.st.font * 0.5;
+            width: Math.max(root.st.font, parent.width - root.st.font * 2.9);
+            height: Math.max(0px, parent.height - root.st.font);
+            spacing: root.st.font * 0.3;
+            alignment: start;
+            for b[i] in root.game.badges : Rectangle {
+                height: i < root.max-badges ? root.st.font * 1.5 : 0px;
+                clip: true;
+                Pill {
+                    x: 0px;
+                    label: b.value != "" ? b.value : b.label;
+                    tone: b.tone;
+                    st: root.st;
+                    max-w: parent.width;
+                }
+            }
+        }
+        // installing / progress
+        if root.game.progress >= 0.0 : ProgressBar {
+            y: parent.height - self.height;
+            width: parent.width;
+            height: root.bar-h;
+            value: root.game.progress;
+            fill: root.st.accent;
+            track: root.st.surface-raised;
+            border-radius: 0px;
+            motion: root.st.motion;
+        }
+    }
+    // running: a pulsing dot top right
+    if root.game.running : Rectangle {
+        x: parent.width - self.width - root.st.font * 0.55;
+        y: root.st.font * 0.55;
+        width: root.st.font * 0.95; height: self.width; border-radius: self.width / 2;
+        background: root.st.success;
+        border-width: root.dot-border; border-color: root.st.surface;
+        opacity: root.dot-pulsing ? 0.75 + 0.25 * Math.sin(root.ph * 1rad) : 1.0;
+    }
+    // favourite: a star under the running dot position
+    if root.game.favourite : Path {
+        x: parent.width - self.width - root.st.font * 0.5;
+        y: root.game.running ? root.st.font * 1.75 : root.st.font * 0.5;
+        width: root.st.font * 1.1; height: self.width;
+        viewbox-width: 24; viewbox-height: 24;
+        commands: "M 12 2 L 15 9 L 22 9.3 L 16.5 14 L 18.5 21 L 12 17 L 5.5 21 L 7.5 14 L 2 9.3 L 9 9 Z";
+        fill: root.st.warning;
+        stroke: root.st.surface; stroke-width: 1px;
+    }
+}
+
+/// The big background of a selected-game view: the hero (or the pre-blurred copy), crossfading
+/// when the game changes, with a scrim so text on top stays readable. Slint 1.19 has `backdrop-blur` (Skia and femtovg draw it, the software renderer does not; costly),
+/// but `blur` is the image Rust prepared (`MediaSet.hero-blur`).
+export component HeroBackdrop inherits Rectangle {
+    in property <image> hero;
+    in property <image> blur;
+    in property <bool> use-blur: false;
+    in property <color> base: #15161b;
+    /// colour of the left and bottom scrims
+    in property <color> scrim: #15161b;
+    in property <float> scrim-strength: 0.9;
+    in property <float> motion: 1.0;
+    in property <length> parallax-x: 0px;
+    in property <length> parallax-y: 0px;
+    property <image> want: root.use-blur && root.blur.width > 0 ? root.blur : root.hero;
+    property <image> img-a;
+    property <image> img-b;
+    property <bool> a-front: true;
+    init => { root.img-a = root.want; }
+    changed want => {
+        if (root.a-front) { root.img-b = root.want; root.a-front = false; }
+        else { root.img-a = root.want; root.a-front = true; }
+    }
+    background: root.base;
+    clip: true;
+    Image {
+        source: root.img-a;
+        x: root.parallax-x - 12px; y: root.parallax-y - 12px;
+        width: parent.width + 24px; height: parent.height + 24px;
+        image-fit: ImageFit.cover;
+        opacity: root.a-front ? 1.0 : 0.0;
+        animate opacity { duration: root.motion * 420ms; }
+    }
+    Image {
+        source: root.img-b;
+        x: root.parallax-x - 12px; y: root.parallax-y - 12px;
+        width: parent.width + 24px; height: parent.height + 24px;
+        image-fit: ImageFit.cover;
+        opacity: root.a-front ? 0.0 : 1.0;
+        animate opacity { duration: root.motion * 420ms; }
+    }
+    Rectangle {
+        background: @linear-gradient(90deg, root.scrim 0%, root.scrim.with-alpha(0.0) 70%);
+        opacity: root.scrim-strength;
+    }
+    Rectangle {
+        background: @linear-gradient(180deg, root.scrim.with-alpha(0.0) 40%, root.scrim 100%);
+        opacity: root.scrim-strength;
+    }
+}
+
+/// Draws the host's video frame in the slot's rectangle, fading in over the still image
+/// (`fallback`) as `fade` goes 0 to 1. Without a video it is just the still.
+export component VideoSurface inherits Rectangle {
+    in property <image> frame;
+    in property <image> fallback;
+    in property <float> fade: 0.0;
+    in property <bool> active: false;
+    /// "cover" | "contain"
+    in property <string> fit: "cover";
+    in property <length> radius: 0px;
+    border-radius: root.radius;
+    clip: true;
+    background: #000000;
+    CoverArt { source: root.fallback; fit: root.fit; }
+    if root.active && root.frame.width > 0 : Image {
+        source: root.frame;
+        width: parent.width; height: parent.height;
+        image-fit: root.fit == "contain" ? ImageFit.contain : ImageFit.cover;
+        opacity: Math.max(0.0, Math.min(1.0, root.fade));
+    }
+}

@@ -1,0 +1,244 @@
+// Spotify: the song with its five keys and the player's own loudness on the left, the playlists on the right. The player is another program; the host talks to it.
+import { Lco, Input, Motion, Music, MusicItem } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { BigPanel } from "../components/big.slint";
+import { PageHeader, TextPage, TextTitle, TextRow, TextSecond, TextCounter } from "../components/text.slint";
+import { Triangle } from "../components/list.slint";
+import { Look, Faces } from "../components/look.slint";
+import { Doors } from "../components/doors.slint";
+import { PageName, Working } from "../screens/library.slint";
+
+/// One key of the player. `signs` 100 x 100; `lit`: it is switched on.
+component Key inherits Rectangle {
+    in property <string> name;
+    in property <string> signs;
+    in property <bool> front;
+    in property <bool> lit;
+    in property <float> bar: 1;
+    in property <bool> down;
+    in property <bool> outline;
+    in property <string> mark;
+    callback clicked();
+    y: 464 * Lco.px; width: 52 * Lco.px; height: 52 * Lco.px;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-checked: root.lit;
+    accessible-action-default => { root.clicked(); }
+    if root.front : Rectangle { border-radius: 3 * Lco.px; background: root.down ? Faces.bar-down : Faces.bar; opacity: root.bar; }
+    Path {
+        x: 13 * Lco.px; y: 13 * Lco.px; width: 26 * Lco.px; height: 26 * Lco.px; viewbox-width: 100; viewbox-height: 100;
+        property <color> ink: root.front ? #ffffff : root.lit ? #8fd32a : Look.name;
+        fill: root.outline ? transparent : self.ink;
+        stroke: root.outline ? self.ink : transparent; stroke-width: root.outline ? 2.6 * Lco.px : 0px;
+        commands: root.signs;
+    }
+    if root.mark != "" : TextCounter {
+        x: 37 * Lco.px; baseline: 20 * Lco.px; cap: 9 * Lco.px; text: root.mark; width: self.text-width;
+        color: root.front ? #ffffff : #8fd32a; shadow: transparent;
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+component Line inherits Rectangle {
+    in property <MusicItem> what;
+    in property <bool> front;
+    in property <float> bar: 1;
+    in property <bool> down;
+    callback clicked();
+    accessible-role: list-item;
+    accessible-label: root.what.label;
+    accessible-item-selected: root.front;
+    accessible-action-default => { root.clicked(); }
+    if root.front : Rectangle { border-radius: 3 * Lco.px; background: root.down ? Faces.bar-down : Faces.bar; opacity: root.bar; }
+    Rectangle {
+        x: 6 * Lco.px; y: 5 * Lco.px; width: 50 * Lco.px; height: 50 * Lco.px; background: @linear-gradient(180deg, #4a5866 0%, #36424e 100%);
+        if root.what.has-image : Image { width: parent.width; height: parent.height; source: root.what.image; image-fit: cover; }
+    }
+    TextRow { x: 70 * Lco.px; baseline: 28 * Lco.px; text: root.what.label; width: root.width - 84 * Lco.px; color: root.front ? Look.name-on : Look.name; }
+    TextSecond { x: 70 * Lco.px; baseline: 50 * Lco.px; cap: 11.6 * Lco.px; text: root.what.detail; width: root.width - 84 * Lco.px; color: root.front ? Look.second-on : Look.value; }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+export component Screen inherits Page {
+    route: "home";
+    page: "spotify";
+    zone: !Music.there ? "note" : root.in-list ? "list" : root.at-volume ? "volume" : "player";
+    own-search: true;
+    own-shoulder: true;
+    /// B leaves an open playlist first
+    own-back: Music.opened != "";
+    /// the playlist that was in front before one was opened
+    property <int> was;
+    property <string> opened: Music.opened;
+    property <int> count: Music.items.length;
+    /// the player's keys have the front, or the list
+    property <bool> wants-list: false;
+    property <bool> in-list: root.wants-list && root.count > 0;
+    /// the loudness under the keys has the front
+    property <bool> wants-volume: false;
+    property <bool> at-volume: root.wants-volume && !root.in-list && Music.there && Music.has-volume;
+    /// the key in front: play and pause at first
+    property <int> key: 1;
+    property <int> current;
+    property <int> top;
+    // an open playlist gives one row to its name
+    property <int> fit: Music.opened != "" ? 6 : 7;
+    property <length> list-y: Music.opened != "" ? 168 * Lco.px : 131 * Lco.px;
+    property <length> pitch: 61 * Lco.px;
+    property <length> left-x: 221 * Lco.px;
+    property <length> list-x: 560 * Lco.px;
+    property <length> list-w: 506 * Lco.px;
+    doors := Doors { leaving: root.leaving; fades: true; }
+    PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: "Spotify"; }
+    header := PageHeader { opacity: doors.fade; text: !Music.there ? "" : Music.playing ? Lco.tr("Playing") : Music.song ? Lco.tr("Paused") : ""; width: Math.min(self.text-width, 500 * Lco.px); }
+    BigPanel {
+        strength: doors.fade;
+        if !Music.there : TextPage { x: root.left-x; baseline: 162 * Lco.px; width: 826 * Lco.px; text: Lco.tr("No Spotify player is running. Start Spotify or Soloist and it shows up here."); }
+        if Music.there : Rectangle {
+            x: root.left-x; y: 133 * Lco.px; width: 226 * Lco.px; height: 226 * Lco.px;
+            background: @linear-gradient(180deg, #4a5866 0%, #36424e 100%);
+            if Music.has-cover : Image { width: parent.width; height: parent.height; source: Music.cover; image-fit: cover; }
+            if !Music.has-cover : Path {
+                x: 73 * Lco.px; y: 68 * Lco.px; width: 80 * Lco.px; height: 90 * Lco.px; viewbox-width: 100; viewbox-height: 100; fill: #ffffff59;
+                commands: "M30 10 L90 0 L90 72 A17 14 0 1 1 78 59 L78 24 L42 30 L42 86 A17 14 0 1 1 30 73 Z";
+            }
+        }
+        if Music.there : TextTitle { x: root.left-x; baseline: 391 * Lco.px; cap: 18 * Lco.px; width: 312 * Lco.px; color: #ffffff; text: Music.song ? Music.title : Lco.tr("Nothing is playing"); }
+        if Music.there : TextSecond {
+            x: root.left-x; baseline: 414 * Lco.px; cap: 12.6 * Lco.px; width: 312 * Lco.px; color: Look.counter-in;
+            text: Music.byline;
+        }
+        if Music.there : Rectangle {
+            x: root.left-x; y: 429 * Lco.px; width: 300 * Lco.px; height: 6 * Lco.px; border-radius: 3 * Lco.px; background: #0000004d; clip: true;
+            Rectangle { x: 0; width: parent.width * Music.part; background: @linear-gradient(180deg, #a6d543 0%, #70a028 100%); border-radius: 3 * Lco.px; }
+        }
+        if Music.there && Music.song : TextCounter { x: root.left-x; baseline: 452 * Lco.px; cap: 11.6 * Lco.px; color: Look.counter-in; shadow: #00000059; text: Music.at; width: self.text-width; }
+        if Music.there && Music.song : TextCounter { x: root.left-x + 300 * Lco.px - self.width; baseline: 452 * Lco.px; cap: 11.6 * Lco.px; color: Look.counter-in; shadow: #00000059; text: Music.full; width: self.text-width; }
+        for k[i] in [
+            { name: Lco.tr("Previous"), d: "M8 14 L20 14 L20 86 L8 86 Z M92 14 L92 86 L24 50 Z", line: false },
+            { name: Music.playing ? Lco.tr("Pause") : Lco.tr("Play"), d: Music.playing ? "M18 10 L40 10 L40 90 L18 90 Z M60 10 L82 10 L82 90 L60 90 Z" : "M20 6 L92 50 L20 94 Z", line: false },
+            { name: Lco.tr("Next"), d: "M80 14 L92 14 L92 86 L80 86 Z M8 14 L76 50 L8 86 Z", line: false },
+            { name: Lco.tr("Shuffle"), d: "M4 26 L22 26 C50 26 50 74 78 74 L94 74 M84 62 L96 74 L84 86 M4 74 L22 74 C50 74 50 26 78 26 L94 26 M84 14 L96 26 L84 38", line: true },
+            { name: Lco.tr("Repeat"), d: "M6 52 L6 40 C6 28 14 24 22 24 L92 24 M80 12 L92 24 L80 36 M94 48 L94 60 C94 72 86 76 78 76 L8 76 M20 64 L8 76 L20 88", line: true },
+        ] : Key {
+            visible: Music.there;
+            x: root.left-x + i * 62 * Lco.px; name: k.name; signs: k.d; outline: k.line;
+            front: !root.in-list && !root.at-volume && i == root.key; bar: doors.bar; down: self.front && Input.down == "a";
+            lit: i == 3 ? Music.shuffled : i == 4 && Music.again > 0;
+            mark: i == 4 && Music.again == 2 ? "1" : "";
+            clicked => { root.wake(); root.wants-list = false; root.wants-volume = false; root.key = i; root.press(i); }
+        }
+        // the player's own loudness; the computer's stays as it is
+        if Music.there && Music.has-volume : Rectangle {
+            x: root.left-x - 6 * Lco.px; y: 526 * Lco.px; width: 318 * Lco.px; height: 40 * Lco.px;
+            accessible-role: slider;
+            accessible-label: Lco.tr("Spotify volume");
+            accessible-value: Music.volume-text;
+            if root.at-volume : Rectangle { border-radius: 3 * Lco.px; background: Input.down == "a" ? Faces.bar-down : Faces.bar; opacity: doors.bar; }
+            Path {
+                x: 10 * Lco.px; y: 10 * Lco.px; width: 20 * Lco.px; height: 20 * Lco.px; viewbox-width: 100; viewbox-height: 100;
+                fill: root.at-volume ? #ffffff : Look.name;
+                commands: "M8 36 L30 36 L58 10 L58 90 L30 64 L8 64 Z";
+            }
+            Path {
+                x: 10 * Lco.px; y: 10 * Lco.px; width: 20 * Lco.px; height: 20 * Lco.px; viewbox-width: 100; viewbox-height: 100;
+                fill: transparent; stroke: root.at-volume ? #ffffff : Look.name; stroke-width: 2 * Lco.px; opacity: Music.volume > 0 ? 1 : 0;
+                commands: Music.volume > 0.5 ? "M70 32 C78 42 78 58 70 68 M82 20 C96 38 96 62 82 80" : "M70 32 C78 42 78 58 70 68";
+            }
+            bar := Rectangle {
+                x: 40 * Lco.px; y: 17 * Lco.px; width: 222 * Lco.px; height: 6 * Lco.px; border-radius: 3 * Lco.px; background: #0000004d; clip: true;
+                Rectangle { x: 0; width: parent.width * Music.volume; background: @linear-gradient(180deg, #a6d543 0%, #70a028 100%); border-radius: 3 * Lco.px; }
+            }
+            TextCounter {
+                x: parent.width - 8 * Lco.px - self.width; baseline: 25 * Lco.px; cap: 11.6 * Lco.px; width: self.text-width;
+                color: root.at-volume ? #ffffff : Look.counter-in; shadow: #00000059; text: Music.volume-text;
+            }
+            TouchArea {
+                clicked => {
+                    root.wake(); root.wants-list = false; root.wants-volume = true;
+                    if (!doors.deaf) { Music.set-volume(Math.clamp((self.mouse-x - bar.x) / bar.width, 0, 1)); }
+                }
+            }
+        }
+        if Music.there : Rectangle { x: 546 * Lco.px; y: 131 * Lco.px; width: 1.3 * Lco.px; height: 430 * Lco.px; background: #1f283540; }
+        // the open playlist's name; a click goes back
+        if Music.there && Music.opened != "" : Rectangle {
+            x: root.list-x + 10 * Lco.px; y: 131 * Lco.px; width: root.list-w - 20 * Lco.px; height: 30 * Lco.px;
+            accessible-role: button;
+            accessible-label: Lco.tr("Back to the playlists");
+            TextTitle { x: 0; baseline: 22 * Lco.px; cap: 15 * Lco.px; width: parent.width; color: #ffffff; text: "\u{2039}  " + Music.opened; }
+            TouchArea { clicked => { root.wake(); if (!doors.deaf) { Music.close(); } } }
+        }
+        if Music.there && root.count == 0 && !Music.busy : TextPage {
+            x: root.list-x + 10 * Lco.px; baseline: 162 * Lco.px; width: root.list-w - 20 * Lco.px;
+            text: Music.empty-text;
+        }
+        Rectangle {
+            x: root.list-x; y: root.list-y; width: root.list-w; height: root.fit * root.pitch; clip: true; visible: Music.there;
+            Rectangle {
+                y: -root.top * root.pitch; height: 0px;
+                animate y { duration: 130ms * Motion.scale; easing: ease-out; }
+                for p[i] in Music.items : Line {
+                    x: 0; y: i * root.pitch; width: root.list-w; height: 60 * Lco.px; visible: i > root.top - 3 && i < root.top + root.fit + 3;
+                    what: p; front: root.in-list && i == root.current; bar: doors.bar; down: self.front && Input.down == "a";
+                    clicked => { root.wake(); if (root.in-list && i == root.current) { root.choose(); } else { root.wants-list = true; root.wants-volume = false; root.go(i); } }
+                }
+            }
+        }
+        if Music.there && root.count > 0 : TextCounter {
+            x: 1000 * Lco.px - self.width; baseline: 580.5 * Lco.px; cap: 14.4 * Lco.px; spacing: 0.015; color: Look.counter-in; shadow: #00000059; width: self.text-width;
+            text: (root.current + 1) + " " + Lco.tr("of") + " " + root.count;
+        }
+        if Music.there && root.top + root.fit < root.count : Triangle { x: 1038 * Lco.px; y: 570 * Lco.px; }
+        if Music.there && root.top > 0 : Triangle { up: true; x: 1011 * Lco.px; y: 570 * Lco.px; }
+        if Music.there && Music.busy : Working { x: 962 * Lco.px; y: 126 * Lco.px; }
+    }
+    changed opened => {
+        if (Music.opened != "") { root.was = root.current; root.current = 0; root.top = 0; root.wants-list = true; }
+        else { root.current = Math.min(root.was, Math.max(0, root.count - 1)); root.top = Math.max(0, Math.min(root.current - 3, root.count - root.fit)); }
+    }
+    changed count => { root.current = Math.min(root.current, Math.max(0, root.count - 1)); root.top = Math.max(0, Math.min(root.top, root.count - root.fit)); }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function go(i: int) {
+        if (i < 0 || i >= root.count) { return; }
+        if (i != root.current) { root.current = i; Lco.sound("list-click"); }
+        root.top = i < root.top ? i : i >= root.top + root.fit ? i - root.fit + 1 : root.top;
+    }
+    function press(i: int) {
+        if (doors.deaf) { return; }
+        if (i == 0) { Music.previous(); }
+        else if (i == 1) { Music.toggle(); }
+        else if (i == 2) { Music.next(); }
+        else if (i == 3) { Music.shuffle(); }
+        else { Music.repeat(); }
+        Lco.sound("list-click");
+    }
+    function choose() { if (!doors.deaf && root.count > 0) { Music.activate(root.current); } }
+    function across(d: int) {
+        root.wake();
+        if (!Music.there) { return; }
+        if (root.in-list) {
+            if (d < 0) { root.wants-list = false; Lco.sound("list-click"); }
+        } else if (root.at-volume) {
+            if (!doors.deaf) { Music.nudge-volume(d); Lco.sound("list-click"); }
+        } else if (root.key + d > 4) {
+            if (root.count > 0) { root.wants-list = true; root.wants-volume = false; Lco.sound("list-click"); }
+        } else if (root.key + d >= 0) { root.key += d; Lco.sound("list-click"); }
+    }
+    function along(d: int) {
+        root.wake();
+        if (root.in-list) { root.go(root.current + d); }
+        else if (Music.there && Music.has-volume && (d > 0) != root.at-volume) { root.wants-volume = d > 0; Lco.sound("list-click"); }
+    }
+    left => { root.across(-1); }
+    right => { root.across(1); }
+    up => { root.along(-1); }
+    down => { root.along(1); }
+    wheel(d) => { root.along(d); }
+    shoulder(d) => { root.wake(); if (doors.deaf || !Music.there) { return; } if (d > 0) { Music.next(); } else { Music.previous(); } }
+    trigger(d) => { root.wake(); if (!doors.deaf && Music.there) { Music.seek(d > 0 ? 1 : -1); } }
+    activate => { root.wake(); if (!Music.there || root.at-volume) { return; } if (root.in-list) { root.choose(); } else { root.press(root.key); } }
+    back => { root.wake(); if (!doors.deaf) { Music.close(); Lco.sound("list-click"); } }
+    secondary => { root.wake(); if (!doors.deaf && Music.there) { Music.toggle(); } }
+}

@@ -1,0 +1,69 @@
+// The built-in overlay style: the reference implementation of docs/overlay-api.md, used when the
+// theme has no style or its style does not compile. Plain and theme-neutral.
+
+export component BuiltinOverlay inherits Window {
+    // `title` is a built-in of Window: the game's name arrives as `game-title`
+    in property <string> game-title;
+    in property <[{id: string, label: string, enabled: bool}]> items;
+    in-out property <int> current: 0;
+    in property <bool> open: true;
+    in property <int> pressed: -1;
+    in property <string> status;
+    in property <string> clock;
+    out property <duration> close-time: 180ms;
+    callback activate(int);
+    callback dismiss();
+
+    background: transparent;
+    // portrait outputs too: the smaller side sets the scale
+    property <length> u: Math.min(root.height, root.width) / 720;
+    property <float> prog: root.open ? 1 : 0;
+    animate prog { duration: 180ms; easing: ease-out; }
+
+    Rectangle {
+        background: black.with-alpha(0.45 * root.prog);
+        TouchArea { clicked => { root.dismiss(); } }
+    }
+
+    panel := Rectangle {
+        width: 360 * root.u;
+        height: (64 + 48 * root.items.length + (root.status != "" ? 32 : 0) + 16) * root.u;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2 + (1 - root.prog) * 24 * root.u;
+        opacity: root.prog;
+        background: #1c1f24f0;
+        border-radius: 10 * root.u;
+        border-width: 1 * root.u;
+        border-color: #ffffff22;
+        TouchArea { }
+
+        Text {
+            x: 20 * root.u; y: 16 * root.u; width: parent.width - 100 * root.u;
+            text: root.game-title; color: white; font-size: 20 * root.u; font-weight: 600;
+            overflow: elide;
+        }
+        Text {
+            x: parent.width - 80 * root.u; y: 18 * root.u; width: 60 * root.u;
+            text: root.clock; color: #ffffffaa; font-size: 16 * root.u; horizontal-alignment: right;
+        }
+        for it[i] in root.items : Rectangle {
+            x: 12 * root.u; y: (60 + 48 * i) * root.u;
+            width: parent.width - 24 * root.u; height: 44 * root.u;
+            border-radius: 6 * root.u;
+            background: i == root.current ? (root.pressed == i ? #2f7d2f : #3a8f3a) : transparent;
+            Text {
+                x: 14 * root.u; text: it.label; font-size: 17 * root.u; vertical-alignment: center;
+                height: parent.height;
+                color: !it.enabled ? #ffffff55 : white;
+            }
+            TouchArea {
+                enabled: it.enabled;
+                clicked => { root.activate(i); }
+            }
+        }
+        if root.status != "" : Text {
+            x: 20 * root.u; y: (64 + 48 * root.items.length) * root.u;
+            text: root.status; color: #ffffffbb; font-size: 14 * root.u;
+        }
+    }
+}

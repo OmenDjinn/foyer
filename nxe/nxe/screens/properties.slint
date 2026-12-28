@@ -1,0 +1,5 @@
+// Part "pages": the Lutris settings of one game (memo 1.2): the form page of settings.slint; Start saves, X takes a row back.
+import { Lco } from "@lco/api.slint";
+import { FormPage } from "settings.slint";
+
+export component Screen inherits FormPage { route: "properties"; props: true; word: Lco.tr("Launch options"); }

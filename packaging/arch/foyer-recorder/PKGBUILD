@@ -1,0 +1,57 @@
+# Maintainer: OmenDjinn
+# The recorder of Foyer's Share tab: gpu-screen-recorder 6.2.2 with our commits on top (a pause without a seam while replaying,
+# screenshots and status over its socket). It lies alone in Foyer's own folder with its own screen-reading helper, so the distribution's
+# gpu-screen-recorder can be installed too, in any version.
+pkgname=foyer-recorder
+pkgver=6.2.2
+pkgrel=3
+_commit=913adfe # branch lco-replay-pause
+pkgdesc="Screen recorder of Foyer's Share tab (patched gpu-screen-recorder)"
+arch=(x86_64)
+url='https://git.dec05eba.com/gpu-screen-recorder/about/' # what it is based on; our changes are in the release of Foyer
+license=(GPL-3.0-only)
+depends=(
+  dbus
+  ffmpeg
+  glibc
+  libcap
+  libdrm
+  libglvnd
+  libjpeg-turbo
+  libpipewire
+  libpulse
+  libva
+  libx11
+  libxcomposite
+  libxdamage
+  libxfixes
+  libxrandr
+  wayland
+)
+makedepends=(git lld meson ninja vulkan-headers)
+optdepends=(
+  'intel-media-driver: recording on Intel graphics'
+  'mesa: recording on AMD and Intel graphics'
+  'nvidia-utils: recording on NVIDIA graphics'
+)
+install=foyer-recorder.install
+options=(!debug)
+# FOYER_RECORDER_GIT: a clone on this PC to build from (build.sh). It is needed: the address after it is not public
+source=("recorder::git+${FOYER_RECORDER_GIT:-https://github.com/OmenDjinn/gpu-screen-recorder.git}#commit=$_commit")
+sha256sums=('SKIP')
+
+build() {
+  # meson looks for the source files only once: a kept folder misses new ones
+  rm -rf build
+  meson setup recorder build --prefix /usr --buildtype release --wrap-mode nodownload \
+    -D systemd=false -D capabilities=false -D nvidia_suspend_fix=false
+  ninja -C build
+}
+
+package() {
+  # both in one folder: the recorder takes the helper beside it before any other
+  install -Dm755 -t "$pkgdir/usr/lib/lutris-console/gsr" build/gpu-screen-recorder build/gsr-kms-server
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" recorder/LICENSE recorder/external_licenses/*
+  # as the distribution's package: without it NVIDIA's encoder stops working after the PC slept
+  install -Dm644 recorder/extra/gsr-nvidia.conf "$pkgdir/usr/lib/modprobe.d/foyer-recorder-nvidia.conf"
+}

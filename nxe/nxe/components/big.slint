@@ -1,0 +1,45 @@
+// Part "primitives": the fill of slates and big panels, and the big panel of settings, lists and messages (memo 3.5).
+import { Lco } from "@lco/api.slint";
+import { Look } from "look.slint";
+
+/// Five upright ramps that go over into each other: the fill of slates and big panels, read off seven frames at 11 x 15 places (medians; no
+/// place is more than 3 levels off). Lightest at the top left, darkest at two thirds of the width near the bottom. Drawn once and kept.
+export component SlateFill inherits Rectangle {
+    cache-rendering-hint: true;
+    border-radius: 4 * Lco.px;
+    clip: true;
+    Rectangle { background: @linear-gradient(180deg, #526269 1.2%, #4c5d65 4%, #485a5f 13.4%, #41525a 30%, #3a4b54 50%, #37454e 65.8%, #303c47 82.1%, #2c3842 94.3%, #2c3742 98.5%); }
+    Rectangle { background: @linear-gradient(180deg, #506068 1.2%, #4a5b62 4%, #46575e 13.4%, #425057 30%, #3a4852 50%, #33424b 65.8%, #2d3943 82.1%, #28353e 94.3%, #27333f 98.5%);
+        opacity-mask: @linear-gradient(90deg, transparent 1.2%, black 18%); }
+    Rectangle { background: @linear-gradient(180deg, #485a60 1.2%, #42535b 4%, #3e4f55 13.4%, #384852 30%, #2f3d46 50%, #26343f 65.8%, #212e38 82.1%, #202d38 94.3%, #212e39 98.5%);
+        opacity-mask: @linear-gradient(90deg, transparent 18%, black 50%); }
+    Rectangle { background: @linear-gradient(180deg, #44525b 1.2%, #3d4e55 4%, #384951 13.4%, #304149 30%, #2a3942 50%, #24303c 65.8%, #1f2b36 82.1%, #212f3a 94.3%, #23313d 98.5%);
+        opacity-mask: @linear-gradient(90deg, transparent 50%, black 66%); }
+    Rectangle { background: @linear-gradient(180deg, #3c4c54 1.2%, #34454f 4%, #314148 13.4%, #2e3c45 30%, #293841 50%, #27333d 65.8%, #27333f 82.1%, #2c3945 94.3%, #2e3c48 98.5%);
+        opacity-mask: @linear-gradient(90deg, transparent 66%, black 98.5%); }
+}
+
+/// The big panel, 889.8 x 482.8 at (194.5, 110.7) in the middle of the window. What you put into it lies in the page's own coordinates: what
+/// you measure on a frame is what you write (children start at x 0 of a 1280 wide page).
+export component BigPanel inherits Rectangle {
+    /// 0 to 1: the whole page comes in without a swing
+    in property <float> strength: 1;
+    /// false while a step of the list changes the rows: the mirror image is drawn from what is inside
+    in property <bool> mirror: true;
+    x: Look.ox + 194.5 * Lco.px;
+    y: 110.7 * Lco.px;
+    width: 889.8 * Lco.px;
+    height: 482.8 * Lco.px;
+    visible: root.strength > 0;
+    opacity: root.strength;
+    // a dark line around it
+    Rectangle { x: -0.4 * Lco.px; y: -0.7 * Lco.px; width: parent.width + 0.7 * Lco.px; height: parent.height + 1.3 * Lco.px; border-radius: 5 * Lco.px; background: #00000044; }
+    SlateFill {
+        x: 0.7 * Lco.px; y: 0.7 * Lco.px; width: parent.width - 1.3 * Lco.px; height: parent.height - 0.7 * Lco.px;
+        // only the fill is mirrored, not what stands on it
+        reflection-height: root.mirror ? 44 * Lco.px : 0px;
+        reflection-offset: 1.4 * Lco.px;
+        reflection-opacity: 0.19;
+    }
+    Rectangle { x: -194.5 * Lco.px; y: -110.7 * Lco.px; width: 1280 * Lco.px; height: 720 * Lco.px; @children }
+}

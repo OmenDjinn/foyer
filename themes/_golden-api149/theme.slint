@@ -1,0 +1,77 @@
+// Golden theme for the member theme API 1.49 added (a Home that shows the game in front as its page does: `GamePage.look`).
+// Like _golden-api146 it is not a design: the part below the marker is generated and reads every member added after 1.48.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { ActionItem as T_ActionItem, ToastItem as T_ToastItem, OskRow as T_OskRow, ChannelItem as T_ChannelItem, Channel as T_Channel, GuideCard as T_GuideCard, CaptureItem as T_CaptureItem, TextEntry as G_TextEntry, GuideMenu as G_GuideMenu, Toasts as G_Toasts, Channels as G_Channels, GamePage as G_GamePage, Blanks as G_Blanks, Captures as G_Captures, Gallery as G_Gallery } from "@lco/api.slint";
+component GoldenMembers149 inherits Rectangle {
+    property <T_ToastItem> s-ToastItem;
+    property <string> f0: s-ToastItem.head;
+    property <image> f1: s-ToastItem.picture;
+    property <bool> f2: s-ToastItem.has-picture;
+    property <string> f3: s-ToastItem.when-text;
+    property <string> f4: s-ToastItem.action;
+    property <string> f5: s-ToastItem.key;
+    property <int> f6: s-ToastItem.battery-bars;
+    property <bool> f7: s-ToastItem.charging;
+    property <T_ChannelItem> s-ChannelItem;
+    property <[T_ActionItem]> f8: s-ChannelItem.actions;
+    property <T_Channel> s-Channel;
+    property <bool> f9: s-Channel.arrange;
+    property <[T_ChannelItem]> f10: s-Channel.left-out;
+    property <[T_OskRow]> p11: G_TextEntry.type-grid;
+    property <T_GuideCard> s-GuideCard;
+    property <string> f12: s-GuideCard.id;
+    property <string> f13: s-GuideCard.kind;
+    property <string> f14: s-GuideCard.head;
+    property <string> f15: s-GuideCard.title;
+    property <string> f16: s-GuideCard.line;
+    property <string> f17: s-GuideCard.text;
+    property <string> f18: s-GuideCard.icon;
+    property <image> f19: s-GuideCard.picture;
+    property <bool> f20: s-GuideCard.has-picture;
+    property <float> f21: s-GuideCard.progress;
+    property <string> f22: s-GuideCard.action;
+    property <string> f23: s-GuideCard.key;
+    property <[T_ActionItem]> f24: s-GuideCard.rows;
+    property <image> f25: s-GuideCard.wide;
+    property <bool> f26: s-GuideCard.has-wide;
+    property <string> f27: s-GuideCard.capture;
+    property <[T_GuideCard]> p28: G_GuideMenu.cards;
+    property <[T_ToastItem]> p29: G_Toasts.history;
+    property <int> p30: G_Toasts.unseen;
+    property <bool> p31: G_Toasts.quiet;
+    property <string> p39: G_GamePage.play-label;
+    property <T_CaptureItem> s-CaptureItem;
+    property <string> f40: s-CaptureItem.key;
+    property <T_GuideCard> p41: G_Blanks.guide-card;
+    property <bool> p42: G_Captures.preview-at-start;
+    property <bool> p43: G_Captures.preview-at-end;
+    property <bool> p44: G_Gallery.preview-at-start;
+    property <bool> p45: G_Gallery.preview-at-end;
+    property <[T_CaptureItem]> p46: G_Gallery.latest;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Toasts.seen();
+        G_Toasts.forget();
+        G_Toasts.set-quiet(false);
+        G_Channels.place("", "", 0);
+        G_Channels.leave-out("", "");
+        G_Channels.put-back("");
+        G_GamePage.look("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api149";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers149 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

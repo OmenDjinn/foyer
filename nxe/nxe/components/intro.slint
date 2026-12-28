@@ -1,0 +1,21 @@
+// The user's own intro: its frames over everything, on black, before the console comes. Any key ends it.
+import { Motion } from "@lco/api.slint";
+import { Intro } from "@lco/api.slint";
+
+export component IntroOverlay inherits Rectangle {
+    out property <bool> there: root.opacity > 0;
+    background: #000000;
+    opacity: Intro.active ? 1 : 0;
+    animate opacity { duration: (Intro.active ? 0ms : 450ms) * Motion.scale; easing: ease-out; }
+    if Intro.ready || root.there : Image {
+        property <float> wide: root.width / Math.max(root.height, 1px);
+        width: Intro.aspect > self.wide ? root.width : root.height * Intro.aspect;
+        height: Intro.aspect > self.wide ? root.width / Intro.aspect : root.height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        source: Intro.frame;
+        image-fit: fill;
+        visible: Intro.ready;
+    }
+    TouchArea { enabled: Intro.active; mouse-cursor: Intro.active ? none : default; }
+}

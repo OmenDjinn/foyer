@@ -1,0 +1,19 @@
+[package]
+name = "lco-audio"
+description = "UI sounds and theme music for lutris-console: one engine thread that owns the output, a fake sink for tests, a probe for the theme checker. No UI code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rodio.workspace = true
+# the devices and the stream's errors; named so the workspace pin (=0.18.2, feature pipewire) reaches rodio's cpal
+cpal.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

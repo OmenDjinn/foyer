@@ -1,0 +1,25 @@
+# Cyberpunk mods: the mod manager of Cyberpunk 2077 (docs/extensions/protocol.md section 5.8). The console draws the
+# list (Theme API ModList); this extension answers it and does the work through Amethyst Mod Manager's headless
+# service, which it runs as its own child inside its own box. The mods, the downloads and the engine's own files are
+# all kept in "Cyberpunk 2077 Mods", beside the game on the game's disk.
+id = "app.lutrisconsole.cyberpunk-mods"
+name = "Cyberpunk Mods"
+version = "1.0.0"
+api = "1"
+protocol_min = "1.3"
+min_host = "0.1.0"
+summary = "Adds, orders, turns on and off, and deletes mods of Cyberpunk 2077."
+author = "Foyer"
+license = "GPL-3.0-only"
+kinds = ["mods"]
+
+[run]
+command = ["python3", "main.py"]
+idle_exit_s = 90
+
+[permissions]
+game_files = ["steam:1091500"]
+# the Mods slot is asked without the folders of game_files, so it needs the game's own
+game_paths = true
+# the engine and Microsoft's C++ runtime, both linked here by scripts/install.sh
+fs_read = ["$HOME/.local/lib/lutris-console/amethyst", "$HOME/.local/lib/lutris-console/msvc-runtime"]

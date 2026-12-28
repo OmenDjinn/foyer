@@ -1,0 +1,52 @@
+id = "dev.example.hello-metadata"
+name = "Hello Metadata"
+version = "0.1.0"
+api = "1"
+summary = "Minimal example: one metadata field, one action, one event, one secret setting."
+author = "Foyer"
+license = "GPL-3.0-only"
+kinds = ["metadata", "actions", "events"]
+
+[run]
+command = ["python3", "main.py"]
+idle_exit_s = 60
+
+[permissions]
+# The example needs no network (its open_url action is declarative); it only listens for stops.
+events = ["game.stopped"]
+
+[metadata]
+fields = ["x.dev.example.hello-metadata.note"]
+match = ["name"]
+priority = 10
+ttl_s = 3600
+
+[[field]]
+id = "note"
+label = "Hello note"
+kind = "text"
+group = "details"
+
+[[setting]]
+key = "greeting"
+type = "text"
+label = "Greeting"
+default = "Hello"
+
+[[setting]]
+key = "api_key"
+type = "secret"
+label = "API key"
+help = "Not used by the example. Kept by the app (a private file or the keyring), never in this folder."
+
+[[action]]
+id = "say-hello"
+label = "Say hello"
+group = "game"
+rpc = true
+
+[[action]]
+id = "open-store"
+label = "Open store page"
+group = "game"
+open_url = "https://store.steampowered.com/search/?term={game.name}"

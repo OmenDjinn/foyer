@@ -1,0 +1,37 @@
+[package]
+name = "lco-setup"
+description = "foyer-setup: the setup wizard of Foyer. The library decides everything and knows no window; the program (feature gui) draws it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# The window. Needs GTK 4.14 and VTE 0.76 (gtk4) with their development files, so it is not on by itself: the rest of the
+# workspace builds without them.
+gui = ["dep:gtk4", "dep:vte4"]
+
+[[bin]]
+name = "foyer-setup"
+path = "src/main.rs"
+required-features = ["gui"]
+
+[dependencies]
+lco-base.workspace = true
+# Foyer's own settings: one format, saved the same safe way
+lco-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+semver.workspace = true
+toml_edit.workspace = true
+wayland-client.workspace = true
+nix.workspace = true
+libc.workspace = true
+gtk4 = { version = "=0.11.5", features = ["v4_14"], optional = true }
+vte4 = { version = "=0.10.0", features = ["v0_76"], optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true

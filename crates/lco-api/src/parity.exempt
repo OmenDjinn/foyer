@@ -1,0 +1,3 @@
+# key  slice  why (one honest line each; the parity test fails on a stale line)
+# blind spot 1 (E3-3): members Live puts through a variable, listed by hand in parity_tests.rs DYNAMIC
+# (E3-4c: no exemption is left; every member Live puts, the Hub puts too)

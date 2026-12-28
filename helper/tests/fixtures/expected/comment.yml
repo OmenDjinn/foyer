@@ -1,0 +1,8 @@
+game:
+  args: -x
+  exe: @FX@/bench/shape-linux.sh
+  working_dir: @FX@/bench
+system:
+  env:
+    A_SHAPE: one
+    B_SHAPE: two

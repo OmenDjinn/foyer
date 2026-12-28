@@ -1,0 +1,171 @@
+# Manual
+
+How updates work, the settings file, where backups lie, how search and rules work, extensions and themes, and how Foyer behaves in special cases.
+The [README](../README.md) has the overview and the first steps.
+
+## Updates
+
+Foyer updates itself: Settings › Updates. It asks before it downloads, and the new version goes in when Foyer restarts. If that one does not start properly, the version before comes back by itself. You can also go back on that page.
+
+- **AppImage:** the file is replaced where it lies and keeps its name, so your menu entries go on working. The folder has to be one you may write to; elsewhere Foyer only tells you that a newer version is out.
+- **A copy in your home folder** (put there by `scripts/install.sh`, see [building.md](building.md)) updates the same way.
+- **An Arch package** you built yourself (`packaging/arch`) is not changed. Foyer only tells you that a newer version is out.
+
+The programs the setup wizard installed are not part of an update. Start Foyer Setup again after one: it offers newer ones when there are any.
+
+A version that does not start at all can be taken back from a terminal. With an AppImage (name your own file, if you never
+ran `--install`):
+
+    ~/Applications/Foyer.AppImage --undo-update
+
+With a copy in your home folder:
+
+    ~/.local/bin/lutris-console --undo-update
+
+Updates are not signed. More, also what to do when even that does not start: [docs/updates.md](updates.md).
+
+## Settings file
+
+Most settings are on the Settings page. The file is `~/.config/lutris-console/config.toml`, all keys optional:
+
+    output   = "DP-2"      # monitor name; empty = compositor default
+    lutris_bin = ""        # empty = first of PATH, ~/.local/bin/lutris, /usr/bin/lutris
+    preset   = "dracula"   # palette of the base theme: "dracula" or "classic"
+    renderer = ""          # empty = Skia, falling back to femtovg; or "skia" / "femtovg" / "skia-software"
+    glyphs   = "auto"      # button glyphs: auto (from the pad), xbox, playstation, nintendo
+    show_hidden = false    # show games Lutris has hidden
+    online_details = false # ask game sites for facts, pictures and news of your games (Settings › Customization › Game page › Online details)
+    trailers = true        # play trailers on pages that show them
+    xbox_trailers = false  # games Steam does not have may take their trailer from the Xbox store (needs online_details)
+    library_sort = "name"  # name, last_played, playtime; applies to the Library only (X cycles it; Home is always by last played)
+    take_focus = true      # when a game you started from the console ends, take the focus back, but only if nothing else has it (see Behaviour notes)
+    clean_stale_categories = false  # off by default; when on and Lutris gives a deleted game's id to a new game, remove the old game's category links (never more than 3 ids at once)
+    lutris_python = ""     # the Python that runs the game settings helper (the one Lutris runs under); empty = /usr/bin/python3
+    ui_sounds = true       # UI sounds: the console's own (open, close, accept, back, launch, favourite, toast, error) and the theme's move and scroll
+    ui_sound_volume = 85   # 0 to 100; the gain is 10^((v - 100) / 40), so 85 is 0.42 and 0 is silent
+    music = true           # theme music (your files in user-assets/<theme-id>/music/ come first); pauses when the console is not in front, stops while a game runs
+    music_volume = 80      # 0 to 100, the same curve (80 is 0.32)
+    game_themes = "own"    # the music of the game in front plays in place of the theme's: off, own (only your files in my-files/music/games) or online (also searches YouTube for every game, by name)
+    song_notice = "always" # when a new song of the music player is said (the console's setting, the NXE look has its own): always, free (while no game runs) or never
+    overlay_buttons = "guide"  # the pad button or combo that opens the in-game overlay (tap) or raises the console (hold), "+"-separated, e.g. "back+start"
+    game_while_away = "pause"  # what a running game does while the guide or the console is in front of it: pause, mute or keep
+    game_while_away_for = {}   # the same for single games, by the game's name
+    steam_reclaim = true   # while a game runs, Steam's idle memory is moved out of RAM into compressed swap now and then (Settings › Overlay options, "Steam's memory while you play")
+    steam_lean = true      # a Steam the console starts keeps less memory for itself (measured: up to 350 MB less, hardly any less during a game, when steam_reclaim moves its idle memory away anyway); its games start without that; needs the console's Steam plugin (Settings › Overlay options, "Lighter Steam")
+    in_game_overlay = true # the guide over a game, radial menus, notices and the web browser's bar and pad keyboard; always off where the desktop cannot draw over games (Settings › Overlay options, "In-game overlay")
+    update_look = true     # once a day Foyer checks for a new version of itself; it asks before it downloads one (Settings › Updates, "Check every day")
+    update_from = ""       # where it checks: "" = the releases of this project on GitHub, else an https address of a latest.json or a folder of this PC with a release that scripts/release.sh made; no Settings row
+    welcome = true         # the Welcome channel of a theme that has one (NXE); its last card hides it, NXE's Settings › Customization › Dashboard shows it again
+    idle_after_s = 60      # seconds without input before themes stop ambient motion (Motion.idle); 15 to 600, no Settings row
+    share_recording = false # keep the last minutes of a running game, for clips (needs the patched gpu-screen-recorder)
+    share_keep_minutes = 5 # 1, 3, 5, 15 or 30
+    share_ring = "memory"  # where they are kept: memory (up to 5 minutes, about 1 GB) or disk (about 9 GB written an hour)
+    share_quality = "high" # high (20 Mbit/s) or standard (12 Mbit/s)
+    share_size = "1080"    # the most pixels of a clip: 1080, 1440 or 4k
+    share_sound = "all"    # all, game or none
+    share_mic = false      # the microphone goes into the recording
+    share_quick_seconds = 30   # what a quick save keeps
+    share_for = {}         # single games: on or off
+    downloads_simultaneous = 3 # files fetched at once, 1 to 8
+    downloads_speed_kbps = 0   # speed limit of all downloads, 0 = none
+    nexus_adult = false    # Nexus Mods: list adult mods too
+    nexus_games = {}       # written by the console: the Nexus page of a game
+    nexus_last = ""        # written by the console
+    nexus_downloaded = {}  # written by the console
+
+Most keys have a row on the Settings page. `lutris_bin`, `lutris_python`, `library_sort`, `idle_after_s`, `update_from` and
+the `nexus_` keys the console writes have none. The file is written atomically, 300 ms after the last change. Monitor and
+Renderer apply on the next start. Comments and unknown keys are kept on save. A `config.toml` that does not parse is moved to
+`config.toml.bad` (the console then starts with defaults and tells you; open the `.bad` file to see what was wrong, and fix
+or delete it); an unreadable one is left alone and saving is turned off. The theme you kept is stored in `ui.toml` in the same
+folder.
+
+## Backups and recovery
+
+Backups live in `~/.local/share/lutris-console/backups/`: a dated copy of `pga.db` before the first
+write of a run, a snapshot (`pga-snap.*`, the newest 20 kept) before every change that deletes
+something (a category delete or merge, a restore, the id-reuse clean-up), and a copy of a game's
+`.yml` before every save of its settings that changes it (10 per game, and the first one kept for
+ever as "Original"). `uninstall.sh --purge --yes`
+keeps this folder.
+
+    lutris-console --check-helper [--python PATH]
+
+checks that the Python helper is installed and imports Lutris: it prints one line (`ok helper
+<version> lutris <version> python <path>`, or the cause, such as `helper file missing at ...` or `import
+lutris failed: ...`) and exits 0 when the helper works, 1 when it does not and 2 for a usage
+error. `lutris-console --helper-path` prints where the helper must be.
+
+    lutris-console cats restore SNAPSHOT [--category NAME] [--yes]
+
+puts back category links from a snapshot that are missing now (after a mistaken delete or merge,
+once the 10 second Undo is over). It matches games by their identity, not by id, so a link never
+lands on another game that took a deleted game's id, and it changes nothing else Lutris did since.
+Without `--yes` it only prints the plan; with `--yes` it takes a snapshot first and writes the
+missing links in one transaction. `favorite` and `.hidden` links come back only when
+`--category` names them. Exit codes: **0** a dry run or a restore that worked, **1** refused or
+failed (nothing written), **2** a usage error or a `--state-db` that is not allowed, **3**
+written, but the check after the write failed (the snapshot and what was written are printed).
+Copying a snapshot over `pga.db` is not a recovery path: it also undoes every game and playtime
+change since and is unsafe while Lutris runs.
+
+State the console keeps for itself (stable game keys, extension consent, queued events) is in
+`~/.local/share/lutris-console/state.db`; its cache is in `~/.cache/lutris-console/`. Neither is
+Lutris's data.
+
+## Search and rules
+
+Library search ignores letter case and does not handle accents. The rules of smart
+playlists and filters compare text with one fold function (Unicode normalisation and full case
+folding), so a rule "name contains straße" finds "STRASSE" and search does not. `is`, `is one of`
+on a game's name, runner and platform compare the text exactly as Lutris stores it; the rule
+editor offers only "contains" and "starts with" for names. A game whose value is unknown does
+not match a rule on that field, also inside "none of" (the editor's hint says so; add "is
+unknown" to include such games); a game with no tags or categories counts as known empty.
+"Never played" and "not played recently" skip Steam games, because the console does not read
+Steam's own playtime yet, and say how many. Example rules: `docs/rules-examples.md`.
+
+## Extensions and themes
+
+An extension is a folder with an `extension.toml` and, for code, a program in any language that
+talks JSON-RPC over stdin/stdout. Put it in `~/.local/share/lutris-console/extensions/<id>/` (or
+`lco-ext install` from a build tree; it is safe while the console runs, which notices the new folder within 10 s; `lco-ext` is not installed by `install.sh`), then open Extensions (in NXE the tile in the System row of Home, in Lumen the card under Welcome): A turns it on (the first time a permission screen
+asks, Cancel is the default), X opens its settings, Start (F10 on the keyboard) removes it, Select (F4) rescans. Secret settings (API keys) go into the
+system keyring (Secret Service, KWallet); with no keyring running the extension's settings page offers
+"Store keys in a private file" (off by default), and until one of the two works an extension that needs a key stays on "needs setup". In this version
+an extension can manage the mods of a game (kind `mods`): it fills the Mods part of the game's page and has a page of its own, with Nexus Mods
+through your key and Foyer's download queue. What else the protocol has is not shown yet, see below. Start at
+`docs/extensions/README.md`; the example is `extensions/examples/hello-mods`.
+
+Extensions run in a bubblewrap sandbox when `bwrap` works (`LCO_EXT_SANDBOX=off` turns it off; there is no settings switch yet). Without `bwrap` they run as normal programs and the permission screen says so. Programs an extension starts through `host.exec` are never sandboxed. `lco-ext run` starts an extension as you, not in a sandbox, and asks first (`--yes` skips). Consent is bound to the whole manifest and, for a folder in your extensions folder, to every file in it: updating an extension that changes any file asks again, and every user extension asked once more when this consent format (v3, which hashes every byte of up to 20,000 files and 512 MiB) arrived. Extensions have no network of their own: the sandbox has an empty network, and the only way out is `host.http`, limited to the names the permission screen showed. The consent, removal, command-setting, open-link and run-command questions are drawn by the console's own window, not by the theme, and only keys that window receives answer them (a theme cannot press a key); **Working:** the kind `mods`, the settings page with its buttons, the events `downloads.done`, `settings.changed` and `app.stopping`, and the folder poll (10 s). **In the protocol, but not used by the console yet:** fields, badges and achievements of a game, entries in a game's menu, library sources, panels other than the mods page, the events about games, `app.started`, `host.toast` and `host.ui.prompt`.
+
+**Themes.** NXE and Lumen come with Foyer. Change from one to the other under Settings › Customization › Theme, or on the Themes page (in
+NXE behind the Themes tile of Home, there one step to the right; in Lumen the card Themes under Welcome). Foyer starts again with the other one and keeps it. Lumen (`themes/lumen/`, Theme API 1.49) has its own sounds, its own quiet music and
+settings of its own (Settings › Customization › Dashboard, and Settings › Accessibility); its pictures, icons, sounds and music are made by
+`scripts/make-lumen-*.py`; only the typeface, Noto Sans, comes from elsewhere (`themes/lumen/NOTICE.md`). A theme is a folder of Slint files with a `theme.toml`; your own go in
+`~/.local/share/lutris-console/themes/<id>/` and appear on the Themes page. A broken theme is refused with the reason, and the
+console falls back to NXE. Start at [docs/themes/README.md](themes/README.md). The API reference
+[docs/themes/api-reference.md](themes/api-reference.md) is generated from `themes/lco/api.slint`. The `lco-theme` tool
+checks a theme (`./Foyer-0.2.0-x86_64.AppImage --theme-tool` runs it from the AppImage).
+
+## Behaviour notes
+
+- Pad input drives the console only while its window is the active window. With a game in
+  front, every pad event except Guide and hot-plug is dropped, so playing never moves the
+  selection or presses Play. Keyboard input is unaffected.
+- When a game you started from the console ends, the console asks for the focus back once,
+  and once more 650 ms later if it still has none. It takes it only if nothing else has the
+  focus: no active window, the desktop or a dock, its own window, or a window of the ended
+  game's own processes. If another window is active (a browser you are typing in) the console
+  only flashes its taskbar entry. If you pressed a key in the console since the game started, or
+  "Take focus" is off, it does nothing. Guide always brings it forward.
+- The Running state is anchored on the Lutris wrapper process (`LUTRIS_GAME_UUID` and its
+  descendants). A game that leaves the wrapper (a launcher that exits and starts the game
+  elsewhere) shows as ended, and a game not started through the Lutris wrapper is not seen.
+- Games are launched with `lutris lutris:rungameid/<id>` with the console's own `SLINT_*`,
+  `LCO_*`, `WINIT_*` variables (and Steam's `Steam*`/`STEAM_COMPAT_*` ids, if the console was
+  started by Steam) removed. Your own `SDL_*` variables are passed on.
+- The library reloads on a worker thread when `pga.db` changes; the UI never waits for it.
+- Test mode (`LCO_TEST_MODE=1`, `LGUI_FIXTURE`): power and window activation are
+  fakes (the real backend is never constructed), and Stop and database writes only touch fixture games.
+  Test mode refuses to launch any game with an id below 900000.

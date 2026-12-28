@@ -1,0 +1,139 @@
+// Golden theme for the members theme API 1.9 added (what the NXE theme's own copy of the library had: the times,
+// ready durations and curves of Motion, the design size and Lco.px, the parameters by key, Tokens, DropSlot and
+// the paging members of Nav). Like _golden-api18 it is not a design: the part below the marker is generated and
+// reads every member added after 1.8, so a later 1.x edit that drops or retypes one of them stops this theme from
+// compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { ActionItem as T_ActionItem, Channel as T_Channel, DropSlot as T_DropSlot, Lco as G_Lco, Motion as G_Motion, Params as G_Params, Nav as G_Nav, Themes as G_Themes, Input as G_Input, Tokens as G_Tokens, Channels as G_Channels } from "@lco/api.slint";
+component GoldenMembers19 inherits Rectangle {
+    property <T_ActionItem> s-ActionItem;
+    property <bool> f0: s-ActionItem.quit;
+    property <T_DropSlot> s-DropSlot;
+    property <string> f1: s-DropSlot.id;
+    property <string> f2: s-DropSlot.kind;
+    property <string> f3: s-DropSlot.label;
+    property <string> f4: s-DropSlot.help;
+    property <string> f5: s-DropSlot.size;
+    property <string> f6: s-DropSlot.state;
+    property <string> f7: s-DropSlot.file;
+    property <int> p8: G_Lco.design-height;
+    property <int> p9: G_Lco.design-width;
+    property <length> p10: G_Lco.px;
+    property <bool> p11: G_Lco.overlay;
+    property <bool> c12: G_Lco.has("");
+    property <string> c13: G_Lco.asset-source("");
+    property <string> c14: G_Lco.font("");
+    property <bool> p15: G_Lco.starting;
+    property <bool> p16: G_Lco.returning;
+    property <int> p17: G_Motion.focus-ms;
+    property <int> p18: G_Motion.move-ms;
+    property <int> p19: G_Motion.panel-ms;
+    property <int> p20: G_Motion.page-ms;
+    property <int> p21: G_Motion.leave-ms;
+    property <int> p22: G_Motion.stagger-ms;
+    property <int> p23: G_Motion.hero-ms;
+    property <duration> p24: G_Motion.focus;
+    property <duration> p25: G_Motion.move;
+    property <duration> p26: G_Motion.panel;
+    property <duration> p27: G_Motion.page;
+    property <duration> p28: G_Motion.leave;
+    property <duration> p29: G_Motion.stagger;
+    property <duration> p30: G_Motion.hero;
+    property <string> p31: G_Motion.focus-curve;
+    property <string> p32: G_Motion.panel-curve;
+    property <string> p33: G_Motion.page-curve;
+    property <color> n34: G_Params.color("");
+    property <float> n35: G_Params.num("");
+    property <bool> n36: G_Params.flag("");
+    property <string> n37: G_Params.text("");
+    property <color> c38: G_Params.color-of("");
+    property <float> c39: G_Params.num-of("");
+    property <bool> c40: G_Params.flag-of("");
+    property <string> c41: G_Params.text-of("");
+    property <int> p42: G_Nav.focus-gen;
+    property <int> p43: G_Nav.root-index;
+    property <string> p45: G_Nav.leaving;
+    property <string> p46: G_Nav.leaving-params;
+    property <string> p47: G_Nav.page;
+    property <string> p48: G_Nav.leaving-page;
+    property <[T_DropSlot]> p50: G_Themes.slots;
+    property <string> p52: G_Input.down;
+    property <int> p53: G_Input.pad-battery;
+    property <color> p54: G_Tokens.background;
+    property <color> p55: G_Tokens.surface;
+    property <color> p56: G_Tokens.surface-sunken;
+    property <color> p57: G_Tokens.surface-raised;
+    property <color> p58: G_Tokens.surface-pill;
+    property <color> p59: G_Tokens.line;
+    property <color> p60: G_Tokens.text;
+    property <color> p61: G_Tokens.text-dim;
+    property <color> p62: G_Tokens.accent;
+    property <color> p63: G_Tokens.accent-2;
+    property <color> p64: G_Tokens.text-on-accent;
+    property <color> p65: G_Tokens.ring-from;
+    property <color> p66: G_Tokens.ring-to;
+    property <color> p67: G_Tokens.text-on-ring;
+    property <color> p68: G_Tokens.glow;
+    property <color> p69: G_Tokens.danger;
+    property <color> p70: G_Tokens.success;
+    property <color> p71: G_Tokens.warning;
+    property <color> p72: G_Tokens.scrim;
+    property <color> p73: G_Tokens.shadow;
+    property <color> p74: G_Tokens.title-strip;
+    property <color> p75: G_Tokens.title-text;
+    property <color> p76: G_Tokens.face-a;
+    property <color> p77: G_Tokens.face-b;
+    property <color> p78: G_Tokens.face-x;
+    property <color> p79: G_Tokens.face-y;
+    property <color> p80: G_Tokens.face-ink;
+    property <color> p81: G_Tokens.plate;
+    property <color> p82: G_Tokens.plate-ink;
+    property <color> p83: G_Tokens.runner-face;
+    property <color> p84: G_Tokens.runner-ink;
+    property <color> p85: G_Tokens.star;
+    property <color> p86: G_Tokens.cover-from;
+    property <color> p87: G_Tokens.cover-to;
+    property <length> p88: G_Tokens.radius;
+    property <length> p89: G_Tokens.radius-panel;
+    property <length> p90: G_Tokens.radius-button;
+    property <length> p91: G_Tokens.radius-pill;
+    property <length> p92: G_Tokens.ring-width;
+    property <length> p93: G_Tokens.line-width;
+    property <length> p94: G_Tokens.shadow-blur;
+    property <length> p95: G_Tokens.shadow-y;
+    property <float> p96: G_Tokens.lift;
+    property <length> p97: G_Tokens.font-size;
+    property <int> p98: G_Tokens.weight;
+    property <int> p99: G_Tokens.weight-strong;
+    property <int> p100: G_Tokens.weight-title;
+    property <string> p101: G_Tokens.font;
+    property <string> p102: G_Tokens.font-title;
+    property <[T_Channel]> p104: G_Channels.sub;
+    property <int> p105: G_Channels.sub-current;
+    property <string> p106: G_Channels.group;
+    property <string> p107: G_Channels.group-label;
+    property <string> p108: G_Channels.group-detail;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Nav.step-root(0, false);
+        G_Nav.open-page("");
+        G_Themes.open-user-folder();
+        G_Channels.options("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api19";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers19 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

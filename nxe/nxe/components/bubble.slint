@@ -1,0 +1,127 @@
+// The speech bubble: a white bubble that grows out of its tail beside a figure's head.
+// Measured (720p, figure of 398 px): an oval of 266 x 72 px with a tail at its lower right, whose tip lies 73 px left of the figure's middle and 82 px under
+// the top of its head; white at the top, grey (#c3c3c6) at the bottom, a thin dark line around. Ten frames: 7 up to 105 %, 3 back; the text comes at +8 to +10.
+// The small one, at the figures that stand on the floor (212 px tall), is .842 as large, the other way round (the tail at its lower left, its tip 33 px right
+// of the figure's middle), with letters of 13.4 px and more even greys; it comes in 6 to 7 frames and is gone within 9 when its figure leaves.
+import { Lco, Motion, Profile, Tokens } from "@lco/api.slint";
+import { Timeline } from "@lco/motion.slint";
+import { CapText } from "text.slint";
+import { Test } from "look.slint";
+
+/// the oval and its tail, `w` wide, for one of 72 px (`big` times that); `left` = the tail hangs at its lower left
+component Shape inherits Path {
+    in property <length> w;
+    in property <float> big: 1;
+    in property <bool> left;
+    property <float> k: Math.max(0.01, root.w / 1px);
+    property <float> u: Lco.px / 1px * root.big;
+    // where the tail begins and ends on the oval, and its tip
+    property <float> sx: root.k - 47 * root.u;
+    property <float> ex: root.k - 20 * root.u;
+    pure function low(x: float) -> float { return 36 * root.u * (1 + Math.pow(Math.max(0, 1 - Math.pow((x - root.k / 2) / (root.k / 2), 2)), 0.44)); }
+    pure function at(x: float) -> float { return root.left ? root.k - x : x; }
+    width: 100%; height: 100%;
+    viewbox-width: root.width / 1px; viewbox-height: root.height / 1px;
+    MoveTo { x: root.at(root.ex); y: root.low(root.ex); }
+    // the right end, the top, the left end and the bottom as four curves: rounder than an ellipse at its ends
+    CubicTo { control-1-x: root.at(root.k - 2 * root.u); control-1-y: 50 * root.u; control-2-x: root.at(root.k); control-2-y: 42 * root.u; x: root.at(root.k); y: 36 * root.u; }
+    CubicTo { control-1-x: root.at(root.k); control-1-y: 11 * root.u; control-2-x: root.at(root.k - 0.20 * root.k); control-2-y: 0; x: root.k / 2; y: 0; }
+    CubicTo { control-1-x: root.at(0.20 * root.k); control-1-y: 0; control-2-x: root.at(0); control-2-y: 11 * root.u; x: root.at(0); y: 36 * root.u; }
+    CubicTo { control-1-x: root.at(0); control-1-y: 61 * root.u; control-2-x: root.at(0.20 * root.k); control-2-y: 72 * root.u; x: root.k / 2; y: 72 * root.u; }
+    CubicTo { control-1-x: root.at(root.k / 2 + 0.14 * root.k); control-1-y: 72 * root.u; control-2-x: root.at(root.sx - 14 * root.u); control-2-y: root.low(root.sx) + 3 * root.u; x: root.at(root.sx); y: root.low(root.sx); }
+    // the tail
+    QuadraticTo { control-x: root.at(root.sx + 18 * root.u); control-y: 80 * root.u; x: root.at(root.k - 3 * root.u); y: 86.5 * root.u; }
+    QuadraticTo { control-x: root.at(root.k - 16 * root.u); control-y: 73 * root.u; x: root.at(root.ex); y: root.low(root.ex); }
+    Close { }
+}
+
+export component Bubble inherits Rectangle {
+    in property <string> text;
+    /// the small one, with its tail at the lower left
+    in property <bool> small: false;
+    /// where the tail points, in the parent
+    in property <length> tail-x;
+    in property <length> tail-y;
+    /// 0 = not there, 1 = stands: the ten frames of its coming as 0 to 1
+    in property <float> shown: 1;
+    /// how strong it is (it leaves with its figure)
+    in property <float> strength: 1;
+    property <float> big: root.small ? 0.842 : 1;
+    property <length> e: root.big * Lco.px;
+    property <length> tip: root.small ? 3 * root.e : root.width - 3 * root.e;
+    property <float> f: 10 * root.shown;
+    property <float> size: root.f <= 7 ? 1.053 * Math.sin(90deg * Math.min(1, (root.f + 2.6) / 9.6)) : 1.053 - 0.053 * (root.f - 7) / 3;
+    /// its left edge in the parent
+    out property <length> left: root.tail-x - root.tip * root.size;
+    visible: root.text != "" && root.shown > 0 && root.strength > 0;
+    opacity: root.strength;
+    width: Math.max(120 * root.e, Math.min(340 * Lco.px, t.text-width + (root.small ? 49.7 : 62) * Lco.px));
+    height: 88 * root.e;
+    x: root.tail-x - root.tip;
+    y: root.tail-y - 86.5 * root.e;
+    transform-origin: { x: root.tip, y: 86.5 * root.e };
+    transform-scale: root.size;
+    Rectangle {
+        cache-rendering-hint: true;
+        // a soft shadow below and to the right, the dark line, the body
+        Shape { w: root.width; big: root.big; left: root.small; x: 1.6 * Lco.px; y: 2.2 * Lco.px; fill: #00000012; stroke: #00000012; stroke-width: 6 * Lco.px; }
+        Shape { w: root.width; big: root.big; left: root.small; x: 1.2 * Lco.px; y: 1.6 * Lco.px; fill: #00000018; stroke: #00000018; stroke-width: 3 * Lco.px; }
+        Shape { w: root.width; big: root.big; left: root.small; x: 0px; y: 0px; stroke: #5c6266c0; stroke-width: 1.6 * root.e;
+            fill: root.small ? @linear-gradient(180deg, #ffffff 0%, #ffffff 14%, #fafafa 19%, #eeeeee 30%, #e8e8e8 35%, #dadada 46%, #cccccc 57%, #c5c5c5 63%, #c1c1c1 71%, #c7c7c7 76%, #d0d0d0 83%, #c8c8c8 100%)
+                : @linear-gradient(180deg, #ffffff 0%, #fbfbfb 10%, #f6f6f6 19%, #e6e6e7 38%, #d8d8da 46%, #cacacc 52%, #c4c4c7 64%, #c3c3c6 84%, #d2d2d4 100%); }
+    }
+    t := CapText {
+        x: (root.width - self.width) / 2; baseline: (root.small ? 35.3 : 43.4) * Lco.px; cap: (root.small ? 13.4 : 14.5) * Lco.px; text: root.text; color: root.small ? #0a0b0b : #23282a; font-family: Tokens.font-title; font-weight: Tokens.weight-title;
+        width: Math.min(self.text-width, root.width - 44 * root.e); overflow: elide; opacity: Math.clamp((root.f - 7) / 3, 0, 1);
+    }
+}
+
+/// The bubble of the user's figure with its own clock: it grows in the frame in which `on` becomes true and goes within half a second when it becomes false.
+/// Put it where the figure stands (`middle` and `head`: the figure's middle and the top of its head, in the parent), so that it moves with it.
+export component Talk inherits Rectangle {
+    in property <bool> on;
+    in property <string> text: Profile.says;
+    in property <length> middle;
+    in property <length> head;
+    /// the page is leaving (A): it is gone in the first frames
+    in property <bool> gone: false;
+    property <bool> stays: root.on && root.text != "" && !Test.bare;
+    property <bool> was: false;
+    grow := Timeline { length: 167ms; scale: Motion.scale; }
+    fade := Timeline { length: 400ms; scale: Motion.scale; }
+    changed stays => { if (root.stays) { grow.play(); } else { fade.play(); } root.was = true; }
+    init => { if (root.stays) { grow.play(); root.was = true; } }
+    b := Bubble {
+        text: root.text;
+        tail-x: root.middle - 73 * Lco.px;
+        tail-y: root.head + 82 * Lco.px;
+        shown: !root.was ? 0 : grow.running ? grow.t / 167ms : 1;
+        strength: root.gone ? 0 : root.stays ? 1 : root.was ? 1 - fade.at(0ms, 400ms) : 0;
+    }
+    property <float> left: !b.visible ? 0 : b.left / Lco.px;
+    changed left => { Test.bubble = root.left; }
+}
+
+/// The small bubble of a figure that stands on the floor: its name, as long as it stands in front. (Read off a console: it goes with its figure and is gone
+/// after nine frames, hardly weaker in the first four; the next one comes when the row stands.)
+export component NameTag inherits Rectangle {
+    in property <bool> on;
+    in property <string> text;
+    in property <length> middle;
+    in property <length> head;
+    in property <bool> gone: false;
+    property <bool> stays: root.on && root.text != "" && !Test.bare;
+    property <bool> was: false;
+    grow := Timeline { length: 110ms; scale: Motion.scale; }
+    fade := Timeline { length: 150ms; scale: Motion.scale; }
+    changed stays => { if (root.stays) { grow.play(); } else { fade.play(); } root.was = true; }
+    init => { if (root.stays) { grow.play(); root.was = true; } }
+    Bubble {
+        text: root.text;
+        small: true;
+        tail-x: root.middle + 32.7 * Lco.px;
+        tail-y: root.head + 15 * Lco.px;
+        shown: !root.was ? 0 : grow.running ? grow.t / 110ms : 1;
+        strength: root.gone ? 0 : root.stays ? 1 : root.was && fade.running ? 1 - Math.pow(fade.t / 150ms, 4) : 0;
+    }
+}

@@ -1,0 +1,23 @@
+// Our own sign at the lower right (a silver ball with a green F of light, drawn by scripts/nxe/make-orb.py), a ball of 25 px, and its small form in the guide; a picture of the user's own (asset "orb") takes its place.
+// The stage puts the middle of its box on (1157.3, 634.0).
+import { Lco } from "@lco/api.slint";
+import { Clock } from "look.slint";
+
+export component Orb inherits Rectangle {
+    /// the sign in the guide: a disc with a light rim and one dot, 40 px
+    in property <bool> small: false;
+    // a glint runs along the lower rim (right, bottom, left) every 11.5 s
+    property <float> g: Math.mod(Clock.t, 11.53) / 1.2;
+    property <bool> own: Lco.revision >= 0 && Lco.asset-source("orb") == "user";
+    width: (root.small ? 40 : 64) * Lco.px;
+    height: self.width;
+    if !root.small : Image { x: 0px; y: 60.5 * Lco.px; width: 64 * Lco.px; height: 24 * Lco.px; image-fit: fill; source: @image-url("../assets/orb/orb-shadow.png"); }
+    if root.own : Image { width: 100%; height: 100%; image-fit: contain; source: Lco.asset("orb"); }
+    if !root.own : Image { width: 100%; height: 100%; image-fit: fill; source: root.small ? @image-url("../assets/orb/orb-sign.png") : @image-url("../assets/orb/orb.png"); }
+    if !root.small && root.g < 1 && Clock.strength > 0 && !Lco.overlay : Image {
+        width: 100%; height: 100%; image-fit: fill;
+        opacity: Clock.strength * Math.sin(root.g * 180deg);
+        transform-rotation: (-80 + 160 * root.g) * 1deg;
+        source: @image-url("../assets/orb/orb-glint.svg");
+    }
+}

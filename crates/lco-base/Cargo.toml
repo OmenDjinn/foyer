@@ -1,0 +1,24 @@
+[package]
+name = "lco-base"
+description = "Leaf crate of lutris-console: the text fold, the natural sort order, the unknown-playtime predicate, the identity witness, the clock, the URL percent-encoder and the field-source types that lco-state, lco-core, lco-rules and lco-ext share. Depends on no lco-* crate."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The fold (spec D44): NFKC from icu_normalizer, full case folding from unicase. Both pinned exactly and
+# already in the lock file (icu_normalizer through url -> idna, unicase through pulldown-cmark).
+# A version change of either one, or of icu_normalizer_data (its NFKC tables), must change lco_base::FOLD_VERSION
+# (test fold_version_names_the_locked_crates).
+icu_normalizer.workspace = true
+unicase = "=2.10.0"
+
+[dev-dependencies]
+# The digest at the end of lco_base::FOLD_VERSION (test fold_version_names_the_fold_digest): FNV-1a, a fixed
+# algorithm; already in the lock file (through other crates).
+fnv = "=1.0.7"
+tempfile.workspace = true

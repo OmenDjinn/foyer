@@ -1,0 +1,28 @@
+// Golden theme for the members theme API 1.11 added (Forms.choose-id and toggle-id). Like _golden-api110 it is not a design:
+// the part below the marker is generated and reads every member added after 1.10, so a later 1.x edit that drops or
+// retypes one of them stops this theme from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Forms as G_Forms } from "@lco/api.slint";
+component GoldenMembers111 inherits Rectangle {
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Forms.choose-id("", "");
+        G_Forms.toggle-id("", "");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api111";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers111 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

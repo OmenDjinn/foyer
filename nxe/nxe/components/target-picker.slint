@@ -1,0 +1,260 @@
+// The picker of what a controller button does (the pages "layout": Settings, a game): at the left the plain choices (Default, Does nothing, a set, a menu ...),
+// at the right two tabs: the pad, to make the button press another button of the pad, and the keyboard with the mouse buttons, to press a key (or several at once).
+// The page owns the keys: it calls move, act, tab and flip-together, and does what pick and toggle say (Forms.choose-id, Forms.toggle-id).
+// The host hands the choices in one order: first the plain ones, then "pad:", "mouse:", "key:" and "chord:" ids, and counts the plain ones and the pad buttons (`FormRow.plain-count`, `pad-mask`).
+import { Choice, Lco } from "@lco/api.slint";
+import { Disc } from "prompts.slint";
+import { Bar } from "bar.slint";
+import { Triangle } from "list.slint";
+import { Look } from "look.slint";
+import { TextRow, TextCounter, TextKey } from "text.slint";
+import { KeyTable } from "key-table.slint";
+
+/// One place on the pad that can be picked: a dark shape that lights when it is the row's value, with a white ring while it has the focus.
+component Spot inherits Rectangle {
+    in property <bool> ok: true;
+    in property <bool> lit;
+    in property <bool> here;
+    in property <color> tint: #6b7885;
+    in property <bool> round: false;
+    in property <string> label;
+    in property <string> disc;
+    callback tapped();
+    border-radius: root.round ? min(self.width, self.height) / 2 : 5 * Lco.px;
+    background: !root.ok ? #151c20 : root.lit ? #b9e35c : #27303d;
+    border-width: 1.5 * Lco.px;
+    border-color: !root.ok ? #2b343b : root.lit ? #e6f5b0 : root.tint;
+    if root.here : Rectangle {
+        x: -4 * Lco.px; y: -4 * Lco.px; width: parent.width + 8 * Lco.px; height: parent.height + 8 * Lco.px;
+        border-radius: root.round ? self.height / 2 : 8 * Lco.px; border-width: 2.5 * Lco.px; border-color: #ffffff;
+    }
+    if root.disc != "" : Disc {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; glyph: root.disc; down: false;
+        r: Math.min(10.6 * Lco.px, parent.height / 2 - 3 * Lco.px); opacity: root.ok ? 1 : 0.35;
+    }
+    if root.label != "" : TextKey {
+        width: parent.width; horizontal-alignment: center; cap: 10.5 * Lco.px; baseline: parent.height / 2 + 5.25 * Lco.px; overflow: clip;
+        color: !root.ok ? #3c4552 : root.lit ? #10180a : #ebeff8; text: root.label;
+    }
+    TouchArea { enabled: root.ok; clicked => { root.tapped(); } }
+}
+
+export component TargetPicker inherits Rectangle {
+    in property <[Choice]> choices;
+    /// the id of the row's value ("" when none)
+    in property <string> selected;
+    in property <string> selected-label;
+    /// the button this row is for ("pad:a"; `FormRow.own`): it stands among the plain choices and is not a place on the pad
+    in property <string> own;
+    /// how many choices are plain, which places of the pad can be picked (one bit each, in the order of `Choice.slot`), the place of the value among the plain choices (-1: it is not one) and the pad place of the value (-1: none): from the host (`FormRow`, 1.21)
+    in property <int> plain-count;
+    in property <int> pad-mask;
+    in property <int> chosen-at: -1;
+    in property <int> selected-slot: -1;
+    /// several keys at once: A adds or takes out a key instead of choosing it; on when the picker opens on a chord
+    in-out property <bool> together: false;
+    /// whether the row can hold a chord (a pad button's row can; a virtual-menu entry's key row is one key): without it there is no Together
+    in property <bool> can-together: true;
+    /// the page keeps one picker and shows it while a list is open, so the bodies are only built then
+    in property <bool> shown: true;
+    callback pick(string);
+    callback toggle(string);
+    callback close();
+
+    width: 870 * Lco.px; height: 460 * Lco.px;
+    border-radius: 6 * Lco.px; background: #0e1c28; border-width: 1px; border-color: #ffffff4d;
+
+    // ---- what the host offered
+    property <[string]> pad-names: ["a", "b", "x", "y", "lb", "rb", "lt", "rt", "up", "down", "left", "right", "ls", "rs", "back", "start"];
+    property <[string]> pad-label: [Lco.tr("A"), Lco.tr("B"), Lco.tr("X"), Lco.tr("Y"), Lco.tr("LB"), Lco.tr("RB"), Lco.tr("LT"), Lco.tr("RT"), Lco.tr("D-pad up"), Lco.tr("D-pad down"), Lco.tr("D-pad left"), Lco.tr("D-pad right"), Lco.tr("Left stick (L3)"), Lco.tr("Right stick (R3)"), Lco.tr("Select"), Lco.tr("Start")];
+    // The probe trick (a layout of width 0 whose children are as wide as the answer) is left for the keyboard only: the key that is the value (or the first of its chord) and the key W.
+    key-probe := HorizontalLayout {
+        width: 0px; height: 0px; padding: 0px;
+        for id[k] in KeyTable.ids : Rectangle { width: id == root.selected || root.selected.starts-with("chord:" + id + "+") ? (k + 1) * 1px : 0px; height: 0px; }
+    }
+    w-probe := HorizontalLayout {
+        width: 0px; height: 0px; padding: 0px;
+        for id[k] in KeyTable.ids : Rectangle { width: id == "key:KeyW" ? (k + 1) * 1px : 0px; height: 0px; }
+    }
+    property <int> strip-n: root.plain-count;
+    property <int> mask: root.pad-mask;
+    property <int> key-at: Math.round(key-probe.preferred-width / 1px) - 1;
+    property <int> w-at: Math.round(w-probe.preferred-width / 1px) - 1;
+    property <bool> has-pad: root.mask != 0;
+    pure function avail(i: int) -> bool { return Math.mod(Math.floor(root.mask / Math.pow(2, i)), 2) >= 1; }
+    /// a key is lit when it is the value, or one of the keys of the chord that is the value
+    pure function lit(id: string) -> bool {
+        return root.selected == id || ("+" + root.selected.replace-all("chord:", "") + "+").replace-all("+" + id + "+", "") != "+" + root.selected.replace-all("chord:", "") + "+";
+    }
+
+    // ---- where the focus is
+    /// 0 the pad, 1 the keyboard
+    property <int> tab: 1;
+    property <bool> strip-focus: true;
+    property <int> sp: 0;
+    property <int> stop: 0;
+    property <int> kf: 0;
+    property <int> pf: 0;
+    property <int> svis: Math.min(root.strip-n, 13);
+    // the neighbour of each pad button to its left, right, above and below (-1: none; to the left that is the plain choices)
+    property <[int]> pad-map: [13, 1, 3, -1,  2, -1, 3, 0,  15, 1, 3, 0,  2, 1, 5, 0,  -1, 5, 6, 12,  4, -1, 7, 3,  -1, 7, -1, 4,  6, -1, -1, 5,
+        10, 11, 14, 9,  10, 11, 8, -1,  -1, 11, 8, 9,  10, 13, 8, 9,  -1, 14, 4, 8,  11, 0, 15, -1,  12, 15, 4, 8,  14, 3, 5, 13];
+    /// the page calls it when it opens the picker on a row: the focus goes to the value of the row
+    public function open() {
+        root.together = root.can-together && root.selected.starts-with("chord:");
+        let key-value = root.selected.starts-with("key:") || root.selected.starts-with("mouse:") || root.selected.starts-with("chord:");
+        root.tab = root.has-pad && !key-value ? 0 : 1;
+        root.kf = root.key-at >= 0 ? root.key-at : Math.max(0, root.w-at);
+        let at = root.selected-slot;
+        root.pf = at >= 0 && root.avail(at) ? at : root.avail(0) ? 0 : root.avail(1) ? 1 : root.avail(2) ? 2 : root.avail(3) ? 3 : root.avail(4) ? 4 : root.avail(5) ? 5 : root.avail(6) ? 6 : root.avail(7) ? 7
+            : root.avail(8) ? 8 : root.avail(9) ? 9 : root.avail(10) ? 10 : root.avail(11) ? 11 : root.avail(12) ? 12 : root.avail(13) ? 13 : root.avail(14) ? 14 : 15;
+        root.strip-focus = root.chosen-at >= 0 || (root.strip-n > 0 && !key-value && at < 0);
+        root.sp = Math.max(0, root.chosen-at);
+        root.stop = Math.max(0, Math.min(root.sp - 3, root.strip-n - root.svis));
+    }
+    changed strip-n => { root.sp = Math.max(0, Math.min(root.sp, root.strip-n - 1)); root.land(); }
+    changed has-pad => { if (!root.has-pad) { root.tab = 1; } }
+    function land() {
+        if (root.sp < root.stop) { root.stop = root.sp; }
+        if (root.sp > root.stop + root.svis - 1) { root.stop = root.sp - root.svis + 1; }
+        root.stop = Math.max(0, Math.min(root.stop, root.strip-n - root.svis));
+    }
+    function hold(on: bool) { root.strip-focus = on; Lco.sound("list-click"); }
+    pure function hop(n: int, d: int) -> int { return n < 0 || root.avail(n) ? n : root.pad-map[n * 4 + d]; }
+    function pad-move(d: int) {
+        // a button that cannot be picked is passed over (up to three of them)
+        let n = root.hop(root.hop(root.hop(root.pad-map[root.pf * 4 + d], d), d), d);
+        if (n >= 0 && root.avail(n)) { root.pf = n; Lco.sound("list-click"); }
+        else if (d == 0 && n < 0 && root.strip-n > 0) { root.hold(true); }
+    }
+
+    // ---- what the page calls
+    public function move(dx: int, dy: int) {
+        if (root.strip-focus) {
+            if (dy != 0) { root.sp = Math.max(0, Math.min(root.strip-n - 1, root.sp + dy)); root.land(); Lco.sound("list-click"); }
+            else if (dx > 0) { root.hold(false); }
+        } else if (root.tab == 0) {
+            root.pad-move(dx < 0 ? 0 : dx > 0 ? 1 : dy < 0 ? 2 : 3);
+        } else {
+            let to = dy < 0 ? KeyTable.up[root.kf] : dy > 0 ? KeyTable.down[root.kf] : dx < 0 ? KeyTable.left[root.kf] : KeyTable.right[root.kf];
+            if (to >= 0) { root.kf = to; Lco.sound("list-click"); }
+            else if (dx < 0 && root.strip-n > 0) { root.hold(true); }
+        }
+    }
+    public function act() {
+        if (root.strip-focus) { if (root.sp < root.strip-n && root.choices[root.sp].enabled) { root.pick(root.choices[root.sp].id); } }
+        else if (root.tab == 0) { if (root.avail(root.pf)) { root.pick("pad:" + root.pad-names[root.pf]); } }
+        else if (root.together && root.can-together) { root.toggle(KeyTable.ids[root.kf]); }
+        else { root.pick(KeyTable.ids[root.kf]); }
+    }
+    /// LB (-1) to the pad, RB (1) to the keyboard
+    public function go-tab(d: int) {
+        let to = d < 0 && root.has-pad ? 0 : 1;
+        if (to != root.tab) { root.tab = to; root.strip-focus = false; Lco.sound("page-in"); }
+    }
+    public function flip-together() { if (!root.can-together) { return; } root.together = !root.together; Lco.sound("list-click"); }
+
+    // a click on the box itself stays in it; a right click closes
+    TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.close(); } } }
+
+    // ---- the plain choices
+    Bar { overlay: true; opacity: root.strip-focus ? 1 : 0.35; visible: root.sp >= root.stop && root.sp < root.stop + root.svis && root.strip-n > 0; x: 6 * Lco.px; y: 6 * Lco.px + (root.sp - root.stop) * 34 * Lco.px; width: 204 * Lco.px; height: 32 * Lco.px; }
+    for c[k] in root.choices : Rectangle {
+        visible: k < root.strip-n && k >= root.stop && k < root.stop + root.svis;
+        x: 6 * Lco.px; y: 6 * Lco.px + (k - root.stop) * 34 * Lco.px; width: 204 * Lco.px; height: 34 * Lco.px;
+        // a choice that cannot be used stands dim, with the reason under it
+        TextRow { x: 12 * Lco.px; baseline: (c.detail != "" ? 14 : 22.5) * Lco.px; cap: (c.detail != "" ? 12.5 : 15.4) * Lco.px; color: k == root.sp && root.strip-focus ? Look.over-row-on : Look.over-row; opacity: c.enabled ? 1 : 0.5; text: c.label; width: Math.min(self.text-width, 152 * Lco.px); }
+        if c.detail != "" : TextCounter { x: 12 * Lco.px; baseline: 30.5 * Lco.px; cap: 9.5 * Lco.px; color: Look.counter-in; shadow: #00000059; text: c.detail; width: Math.min(self.text-width, 168 * Lco.px); }
+        if c.id == root.selected : Image { x: parent.width - 28 * Lco.px; y: 6 * Lco.px; width: 22 * Lco.px; height: 22 * Lco.px; source: Lco.icon("check"); colorize: k == root.sp && root.strip-focus ? Look.over-row-on : Look.over-row; }
+        TouchArea { clicked => { root.sp = k; root.strip-focus = true; root.act(); } }
+    }
+    if root.stop > 0 : Triangle { up: true; x: 100 * Lco.px; y: 0px; opacity: 0.8; }
+    if root.stop + root.svis < root.strip-n : Triangle { x: 100 * Lco.px; y: root.height - 11 * Lco.px; opacity: 0.8; }
+    Rectangle { x: 216 * Lco.px; y: 10 * Lco.px; width: 1.3 * Lco.px; height: root.height - 20 * Lco.px; background: #ffffff22; }
+
+    // ---- the tabs
+    ctab := TextRow { visible: root.has-pad; x: 244 * Lco.px; baseline: 31 * Lco.px; cap: 15.4 * Lco.px; color: root.tab == 0 ? Look.over-row-on : Look.over-row; text: Lco.tr("Controller"); width: self.text-width; }
+    ktab := TextRow { x: (root.has-pad ? 244 + ctab.text-width / Lco.px + 30 : 226) * Lco.px; baseline: 31 * Lco.px; cap: 15.4 * Lco.px; color: root.tab == 1 ? Look.over-row-on : Look.over-row; text: Lco.tr("Keyboard"); width: self.text-width; }
+    if root.has-pad : Disc { x: 226 * Lco.px; y: 12 * Lco.px; r: 8 * Lco.px; glyph: "lb"; down: false; }
+    if root.has-pad : Disc { x: ktab.x + ktab.text-width + 10 * Lco.px; y: 12 * Lco.px; r: 8 * Lco.px; glyph: "rb"; down: false; }
+    Rectangle { x: (root.tab == 0 ? ctab.x : ktab.x) - 2 * Lco.px; y: 39 * Lco.px; width: (root.tab == 0 ? ctab.text-width : ktab.text-width) + 4 * Lco.px; height: 2.5 * Lco.px; background: Look.over-row-on; }
+    Rectangle { x: 222 * Lco.px; y: 41.5 * Lco.px; width: 640 * Lco.px; height: 1 * Lco.px; background: #ffffff22; }
+    if root.has-pad : TouchArea { x: 244 * Lco.px; y: 8 * Lco.px; width: ctab.text-width; height: 34 * Lco.px; clicked => { root.go-tab(-1); } }
+    TouchArea { x: ktab.x; y: 8 * Lco.px; width: ktab.text-width; height: 34 * Lco.px; clicked => { root.go-tab(1); } }
+    // several keys at once
+    if root.can-together : Rectangle {
+        x: 724 * Lco.px; y: 8 * Lco.px; width: 138 * Lco.px; height: 28 * Lco.px; border-radius: 5 * Lco.px;
+        background: root.together ? #b9e35c : #0a141c8c; border-width: 1px; border-color: root.together ? #e6f5b0 : #ffffff30;
+        Disc { x: 6 * Lco.px; y: 5 * Lco.px; r: 9 * Lco.px; glyph: "y"; down: false; }
+        TextRow { x: 32 * Lco.px; baseline: 19.5 * Lco.px; cap: 13.4 * Lco.px; color: root.together ? #10180a : Look.over-row; text: Lco.tr("Together"); width: 100 * Lco.px; }
+        TouchArea { clicked => { root.flip-together(); } }
+    }
+
+    // ---- the pad
+    if root.shown && root.tab == 0 : body0 := Rectangle {
+        x: 220 * Lco.px; y: 52 * Lco.px; width: 640 * Lco.px; height: 400 * Lco.px;
+        property <string> name: root.pad-label[root.pf];
+        function on(i: int) -> bool { return root.selected == "pad:" + root.pad-names[i]; }
+        Rectangle { x: 20 * Lco.px; y: 64 * Lco.px; width: 600 * Lco.px; height: 237 * Lco.px; border-radius: 90 * Lco.px; background: #151c20; border-width: 1.5 * Lco.px; border-color: #5d6972; }
+        // the Guide button is never a target: only drawn
+        Rectangle { x: 302 * Lco.px; y: 109 * Lco.px; width: 36 * Lco.px; height: 36 * Lco.px; border-radius: 18 * Lco.px; background: #11171a; border-width: 1.5 * Lco.px; border-color: #3a454c; }
+        for sp[i] in [
+            { x: 480, y: 176, w: 34, h: 34, r: true, tint: #8ec31f, label: "", disc: "a" }, { x: 516, y: 140, w: 34, h: 34, r: true, tint: #d9482f, label: "", disc: "b" },
+            { x: 444, y: 140, w: 34, h: 34, r: true, tint: #3f86d8, label: "", disc: "x" }, { x: 480, y: 104, w: 34, h: 34, r: true, tint: #dcc42a, label: "", disc: "y" },
+            { x: 74, y: 38, w: 126, h: 22, r: false, tint: #6b7885, label: "LB", disc: "" }, { x: 440, y: 38, w: 126, h: 22, r: false, tint: #6b7885, label: "RB", disc: "" },
+            { x: 96, y: 4, w: 82, h: 30, r: false, tint: #6b7885, label: "LT", disc: "" }, { x: 462, y: 4, w: 82, h: 30, r: false, tint: #6b7885, label: "RT", disc: "" },
+            { x: 216, y: 176, w: 28, h: 34, r: false, tint: #6b7885, label: "\u{2191}", disc: "" }, { x: 216, y: 242, w: 28, h: 34, r: false, tint: #6b7885, label: "\u{2193}", disc: "" },
+            { x: 182, y: 212, w: 34, h: 28, r: false, tint: #6b7885, label: "\u{2190}", disc: "" }, { x: 244, y: 212, w: 34, h: 28, r: false, tint: #6b7885, label: "\u{2192}", disc: "" },
+            { x: 131, y: 118, w: 60, h: 60, r: true, tint: #6b7885, label: "", disc: "ls" }, { x: 347, y: 202, w: 60, h: 60, r: true, tint: #6b7885, label: "", disc: "rs" },
+            { x: 268, y: 138, w: 26, h: 26, r: true, tint: #6b7885, label: "", disc: "back" }, { x: 346, y: 138, w: 26, h: 26, r: true, tint: #6b7885, label: "", disc: "start" }
+        ] : Spot {
+            x: sp.x * Lco.px; y: sp.y * Lco.px; width: sp.w * Lco.px; height: sp.h * Lco.px; round: sp.r; tint: sp.tint; label: sp.label; disc: sp.disc;
+            ok: root.avail(i); lit: body0.on(i); here: !root.strip-focus && root.pf == i;
+            tapped => { root.strip-focus = false; root.pf = i; root.act(); }
+        }
+        TextRow { width: parent.width; horizontal-alignment: center; baseline: 332 * Lco.px; cap: 15 * Lco.px; color: Look.over-row-on; opacity: root.avail(root.pf) ? 1 : 0.5; text: body0.name; }
+    }
+
+    // ---- the keyboard and the mouse
+    if root.shown && root.tab == 1 : body1 := Rectangle {
+        x: 220 * Lco.px; y: 52 * Lco.px; width: 640 * Lco.px; height: 400 * Lco.px;
+        property <length> kp: 26.5 * Lco.px;
+        property <length> kx0: (self.width - KeyTable.width * self.kp) / 2;
+        property <length> ky0: 22 * Lco.px;
+        for id[k] in KeyTable.ids : cap := Rectangle {
+            property <bool> lit: root.lit(id);
+            property <string> text: KeyTable.caps[k];
+            x: body1.kx0 + KeyTable.x[k] * body1.kp; y: body1.ky0 + KeyTable.y[k] * body1.kp;
+            width: KeyTable.w[k] * body1.kp - 2 * Lco.px; height: KeyTable.h[k] * body1.kp - 2 * Lco.px;
+            border-radius: 4 * Lco.px; background: cap.lit ? #b9e35c : #27303d; border-width: 1 * Lco.px; border-color: cap.lit ? #e6f5b0 : #46515f;
+            // a mouse button: the mouse with the button filled, the letter under it
+            if id.starts-with("mouse:") : Rectangle {
+                x: (parent.width - 10 * Lco.px) / 2; y: 3 * Lco.px; width: 10 * Lco.px; height: 12 * Lco.px; border-radius: 5 * Lco.px; border-width: 1 * Lco.px; border-color: cap.lit ? #10180a : #cfd8df;
+                Rectangle { visible: id == "mouse:left"; x: 0px; y: 0px; width: 5 * Lco.px; height: 5 * Lco.px; background: cap.lit ? #10180a : #cfd8df; }
+                Rectangle { visible: id == "mouse:right"; x: 5 * Lco.px; y: 0px; width: 5 * Lco.px; height: 5 * Lco.px; background: cap.lit ? #10180a : #cfd8df; }
+                Rectangle { visible: id == "mouse:middle"; x: 4 * Lco.px; y: 1 * Lco.px; width: 2 * Lco.px; height: 4 * Lco.px; background: cap.lit ? #10180a : #cfd8df; }
+                Rectangle { visible: id == "mouse:side"; x: -3 * Lco.px; y: 7 * Lco.px; width: 3 * Lco.px; height: 3 * Lco.px; background: cap.lit ? #10180a : #cfd8df; }
+                Rectangle { visible: id == "mouse:extra"; x: -3 * Lco.px; y: 3 * Lco.px; width: 3 * Lco.px; height: 3 * Lco.px; background: cap.lit ? #10180a : #cfd8df; }
+            }
+            // the text is made smaller until it fits: a long word on a one-key cap
+            TextKey {
+                width: parent.width; horizontal-alignment: center; overflow: clip; color: cap.lit ? #10180a : #ebeff8; text: cap.text;
+                cap: id.starts-with("mouse:") ? 7 * Lco.px : Math.min(10.5 * Lco.px, Math.max(5.2 * Lco.px, (parent.width - 4 * Lco.px) / (0.77 * Math.max(1, cap.text.character-count))));
+                baseline: id.starts-with("mouse:") ? parent.height - 3 * Lco.px : parent.height / 2 + self.cap / 2;
+            }
+            TouchArea { clicked => { root.strip-focus = false; root.kf = k; root.act(); } }
+        }
+        // the key that has the focus
+        Rectangle {
+            visible: !root.strip-focus;
+            x: body1.kx0 + KeyTable.x[root.kf] * body1.kp - 2 * Lco.px; y: body1.ky0 + KeyTable.y[root.kf] * body1.kp - 2 * Lco.px;
+            width: KeyTable.w[root.kf] * body1.kp + 2 * Lco.px; height: KeyTable.h[root.kf] * body1.kp + 2 * Lco.px;
+            border-radius: 5 * Lco.px; border-width: 2 * Lco.px; border-color: #ffffff;
+        }
+        TextRow { width: parent.width; horizontal-alignment: center; baseline: body1.ky0 + KeyTable.height * body1.kp + 34 * Lco.px; cap: 15 * Lco.px; color: Look.over-row-on; text: KeyTable.names[root.kf]; }
+        if root.together : TextCounter {
+            width: parent.width; horizontal-alignment: center; baseline: body1.ky0 + KeyTable.height * body1.kp + 62 * Lco.px; cap: 13 * Lco.px; color: Look.counter-in; shadow: #00000059;
+            text: root.selected.starts-with("chord:") ? Lco.tr("Together") + ": " + root.selected-label : Lco.tr("Together: choose the keys to hold at once");
+        }
+    }
+}

@@ -1,0 +1,85 @@
+// Golden theme for the members theme API 1.14 added (PadTest, GuidePages, GuideRow, FormFact, the Forms facts and cursor,
+// FormRow.glyph, Field.rank). Like _golden-api110 it is not a design: the part below the marker is generated and reads
+// every member added after 1.13, so a later 1.x edit that drops or retypes one of them stops this theme from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Field as T_Field, FormRow as T_FormRow, FormFact as T_FormFact, GuideRow as T_GuideRow, Forms as G_Forms, PadTest as G_PadTest, GuidePages as G_GuidePages } from "@lco/api.slint";
+component GoldenMembers114 inherits Rectangle {
+    property <T_Field> s-Field;
+    property <int> f0: s-Field.rank;
+    property <T_FormRow> s-FormRow;
+    property <string> f1: s-FormRow.glyph;
+    property <T_FormFact> s-FormFact;
+    property <string> f2: s-FormFact.key;
+    property <string> f3: s-FormFact.label;
+    property <string> f4: s-FormFact.value;
+    property <string> f5: s-FormFact.note;
+    property <string> f6: s-FormFact.kind;
+    property <T_GuideRow> s-GuideRow;
+    property <string> f7: s-GuideRow.id;
+    property <string> f8: s-GuideRow.label;
+    property <string> f9: s-GuideRow.detail;
+    property <bool> f10: s-GuideRow.enabled;
+    property <bool> f11: s-GuideRow.off;
+    property <bool> f12: s-GuideRow.pad;
+    property <bool> f13: s-GuideRow.wireless;
+    property <int> f14: s-GuideRow.slot;
+    property <bool> f15: s-GuideRow.up;
+    property <bool> f16: s-GuideRow.down;
+    property <bool> f17: s-GuideRow.ident;
+    property <string> f18: s-GuideRow.family;
+    property <string> p19: G_Forms.facts-title;
+    property <[T_FormFact]> p20: G_Forms.facts;
+    property <string> p21: G_Forms.facts-foot;
+    property <string> p22: G_Forms.cursor-page;
+    property <int> p23: G_Forms.cursor-row;
+    property <bool> p24: G_PadTest.active;
+    property <string> p25: G_PadTest.title;
+    property <string> p26: G_PadTest.family;
+    property <string> p27: G_PadTest.model;
+    property <int> p28: G_PadTest.buttons;
+    property <float> p29: G_PadTest.lx;
+    property <float> p30: G_PadTest.ly;
+    property <float> p31: G_PadTest.rx;
+    property <float> p32: G_PadTest.ry;
+    property <float> p33: G_PadTest.lt;
+    property <float> p34: G_PadTest.rt;
+    property <bool> p35: G_PadTest.show-zones;
+    property <float> p36: G_PadTest.dz-l-inner;
+    property <float> p37: G_PadTest.dz-l-outer;
+    property <float> p38: G_PadTest.dz-r-inner;
+    property <float> p39: G_PadTest.dz-r-outer;
+    property <float> p40: G_PadTest.dz-lt;
+    property <float> p41: G_PadTest.dz-rt;
+    property <float> p42: G_PadTest.leave;
+    property <string> p43: G_GuidePages.sub;
+    property <[T_GuideRow]> p44: G_GuidePages.items;
+    property <int> p45: G_GuidePages.current;
+    property <int> p46: G_GuidePages.cell;
+    property <bool> p47: G_GuidePages.pressed;
+    property <string> p48: G_GuidePages.heading;
+    property <string> p49: G_GuidePages.note;
+    property <string> p50: G_GuidePages.family;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_GuidePages.activate(0);
+        G_GuidePages.activate-cell(0, 0);
+        G_GuidePages.pointed(0, 0);
+        G_GuidePages.key("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api114";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers114 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

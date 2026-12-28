@@ -1,0 +1,265 @@
+// Part "pages": a game's page, layout "Hub": one wide panel over its picture, with the cover and what can be done at the left and four sections beside them:
+// Overview, About, News and Pictures. A section that has nothing to show is left out.
+import { Library, Actions, Nav, Lco, Input, Motion, Online, GamePage } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Doors } from "../components/doors.slint";
+import { RowList, Triangle } from "../components/list.slint";
+import { Bar } from "../components/bar.slint";
+import { T, Dim, Para, Pane, Well, Flag, Key, Trailer, Film, NewsFilm, Shot, Muted, CoverArt, Beat, Tile, Line, Tab, Scroll, NewsReader, ShotView, Backdrop, Under } from "../components/facts-parts.slint";
+import { Working } from "library.slint";
+
+export component Screen inherits Page {
+    route: "game";
+    zone: root.looking >= 0 ? "game/view" : root.reading >= 0 ? "game/read"
+        : root.section == 3 ? "game/shots" : root.section == 2 ? "game/news" : root.section == 1 ? "game/text" : "game/tab";
+    own-search: true;
+    own-shoulder: true;
+    own-back: root.looking >= 0 || root.reading >= 0;
+    doors := Doors { leaving: root.leaving; fades: true; }
+    Backdrop { here: !root.leaving; }
+    property <int> section: 0;
+    property <int> news-at: 0;
+    property <int> news-top: 0;
+    property <int> shot-at: 0;
+    property <int> shot-top: 0;
+    property <int> about-line: 0;
+    property <int> fact-top: 0;
+    property <int> reading: -1;
+    property <int> read-line: 0;
+    property <int> looking: -1;
+    property <int> news: Online.news.length;
+    property <int> shots: Library.selected.shots.length;
+    property <int> facts-fit: 14;
+    pure function there(s: int) -> bool { return s == 0 || (s == 1 && (GamePage.about != "" || GamePage.details.length > 0)) || (s == 2 && root.news > 0) || (s == 3 && root.shots > 0); }
+    property <bool> good: root.there(root.section);
+    changed good => { if (!root.good) { root.section = 0; } }
+
+    Under { z: -49; width: root.width; strength: doors.fade; shade: #05090cb8; }
+    body := Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        opacity: doors.fade; visible: doors.fade > 0;
+        Key { x: 96 * Lco.px; y: 69 * Lco.px; text: "LB"; }
+        overview := Tab { x: 144 * Lco.px; y: 54 * Lco.px; name: Lco.tr("Overview"); front: root.section == 0; clicked => { root.to(0); } }
+        about-tab := Tab { x: overview.x + overview.width + 34 * Lco.px; y: 54 * Lco.px; name: Lco.tr("About"); front: root.section == 1; visible: root.there(1); clicked => { root.to(1); } }
+        news-tab := Tab { x: root.there(1) ? about-tab.x + about-tab.width + 34 * Lco.px : about-tab.x; y: 54 * Lco.px; name: Lco.tr("News"); fresh: GamePage.fresh; front: root.section == 2; visible: root.there(2); clicked => { root.to(2); } }
+        shots-tab := Tab { x: root.there(2) ? news-tab.x + news-tab.width + 34 * Lco.px : news-tab.x; y: 54 * Lco.px; name: Lco.tr("Pictures"); front: root.section == 3; visible: root.there(3); clicked => { root.to(3); } }
+        Key { x: (root.there(3) ? shots-tab.x + shots-tab.width + 34 * Lco.px : shots-tab.x) - 12 * Lco.px; y: 69 * Lco.px; text: "RB"; }
+        if Online.busy : Working { x: 1094 * Lco.px; y: 66 * Lco.px; }
+
+        Pane { x: 96 * Lco.px; y: 106 * Lco.px; width: 1088 * Lco.px; height: 496 * Lco.px; }
+        CoverArt { x: 120 * Lco.px; y: 130 * Lco.px; width: 212 * Lco.px; height: 318 * Lco.px; }
+        list := RowList {
+            active: root.section == 0; count: Actions.game.length;
+            row-of(i) => { let a = Actions.game[i]; return { text: a.label, off: !a.enabled }; }
+            first-y: 476 * Lco.px; bar-x: 114 * Lco.px; bar-w: 224 * Lco.px; bar-h: 46 * Lco.px; pitch: 52 * Lco.px; ink-x: 132 * Lco.px; base: 30 * Lco.px; cap: 14.4 * Lco.px; spacing: 0.02;
+            fit: 2; line-y: 1.5 * Lco.px; bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 309 * Lco.px; arrow-y: 588 * Lco.px;
+            moved(i) => { Lco.sound("list-click"); Nav.remember("game/row", i); }
+            chosen => { root.run(); }
+        }
+
+        // ---- overview
+        if root.section == 0 : ov := Rectangle {
+            x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+            // 1.33: the Mods slot takes the fourth tile when a mod manager fills it (the facts' fourth stays in the lists
+            // below): the grid keeps its two rows, so the wells under it stay where they are. The tile only tells, so it goes
+            // by what the manager says and not by `mods-button` (1.40): the way in is "Mods" in Options
+            property <bool> mods: GamePage.mods-state != "none";
+            property <int> facts-n: self.mods ? Math.min(GamePage.tiles.length, 3) : GamePage.tiles.length;
+            property <int> tiles-n: self.facts-n + (self.mods ? 1 : 0);
+            property <int> rows: Math.ceil(self.tiles-n / 2);
+            property <length> y0: (130 + 96 * self.rows) * Lco.px;
+            property <length> y1: self.y0 + (beat.any ? 122 * Lco.px : 0px);
+            property <length> y2: (root.news > 0 ? 432 : 578) * Lco.px;
+            property <int> lines: Math.max(0, Math.floor((self.y2 - self.y1 - 16 * Lco.px) / (28 * Lco.px)));
+            T { x: 362 * Lco.px; baseline: 154 * Lco.px; px: 23; text: Library.selected.game.name; width: Math.min(self.text-width, 400 * Lco.px); shadow: #00000059; }
+            Dim { x: 362 * Lco.px; baseline: 180 * Lco.px; px: 12.4; text: GamePage.line; width: Math.min(self.text-width, 400 * Lco.px); }
+            Film { x: 362 * Lco.px; y: 200 * Lco.px; width: 400 * Lco.px; height: 225 * Lco.px; border-radius: 3 * Lco.px; live: Trailer.window; }
+            Muted { x: 374 * Lco.px; y: 392 * Lco.px; visible: Trailer.window; }
+            Para {
+                x: 362 * Lco.px; baseline: 454 * Lco.px; width: 400 * Lco.px; height: 134 * Lco.px; px: 13; overflow: elide;
+                text: GamePage.about != "" ? GamePage.about : GamePage.empty-note; color: GamePage.about != "" ? #cad5dc : #a9b5bd;
+            }
+            for f[i] in GamePage.tiles : Tile { x: (786 + 194 * Math.mod(i, 2)) * Lco.px; y: (130 + 96 * Math.floor(i / 2)) * Lco.px; width: 180 * Lco.px; height: 84 * Lco.px; fact: f; visible: i < ov.facts-n; }
+            if ov.mods : Well {
+                x: (786 + 194 * Math.mod(ov.facts-n, 2)) * Lco.px; y: (130 + 96 * Math.floor(ov.facts-n / 2)) * Lco.px; width: 180 * Lco.px; height: 84 * Lco.px;
+                Dim { x: 14 * Lco.px; baseline: 23 * Lco.px; px: 10.4; text: Lco.tr("Mods"); }
+                T { x: 14 * Lco.px; baseline: 50 * Lco.px; px: GamePage.mods-text.character-count > 13 ? 14 : 18.5; text: GamePage.mods-text; width: 156 * Lco.px; overflow: elide; }
+                Dim { x: 14 * Lco.px; baseline: 69 * Lco.px; px: 10.4; text: GamePage.mods-detail; width: 156 * Lco.px; overflow: elide; }
+            }
+            Well {
+                x: 786 * Lco.px; y: ov.y0; width: 374 * Lco.px; height: 110 * Lco.px; visible: beat.any;
+                Dim { x: 14 * Lco.px; baseline: 23 * Lco.px; px: 10.4; text: GamePage.beat-words; width: Math.min(self.text-width, 346 * Lco.px); }
+                beat := Beat { x: 14 * Lco.px; y: 38 * Lco.px; width: 346 * Lco.px; }
+            }
+            if self.lines > 0 && GamePage.more.length > 0 : Well {
+                x: 786 * Lco.px; y: ov.y1; width: 374 * Lco.px; height: Math.min(ov.lines, GamePage.more.length) * 28 * Lco.px + 14 * Lco.px;
+                for f[i] in GamePage.more : Line { visible: i < ov.lines; x: 14 * Lco.px; y: (24.5 + 28 * i) * Lco.px; width: 346 * Lco.px; at: 112 * Lco.px; px: 12; fact: f; }
+            }
+            if root.news > 0 : Well {
+                x: 786 * Lco.px; y: 444 * Lco.px; width: 374 * Lco.px; height: 134 * Lco.px;
+                NewsFilm { x: 1px; y: 1px; width: 140 * Lco.px; height: 134 * Lco.px - 2px; item: Online.news[0]; }
+                Dim { x: 156 * Lco.px; baseline: 24 * Lco.px; px: 10.4; text: Lco.tr("Latest news"); }
+                Flag { x: 300 * Lco.px; y: 10 * Lco.px; px: 8.6; item: Online.news[0]; }
+                Para { x: 156 * Lco.px; baseline: 54 * Lco.px; pitch: 22 * Lco.px; px: 13.4; width: 206 * Lco.px; height: 68 * Lco.px; color: #e8f3f8; overflow: elide; text: Online.news[0].title; }
+                Dim { x: 156 * Lco.px; baseline: 120 * Lco.px; px: 10.4; text: Online.news[0].date-text; width: Math.min(self.text-width, 206 * Lco.px); }
+                TouchArea { clicked => { root.wake(); root.read(0); } }
+            }
+        }
+
+        // ---- about
+        if root.section == 1 : Rectangle {
+            x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+            Scroll { x: 362 * Lco.px; y: 126 * Lco.px; width: 400 * Lco.px; height: 446 * Lco.px; px: 14; text: GamePage.about != "" ? GamePage.about : GamePage.empty-note; line <=> root.about-line; }
+            Rectangle {
+                x: 786 * Lco.px; y: 126 * Lco.px; width: 374 * Lco.px; height: 448 * Lco.px; clip: true;
+                for f[i] in GamePage.details : Line { visible: i >= root.fact-top && i < root.fact-top + root.facts-fit; x: 0px; y: (23 + 32 * (i - root.fact-top)) * Lco.px; width: 374 * Lco.px; at: 134 * Lco.px; px: 13; fact: f; }
+                for i in Math.min(root.facts-fit, GamePage.details.length) : Rectangle { x: 0px; y: (33 + 32 * i) * Lco.px; width: 374 * Lco.px; height: 1px; background: #ffffff14; }
+            }
+            if root.fact-top + root.facts-fit < GamePage.details.length : Triangle { x: 1140 * Lco.px; y: 580 * Lco.px; }
+            if root.fact-top > 0 : Triangle { up: true; x: 1112 * Lco.px; y: 580 * Lco.px; }
+        }
+
+        // ---- news
+        if root.section == 2 && root.news-at < root.news : Rectangle {
+            x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+            NewsFilm { x: 362 * Lco.px; y: 130 * Lco.px; width: 470 * Lco.px; height: 264 * Lco.px; border-radius: 3 * Lco.px; item: Online.news[root.news-at]; live: Trailer.window && !Online.news[root.news-at].has-image; }
+            Flag { x: 374 * Lco.px; y: 142 * Lco.px; px: 10.4; item: Online.news[root.news-at]; }
+            big := Para { x: 362 * Lco.px; baseline: 428 * Lco.px; pitch: 29 * Lco.px; px: 18; width: 470 * Lco.px; height: 64 * Lco.px; color: #eef6fa; overflow: elide; text: Online.news[root.news-at].title; }
+            Dim { x: 362 * Lco.px; baseline: 486 * Lco.px; px: 12; text: Online.news[root.news-at].byline; width: Math.min(self.text-width, 470 * Lco.px); }
+            Para { x: 362 * Lco.px; baseline: 516 * Lco.px; px: 13.4; width: 470 * Lco.px; height: 74 * Lco.px; overflow: elide; text: Online.news[root.news-at].text; }
+            for n[i] in Online.news : Rectangle {
+                property <bool> on: i == root.news-at;
+                visible: i >= root.news-top && i < root.news-top + 4;
+                x: 856 * Lco.px; y: (130 + 114 * (i - root.news-top)) * Lco.px; width: 304 * Lco.px; height: 104 * Lco.px;
+                accessible-role: list-item; accessible-label: n.title; accessible-item-selected: self.on;
+                if !self.on : Well { }
+                if self.on : Bar { x: -2 * Lco.px; y: -2 * Lco.px; width: 308 * Lco.px; height: 108 * Lco.px; strength: doors.bar; down: Input.down == "a"; }
+                Para { x: 18 * Lco.px; baseline: 31 * Lco.px; pitch: 22 * Lco.px; px: 13; width: 270 * Lco.px; height: 46 * Lco.px; overflow: elide; text: n.title; color: parent.on ? #e0f5d2 : #dbe5ea; }
+                Dim { x: 18 * Lco.px; baseline: 88 * Lco.px; px: 11; text: n.date-text; color: parent.on ? #d3eabf : #a9b5bd; width: Math.min(self.text-width, 200 * Lco.px); }
+                Flag { x: parent.width - self.width - 12 * Lco.px; y: 74 * Lco.px; px: 8.6; item: n; visible: (n.is-new || n.hot) && !parent.on; }
+                TouchArea { clicked => { root.wake(); if (i == root.news-at) { root.read(i); } else { root.news-go(i); } } }
+            }
+            if root.news-top + 4 < root.news : Triangle { x: 1140 * Lco.px; y: 588 * Lco.px; }
+            if root.news-top > 0 : Triangle { up: true; x: 1112 * Lco.px; y: 588 * Lco.px; }
+        }
+
+        // ---- pictures
+        if root.section == 3 : Rectangle {
+            x: 354 * Lco.px; y: 122 * Lco.px; width: 814 * Lco.px; height: 464 * Lco.px; clip: true;
+            Rectangle {
+                x: 8 * Lco.px; width: 798 * Lco.px; height: 0px;
+                y: (8 - 159 * root.shot-top) * Lco.px;
+                animate y { duration: 130ms * Motion.scale; easing: ease-out; }
+                for p[i] in Library.selected.shots : Shot {
+                    x: 271.5 * Math.mod(i, 3) * Lco.px; y: 159 * Math.floor(i / 3) * Lco.px; width: 255 * Lco.px; height: 143.4 * Lco.px;
+                    source: p.image; has: p.has; front: i == root.shot-at;
+                    clicked => { root.wake(); if (i == root.shot-at) { root.look(i); } else { root.shot-go(i); } }
+                }
+            }
+        }
+        if root.section == 3 && (root.shot-top + 3) * 3 < root.shots : Triangle { x: 1140 * Lco.px; y: 588 * Lco.px; }
+        if root.section == 3 && root.shot-top > 0 : Triangle { up: true; x: 1112 * Lco.px; y: 588 * Lco.px; }
+    }
+    if root.reading >= 0 && root.reading < root.news : reader := NewsReader { width: root.width; height: root.height; item: Online.news[root.reading]; line <=> root.read-line; opacity: doors.fade; }
+    if root.looking >= 0 : ShotView { width: root.width; height: root.height; at: root.looking; count: root.shots; opacity: doors.fade; turned(d) => { root.look-on(d); } }
+
+    property <bool> placed: false;
+    focused => {
+        if (!root.placed) {
+            root.placed = true;
+            // a game's page begins with Play; who comes back to it finds it as they left it
+            if (doors.how == "pop" || doors.how == "return" || (doors.how == "none" && Nav.action == "pop")) {
+                let s = Math.max(0, Nav.recall("game/section"));
+                root.section = root.there(s) ? s : 0;
+                list.jump(Math.max(0, Nav.recall("game/row")));
+            } else { Nav.remember("game/section", 0); Nav.remember("game/row", 0); }
+        }
+    }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function to(s: int) {
+        if (doors.deaf || s == root.section) { return; }
+        root.wake();
+        Lco.sound("list-click");
+        root.section = s;
+        Nav.remember("game/section", s);
+    }
+    function turn(d: int) {
+        let a = Math.mod(root.section + d + 4, 4);
+        let b = Math.mod(a + d + 4, 4);
+        let c = Math.mod(b + d + 4, 4);
+        root.to(root.there(a) ? a : root.there(b) ? b : root.there(c) ? c : root.section);
+    }
+    function news-go(i: int) {
+        let to = Math.max(0, Math.min(root.news - 1, i));
+        if (to == root.news-at) { return; }
+        Lco.sound("list-click");
+        root.news-at = to;
+        root.news-top = to < root.news-top ? to : to > root.news-top + 3 ? to - 3 : root.news-top;
+    }
+    function shot-go(i: int) {
+        if (i < 0 || i >= root.shots || i == root.shot-at) { return; }
+        Lco.sound("list-click");
+        root.shot-at = i;
+        let row = Math.floor(i / 3);
+        root.shot-top = row < root.shot-top ? row : row > root.shot-top + 2 ? row - 2 : root.shot-top;
+    }
+    function read(i: int) { root.read-line = 0; root.reading = i; }
+    function look(i: int) { root.looking = i; Online.look(i); }
+    function look-on(d: int) {
+        let i = root.looking + d;
+        if (i >= 0 && i < root.shots) { Lco.sound("list-click"); root.look(i); root.shot-go(i); }
+    }
+    function run() {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (Actions.game.length > list.current) { Actions.invoke(Actions.game[list.current].id, Library.selected.game.key); }
+    }
+    function step(d: int, held: bool) {
+        root.wake();
+        if (root.looking >= 0) { root.look-on(d); }
+        else if (root.reading >= 0) { root.read-line += d; }
+        else if (root.section == 0) { list.step(d, held); }
+        else if (root.section == 1) { root.down-by(d); }
+        else if (root.section == 2) { root.news-go(root.news-at + d); }
+        else { root.shot-go(d > 0 && root.shot-at + 3 >= root.shots && Math.floor(root.shot-at / 3) < Math.floor((root.shots - 1) / 3) ? root.shots - 1 : root.shot-at + 3 * d); }
+    }
+    function down-by(d: int) {
+        root.about-line += d;
+        root.fact-top = Math.max(0, Math.min(Math.max(0, GamePage.details.length - root.facts-fit), root.fact-top + d));
+    }
+    function side(d: int) {
+        root.wake();
+        if (root.looking >= 0) { root.look-on(d); }
+        else if (root.reading >= 0) { }
+        else if (root.section != 3) { if (!root.repeating) { root.turn(d); } }
+        else { root.shot-go(root.shot-at + d); }
+    }
+    left => { root.side(-1); }
+    right => { root.side(1); }
+    up => { root.step(-1, root.repeating); }
+    down => { root.step(1, root.repeating); }
+    wheel(d) => { root.step(d, true); }
+    shoulder(d) => {
+        if (root.looking >= 0) { root.look-on(d); } else if (root.reading >= 0) { root.read-line += 12 * d; } else { root.turn(d); }
+    }
+    trigger(d) => {
+        root.wake();
+        if (root.looking >= 0) { root.look-on(d); }
+        else if (root.reading >= 0) { root.read-line = d > 0 ? 9999 : 0; }
+        else if (root.section == 0) { list.end(d > 0); }
+        else if (root.section == 1) { root.down-by(d * 9999); }
+        else if (root.section == 2) { root.news-go(d > 0 ? root.news - 1 : 0); }
+        else { root.shot-go(d > 0 ? root.shots - 1 : 0); }
+    }
+    activate => {
+        if (doors.deaf) { return; }
+        if (root.looking >= 0 || root.reading >= 0) { return; }
+        root.wake();
+        if (root.section == 0) { root.run(); }
+        else if (root.section == 2 && root.news-at < root.news) { root.read(root.news-at); }
+        else if (root.section == 3 && root.shot-at < root.shots) { root.look(root.shot-at); }
+    }
+    back => { if (root.looking >= 0) { root.looking = -1; Online.look(-1); } else { root.reading = -1; } }
+    options => { Nav.open-layer("context-menu", Library.selected.game.key); }
+}

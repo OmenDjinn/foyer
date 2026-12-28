@@ -1,0 +1,220 @@
+#!/bin/sh
+# The start file of the Foyer AppImage (packaging/appimage/README.md).
+#   Foyer.AppImage                             the first start: the setup wizard; after that: Foyer
+#   Foyer.AppImage --setup                     the setup wizard
+#   Foyer.AppImage --foyer [options]           Foyer, without the first-start question
+#   Foyer.AppImage [options of lutris-console]
+#   Foyer.AppImage --install                   keep a copy in ~/Applications and add Foyer to the app menu
+#   Foyer.AppImage --uninstall                 take that copy and its menu entries away again
+#   Foyer.AppImage --theme-tool ...            the theme checker, lco-theme
+#   Foyer.AppImage --steam-addon [--restart]   put the Steam add-on into Millennium, for this user
+#   Foyer.AppImage --steam-addon --uninstall   take it out again
+self=$(readlink -f "$0")
+here=${self%/*}
+# The AppImage file itself, when this image is running from one (APPIMAGE of another program's image is not ours)
+appimage=
+if [ -n "${APPIMAGE-}" ] && [ -n "${APPDIR-}" ] && [ "$(readlink -f "$APPDIR")" = "$here" ]; then
+  case $APPIMAGE in
+    /*) appimage=$(readlink -f "$APPIMAGE") ;;
+    *) appimage=$(readlink -f "${OWD:-$PWD}/$APPIMAGE") ;;
+  esac
+fi
+# what a wizard that runs this file says it was started from
+given=${FOYER_SETUP_APPIMAGE-}
+# The games Foyer starts must not get the variables of the AppImage. Foyer finds its files without them.
+unset APPDIR APPIMAGE ARGV0 OWD FOYER_SETUP_APPIMAGE FOYER_SETUP_IMAGE LCO_APPIMAGE
+
+# Steam starts games through this small program, also when Foyer is not running. An AppImage is at another
+# path each time it runs, so the program needs a copy at a fixed place: the one the add-on looks at first.
+wrapper=$HOME/.local/bin/lco-steam-env
+mark=${XDG_DATA_HOME:-$HOME/.local/share}/lutris-console/steam-env-from-appimage
+steam_addon() {
+  "$here/usr/share/lutris-console/scripts/install-steam-plugin.sh" "$@" || return
+  case " $* " in
+    *" --uninstall "*) if [ -f "$mark" ]; then rm -f "$wrapper" "$mark"; fi; return 0 ;;
+    *" --help "* | *" -h "*) return 0 ;;
+  esac
+  # one that scripts/install.sh put there belongs to that install
+  if [ -e "$wrapper" ] && [ ! -f "$mark" ]; then echo "kept: $wrapper"; return 0; fi
+  mkdir -p "$(dirname "$wrapper")" "$(dirname "$mark")" &&
+    install -m755 "$here/usr/bin/lco-steam-env" "$wrapper.new.$$" && mv -f "$wrapper.new.$$" "$wrapper" && : >"$mark" &&
+    echo "installed: $wrapper"
+}
+
+# --- the copy on this PC ---
+# Every menu entry and icon written here carries this line. A file without it is somebody else's and is left alone.
+ours=X-Foyer-AppImage=true
+data=${XDG_DATA_HOME-}
+case $data in /*) ;; *) data=$HOME/.local/share ;; esac
+apps=$data/applications
+icons=$data/icons/hicolor/scalable/apps
+copy=$HOME/Applications/Foyer.AppImage
+# the wizard's "Start Foyer when you sign in", when it was made from an AppImage (it carries the line above)
+auto=${XDG_CONFIG_HOME-}
+case $auto in /*) ;; *) auto=$HOME/.config ;; esac
+auto=$auto/autostart/foyer.desktop
+
+# may FILE be written: it is not there, or it is one of ours
+free() {
+  if [ -L "$1" ]; then return 1; fi
+  [ ! -e "$1" ] || grep -q "$ours" "$1" 2>/dev/null
+}
+# a path as one quoted argument of an Exec= line (the desktop entry rules: quoting, then string escapes, then %)
+quoted() {
+  printf '"%s"' "$(printf '%s' "$1" | sed -e 's/[\\"`$]/\\&/g' -e 's/\\/\\\\/g' -e 's/%/%%/g')"
+}
+# write FILE from stdin, unless it is somebody else's
+put() {
+  if ! free "$1"; then
+    cat >/dev/null
+    echo "Left as it is, it is not from this AppImage: $1"
+    return 0
+  fi
+  mkdir -p "${1%/*}" && cat >"$1.new.$$" && chmod 644 "$1.new.$$" && mv -f "$1.new.$$" "$1" && echo "Added: $1" && return 0
+  rm -f "$1.new.$$"
+  return 1
+}
+# one of ours that may be changed: a plain file with the mark
+marked() {
+  [ -f "$1" ] && [ ! -L "$1" ] && grep -qxF "$ours" "$1" 2>/dev/null
+}
+# the login entry starts the copy, not the download it was made from, which may be deleted or replaced
+keep_autostart() {
+  marked "$auto" || return 0
+  line="Exec=$(quoted "$copy") --foyer"
+  if grep -qxF -e "$line" "$auto"; then return 0; fi
+  # the line goes through the environment: awk would read its backslashes in a -v value
+  if L=$line awk '/^Exec=/ { print ENVIRON["L"]; next } { print }' "$auto" >"$auto.new.$$" &&
+    chmod 644 "$auto.new.$$" && mv -f "$auto.new.$$" "$auto"; then
+    echo "Foyer now starts from the copy when you sign in: $auto"
+    return 0
+  fi
+  rm -f "$auto.new.$$"
+  return 1
+}
+# the image's own menu entry with another Exec line, and the mark
+entry() { # NAME ARGUMENT
+  grep -v '^Exec=' "$here/usr/share/applications/$1.desktop" && printf 'Exec=%s %s\n%s\n' "$(quoted "$copy")" "$2" "$ours"
+}
+
+# The wizard starts its programs without FOYER_SETUP_* variables. Its own environment still has them, so --install
+# finds the AppImage there, and only in a wizard of this very image.
+from_wizard() {
+  p=$PPID
+  for _ in 1 2 3; do
+    [ "${p:-0}" -gt 1 ] || return 0
+    if tr '\0' '\n' 2>/dev/null <"/proc/$p/environ" | grep -qxF "FOYER_SETUP_IMAGE=$here"; then
+      tr '\0' '\n' <"/proc/$p/environ" | sed -n 's/^FOYER_SETUP_APPIMAGE=//p'
+      return 0
+    fi
+    p=$(sed -n 's/^PPid:[[:space:]]*//p' "/proc/$p/status" 2>/dev/null)
+  done
+}
+
+# the version in the answer to --version, or nothing
+number() {
+  sed -n 's/^lutris-console \([0-9][0-9A-Za-z.+-]*\)$/\1/p'
+}
+# the version a Foyer says it is, or nothing. Where nothing can be mounted an AppImage has to unpack itself to say it.
+version() {
+  v=$(timeout 20 "$1" --version 2>/dev/null </dev/null | number)
+  [ -n "$v" ] || v=$(APPIMAGE_EXTRACT_AND_RUN=1 timeout 60 "$1" --version 2>/dev/null </dev/null | number)
+  printf '%s\n' "$v"
+}
+# Is the copy newer than this image? An update changes the copy, not the download it was made from.
+newer_copy() {
+  [ -f "$copy" ] || return 1
+  there=$(version "$copy")
+  this=$(version "$here/usr/bin/lutris-console")
+  # a "~" sorts before the end of the line: 0.3.0-rc.1 is older than 0.3.0
+  [ -n "$there" ] && [ -n "$this" ] && [ "$there" != "$this" ] &&
+    [ "$(printf '%s\n' "$there" "$this" | sed 's/-/~/' | sort -V | tail -n 1 | sed 's/~/-/')" = "$there" ]
+}
+
+install_copy() {
+  from=$appimage
+  [ -n "$from" ] || from=$given
+  [ -n "$from" ] || from=$(from_wizard)
+  if [ -z "$from" ] || [ ! -f "$from" ]; then
+    echo "This is not running from the AppImage file, so there is nothing to keep." >&2
+    return 1
+  fi
+  case $copy in *'
+'*) echo "The path of your home folder cannot be written into a menu entry." >&2; return 1 ;; esac
+  if [ -d "$copy" ]; then echo "There is a folder where the copy belongs: $copy" >&2; return 1; fi
+  if [ "$(readlink -f "$from")" = "$(readlink -f "$copy")" ]; then
+    :
+  elif newer_copy; then
+    echo "There is a newer Foyer already, $there. It stays: $copy"
+  else
+    echo "Copying Foyer to $copy"
+    if ! { mkdir -p "${copy%/*}" && cp "$from" "$copy.new.$$" && chmod 755 "$copy.new.$$" && mv -f "$copy.new.$$" "$copy"; }; then
+      rm -f "$copy.new.$$"
+      echo "The copy could not be written. Nothing was changed." >&2
+      return 1
+    fi
+  fi
+  console=org.lutrisconsole.Console
+  setup=org.lutrisconsole.Setup
+  for n in $console $setup; do
+    { cat "$here/usr/share/icons/hicolor/scalable/apps/$n.svg" && echo "<!-- $ours -->"; } | put "$icons/$n.svg" || return 1
+  done
+  {
+    entry $console --foyer &&
+      printf 'Actions=Setup;\n\n[Desktop Action Setup]\nName=Foyer Setup\nExec=%s --setup\n' "$(quoted "$copy")"
+  } | put "$apps/$console.desktop" || return 1
+  entry $setup --setup | put "$apps/$setup.desktop" || return 1
+  keep_autostart
+}
+
+uninstall_copy() {
+  for f in "$apps"/org.lutrisconsole.Console.desktop "$apps"/org.lutrisconsole.Setup.desktop \
+    "$icons"/org.lutrisconsole.Console.svg "$icons"/org.lutrisconsole.Setup.svg; do
+    if [ ! -e "$f" ] && [ ! -L "$f" ]; then continue; fi
+    if free "$f"; then rm -f "$f" && echo "Removed: $f"; else echo "Left as it is, it is not from this AppImage: $f"; fi
+  done
+  # only the login entry that starts the copy; one that starts another file still works
+  if marked "$auto" && grep -qxF -e "Exec=$(quoted "$copy") --foyer" "$auto"; then rm -f "$auto" && echo "Removed: $auto"; fi
+  if [ -f "$copy" ]; then rm -f "$copy" && echo "Removed: $copy"; fi
+  # what its updates kept (docs/updates.md): the version before, a download
+  kept=$data/lutris-console/updates-appimage
+  if [ -d "$kept" ] && [ ! -L "$kept" ]; then rm -rf "$kept" && echo "Removed: $kept"; fi
+}
+
+# --- the wizard ---
+wizard() {
+  if [ -z "${WAYLAND_DISPLAY-}${DISPLAY-}" ]; then
+    echo "Foyer Setup needs a desktop. Start it from your desktop, not from a text console." >&2
+    exit 1
+  fi
+  FOYER_SETUP_IMAGE=$here
+  export FOYER_SETUP_IMAGE
+  if [ -n "$appimage" ]; then
+    FOYER_SETUP_APPIMAGE=$appimage
+    export FOYER_SETUP_APPIMAGE
+  fi
+  exec "$here/usr/bin/foyer-setup" "$@"
+}
+
+# the first start: no settings of Foyer yet, and the wizard never reached its end
+first_start() {
+  config=${XDG_CONFIG_HOME-}
+  case $config in /*) ;; *) config=$HOME/.config ;; esac
+  [ ! -e "$config/lutris-console/config.toml" ] && [ ! -e "$data/lutris-console/setup-done" ]
+}
+
+if [ $# -eq 0 ] && first_start; then wizard; fi
+case ${1-} in
+  --setup) shift; wizard "$@" ;;
+  --foyer) shift ;;
+  --install) install_copy; exit ;;
+  --uninstall) uninstall_copy; exit ;;
+  --theme-tool) shift; exec "$here/usr/bin/lco-theme" "$@" ;;
+  --steam-addon) shift; steam_addon "$@"; exit ;;
+esac
+# Foyer updates itself by putting a newer file in this one's place (docs/updates.md). It takes the variable away again.
+if [ -n "$appimage" ]; then
+  LCO_APPIMAGE=$appimage
+  export LCO_APPIMAGE
+fi
+exec "$here/usr/bin/lutris-console" "$@"

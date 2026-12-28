@@ -1,0 +1,41 @@
+// The question over the guide: a plate in the middle with one line as its head. What stands under the head gives the plate its place and size
+// (`AskLayout` in quit-ask.slint). It fades in while it rises a little: over a game nothing is scaled.
+import { Lco, Motion } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+
+export component Overlay inherits Rectangle {
+    in property <bool> open;
+    /// a game is behind it
+    in property <bool> game: false;
+    in property <string> title;
+    in property <length> slab-x;
+    in property <length> slab-y;
+    in property <length> slab-w;
+    in property <length> slab-h;
+    callback pressed-outside();
+    /// an answer was given: here it goes as it goes without one
+    public function choose() { }
+    out property <float> bar-strength: 1;
+    property <float> part: root.open ? 1 : 0;
+    animate part { duration: Motion.dur(root.open ? 220 : 150); easing: ease-out; }
+    /// something is still drawn
+    out property <bool> there: root.open || root.part > 0;
+    /// how dark it is behind the plate
+    out property <float> part-a: 0.72 * root.part;
+    if root.open : TouchArea { clicked => { root.pressed-outside(); } }
+    Rectangle {
+        y: 24 * Look.u * (1 - root.part);
+        opacity: root.part;
+        visible: root.there;
+        Rectangle {
+            x: root.slab-x; y: root.slab-y; width: root.slab-w; height: root.slab-h;
+            border-radius: Look.corner * Look.u;
+            background: Look.panel;
+            border-width: Look.edge-w; border-color: Look.edge;
+            TouchArea { }
+            T { x: 56 * Look.u; y: 48 * Look.u; width: parent.width - 112 * Look.u; height: 56 * Look.u; text: root.title; size: 40; horizontal-alignment: center; }
+        }
+        @children
+    }
+}

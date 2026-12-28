@@ -1,0 +1,41 @@
+// Golden theme for the members theme API 1.46 added (trimming a clip: `Captures` and `Gallery`).
+// Like _golden-api144 it is not a design: the part below the marker is generated and reads every member added after 1.45.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Captures as G_Captures, Gallery as G_Gallery } from "@lco/api.slint";
+component GoldenMembers146 inherits Rectangle {
+    property <string> p0: G_Captures.trim-state;
+    property <image> p1: G_Captures.trim-strip;
+    property <bool> p2: G_Captures.trim-has-strip;
+    property <float> p3: G_Captures.trim-from;
+    property <float> p4: G_Captures.trim-to;
+    property <string> p5: G_Captures.trim-start-text;
+    property <string> p6: G_Captures.trim-title;
+    property <string> p7: G_Captures.trim-end-text;
+    property <string> p8: G_Gallery.trim-state;
+    property <image> p9: G_Gallery.trim-strip;
+    property <bool> p10: G_Gallery.trim-has-strip;
+    property <float> p11: G_Gallery.trim-from;
+    property <float> p12: G_Gallery.trim-to;
+    property <string> p13: G_Gallery.trim-start-text;
+    property <string> p14: G_Gallery.trim-title;
+    property <string> p15: G_Gallery.trim-end-text;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api146";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers146 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

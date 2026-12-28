@@ -1,0 +1,133 @@
+// Golden theme for the members theme API 1.6 added (news, pictures, logo places, decks). Like
+// _golden-api16 it is not a design: the part below the marker is generated and reads every member added
+// after 1.4, so a later 1.x edit that drops or retypes one of them stops this theme from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Choice as T_Choice, NewsItem as T_NewsItem, ArtItem as T_ArtItem, LogoPlace as T_LogoPlace, SaveBackup as T_SaveBackup, DeckCard as T_DeckCard, DeckItem as T_DeckItem, Online as G_Online, Artwork as G_Artwork, LogoPlaces as G_LogoPlaces, Decks as G_Decks, Saves as G_Saves } from "@lco/api.slint";
+component GoldenMembers16 inherits Rectangle {
+    property <T_NewsItem> s-NewsItem;
+    property <string> f0: s-NewsItem.key;
+    property <string> f1: s-NewsItem.title;
+    property <string> f2: s-NewsItem.text;
+    property <string> f3: s-NewsItem.date-text;
+    property <string> f4: s-NewsItem.source;
+    property <image> f5: s-NewsItem.image;
+    property <bool> f6: s-NewsItem.has-image;
+    property <bool> f7: s-NewsItem.is-new;
+    property <bool> f8: s-NewsItem.hot;
+    property <T_ArtItem> s-ArtItem;
+    property <string> f9: s-ArtItem.id;
+    property <image> f10: s-ArtItem.image;
+    property <bool> f11: s-ArtItem.has-image;
+    property <string> f12: s-ArtItem.by;
+    property <int> f13: s-ArtItem.width;
+    property <int> f14: s-ArtItem.height;
+    property <string> f15: s-ArtItem.style;
+    property <bool> f16: s-ArtItem.current;
+    property <T_LogoPlace> s-LogoPlace;
+    property <float> f17: s-LogoPlace.x;
+    property <float> f18: s-LogoPlace.y;
+    property <float> f19: s-LogoPlace.size;
+    property <bool> f20: s-LogoPlace.set;
+    property <bool> f21: s-LogoPlace.own;
+    property <T_SaveBackup> s-SaveBackup;
+    property <string> f22: s-SaveBackup.id;
+    property <string> f23: s-SaveBackup.when-text;
+    property <string> f24: s-SaveBackup.comment;
+    property <string> f25: s-SaveBackup.os;
+    property <bool> f26: s-SaveBackup.locked;
+    property <T_DeckCard> s-DeckCard;
+    property <image> f27: s-DeckCard.image;
+    property <float> f28: s-DeckCard.x;
+    property <float> f29: s-DeckCard.y;
+    property <float> f30: s-DeckCard.w;
+    property <float> f31: s-DeckCard.h;
+    property <float> f32: s-DeckCard.turn;
+    property <float> f33: s-DeckCard.px;
+    property <float> f34: s-DeckCard.py;
+    property <float> f35: s-DeckCard.dx;
+    property <float> f36: s-DeckCard.dy;
+    property <float> f37: s-DeckCard.dturn;
+    property <T_DeckItem> s-DeckItem;
+    property <string> f38: s-DeckItem.id;
+    property <[T_DeckCard]> f39: s-DeckItem.cards;
+    property <image> f40: s-DeckItem.lip;
+    property <bool> f41: s-DeckItem.has-lip;
+    property <bool> f42: s-DeckItem.over;
+    property <bool> p43: G_Online.available;
+    property <bool> p44: G_Online.allowed;
+    property <bool> p45: G_Online.trailers;
+    property <bool> p46: G_Online.busy;
+    property <string> p47: G_Online.game-key;
+    property <int> p48: G_Online.players;
+    property <string> p49: G_Online.players-text;
+    property <[T_NewsItem]> p50: G_Online.news;
+    property <image> p51: G_Online.shot;
+    property <bool> p52: G_Online.has-shot;
+    property <int> p53: G_Online.shot-index;
+    property <bool> p57: G_Artwork.available;
+    property <string> p58: G_Artwork.game-key;
+    property <string> p59: G_Artwork.title;
+    property <string> p60: G_Artwork.kind;
+    property <[T_Choice]> p61: G_Artwork.kinds;
+    property <string> p62: G_Artwork.state;
+    property <string> p63: G_Artwork.message;
+    property <[T_ArtItem]> p64: G_Artwork.items;
+    property <bool> p65: G_Artwork.more;
+    property <bool> p66: G_Artwork.chosen;
+    property <T_LogoPlace> c74: G_LogoPlaces.place-of("");
+    property <[T_Choice]> p77: G_Decks.decks;
+    property <[T_Choice]> p78: G_Decks.walls;
+    property <string> p79: G_Decks.deck;
+    property <string> p80: G_Decks.wall;
+    property <[T_DeckItem]> p81: G_Decks.items;
+    property <image> p82: G_Decks.wall-image;
+    property <bool> p83: G_Decks.has-wall;
+    property <string> p84: G_Decks.wall-id;
+    property <bool> p88: G_Saves.available;
+    property <bool> p89: G_Saves.enabled;
+    property <bool> p90: G_Saves.after-play;
+    property <string> p91: G_Saves.game-key;
+    property <string> p92: G_Saves.title;
+    property <string> p93: G_Saves.state;
+    property <string> p94: G_Saves.message;
+    property <bool> p95: G_Saves.busy;
+    property <[T_SaveBackup]> p96: G_Saves.backups;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Online.look(0);
+        G_Online.request-consent();
+        G_Online.refresh();
+        G_Artwork.open("", "");
+        G_Artwork.set-kind("");
+        G_Artwork.load-more();
+        G_Artwork.choose("");
+        G_Artwork.reset("");
+        G_Artwork.auto();
+        G_Artwork.close();
+        G_LogoPlaces.set("", 0.0, 0.0, 0.0);
+        G_LogoPlaces.reset("");
+        G_Decks.use("", "");
+        G_Decks.look("");
+        G_Decks.look-wall("");
+        G_Saves.look("");
+        G_Saves.back-up("");
+        G_Saves.restore("", "");
+        G_Saves.back-up-all();
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api16";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers16 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

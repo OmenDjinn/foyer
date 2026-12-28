@@ -1,0 +1,120 @@
+// The pages the guide opens over the control "Controllers": the player slots and their pads, their order, and the button layouts. The host
+// has the rows, the cursor and the keys; this file draws them.
+import { GuideRow as PageRow, Lco, Motion } from "@lco/api.slint";
+export { PageRow }
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon, PadKey } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Beam } from "../components/list.slint";
+import { PadPic } from "../components/pad-pic.slint";
+import { Press } from "bits.slint";
+
+/// A battery: its bars, or a flash while it is charged.
+component Charge inherits Rectangle {
+    in property <int> bars;
+    in property <bool> charging;
+    in property <color> ink;
+    width: 40 * Look.u;
+    height: 24 * Look.u;
+    Icon { width: 100%; height: 40 * Look.u; y: (parent.height - self.height) / 2; size: 38; ink: root.ink; name: root.charging ? "bolt" : root.bars < 0 ? "" : "battery-" + Math.clamp(root.bars, 0, 3); }
+}
+
+component Knob inherits Rectangle {
+    in property <string> icon;
+    in property <bool> live;
+    in property <bool> on;
+    /// the key of the pad that does the same from anywhere in the row, "" = none
+    in property <string> key;
+    callback pressed();
+    width: 54 * Look.u;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: root.on ? Look.ink : Look.glass;
+    opacity: root.live || root.on ? 1 : 0.35;
+    Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.icon; size: 28; ink: root.on ? Look.dark : Look.ink; }
+    Ring { on: root.on; corner: 27; }
+    if root.key != "" && root.live : PadKey { x: parent.width - self.width + 8 * Look.u; y: -8 * Look.u; glyph: root.key; size: 22; plate: #aeb3ba; }
+    // (one that does not work takes the press all the same: it is no press on the row)
+    Press { clicked => { if (root.live) { root.pressed(); } } }
+}
+
+export component GuidePage inherits Rectangle {
+    in property <[PageRow]> items;
+    in property <int> current;
+    /// 0 the row, 1 its button down, 2 up, 3 the one that makes the pad rumble
+    in property <int> cell;
+    in property <int> pressed: -1;
+    in property <string> note;
+    /// the keys of the pad are said
+    in property <bool> keys;
+    callback activate(int);
+    callback activate-cell(int, int);
+    callback pointed(int);
+    property <length> u: Look.u;
+    property <int> n: root.items.length;
+    property <float> note-h: root.note == "" ? 0 : 58;
+    // seven rows at their full height, more of them closer together
+    out property <float> pitch: Math.min(98, (690 - root.note-h) / Math.max(1, root.n));
+    out property <float> tall: root.pitch * root.n + root.note-h + 10;
+    property <bool> two: root.pitch >= 76;
+    for it[i] in root.items : one := Rectangle {
+        property <bool> here: i == root.current;
+        property <bool> pad-row: it.pad || it.slot > 0;
+        property <bool> below: root.two && it.pad;
+        property <color> ink: !it.enabled ? Look.ink-4 : it.off ? Look.ink-3 : Look.ink;
+        property <color> soft: !it.enabled || it.off ? Look.ink-4 : Look.ink-3;
+        property <length> knobs: !it.pad ? 0px : (it.slot > 0 ? 3 * 54 + 2 * 12 + 14 : 54 + 14) * root.u;
+        property <length> end: parent.width - 34 * root.u - self.knobs;
+        property <bool> known: it.battery-text != "";
+        x: 0px;
+        y: root.pitch * i * root.u;
+        width: parent.width;
+        height: root.pitch * root.u;
+        opacity: root.pressed == i ? 0.7 : 1;
+        accessible-role: list-item;
+        accessible-label: it.label + ". " + it.detail;
+        accessible-item-selected: self.here;
+        accessible-action-default => { root.activate(i); }
+        if i > 0 : Rectangle { x: 24 * root.u; y: 0px; width: parent.width - 48 * root.u; height: 2 * root.u; background: Look.line; }
+        Beam { x: 8 * root.u; width: parent.width - 16 * root.u; on: one.here; opacity: !one.here ? 0 : root.cell > 0 && it.pad ? 0.5 : 1; }
+        Press { enabled: it.enabled; came => { root.pointed(i); } clicked => { root.activate(i); } }
+        if it.slot > 0 : T { x: 30 * root.u; width: 30 * root.u; height: parent.height; text: it.slot; size: 30; bold: 500; color: it.pad ? Look.ink : Look.ink-4; }
+        if one.pad-row : PadPic {
+            x: 72 * root.u; y: (parent.height - self.height) / 2; width: Math.min(78, root.pitch * 1.1) * root.u; model: it.model; opacity: !it.pad ? 0.4 : it.off ? 0.5 : 1;
+        }
+        name := T {
+            x: (one.pad-row ? 172 : 34) * root.u;
+            y: one.below ? parent.height / 2 - self.height + 2 * root.u : (parent.height - self.height) / 2;
+            width: Math.max(0px, one.end - self.x - (one.below || tail.text == "" ? 0px : tail.width + 20 * root.u) - (it.checked ? 50 * root.u : 0px));
+            height: 42 * root.u;
+            text: it.label; size: root.pitch < 60 ? 26 : 30; color: one.ink;
+        }
+        // the second line: the charge, how it is connected
+        if one.below && one.known : Charge { x: name.x; y: parent.height / 2 + 9 * root.u; bars: it.battery-bars; charging: it.charging; ink: one.soft; }
+        power := T {
+            visible: one.below && one.known;
+            x: name.x + (it.battery-bars >= 0 || it.charging ? 50 : 0) * root.u; y: parent.height / 2 + 4 * root.u; width: self.preferred-width; height: 34 * root.u;
+            text: it.battery-text; size: 24; color: one.soft;
+        }
+        if one.below : T {
+            x: one.known ? Math.max(power.x + power.width + 22 * root.u, name.x + 150 * root.u) : name.x; y: parent.height / 2 + 4 * root.u;
+            width: Math.max(0px, one.end - self.x - (it.slot > 0 ? tail.width + 16 * root.u : 0px)); height: 34 * root.u; text: it.link; size: 24; color: one.soft;
+        }
+        // at the right: the layout of a player, else what the row says of itself
+        tail := T {
+            x: one.end - self.width - (it.checked ? 50 * root.u : 0px);
+            y: one.below ? parent.height / 2 + 4 * root.u : 0px;
+            width: Math.min(self.preferred-width, 0.42 * parent.width);
+            height: one.below ? 34 * root.u : parent.height;
+            text: it.slot > 0 ? (it.pad && !one.below && one.known ? it.battery-text + " \u{b7} " + it.profile : it.profile) : it.pad && !one.below && one.known ? it.battery-text : it.detail; size: one.below ? 24 : 26; color: one.soft; horizontal-alignment: right;
+        }
+        if it.checked : Icon { x: one.end - self.width; y: (parent.height - self.height) / 2; name: "check"; size: 34; }
+        if it.pad && it.slot > 0 : Knob { x: parent.width - (34 + 3 * 54 + 2 * 12) * root.u; y: (parent.height - self.height) / 2; icon: "chevron-down"; key: root.keys && one.here ? "rb" : ""; live: it.down; on: one.here && root.cell == 1; pressed => { root.activate-cell(i, 1); } }
+        if it.pad && it.slot > 0 : Knob { x: parent.width - (34 + 2 * 54 + 12) * root.u; y: (parent.height - self.height) / 2; icon: "chevron-up"; key: root.keys && one.here ? "lb" : ""; live: it.up; on: one.here && root.cell == 2; pressed => { root.activate-cell(i, 2); } }
+        if it.pad : Knob { x: parent.width - (34 + 54) * root.u; y: (parent.height - self.height) / 2; icon: "rumble"; live: it.ident; on: one.here && root.cell == 3; pressed => { root.activate-cell(i, 3); } }
+    }
+    if root.note != "" : T {
+        x: 34 * root.u; y: (root.pitch * root.n + 12) * root.u; width: parent.width - 68 * root.u; height: 40 * root.u; text: root.note; size: 24; color: Look.ink-3;
+    }
+}

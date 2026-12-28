@@ -1,0 +1,344 @@
+// The pictures of the art by name. First made by the nxe-early art script (sandbox/lco-phases/nxe-early/art/scripts/gen_slint.py),
+// edited by hand since: do not re-run that script, it would bring back the sign rules that API 1.21 moved to lco-core's sign.rs.
+// SPDX-License-Identifier: GPL-3.0-only
+
+export global Icons {
+    /// the sign as it stands on a face: box 240 x 240, its middle at (120, 122)
+    pure public function face(name: string) -> image {
+        if (name == "play-last") { return @image-url("../assets/icons/play-last.svg"); }
+        if (name == "library") { return @image-url("../assets/icons/library.svg"); }
+        if (name == "recent") { return @image-url("../assets/icons/recent.svg"); }
+        if (name == "all-games") { return @image-url("../assets/icons/all-games.svg"); }
+        if (name == "favourites") { return @image-url("../assets/icons/favourites.svg"); }
+        if (name == "categories") { return @image-url("../assets/icons/categories.svg"); }
+        if (name == "category") { return @image-url("../assets/icons/category.svg"); }
+        if (name == "sources") { return @image-url("../assets/icons/sources.svg"); }
+        if (name == "source-store") { return @image-url("../assets/icons/source-store.svg"); }
+        if (name == "source-pc") { return @image-url("../assets/icons/source-pc.svg"); }
+        if (name == "source-wine") { return @image-url("../assets/icons/source-wine.svg"); }
+        if (name == "source-emulator") { return @image-url("../assets/icons/source-emulator.svg"); }
+        if (name == "source-native") { return @image-url("../assets/icons/source-native.svg"); }
+        if (name == "source-disc") { return @image-url("../assets/icons/source-disc.svg"); }
+        if (name == "source-handheld") { return @image-url("../assets/icons/source-handheld.svg"); }
+        if (name == "source-floppy") { return @image-url("../assets/icons/source-floppy.svg"); }
+        if (name == "source-arcade") { return @image-url("../assets/icons/source-arcade.svg"); }
+        if (name == "source-pointer") { return @image-url("../assets/icons/source-pointer.svg"); }
+        if (name == "source-web") { return @image-url("../assets/icons/source-web.svg"); }
+        if (name == "cloud") { return @image-url("../assets/icons/cloud.svg"); }
+        if (name == "search") { return @image-url("../assets/icons/search.svg"); }
+        if (name == "music") { return @image-url("../assets/icons/music.svg"); }
+        if (name == "themes") { return @image-url("../assets/icons/themes.svg"); }
+        if (name == "settings") { return @image-url("../assets/icons/settings.svg"); }
+        if (name == "power") { return @image-url("../assets/icons/power.svg"); }
+        if (name == "presentmon") { return @image-url("../assets/icons/presentmon.svg"); }
+        if (name == "shaders") { return @image-url("../assets/icons/shaders.svg"); }
+        if (name == "captures") { return @image-url("../assets/icons/captures.svg"); }
+        if (name == "tv") { return @image-url("../assets/icons/tv.svg"); }
+        if (name == "profile") { return @image-url("../assets/icons/profile.svg"); }
+        if (name == "figure") { return @image-url("../assets/icons/figure.svg"); }
+        if (name == "figure-random") { return @image-url("../assets/icons/figure-random.svg"); }
+        if (name == "figure-face") { return @image-url("../assets/icons/figure-face.svg"); }
+        if (name == "figure-hair") { return @image-url("../assets/icons/figure-hair.svg"); }
+        if (name == "figure-clothes") { return @image-url("../assets/icons/figure-clothes.svg"); }
+        if (name == "figure-shoes") { return @image-url("../assets/icons/figure-shoes.svg"); }
+        if (name == "figure-glasses") { return @image-url("../assets/icons/figure-glasses.svg"); }
+        if (name == "extensions") { return @image-url("../assets/icons/extensions.svg"); }
+        if (name == "hidden") { return @image-url("../assets/icons/hidden.svg"); }
+        if (name == "more") { return @image-url("../assets/icons/more.svg"); }
+        if (name == "tip-figure") { return @image-url("../assets/icons/tip-figure.svg"); }
+        if (name == "tip-files") { return @image-url("../assets/icons/tip-files.svg"); }
+        if (name == "tip-names") { return @image-url("../assets/icons/tip-names.svg"); }
+        if (name == "tip-keys") { return @image-url("../assets/icons/tip-keys.svg"); }
+        if (name == "home") { return @image-url("../assets/icons/home.svg"); }
+        if (name == "exit") { return @image-url("../assets/icons/exit.svg"); }
+        if (name == "clock") { return @image-url("../assets/icons/clock.svg"); }
+        if (name == "heart") { return @image-url("../assets/icons/heart.svg"); }
+        if (name == "pad") { return @image-url("../assets/icons/pad.svg"); }
+        if (name == "battery-0") { return @image-url("../assets/icons/battery-0.svg"); }
+        if (name == "battery-1") { return @image-url("../assets/icons/battery-1.svg"); }
+        if (name == "battery-2") { return @image-url("../assets/icons/battery-2.svg"); }
+        if (name == "battery-3") { return @image-url("../assets/icons/battery-3.svg"); }
+        if (name == "sound") { return @image-url("../assets/icons/sound.svg"); }
+        if (name == "screenshot") { return @image-url("../assets/icons/screenshot.svg"); }
+        if (name == "working") { return @image-url("../assets/icons/working.svg"); }
+        if (name == "warning") { return @image-url("../assets/icons/warning.svg"); }
+        if (name == "info") { return @image-url("../assets/icons/info.svg"); }
+        if (name == "question") { return @image-url("../assets/icons/question.svg"); }
+        if (name == "error") { return @image-url("../assets/icons/error.svg"); }
+        if (name == "check") { return @image-url("../assets/icons/check.svg"); }
+        if (name == "add") { return @image-url("../assets/icons/add.svg"); }
+        if (name == "stop") { return @image-url("../assets/icons/stop.svg"); }
+        if (name == "calendar") { return @image-url("../assets/icons/calendar.svg"); }
+        if (name == "installed") { return @image-url("../assets/icons/installed.svg"); }
+        if (name == "achievements") { return @image-url("../assets/icons/achievements.svg"); }
+        if (name == "stats") { return @image-url("../assets/icons/stats.svg"); }
+        if (name == "reader") { return @image-url("../assets/icons/reader.svg"); }
+        if (name == "discovery") { return @image-url("../assets/icons/discovery.svg"); }
+        if (name == "sleep") { return @image-url("../assets/icons/sleep.svg"); }
+        if (name == "restart") { return @image-url("../assets/icons/restart.svg"); }
+        if (name == "lock") { return @image-url("../assets/icons/lock.svg"); }
+        return @image-url("../assets/icons/source-generic.svg");
+    }
+    /// what lies under it on a face: soft shadow and mirrored copy, box 240 x 300, the same top left corner
+    pure public function under(name: string) -> image {
+        if (name == "play-last") { return @image-url("../assets/icons/under/play-last.png"); }
+        if (name == "library") { return @image-url("../assets/icons/under/library.png"); }
+        if (name == "recent") { return @image-url("../assets/icons/under/recent.png"); }
+        if (name == "all-games") { return @image-url("../assets/icons/under/all-games.png"); }
+        if (name == "favourites") { return @image-url("../assets/icons/under/favourites.png"); }
+        if (name == "categories") { return @image-url("../assets/icons/under/categories.png"); }
+        if (name == "category") { return @image-url("../assets/icons/under/category.png"); }
+        if (name == "sources") { return @image-url("../assets/icons/under/sources.png"); }
+        if (name == "source-store") { return @image-url("../assets/icons/under/source-store.png"); }
+        if (name == "source-pc") { return @image-url("../assets/icons/under/source-pc.png"); }
+        if (name == "source-wine") { return @image-url("../assets/icons/under/source-wine.png"); }
+        if (name == "source-emulator") { return @image-url("../assets/icons/under/source-emulator.png"); }
+        if (name == "source-native") { return @image-url("../assets/icons/under/source-native.png"); }
+        if (name == "source-disc") { return @image-url("../assets/icons/under/source-disc.png"); }
+        if (name == "source-handheld") { return @image-url("../assets/icons/under/source-handheld.png"); }
+        if (name == "source-floppy") { return @image-url("../assets/icons/under/source-floppy.png"); }
+        if (name == "source-arcade") { return @image-url("../assets/icons/under/source-arcade.png"); }
+        if (name == "source-pointer") { return @image-url("../assets/icons/under/source-pointer.png"); }
+        if (name == "source-web") { return @image-url("../assets/icons/under/source-web.png"); }
+        if (name == "cloud") { return @image-url("../assets/icons/under/cloud.png"); }
+        if (name == "search") { return @image-url("../assets/icons/under/search.png"); }
+        if (name == "music") { return @image-url("../assets/icons/under/music.png"); }
+        if (name == "themes") { return @image-url("../assets/icons/under/themes.png"); }
+        if (name == "settings") { return @image-url("../assets/icons/under/settings.png"); }
+        if (name == "power") { return @image-url("../assets/icons/under/power.png"); }
+        if (name == "presentmon") { return @image-url("../assets/icons/under/presentmon.png"); }
+        if (name == "shaders") { return @image-url("../assets/icons/under/shaders.png"); }
+        if (name == "captures") { return @image-url("../assets/icons/under/captures.png"); }
+        if (name == "tv") { return @image-url("../assets/icons/under/tv.png"); }
+        if (name == "profile") { return @image-url("../assets/icons/under/profile.png"); }
+        if (name == "figure") { return @image-url("../assets/icons/under/figure.png"); }
+        if (name == "figure-random") { return @image-url("../assets/icons/under/figure-random.png"); }
+        if (name == "figure-face") { return @image-url("../assets/icons/under/figure-face.png"); }
+        if (name == "figure-hair") { return @image-url("../assets/icons/under/figure-hair.png"); }
+        if (name == "figure-clothes") { return @image-url("../assets/icons/under/figure-clothes.png"); }
+        if (name == "figure-shoes") { return @image-url("../assets/icons/under/figure-shoes.png"); }
+        if (name == "figure-glasses") { return @image-url("../assets/icons/under/figure-glasses.png"); }
+        if (name == "extensions") { return @image-url("../assets/icons/under/extensions.png"); }
+        if (name == "hidden") { return @image-url("../assets/icons/under/hidden.png"); }
+        if (name == "more") { return @image-url("../assets/icons/under/more.png"); }
+        if (name == "tip-figure") { return @image-url("../assets/icons/under/tip-figure.png"); }
+        if (name == "tip-files") { return @image-url("../assets/icons/under/tip-files.png"); }
+        if (name == "tip-names") { return @image-url("../assets/icons/under/tip-names.png"); }
+        if (name == "tip-keys") { return @image-url("../assets/icons/under/tip-keys.png"); }
+        if (name == "home") { return @image-url("../assets/icons/under/home.png"); }
+        if (name == "exit") { return @image-url("../assets/icons/under/exit.png"); }
+        if (name == "clock") { return @image-url("../assets/icons/under/clock.png"); }
+        if (name == "heart") { return @image-url("../assets/icons/under/heart.png"); }
+        if (name == "pad") { return @image-url("../assets/icons/under/pad.png"); }
+        if (name == "battery-0") { return @image-url("../assets/icons/under/battery-0.png"); }
+        if (name == "battery-1") { return @image-url("../assets/icons/under/battery-1.png"); }
+        if (name == "battery-2") { return @image-url("../assets/icons/under/battery-2.png"); }
+        if (name == "battery-3") { return @image-url("../assets/icons/under/battery-3.png"); }
+        if (name == "sound") { return @image-url("../assets/icons/under/sound.png"); }
+        if (name == "screenshot") { return @image-url("../assets/icons/under/screenshot.png"); }
+        if (name == "working") { return @image-url("../assets/icons/under/working.png"); }
+        if (name == "warning") { return @image-url("../assets/icons/under/warning.png"); }
+        if (name == "info") { return @image-url("../assets/icons/under/info.png"); }
+        if (name == "question") { return @image-url("../assets/icons/under/question.png"); }
+        if (name == "error") { return @image-url("../assets/icons/under/error.png"); }
+        if (name == "check") { return @image-url("../assets/icons/under/check.png"); }
+        if (name == "add") { return @image-url("../assets/icons/under/add.png"); }
+        if (name == "stop") { return @image-url("../assets/icons/under/stop.png"); }
+        if (name == "calendar") { return @image-url("../assets/icons/under/calendar.png"); }
+        if (name == "installed") { return @image-url("../assets/icons/under/installed.png"); }
+        if (name == "achievements") { return @image-url("../assets/icons/under/achievements.png"); }
+        if (name == "stats") { return @image-url("../assets/icons/under/stats.png"); }
+        if (name == "reader") { return @image-url("../assets/icons/under/reader.png"); }
+        if (name == "discovery") { return @image-url("../assets/icons/under/discovery.png"); }
+        if (name == "sleep") { return @image-url("../assets/icons/under/sleep.png"); }
+        if (name == "restart") { return @image-url("../assets/icons/under/restart.png"); }
+        if (name == "lock") { return @image-url("../assets/icons/under/lock.png"); }
+        return @image-url("../assets/icons/under/source-generic.png");
+    }
+    /// the same sign flat and white, box 240 x 240: rows, small places, any `colorize`
+    pure public function flat(name: string) -> image {
+        if (name == "play-last") { return @image-url("../assets/icons/flat/play-last.svg"); }
+        if (name == "library") { return @image-url("../assets/icons/flat/library.svg"); }
+        if (name == "recent") { return @image-url("../assets/icons/flat/recent.svg"); }
+        if (name == "all-games") { return @image-url("../assets/icons/flat/all-games.svg"); }
+        if (name == "favourites") { return @image-url("../assets/icons/flat/favourites.svg"); }
+        if (name == "categories") { return @image-url("../assets/icons/flat/categories.svg"); }
+        if (name == "category") { return @image-url("../assets/icons/flat/category.svg"); }
+        if (name == "sources") { return @image-url("../assets/icons/flat/sources.svg"); }
+        if (name == "source-store") { return @image-url("../assets/icons/flat/source-store.svg"); }
+        if (name == "source-pc") { return @image-url("../assets/icons/flat/source-pc.svg"); }
+        if (name == "source-wine") { return @image-url("../assets/icons/flat/source-wine.svg"); }
+        if (name == "source-emulator") { return @image-url("../assets/icons/flat/source-emulator.svg"); }
+        if (name == "source-native") { return @image-url("../assets/icons/flat/source-native.svg"); }
+        if (name == "source-disc") { return @image-url("../assets/icons/flat/source-disc.svg"); }
+        if (name == "source-handheld") { return @image-url("../assets/icons/flat/source-handheld.svg"); }
+        if (name == "source-floppy") { return @image-url("../assets/icons/flat/source-floppy.svg"); }
+        if (name == "source-arcade") { return @image-url("../assets/icons/flat/source-arcade.svg"); }
+        if (name == "source-pointer") { return @image-url("../assets/icons/flat/source-pointer.svg"); }
+        if (name == "source-web") { return @image-url("../assets/icons/flat/source-web.svg"); }
+        if (name == "cloud") { return @image-url("../assets/icons/flat/cloud.svg"); }
+        if (name == "search") { return @image-url("../assets/icons/flat/search.svg"); }
+        if (name == "music") { return @image-url("../assets/icons/flat/music.svg"); }
+        if (name == "launch") { return @image-url("../assets/icons/flat/launch.svg"); }
+        if (name == "motion") { return @image-url("../assets/icons/flat/motion.svg"); }
+        if (name == "overlay") { return @image-url("../assets/icons/flat/overlay.svg"); }
+        if (name == "startup") { return @image-url("../assets/icons/flat/startup.svg"); }
+        if (name == "game-page") { return @image-url("../assets/icons/flat/game-page.svg"); }
+        if (name == "game-music") { return @image-url("../assets/icons/flat/game-music.svg"); }
+        if (name == "stream") { return @image-url("../assets/icons/flat/stream.svg"); }
+        if (name == "themes") { return @image-url("../assets/icons/flat/themes.svg"); }
+        if (name == "settings") { return @image-url("../assets/icons/flat/settings.svg"); }
+        if (name == "power") { return @image-url("../assets/icons/flat/power.svg"); }
+        if (name == "presentmon") { return @image-url("../assets/icons/flat/presentmon.svg"); }
+        if (name == "shaders") { return @image-url("../assets/icons/flat/shaders.svg"); }
+        if (name == "captures") { return @image-url("../assets/icons/flat/captures.svg"); }
+        if (name == "tv") { return @image-url("../assets/icons/flat/tv.svg"); }
+        if (name == "profile") { return @image-url("../assets/icons/flat/profile.svg"); }
+        if (name == "figure") { return @image-url("../assets/icons/flat/figure.svg"); }
+        if (name == "figure-random") { return @image-url("../assets/icons/flat/figure-random.svg"); }
+        if (name == "figure-face") { return @image-url("../assets/icons/flat/figure-face.svg"); }
+        if (name == "figure-hair") { return @image-url("../assets/icons/flat/figure-hair.svg"); }
+        if (name == "figure-clothes") { return @image-url("../assets/icons/flat/figure-clothes.svg"); }
+        if (name == "figure-shoes") { return @image-url("../assets/icons/flat/figure-shoes.svg"); }
+        if (name == "figure-glasses") { return @image-url("../assets/icons/flat/figure-glasses.svg"); }
+        if (name == "extensions") { return @image-url("../assets/icons/flat/extensions.svg"); }
+        if (name == "hidden") { return @image-url("../assets/icons/flat/hidden.svg"); }
+        if (name == "more") { return @image-url("../assets/icons/flat/more.svg"); }
+        if (name == "tip-figure") { return @image-url("../assets/icons/flat/tip-figure.svg"); }
+        if (name == "tip-files") { return @image-url("../assets/icons/flat/tip-files.svg"); }
+        if (name == "tip-names") { return @image-url("../assets/icons/flat/tip-names.svg"); }
+        if (name == "tip-keys") { return @image-url("../assets/icons/flat/tip-keys.svg"); }
+        if (name == "home") { return @image-url("../assets/icons/flat/home.svg"); }
+        if (name == "exit") { return @image-url("../assets/icons/flat/exit.svg"); }
+        if (name == "clock") { return @image-url("../assets/icons/flat/clock.svg"); }
+        if (name == "heart") { return @image-url("../assets/icons/flat/heart.svg"); }
+        if (name == "pad") { return @image-url("../assets/icons/flat/pad.svg"); }
+        if (name == "battery-0") { return @image-url("../assets/icons/flat/battery-0.svg"); }
+        if (name == "battery-1") { return @image-url("../assets/icons/flat/battery-1.svg"); }
+        if (name == "battery-2") { return @image-url("../assets/icons/flat/battery-2.svg"); }
+        if (name == "battery-3") { return @image-url("../assets/icons/flat/battery-3.svg"); }
+        if (name == "sound") { return @image-url("../assets/icons/flat/sound.svg"); }
+        if (name == "screenshot") { return @image-url("../assets/icons/flat/screenshot.svg"); }
+        if (name == "working") { return @image-url("../assets/icons/flat/working.svg"); }
+        if (name == "warning") { return @image-url("../assets/icons/flat/warning.svg"); }
+        if (name == "info") { return @image-url("../assets/icons/flat/info.svg"); }
+        if (name == "question") { return @image-url("../assets/icons/flat/question.svg"); }
+        if (name == "error") { return @image-url("../assets/icons/flat/error.svg"); }
+        if (name == "check") { return @image-url("../assets/icons/flat/check.svg"); }
+        if (name == "add") { return @image-url("../assets/icons/flat/add.svg"); }
+        if (name == "stop") { return @image-url("../assets/icons/flat/stop.svg"); }
+        if (name == "calendar") { return @image-url("../assets/icons/flat/calendar.svg"); }
+        if (name == "installed") { return @image-url("../assets/icons/flat/installed.svg"); }
+        if (name == "achievements") { return @image-url("../assets/icons/flat/achievements.svg"); }
+        if (name == "stats") { return @image-url("../assets/icons/flat/stats.svg"); }
+        if (name == "reader") { return @image-url("../assets/icons/flat/reader.svg"); }
+        if (name == "discovery") { return @image-url("../assets/icons/flat/discovery.svg"); }
+        if (name == "sleep") { return @image-url("../assets/icons/flat/sleep.svg"); }
+        if (name == "restart") { return @image-url("../assets/icons/flat/restart.svg"); }
+        if (name == "lock") { return @image-url("../assets/icons/flat/lock.svg"); }
+        return @image-url("../assets/icons/flat/source-generic.svg");
+    }
+    /// the art of a panel's sign (`ChannelItem.sign`): the host names a runner or a source by its class and this theme draws it as a
+    /// "source-<class>" picture; any other word is the name of its own picture
+    pure public function art(sign: string) -> string {
+        return sign == "portable" ? "source-handheld" : (sign == "store" || sign == "wine" || sign == "native" || sign == "pc" || sign == "emulator" || sign == "pointer" || sign == "arcade" || sign == "web" || sign == "disc" || sign == "floppy" || sign == "generic" ? "source-" + sign : sign);
+    }
+    /// is there a sign for this icon name of the app (ActionItem.icon and others; the runner pictures)? Lco.icon() cannot say it, it draws a placeholder for a name it does not know: `if Icons.has-row(a.icon) : Image { source: Lco.icon(a.icon); colorize: ...; }`. The files are the theme's icons/ folder.
+    pure public function has-row(name: string) -> bool {
+        return name == "check"
+            || name == "dirty"
+            || name == "down"
+            || name == "edit"
+            || name == "eye"
+            || name == "eye-off"
+            || name == "flag"
+            || name == "folder"
+            || name == "folder-minus"
+            || name == "folder-plus"
+            || name == "home"
+            || name == "info"
+            || name == "library"
+            || name == "list"
+            || name == "log-out"
+            || name == "moon"
+            || name == "new"
+            || name == "palette"
+            || name == "pin"
+            || name == "play"
+            || name == "play-circle"
+            || name == "power"
+            || name == "puzzle"
+            || name == "refresh"
+            || name == "remove"
+            || name == "runner"
+            || name == "runner-cartridge"
+            || name == "runner-cloud"
+            || name == "runner-disc"
+            || name == "runner-floppy"
+            || name == "runner-gamepad"
+            || name == "runner-globe"
+            || name == "runner-handheld"
+            || name == "runner-joystick"
+            || name == "runner-parcel"
+            || name == "runner-pointer"
+            || name == "runner-terminal"
+            || name == "runner-window"
+            || name == "music"
+            || name == "search"
+            || name == "settings"
+            || name == "star"
+            || name == "stop"
+            || name == "swap"
+            || name == "tag"
+            || name == "trash"
+            || name == "undo"
+            || name == "up"
+            || name == "user-x";
+    }
+}
+
+export global PromptIcons {
+    /// a button as a prompt. Boxes: 32 x 32 (dashboard) or 24 x 24 (overlay, "o-" before the name), plates lb rb lt rt 40 x 32; place the middle. Names: a b x y lb rb lt rt start back menu guide ls rs dpad, blank-a blank-b blank-x blank-y blank-n
+    pure public function source(name: string) -> image {
+        if (name == "a") { return @image-url("../assets/prompts/a.svg"); }
+        if (name == "o-a") { return @image-url("../assets/prompts/o-a.svg"); }
+        if (name == "b") { return @image-url("../assets/prompts/b.svg"); }
+        if (name == "o-b") { return @image-url("../assets/prompts/o-b.svg"); }
+        if (name == "x") { return @image-url("../assets/prompts/x.svg"); }
+        if (name == "o-x") { return @image-url("../assets/prompts/o-x.svg"); }
+        if (name == "y") { return @image-url("../assets/prompts/y.svg"); }
+        if (name == "o-y") { return @image-url("../assets/prompts/o-y.svg"); }
+        if (name == "start") { return @image-url("../assets/prompts/start.svg"); }
+        if (name == "o-start") { return @image-url("../assets/prompts/o-start.svg"); }
+        if (name == "back") { return @image-url("../assets/prompts/back.svg"); }
+        if (name == "o-back") { return @image-url("../assets/prompts/o-back.svg"); }
+        if (name == "menu") { return @image-url("../assets/prompts/menu.svg"); }
+        if (name == "o-menu") { return @image-url("../assets/prompts/o-menu.svg"); }
+        if (name == "ls") { return @image-url("../assets/prompts/ls.svg"); }
+        if (name == "o-ls") { return @image-url("../assets/prompts/o-ls.svg"); }
+        if (name == "rs") { return @image-url("../assets/prompts/rs.svg"); }
+        if (name == "o-rs") { return @image-url("../assets/prompts/o-rs.svg"); }
+        if (name == "blank-a") { return @image-url("../assets/prompts/blank-a.svg"); }
+        if (name == "o-blank-a") { return @image-url("../assets/prompts/o-blank-a.svg"); }
+        if (name == "blank-b") { return @image-url("../assets/prompts/blank-b.svg"); }
+        if (name == "o-blank-b") { return @image-url("../assets/prompts/o-blank-b.svg"); }
+        if (name == "blank-x") { return @image-url("../assets/prompts/blank-x.svg"); }
+        if (name == "o-blank-x") { return @image-url("../assets/prompts/o-blank-x.svg"); }
+        if (name == "blank-y") { return @image-url("../assets/prompts/blank-y.svg"); }
+        if (name == "o-blank-y") { return @image-url("../assets/prompts/o-blank-y.svg"); }
+        if (name == "o-blank-n") { return @image-url("../assets/prompts/o-blank-n.svg"); }
+        if (name == "lb") { return @image-url("../assets/prompts/lb.svg"); }
+        if (name == "o-lb") { return @image-url("../assets/prompts/o-lb.svg"); }
+        if (name == "rb") { return @image-url("../assets/prompts/rb.svg"); }
+        if (name == "o-rb") { return @image-url("../assets/prompts/o-rb.svg"); }
+        if (name == "lt") { return @image-url("../assets/prompts/lt.svg"); }
+        if (name == "o-lt") { return @image-url("../assets/prompts/o-lt.svg"); }
+        if (name == "rt") { return @image-url("../assets/prompts/rt.svg"); }
+        if (name == "o-rt") { return @image-url("../assets/prompts/o-rt.svg"); }
+        if (name == "dpad") { return @image-url("../assets/prompts/dpad.svg"); }
+        if (name == "o-dpad") { return @image-url("../assets/prompts/o-dpad.svg"); }
+        if (name == "guide") { return @image-url("../assets/prompts/guide.svg"); }
+        if (name == "o-guide") { return @image-url("../assets/prompts/o-guide.svg"); }
+        return @image-url("../assets/prompts/blank-n.svg");
+    }
+}

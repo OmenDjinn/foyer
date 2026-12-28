@@ -1,0 +1,5 @@
+From https://github.com/ShadowBlip/virtual-usb-rs
+
+A part of InputPlumber by the same authors, kept in a repository of its own, which names no licence for it. Its README says:
+"This crate is heavily based off the great work of davetoaster and the VirtualUSBDevice project licensed under public domain"
+(https://github.com/toasterllc/VirtualUSBDevice).

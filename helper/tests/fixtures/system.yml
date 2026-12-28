@@ -1,0 +1,5 @@
+system:
+  env:
+    DXVK_FRAME_RATE: '60'
+    SYS_ONLY: system-level
+  prefix_command: system-prefix

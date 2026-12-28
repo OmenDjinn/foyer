@@ -1,0 +1,128 @@
+// The built-in overlay style: the reference implementation of docs/overlay-api.md, used when the
+// theme has no style or its style does not compile. Plain and theme-neutral.
+
+// a row's button: ▼, ▲ or identify (a ring)
+component BChip inherits Rectangle {
+    in property <length> u;
+    in property <string> kind;
+    in property <bool> live;
+    in property <bool> lit;
+    callback clicked();
+    width: 30 * root.u; height: 28 * root.u; border-radius: 5 * root.u;
+    background: root.lit ? #56c056 : #ffffff1c;
+    border-width: 1 * root.u; border-color: root.lit ? #c8ffc8 : #ffffff22;
+    opacity: root.live || root.lit ? 1 : 0.35;
+    Path {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: (root.kind == "ident" ? 14 : 12) * root.u; height: (root.kind == "ident" ? 14 : 8) * root.u;
+        viewbox-width: root.kind == "ident" ? 18 : 14; viewbox-height: root.kind == "ident" ? 18 : 10;
+        fill: white; fill-rule: evenodd;
+        commands: root.kind == "down" ? "M 0 0 L 14 0 L 7 10 Z" : root.kind == "up" ? "M 7 0 L 14 10 L 0 10 Z"
+            : "M 9 1 A 8 8 0 1 1 8.99 1 Z M 9 5 A 4 4 0 1 0 9.01 5 Z";
+    }
+    // always enabled: a greyed button eats the click instead of passing it to the row under it
+    TouchArea { clicked => { if (root.live) { root.clicked(); } } }
+}
+
+export component BuiltinOverlay inherits Window {
+    // `title` is a built-in of Window: the game's name arrives as `game-title`
+    in property <string> game-title;
+    in property <[{id: string, label: string, enabled: bool, detail: string, off: bool, pad: bool, wireless: bool,
+        slot: int, up: bool, down: bool, ident: bool, family: string}]> items;
+    in-out property <int> current: 0;
+    // the focused part of the current row: 0 the row, 1 ▼, 2 ▲, 3 identify
+    in-out property <int> cell: 0;
+    in property <bool> open: true;
+    in property <int> pressed: -1;
+    in property <string> status;
+    // "main" | "controllers"
+    in property <string> page: "main";
+    // the title when not empty (the controllers page says "Controllers")
+    in property <string> heading;
+    // a plain-text legend of the page's keys; the status wins when both are set
+    in property <string> hint;
+    in property <string> clock;
+    out property <duration> close-time: 180ms;
+    callback activate(int);
+    callback activate-cell(int, int);
+    callback dismiss();
+
+    background: transparent;
+    // portrait outputs too: the smaller side sets the scale
+    property <length> u: Math.min(root.height, root.width) / 720;
+    property <string> footer: root.status != "" ? root.status : root.hint;
+    property <float> prog: root.open ? 1 : 0;
+    animate prog { duration: 180ms; easing: ease-out; }
+
+    Rectangle {
+        background: black.with-alpha(0.45 * root.prog);
+        TouchArea { clicked => { root.dismiss(); } }
+    }
+
+    panel := Rectangle {
+        width: 420 * root.u;
+        height: (64 + 48 * root.items.length + (root.footer != "" ? 32 : 0) + 16) * root.u;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2 + (1 - root.prog) * 24 * root.u;
+        opacity: root.prog;
+        background: #1c1f24f0;
+        border-radius: 10 * root.u;
+        border-width: 1 * root.u;
+        border-color: #ffffff22;
+        TouchArea { }
+
+        Text {
+            x: 20 * root.u; y: 16 * root.u; width: parent.width - 100 * root.u;
+            text: root.heading != "" ? root.heading : root.game-title; color: white; font-size: 20 * root.u; font-weight: 600;
+            overflow: elide;
+        }
+        Text {
+            x: parent.width - 80 * root.u; y: 18 * root.u; width: 60 * root.u;
+            text: root.clock; color: #ffffffaa; font-size: 16 * root.u; horizontal-alignment: right;
+        }
+        for it[i] in root.items : Rectangle {
+            x: 12 * root.u; y: (60 + 48 * i) * root.u;
+            width: parent.width - 24 * root.u; height: 44 * root.u;
+            border-radius: 6 * root.u;
+            property <bool> arrows: it.pad && it.slot > 0;
+            property <length> chips: it.pad ? (self.arrows ? 3 * 30 + 2 * 4 : 30) * root.u + 8 * root.u : 0px;
+            background: i == root.current ? (root.pressed == i ? #2f7d2f : root.cell > 0 && it.pad ? #2c5a2c : #3a8f3a) : transparent;
+            Text {
+                x: 14 * root.u; text: it.label; font-size: 17 * root.u; vertical-alignment: center;
+                height: parent.height; overflow: elide;
+                width: parent.width - 28 * root.u - parent.chips - (it.detail != "" ? 92 * root.u : 0px);
+                color: !it.enabled ? #ffffff55 : it.off ? #ffffff80 : white;
+            }
+            Text {
+                x: parent.width - 94 * root.u - parent.chips; width: 80 * root.u; height: parent.height;
+                text: it.detail; font-size: 14 * root.u; vertical-alignment: center;
+                horizontal-alignment: right; overflow: elide;
+                color: it.off ? #ffffff66 : #ffffffbb;
+            }
+            TouchArea {
+                enabled: it.enabled;
+                clicked => { root.activate(i); }
+            }
+            if it.pad && it.slot > 0 : BChip {
+                x: parent.width - 8 * root.u - 3 * 30 * root.u - 2 * 4 * root.u; y: 8 * root.u; u: root.u;
+                kind: "down"; live: it.down; lit: i == root.current && root.cell == 1;
+                clicked => { root.activate-cell(i, 1); }
+            }
+            if it.pad && it.slot > 0 : BChip {
+                x: parent.width - 8 * root.u - 2 * 30 * root.u - 4 * root.u; y: 8 * root.u; u: root.u;
+                kind: "up"; live: it.up; lit: i == root.current && root.cell == 2;
+                clicked => { root.activate-cell(i, 2); }
+            }
+            if it.pad : BChip {
+                x: parent.width - 8 * root.u - 30 * root.u; y: 8 * root.u; u: root.u;
+                kind: "ident"; live: it.ident; lit: i == root.current && root.cell == 3;
+                clicked => { root.activate-cell(i, 3); }
+            }
+        }
+        if root.footer != "" : Text {
+            x: 20 * root.u; y: (64 + 48 * root.items.length) * root.u;
+            width: parent.width - 40 * root.u; overflow: elide;
+            text: root.footer; color: #ffffffbb; font-size: 14 * root.u;
+        }
+    }
+}

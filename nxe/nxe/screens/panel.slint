@@ -1,0 +1,50 @@
+// Part "pages": an extension's own page (memo 1.2): its rows in the big panel, as the storage page draws them (look-18).
+import { Panels, Panel, PanelRow, Input, Lco } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { BigPanel } from "../components/big.slint";
+import { RowList, ListRow } from "../components/list.slint";
+import { PageHeader, TextPage } from "../components/text.slint";
+import { Doors } from "../components/doors.slint";
+import { PageName } from "library.slint";
+
+export component Screen inherits Page {
+    route: "panel";
+    zone: root.rows.length > 0 ? "page" : "note";
+    own-search: true;
+    own-shoulder: true;
+    property <Panel> it: Panels.page[0];
+    property <[PanelRow]> rows: root.it.rows;
+    doors := Doors { leaving: root.leaving; fades: true; }
+    PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: root.it.title != "" ? root.it.title : Lco.tr("Panel"); }
+    header := PageHeader { opacity: doors.fade; text: root.it.byline; width: Math.min(self.text-width, 500 * Lco.px); }
+    pure function row-at(i: int) -> ListRow {
+        let r = root.rows[i];
+        let t = r.shown;
+        return { text: r.label != "" ? r.label : t, value: r.label != "" ? t : "", heading: r.kind == "heading" || r.kind == "divider", off: (r.kind == "link" || r.kind == "button") && !r.enabled, picture: r.image, has-picture: false };
+    }
+    BigPanel {
+        strength: doors.fade;
+        list := RowList {
+            count: root.rows.length; row-of(i) => { return root.row-at(i); }
+            bar-x: 208.6 * Lco.px; bar-w: 858.3 * Lco.px; first-y: 130 * Lco.px; ink-x: 220.8 * Lco.px; line-y: 2 * Lco.px; value-right: 1053 * Lco.px; cap: 16.6 * Lco.px; fit: 9; arrow-x: 1043 * Lco.px; arrow-y: 569 * Lco.px;
+            bar-strength: doors.bar; down: Input.down == "a"; soft: true;
+            moved => { Lco.sound("list-click"); }
+            chosen => { root.act(); }
+        }
+        if root.rows.length == 0 : TextPage { text: Lco.tr("Nothing to show."); }
+    }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function act() {
+        if (doors.deaf || root.rows.length == 0) { return; }
+        root.wake();
+        let r = root.rows[list.current];
+        if (r.pressable) { Panels.activate(root.it.id, r.id); }
+    }
+    up => { root.wake(); list.step(-1, root.repeating); }
+    down => { root.wake(); list.step(1, root.repeating); }
+    wheel(d) => { root.wake(); list.step(d, true); }
+    shoulder(d) => { root.wake(); list.page(d); }
+    trigger(d) => { root.wake(); list.end(d > 0); }
+    activate => { root.act(); }
+}

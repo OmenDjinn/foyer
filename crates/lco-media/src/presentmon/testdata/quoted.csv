@@ -1,0 +1,9 @@
+Application,ProcessID,SwapChainAddress,PresentRuntime,PresentMode,TimeInSeconds,MsBetweenPresents,MsBetweenDisplayChange
+"my ""game"", the
+sequel.exe",1,0x1,DXGI,mode,0.016,16.0,16.0
+"my ""game"", the
+sequel.exe",1,0x1,Vulkan,mode2,0.032,16.0,16.0
+"my ""game"", the
+sequel.exe",1,0x1,Vulkan,mode2,0.048,16.0,16.0
+"my ""game"", the
+sequel.exe",1,0x1,DXGI,mode,0.064,16.0,16.0

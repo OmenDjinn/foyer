@@ -1,0 +1,672 @@
+# The NXE picture net's walk (tests/nxe-net/README.md), read by the NXE_STEPS harness of crates/lco-nxe/src/lib.rs:
+# each line is "MS WHAT": wait MS after the previous step, then do WHAT. `shot NAME` saves NAME.png.
+# Waits are long on purpose: every picture is taken once the screen has stopped (motion is off, see settings.toml).
+# Lutris' own options (launch-global and a game's launch options) come from the real helper on the real Lutris, with a
+# fixed list of options (pinned-helper.py). Not here, because they need something a hidden run does not have: a real
+# pad (pad tester, calibration), the network.
+12000 shot n01-home
+1500 Guide
+2500 shot n02-guide
+1000 B
+1000 Up
+1500 shot n03-games
+400 Up
+1500 shot n03a-apps
+400 Up
+1500 shot n04-collections
+400 Up
+1500 shot n05-system
+400 Right
+400 Right
+1500 shot n05b-extensions-tile
+400 Left
+400 Left
+400 Up
+1500 shot n06-welcome
+400 Down
+400 Down
+400 Down
+400 Down
+400 Down
+400 Right
+1500 shot n07-home-profile-card
+1000 A
+2500 shot n08-profile-blade
+1000 B
+1500 go game 900002
+3000 shot n09-game-overview
+800 RB
+2500 shot n10-game-about
+1000 B
+1500 go settings profile
+2500 shot n11-settings-profile
+1000 B
+1500 go settings dashboard
+2500 shot n12-settings-dashboard
+# the looks of the profile corner (theme.toml `corner`): the choices with the preview of the one under the cursor
+600 Down
+600 Down
+600 A
+600 Down
+600 Down
+600 Down
+600 Down
+1500 shot n12b-settings-corner
+600 B
+1000 B
+1500 go settings sound
+2500 shot n13-settings-sound
+1000 B
+1500 go settings controllers
+2500 shot n14-settings-controllers
+1000 B
+1500 go settings controller-layouts
+2500 shot n14b-settings-controller-layouts
+1000 B
+1500 go hidden
+2500 shot n15-hidden
+1000 B
+1500 go search
+2500 shot n16-search
+1000 B
+1500 go library
+2500 shot n17-library
+1000 B
+1500 go theme-picker
+2500 shot n18-theme-picker
+1000 B
+2000 shot n19-end
+# ---- stage 2a: the screens the first 20 pictures never drew (game 900003 has a made-up hero, wide cover and
+# logo, tests/nxe-net/art; the first 20 never show it). Added after them, so their timing is as it was.
+1500 go game 900003
+3000 shot n20-hub-art
+800 RB
+2500 shot n21-hub-about
+1000 B
+1500 go details 900003
+3000 shot n22-details
+1000 B
+1500 go game 900003
+2500 call Nav.open-layer logo 900003
+3000 shot n23-logo-editor
+600 Right
+600 Right
+600 Down
+1500 shot n24-logo-moved
+800 B
+2500 shot n25-logo-cancelled
+1000 call Nav.open-layer logo 900003
+3000 shot n26-logo-reopened
+600 Left
+600 Left
+1500 shot n27-logo-moved-left
+800 A
+3000 shot n28-logo-saved
+1000 B
+1500 go theme-picker
+2500 shot n29-picker-first-sky
+600 Down
+1500 shot n30-picker-second-sky
+600 Down
+600 Down
+1500 shot n31-picker-fourth-sky
+1000 B
+1500 go settings game-page
+2500 shot n32-form-game-page
+500 Up
+500 A
+1500 shot n33-layout-choices
+500 Up
+500 A
+1500 go game 900003
+3000 shot n34-slates
+800 RB
+2500 shot n35-slates-about
+1000 B
+1500 go settings game-page
+2500 Up
+500 A
+600 Up
+500 A
+1500 go game 900003
+3000 shot n36-dashboard
+1000 B
+1500 go settings game-page
+2500 Up
+500 A
+600 Down
+600 Down
+600 Down
+500 A
+1500 go game 900003
+3000 shot n37-cinema
+1000 B
+1500 go game 900002
+3000 shot n38-cinema-no-art
+1000 B
+1500 go settings game-page
+2500 Up
+500 A
+600 Up
+500 A
+1500 go game 900003
+3000 shot n39-hub-again
+1000 B
+2000 shot n40-end
+# ---- 2026-12-16 (one host, stage 3): the guide's four tabs (1.27: Favourites, Games, Player, System), the pad keyboard, the controller layout page, PresentMon's empty sessions page
+1500 go home
+2500 Guide
+2500 Left
+600 Left
+600 Left
+600 Left
+2000 shot n41-guide-a
+800 Right
+2000 shot n42-guide-b
+800 Right
+2000 shot n43-guide-c
+800 Right
+2000 shot n44-guide-d
+# 1.39: the small menu of "Volume and brightness": the volume one step up, muted, the brightness one step down; put back after
+800 A
+800 Right
+1200 shot n44d-guide-levels
+600 A
+1000 shot n44e-guide-levels-muted
+600 A
+600 Left
+600 Down
+600 Left
+1000 shot n44f-guide-levels-brightness
+600 Right
+600 B
+1000 shot n44g-guide-levels-closed
+800 LB
+800 Down
+600 Down
+600 Down
+800 A
+2500 shot n44b-guide-order
+800 Y
+2000 shot n44c-guide-profiles
+1000 B
+# 1.43: the batteries of the controllers: beside the sign and in the rows, one that charges; then the two notices
+300 batteries 1209:0001@fake0=95,1209:0001@fake1=40+
+300 pad 95 dualsense
+1200 shot n44h-guide-order-batteries
+300 pad 40+ ds4
+800 shot n44i-guide-charging
+300 pad off
+300 batteries
+1000 B
+1000 B
+1000 pad-said Pad A connected · 95 %
+1500 shot n44j-pad-connected
+4500 pad-low Pad B: battery low, 12 %
+1500 shot n44k-pad-low
+5000 go home
+1500 go search
+2500 A
+2500 shot n46-keyboard
+800 LT
+2000 shot n47-keyboard-symbols
+800 LT
+800 type mo
+2000 shot n48-keyboard-typed
+1000 B
+2000 shot n49-search-typed
+1000 B
+1500 go game 900003
+2500 call Actions.invoke game.controllers .
+3500 shot n50-game-layouts
+800 Down
+600 Down
+600 Down
+600 Down
+2000 shot n50b-game-as-xbox
+600 Down
+600 Down
+800 A
+2000 shot n51-game-layouts-pick
+800 A
+3500 shot n52-layout
+800 Right
+800 Down
+2000 shot n53-layout-rows
+800 A
+2000 shot n54-layout-pick
+1000 B
+800 X
+2000 shot n55-layout-gear
+1000 B
+# Start in Controller order over the open editor: the page it opens shows its own rows, and B brings the editor's back
+1000 Guide
+2000 Down
+600 Down
+600 Down
+800 A
+2500 Start
+3000 shot n55b-settings-over-layout
+1000 B
+2500 shot n55c-layout-again
+1000 B
+1000 B
+1500 go presentmon
+3000 shot n54-presentmon-empty
+1500 go home . figures
+3000 shot n55-figures
+1000 go home . editor
+3000 shot n56-editor-cards
+800 A
+2000 shot n57-editor-face
+800 Down
+800 A
+2000 shot n58-editor-choices
+800 B
+800 Right
+800 Right
+800 Right
+2000 shot n60-editor-page2
+800 B
+800 Down
+800 A
+2000 shot n59-editor-clothes
+800 A
+800 Right
+800 A
+800 B
+800 B
+800 B
+800 Right
+2000 shot n61-editor-leave
+800 A
+# PresentMon, with recorded sessions (tests/nxe-net/make_sessions.py): brought in while no page of it is open
+# (the page then reads them as it fills), the list of games, a game, a session, a comparison, back, a game the
+# library does not know
+1500 sessions sessions
+1500 go presentmon
+3500 shot n62-pm-games
+800 A
+3500 shot n63-pm-game-open
+800 Down
+3500 shot n64-pm-session2
+800 Y
+800 Up
+800 Y
+3500 shot n65-pm-compare
+800 B
+3000 shot n66-pm-back
+800 X
+800 Down
+800 Down
+3500 shot n67-pm-game3
+800 B
+# ---- stage 3, S11 (the Settings drill-down): the top list (the pages level), a group, a page's rows, a row's choices (left
+# with B, and with A on the chosen one), Right on a toggle (put back with Left at once), the shoulder turning a page, B out of
+# a page and out of a group. "go settings ." is Settings with no page: the pages list is the first thing it shows.
+1500 go settings .
+2500 shot n68-settings-top
+600 Down
+1500 shot n69-settings-top-look
+600 A
+1500 shot n70-settings-group
+600 A
+1500 shot n71-settings-in-page
+600 Down
+600 A
+1500 shot n72-settings-choices
+600 B
+1500 shot n73-settings-choices-back
+600 A
+600 A
+1500 shot n74-settings-chosen
+600 Down
+600 Down
+600 Down
+600 Down
+600 Down
+600 Down
+600 Right
+1500 shot n75-settings-nudge
+600 Left
+600 RB
+1500 shot n76-settings-next-page
+600 B
+1500 shot n77-settings-page-back
+600 B
+1500 shot n78-settings-group-back
+600 B
+# ---- stage 3, group S12: the logo editor's size, the place of all games, X and Y, saved (game 900003 has a place of
+# its own since n28)
+1500 go game 900003
+2500 call Nav.open-layer logo 900003
+3000 shot n79-logo-own
+600 RB
+600 LT
+1500 shot n80-logo-grown
+600 Y
+1500 shot n81-logo-all
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Left
+200 Up
+200 Up
+200 Up
+200 Up
+200 Up
+200 Up
+200 Up
+200 Up
+200 Up
+200 Up
+200 Up
+200 Up
+600 Up
+1500 shot n82-logo-all-moved
+600 X
+1500 shot n83-logo-all-reset
+600 Y
+600 X
+1500 shot n84-logo-as-all
+600 Y
+600 Right
+800 A
+3000 shot n85-logo-all-saved
+# ---- stage 3, S13 (the leftover words): a list of games with a game under the bar (the lines under its cover: how it
+# is started, the play time, when it was last played). The filter layer, the Collections page of the Hub (categories),
+# Rules, Extensions are not reachable in the NXE console of a hidden run ("This does not work in NXE yet.").
+1500 go collection favourites
+3000 shot n86-collection-page
+800 Down
+800 Down
+800 Down
+800 Down
+800 Down
+1500 shot n87-collection-game
+800 B
+1000 B
+# ---- 2026-12-21 (Theme API 1.25, Share): the guide over a running game has a Share tab (1.27: before System, one Right from the player's tab); Settings -> Captures
+1500 go home
+500 share-game
+2500 Guide
+800 Right
+2000 shot n88-guide-share
+# 1.34: the dropdown of "Save gameplay", the strip of captures, a screenshot grown (21:9, so bars above and below), a clip
+# grown (its poster: no player runs with the clock stopped) and its Start menu
+800 Down
+800 A
+1500 shot n88b-guide-share-drop
+# the row of 15 minutes is always there; greyed while "Keep the last" is shorter
+400 Down
+400 Down
+400 Down
+400 Down
+400 Down
+800 shot n88b2-guide-share-drop-15
+800 B
+800 Down
+800 Down
+1500 shot n88c-guide-strip
+800 Right
+1500 shot n88d-guide-strip-right
+800 A
+2000 shot n88e-guide-preview-shot
+800 Left
+1500 shot n88f-guide-preview-clip
+800 Start
+1500 shot n88g-guide-preview-menu
+# 1.46: the clip is trimmed: from 3 s, its end is looked for at 9 s (without a player no filmstrip and no picture of it)
+800 A
+400 Right
+400 Right
+400 Right
+600 A
+400 Right
+400 Right
+400 Right
+400 Right
+400 Right
+400 Right
+1500 shot n88h-guide-trim-end
+600 B
+600 B
+800 B
+1000 B
+1500 go settings captures
+500 Down
+500 Down
+500 Down
+500 Down
+2500 shot n89-captures
+# ---- 2026-12-22 (Theme API 1.30, Downloads): the queue page over three seeded records (seed_downloads.py; the engine is
+# /bin/true, found and never started), the second row in front, then Settings -> Downloads
+1500 go downloads
+3000 shot n90-downloads
+800 Down
+1500 shot n91-downloads-second
+1000 B
+1500 go settings downloads
+2500 shot n92-downloads-settings
+1500 nexus cyberpunk2077 Cyberpunk 2077
+3000 shot n93-nexus-browse
+800 A
+3000 shot n94-nexus-mod
+800 Start
+2500 shot n97-nexus-mod-options
+800 B
+800 A
+3000 shot n95-nexus-files
+800 B
+800 B
+800 B
+1500 go settings nexus
+2500 shot n96-nexus-settings
+# ---- B through settings that stand on settings: Controller layouts, the guide's Controller settings over it, B, B, B
+# (the game of the Share pictures still runs: the guide has the volume row, so Controllers is its fifth row)
+1500 go home .
+1500 go settings .
+1500 Down
+300 Down
+300 Down
+300 Down
+300 Down
+600 A
+1500 A
+1500 Guide
+1500 Down
+500 Down
+500 Down
+500 Down
+600 A
+1500 Start
+1800 Down
+300 Down
+600 B
+1800 shot n14c-controller-layouts-back
+600 B
+600 B
+1500 shot n14d-settings-controllers-back
+# ---- 2026-12-22 (Theme API 1.40, ModsMenu): the Mods menu of a game over a made-up list. Manage: Installed, Load order
+# with a mod in the hand (the tabs stand still) and put back, Downloads; RB/LB to Browse and back; a notice with a change
+# under way, no mods yet, no mod manager; then the Cinema page (its layout is chosen in Settings): no Mods button for a game
+# nobody looks after, and the button once there is a manager
+1500 go home .
+1500 mods-page 900003 full
+2500 shot n98-mods
+500 Right
+500 Down
+600 A
+600 Down
+500 LB
+600 Right
+1500 shot n98b-mods-moving
+800 B
+500 Right
+1500 shot n98e-mods-downloads
+500 LB
+2500 shot n98f-mods-browse
+500 RB
+500 Left
+500 Left
+800 B
+1500 mods-page 900003 notice
+2500 shot n98c-mods-notice
+800 B
+1500 mods-page 900003 empty
+2500 shot n98d-mods-empty
+800 B
+1500 mods-page 900003 none
+2500 shot n98g-mods-none
+800 B
+1500 go settings game-page
+2500 Up
+500 A
+600 Down
+500 A
+1500 go game 900003
+2500 shot n99a-cinema-without-mods
+500 mods-page 900003 full
+1500 B
+1500 go game 900003
+2500 Right
+500 Right
+1500 shot n99-cinema-mods
+500 A
+2500 shot n99b-mods-from-button
+# ---- 2026-12-22 (Theme API 1.39): "More options" of a game's menu as a small menu, with Hide game as its last row; B closes
+# that one and leaves the game's menu
+1500 go home
+1500 go game 900003
+2500 Start
+1500 shot n100-game-menu
+400 Down
+400 Down
+400 Down
+600 A
+1200 shot n100b-game-more
+400 Down
+400 Down
+1000 shot n100c-game-more-hide
+600 B
+1000 shot n100d-game-more-closed
+600 B
+# ---- 2026-12-24 (Theme API 1.42): the Captures panel of Home and its page. The older captures come in here
+# (seed_captures.py --more): 11 videos and 5 screenshots from now on
+1500 go home
+500 captures ../more
+3000 Right
+400 Right
+400 Right
+2000 shot n101-home-captures
+600 A
+3000 shot n101b-captures-wall
+600 RB
+2000 shot n101c-captures-page2
+600 LB
+600 Right
+600 Down
+2000 shot n101d-captures-moved
+600 A
+2000 shot n101e-captures-preview
+# 1.46: the clip is trimmed: its start, its end, what to do with the part; B goes back step by step
+600 Start
+600 A
+400 Right
+400 Right
+400 Right
+400 Right
+1500 shot n101k-captures-trim-start
+600 A
+400 Right
+400 Right
+400 Right
+400 Right
+400 Right
+400 Right
+1500 shot n101l-captures-trim-end
+600 A
+1500 shot n101m-captures-trim-save
+600 B
+600 B
+600 B
+600 B
+600 Start
+1500 shot n101f-captures-menu
+600 B
+600 X
+2000 shot n101g-captures-game
+600 Up
+600 Up
+600 Right
+2000 shot n101h-captures-shots
+600 Down
+600 A
+2000 shot n101i-captures-shot-grown
+600 B
+600 X
+600 X
+2000 shot n101j-captures-empty
+600 B
+# ---- Foyer's own updates (docs/updates.md): Settings -> Updates with a version that can be had, and the question at Home
+1500 go settings updates
+800 updates offer
+2500 shot n102-settings-updates
+600 go home
+1500 updates ask
+2000 shot n102b-update-question
+600 B
+# ---- the launch options: a list opened, another line chosen, and read back from Lutris' file; then a game's own, and a
+# value that is typed because its list doesn't have it
+1500 go launch-global
+3500 shot n103-launch-global
+600 A
+1500 shot n103b-launch-wine
+600 A
+1500 shot n103c-launch-wine-versions
+600 Down
+600 A
+7000 shot n103d-launch-version-chosen
+600 B
+600 B
+1500 go launch-global
+3500 A
+1500 shot n103e-launch-version-read-back
+600 B
+600 B
+2000 go launch-game 900003
+3500 shot n103f-launch-game
+600 Down
+600 A
+600 Down
+1500 shot n103g-launch-game-page
+600 Down
+600 Down
+600 Down
+600 A
+1500 shot n103h-launch-list-with-other
+600 Down
+600 Down
+600 Down
+600 A
+1500 type fr_FR.utf8
+1500 shot n103i-launch-typing
+800 Start
+7000 shot n103j-launch-typed
+1500 quit

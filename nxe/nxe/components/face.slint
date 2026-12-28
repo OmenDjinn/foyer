@@ -1,0 +1,210 @@
+// The faces of wide panels, 420 x 320, and what is written on them. Nothing here may depend on where the panel stands:
+// the row keeps every face as a picture and only moves it. What moves by itself (the sign, the facts in turn, the figure) is not here.
+import { ChannelItem, Decks, Library, Lco, Profile, Shaders, Tokens } from "@lco/api.slint";
+import { Ease } from "@lco/motion.slint";
+import { Faces, Test } from "look.slint";
+import { WelcomeFace, WelcomeText } from "welcome.slint";
+import { CapText, TextLabel, TextSub, TextCardTitle, TextCardBody, TextPlayer, TextHead, Type } from "text.slint";
+
+/// a soft light: an ellipse around (cx, cy), strength `a` in the middle
+component Light inherits Rectangle {
+    in property <color> c;
+    in property <float> a;
+    in property <length> cx;
+    in property <length> cy;
+    in property <length> rx;
+    in property <length> ry;
+    background: @radial-gradient(ellipse rx ry at cx cy, c.with-alpha(a) 0%, c.with-alpha(0.88 * a) 10%, c.with-alpha(0.765 * a) 20%, c.with-alpha(0.65 * a) 30%, c.with-alpha(0.545 * a) 40%, c.with-alpha(0.435 * a) 50%,
+        c.with-alpha(0.333 * a) 60%, c.with-alpha(0.236 * a) 70%, c.with-alpha(0.145 * a) 80%, c.with-alpha(0.063 * a) 90%, c.with-alpha(0) 100%);
+}
+
+/// What lies on the colour of a green face: a yellow sun above its upper edge and a second light (`tint`: 0 to 5 by the panel's place, 6 the last game,
+/// 7 the profile; measured on eight panels), rings, the white light below the bright edge at the top, the dark line at the bottom. An upright box is
+/// narrower: rings keep their shape and are cut off at the left.
+export component FaceArt inherits Rectangle {
+    in property <int> tint;
+    in property <int> rings: 0;
+    property <length> dx: root.width - 420 * Lco.px;
+    Light {
+        height: parent.height - 1 * Lco.px; y: 0px;
+        c: [#fefd08, #fffa01, #f2ff44, #e0eb32, #fce526, #f3f223, #fffd06, #fffe08][root.tint]; a: [0.89, 0.86, 0.28, 0.62, 0.5, 0.42, 0.93, 0.86][root.tint];
+        cx: [242, 275, 185, 199, 224, 204, 163, 263][root.tint] * Lco.px + root.dx; cy: [-15, -26, 84, -90, 90, 28, -48, -15][root.tint] * Lco.px;
+        rx: [360, 184, 207, 367, 342, 261, 263, 294][root.tint] * Lco.px; ry: [184, 261, 150, 229, 237, 150, 235, 167][root.tint] * Lco.px;
+    }
+    Light {
+        height: parent.height - 1 * Lco.px; y: 0px;
+        c: [#009fc3, #30ae4f, #dfff04, #f0f500, #e7f408, #9cd623, #e8ff38, #fffb94][root.tint]; a: [0.07, 0.63, 0.17, 0.34, 0.9, 0.43, 0.13, 0.07][root.tint];
+        cx: [6, -16, 223, 158, 370, 289, 392, 83][root.tint] * Lco.px + root.dx; cy: [2, -69, 223, 192, 98, 179, 159, 57][root.tint] * Lco.px;
+        rx: [319, 128, 295, 255, 279, 460, 80, 97][root.tint] * Lco.px; ry: [257, 310, 106, 144, 146, 46, 60, 330][root.tint] * Lco.px;
+    }
+    // the rings, a little stronger than their picture
+    property <image> ring: root.rings == 0 ? @image-url("../assets/ornaments/face-0.png") : root.rings == 1 ? @image-url("../assets/ornaments/face-1.png") : root.rings == 2 ? @image-url("../assets/ornaments/face-2.png") : @image-url("../assets/ornaments/face-3.png");
+    Image { x: root.dx; y: 0px; width: 420 * Lco.px; height: 320 * Lco.px; image-fit: fill; source: root.ring; }
+    Image { x: root.dx; y: 0px; width: 420 * Lco.px; height: 320 * Lco.px; image-fit: fill; opacity: 0.4; source: root.ring; }
+    Light { y: 4 * Lco.px; height: 140 * Lco.px; c: white; a: 0.64; cx: root.width * 0.481; cy: -4 * Lco.px; rx: root.width * 0.452; ry: 140 * Lco.px; }
+    Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #18250d; }
+}
+
+/// The colours of a source (by its id, "source:steam"): the light one at the upper left, the deep one at the lower right.
+/// A source not named here is slate.
+export global Brand {
+    public pure function light(id: string) -> color {
+        return id == "source:steam" ? #2a5c80 : id == "source:wine" ? #a3313a : id == "source:linux" ? #9a7414 : id == "source:gog" ? #8a3aa0 : id == "source:egs" ? #4a4a4a
+            : id == "source:ea_app" || id == "source:origin" || id == "source:ea" ? #e83c3c : id == "source:ubisoft" ? #1a6fe0 : id == "source:amazon" ? #d98a12 : id == "source:battlenet" ? #1882e8
+            : id == "source:humblebundle" ? #c42d2d : id == "source:itchio" ? #e0504f : id == "source:libretro" ? #5a5a78 : id == "source:lutris" ? #d7741e : id == "source:flatpak" ? #3f80c8
+            : id == "source:rpcs3" || id == "source:shadps4" || id == "source:pcsx2" ? #2850b4 : id == "source:dolphin" ? #2f8fd8 : id == "source:xemu" || id == "source:xenia" ? #1a8a1a
+            : id == "source:yuzu" || id == "source:ryujinx" || id == "source:citra" ? #d0202a : id == "source:scummvm" ? #2e9a3a : #44546a;
+    }
+    public pure function deep(id: string) -> color {
+        return id == "source:steam" ? #131a24 : id == "source:wine" ? #3a0b12 : id == "source:linux" ? #1d1606 : id == "source:gog" ? #2a0b3e : id == "source:egs" ? #0e0e0e
+            : id == "source:ea_app" || id == "source:origin" || id == "source:ea" ? #5a0d14 : id == "source:ubisoft" ? #061c4a : id == "source:amazon" ? #3a2104 : id == "source:battlenet" ? #041f42
+            : id == "source:humblebundle" ? #3a0808 : id == "source:itchio" ? #4a1212 : id == "source:libretro" ? #14141e : id == "source:lutris" ? #3a1a04 : id == "source:flatpak" ? #0c2442
+            : id == "source:rpcs3" || id == "source:shadps4" || id == "source:pcsx2" ? #0a1440 : id == "source:dolphin" ? #08263f : id == "source:xemu" || id == "source:xenia" ? #062a06
+            : id == "source:yuzu" || id == "source:ryujinx" || id == "source:citra" ? #3e060b : id == "source:scummvm" ? #0a2e10 : #10161f;
+    }
+}
+
+/// The face of a source: its colours, its emblem from Lutris (or its name on a plate when Lutris has none), the emblem large and faint behind.
+component SourceFace inherits Rectangle {
+    in property <ChannelItem> item;
+    property <image> emblem: Lco.icon(root.item.icon);
+    property <bool> has-emblem: root.item.icon != "" && root.emblem.width > 0;
+    background: @linear-gradient(135deg, Brand.light(root.item.id) 0%, Brand.deep(root.item.id) 100%);
+    Light { c: white; a: 0.2; cx: root.width * 0.3; cy: -30 * Lco.px; rx: 300 * Lco.px; ry: 190 * Lco.px; }
+    if root.has-emblem : Image { x: 236 * Lco.px; y: -26 * Lco.px; width: 250 * Lco.px; height: 250 * Lco.px; image-fit: contain; colorize: white; opacity: 0.09; source: root.emblem; }
+    if root.has-emblem : Image { x: 157 * Lco.px; y: 61 * Lco.px; width: 112 * Lco.px; height: 112 * Lco.px; image-fit: contain; colorize: #00000060; source: root.emblem; }
+    if root.has-emblem : Image { x: 154 * Lco.px; y: 58 * Lco.px; width: 112 * Lco.px; height: 112 * Lco.px; image-fit: contain; colorize: white; source: root.emblem; }
+    if !root.has-emblem : Rectangle {
+        y: 70 * Lco.px; height: 92 * Lco.px; width: Math.min(name.preferred-width + 56 * Lco.px, 380 * Lco.px); x: (root.width - self.width) / 2;
+        border-radius: 14 * Lco.px; border-width: 3 * Lco.px; border-color: #ffffffd8; background: #ffffff14;
+        name := Text { text: root.item.label; color: white; font-family: Tokens.font; font-weight: 800; font-size: 44 * Lco.px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; width: parent.width - 40 * Lco.px; }
+    }
+    Rectangle { y: 196 * Lco.px; height: 124 * Lco.px; background: @linear-gradient(180deg, #00000000 0%, #00000070 60%, #00000090 100%); }
+}
+
+/// The colour, the light and the pictures of a panel.
+export component PanelFace inherits Rectangle {
+    in property <ChannelItem> item;
+    /// its place in the row: neighbours differ in colour and rings, as in the original (`last` and `profile` have their own)
+    in property <int> index;
+    /// the channel "welcome": its text cards are green
+    in property <bool> green: false;
+    /// its wide cover, and how far it is open for that (0 to 1): the row makes it wider
+    in property <image> wide;
+    in property <float> open: 0;
+    property <string> kind: root.item.kind;
+    property <int> tint: root.kind == "last" ? 6 : root.kind == "profile" ? 7 : Math.mod(root.index, 6);
+    property <bool> tip: root.kind == "tip" && !root.green;
+    /// a Welcome card without a picture of the user's: each has a face of its own (welcome.slint)
+    property <bool> drawn: root.kind == "tip" && root.green && !root.item.has-art;
+    /// what stands in the dark strip of a game's picture
+    property <string> source: root.item.badge;
+    /// the emblem of a game's runner (Lutris' own), small before its word
+    property <image> mark: root.kind == "game" && root.item.has-game ? Lco.icon("source-" + root.item.game.runner) : Lco.icon("");
+    /// a game's own picture over the whole face
+    property <bool> art: root.item.face == "cover" || root.item.face == "art";
+    height: 320 * Lco.px;
+    border-radius: 6 * Lco.px;
+    clip: true;
+    background: Test.faces ? #ff00ff : root.tip ? Faces.orange-left : root.kind == "tip" ? Faces.plain : root.tint == 1 || root.tint == 6 ? Faces.disc
+        : root.tint >= 3 && root.tint <= 5 ? Faces.cool : Faces.plain;
+    if !Test.faces && !root.tip && !root.art && root.kind != "source" : FaceArt { width: 100%; height: 100%; tint: root.tint; rings: root.tint == 6 ? 0 : Math.mod(root.index, 4); }
+    if !Test.faces && root.kind == "source" : SourceFace { width: 100%; height: 100%; item: root.item; }
+    // a text card: the right column of the gradient comes in across the card
+    if !Test.faces && root.tip : Rectangle {
+        Rectangle { background: Faces.orange-right; opacity-mask: @linear-gradient(90deg, transparent 0%, black 100%); }
+        Light { c: #ff6108; a: 0.27; cx: 165 * Lco.px; cy: 20 * Lco.px; rx: 240 * Lco.px; ry: 200 * Lco.px; }
+        Light { c: #ff6108; a: 0.12; cx: 135 * Lco.px; cy: 140 * Lco.px; rx: 240 * Lco.px; ry: 62 * Lco.px; }
+        Image { width: 100%; height: 100%; image-fit: fill; source: @image-url("../assets/ornaments/card-orange.png"); }
+        Image { width: 100%; height: 100%; opacity: 0.35; image-fit: fill; source: @image-url("../assets/ornaments/card-orange.png"); }
+        // a thin light over an arc; the card's picture lies over most of it
+        Path { width: 100%; height: 100%; viewbox-width: 420; viewbox-height: 320; commands: "M 0 15 L 420 15 L 420 77.3 Q 210 33.5 0 123.7 Z"; fill: @linear-gradient(180deg, #e2ffda00 0%, #e2ffda00 4.7%, #e2ffda28 38.7%, #e2ffda28 100%); }
+    }
+    if !Test.faces && root.drawn : WelcomeFace { width: 100%; height: 100%; item: root.item; }
+    if !Test.faces && root.kind == "tip" && root.item.has-art : Image { x: 14.65 * Lco.px; y: 14.9 * Lco.px; width: 390 * Lco.px; height: 100 * Lco.px; image-fit: cover; source: root.item.art; }
+    // a wide picture: a dark strip above, black below
+    if !Test.faces && (root.art || root.open > 0) : Rectangle {
+        opacity: root.art ? 1 : Ease.smooth(root.open);
+        if root.art : Image { width: 100%; height: 100%; image-fit: cover; source: root.item.has-art ? root.item.art : root.item.game.cover; }
+        if root.open > 0 : Image { width: 100%; height: 100%; image-fit: cover; source: root.wide; opacity: root.art ? Ease.smooth(root.open) : 1; }
+        Rectangle { y: 208 * Lco.px; height: 112 * Lco.px; background: @linear-gradient(180deg, #00000000 0%, #00000080 29%, #000000 65%, #000000 100%); }
+        if root.kind == "game" && root.source != "" : Rectangle {
+            y: 0px; height: 49 * Lco.px; background: #00000073;
+            word := CapText { x: root.width - 16 * Lco.px - self.width; baseline: 32.1 * Lco.px; cap: 13.4 * Lco.px; color: #adadad; font-family: Tokens.font; font-weight: Tokens.weight; tracking: Type.own ? 0 : 0.03; overflow: elide; text: root.source; width: Math.min(self.text-width, 350 * Lco.px); }
+            // the emblem of its runner, from Lutris, before the word (not while it runs)
+            if !root.item.game.running && root.mark.width > 0 : Image { x: word.x - 30 * Lco.px; y: 12.5 * Lco.px; width: 22 * Lco.px; height: 22 * Lco.px; image-fit: contain; colorize: #c8c8c8; source: root.mark; }
+        }
+    }
+    // the small picture of a category without a deck, upright in the middle
+    if !Test.faces && root.item.has-art && root.kind == "category" && Decks.find(root.item.id, Decks.revision) == 0 : Rectangle {
+        x: 160 * Lco.px; y: 64.5 * Lco.px; width: 100 * Lco.px; height: 145 * Lco.px; background: #00000066;
+        Image { x: 1 * Lco.px; y: 1 * Lco.px; width: parent.width - 2 * Lco.px; height: parent.height - 2 * Lco.px; image-fit: cover; source: root.item.art; }
+    }
+    // the System blade of Shaders (SCSKiller): orange while something needs it, a ring while it compiles, the number of games
+    if !Test.faces && root.item.id == "page:shaders" && Shaders.blade-alert : Rectangle {
+        background: @linear-gradient(135deg, #ff8a1ccc 0%, #d4540acc 100%);
+        if Shaders.blade-count > 0 : Text { x: root.width - 16 * Lco.px - self.width; y: 8 * Lco.px; text: Shaders.blade-count; color: #fff3e0; font-family: Tokens.font; font-weight: 800; font-size: 40 * Lco.px; }
+    }
+    if !Test.faces && root.item.id == "page:shaders" && Shaders.blade-progress >= 0 : Rectangle {
+        property <float> p: Math.min(Shaders.blade-progress, 0.9999);
+        property <float> a: 2 * 3.14159265 * self.p;
+        x: root.width - 76 * Lco.px; y: 14 * Lco.px; width: 60 * Lco.px; height: 60 * Lco.px;
+        Rectangle { border-radius: self.width / 2; border-width: 5 * Lco.px; border-color: #ffffff40; }
+        Path {
+            width: 100%; height: 100%; viewbox-width: 60; viewbox-height: 60;
+            stroke: #ffffff; stroke-width: 5px; stroke-line-cap: round;
+            commands: "M 30 2.5 A 27.5 27.5 0 " + (parent.p > 0.5 ? "1" : "0") + " 1 " + (30 + 27.5 * Math.sin(parent.a * 1rad)) + " " + (30 - 27.5 * Math.cos(parent.a * 1rad));
+        }
+    }
+    // it leads to rows of its own
+    if !Test.faces && (root.kind == "category" || root.kind == "source" || root.kind == "group") : Image { x: 380.7 * Lco.px; y: 5.7 * Lco.px; width: 33 * Lco.px; height: 33 * Lco.px; image-fit: fill; source: @image-url("../assets/icons/corner-mark.svg"); }
+    // the last game's tile at the lower right corner
+    if !Test.faces && root.kind == "last" && root.item.has-game && !root.art : Image { x: 347.2 * Lco.px; y: 246.9 * Lco.px; width: 64 * Lco.px; height: 64 * Lco.px; image-fit: cover; source: root.item.game.tile; }
+    if !Test.faces && root.kind == "last" && root.art : Image { x: 347.2 * Lco.px; y: 246.9 * Lco.px; width: 64 * Lco.px; height: 64 * Lco.px; image-fit: fill; source: @image-url("../assets/parts/tile-play.svg"); }
+    // the profile panel's four last games
+    if !Test.faces && root.kind == "profile" : Rectangle {
+        for g[i] in [0, 1, 2, 3] : Image {
+            visible: i < Library.recent.length;
+            x: [16.7 * Lco.px, 77.5 * Lco.px, 138 * Lco.px, 198 * Lco.px][i]; y: 166.9 * Lco.px; width: 54 * Lco.px; height: 54 * Lco.px; image-fit: cover; source: Library.recent[i].tile;
+        }
+    }
+}
+
+/// The words of a panel: kept as a picture of their own, because they are not drawn where they would be too small to read.
+export component PanelText inherits Rectangle {
+    in property <ChannelItem> item;
+    in property <bool> green: false;
+    property <string> kind: root.item.kind;
+    property <bool> drawn: root.kind == "tip" && root.green && !root.item.has-art;
+    property <bool> tip: root.kind == "tip" && !root.drawn;
+    /// a picture over the whole face: the words stand on black, not on green
+    property <bool> art: root.item.face == "cover" || root.item.face == "art";
+    property <string> first: root.item.title;
+    property <string> second: root.item.id == "page:shaders" && Shaders.blade-detail != "" ? Shaders.blade-detail : root.item.detail;
+    width: 420 * Lco.px;
+    height: 320 * Lco.px;
+    if root.kind != "profile" && root.kind != "tip" : TextLabel {
+        x: 19 * Lco.px; baseline: (root.kind == "last" && root.second == "" ? 274.9 : 276.9) * Lco.px;
+        color: root.kind == "last" ? #fafff8 : root.art ? #f7ffe6 : #eeffdc; shadow: #00000058; opacity: !root.item.enabled ? 0.45 : root.kind == "last" || root.art ? 0.935 : 0.98; embolden: 0; text: root.first; width: Math.min(self.text-width, (root.kind == "last" ? 320 : 384) * Lco.px);
+    }
+    if root.kind != "profile" && root.kind != "tip" && root.second != "" : TextSub { x: 17.65 * Lco.px; baseline: 303.6 * Lco.px; color: root.art ? white : #f0ffda; opacity: root.item.enabled ? (root.art ? 0.52 : 0.6) : 0.3; text: root.second; width: Math.min(self.text-width, 384 * Lco.px); }
+    // a text card; without a picture its words begin at the top and have seven lines in place of four
+    property <length> up: root.item.has-art ? 0px : 104 * Lco.px;
+    if root.tip : TextCardTitle { x: 15.4 * Lco.px; baseline: 153 * Lco.px - root.up; color: root.green ? #fbfff0 : #f3e8dc; shadow: #00000060; text: root.item.label; width: Math.min(self.text-width, 388 * Lco.px); }
+    if root.tip : TextCardBody { x: 15.2 * Lco.px; baseline: 188.1 * Lco.px - root.up; width: 389 * Lco.px; height: (root.item.has-art ? 4 : 7) * 30 * Lco.px + 1px; spacing: 0.025; embolden: 0; shadow: #00000060; text: root.item.detail;
+        // its first three lines are a little brighter and warmer
+        color: root.green ? #f3fae4 : root.item.has-art ? @linear-gradient(180deg, #f5dcc9 0%, #f5dbc9 37%, #f2d9cc 63%, #e8d6c9 87%) : @linear-gradient(180deg, #f5dcc9 0%, #f5dbc9 21%, #f2d9cc 36%, #e8d6c9 50%); }
+    if root.drawn : WelcomeText { width: 100%; height: 100%; item: root.item; }
+    if root.kind == "profile" : Rectangle {
+        TextPlayer { x: 16.7 * Lco.px; baseline: 50.9 * Lco.px; color: #fbffeb; shadow: #00000058; text: root.item.label; width: Math.min(self.text-width, 250 * Lco.px); }
+        TextHead { visible: Library.recent.length > 0; x: 16.4 * Lco.px; baseline: 158.8 * Lco.px; cap: 12.9 * Lco.px; spacing: 0.072; color: #daf6b4; shadow: #00000058; text: Lco.tr("Recently played"); width: Math.min(self.text-width, 240 * Lco.px); }
+        TextLabel { x: 16.4 * Lco.px; baseline: 276.9 * Lco.px; color: #eeffdc; shadow: #00000058; opacity: 0.98; embolden: 0; text: Profile.games-line; width: Math.min(self.text-width, 250 * Lco.px); }
+        TextSub { x: 16 * Lco.px; baseline: 303.6 * Lco.px; color: #f0ffda; opacity: 0.6; text: Profile.last-line; width: Math.min(self.text-width, 250 * Lco.px); }
+    }
+}
+
+/// How visible the profile's fact is while the block turns it (the profile block writes it, the panel row reads it). Which fact
+/// is in turn is the host's: `Profile.fact`, `Profile.fact-several` and `Profile.fact-next()`.
+export global ProfileFacts {
+    in-out property <float> strength: 1;
+}

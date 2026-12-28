@@ -1,0 +1,246 @@
+// The profile page: slate 0 has the header box and five rows, slate 1 the games that were played last,
+// each with a bar of its time, slate 2 the favourites as tiles, and then one slate for each of those games. The figure stands at the right.
+import { Avatar, Profile, Game, Library, Nav, Lco, Input } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Figure } from "@lco/figure.slint";
+import { Slate } from "../components/slate.slint";
+import { RowList } from "../components/list.slint";
+import { ValueBar } from "../components/value-bar.slint";
+import { TextHead, TextPlayer, TextRow, TextBarLabel, TextSlateBody } from "../components/text.slint";
+import { Counter } from "../components/counter.slint";
+import { Doors } from "../components/doors.slint";
+import { FactSign } from "../components/profile-block.slint";
+import { Bubble } from "../components/bubble.slint";
+import { Footing } from "../components/stand.slint";
+import { Faces, Look, Test } from "../components/look.slint";
+import { PageSlates } from "../screens/library.slint";
+
+/// The header of slate 0: name, picture and the first three facts.
+component Header inherits Rectangle {
+    x: 120.3 * Lco.px; y: 123 * Lco.px; width: 412.7 * Lco.px; height: 126 * Lco.px;
+    Rectangle { x: 0px; y: 0px; height: 32 * Lco.px; border-top-left-radius: 6 * Lco.px; border-top-right-radius: 6 * Lco.px; background: #00000080; }
+    Rectangle { x: 0px; y: 32 * Lco.px; height: 94 * Lco.px; border-bottom-left-radius: 6 * Lco.px; border-bottom-right-radius: 6 * Lco.px; background: #0000003b; }
+    Rectangle { x: 5 * Lco.px; y: 125.4 * Lco.px; width: parent.width - 10 * Lco.px; height: 1 * Lco.px; background: #ffffff10; }
+    TextPlayer { x: 9.4 * Lco.px; baseline: 23.9 * Lco.px; cap: 18.2 * Lco.px; color: #eaeef2; text: Profile.name == "" ? Lco.tr("Your profile") : Profile.name; width: Math.min(self.text-width, 390 * Lco.px); }
+    Rectangle {
+        x: 10.7 * Lco.px; y: 44 * Lco.px; width: 69.7 * Lco.px; height: 70 * Lco.px; background: #0b1013;
+        Rectangle {
+            x: 1.9 * Lco.px; y: 2 * Lco.px; width: 66 * Lco.px; height: 66 * Lco.px; clip: true; background: #2b3642;
+            if Profile.has-picture : Image { width: 100%; height: 100%; image-fit: cover; source: Profile.picture; }
+            if !Profile.has-picture : TextPlayer { x: (parent.width - self.width) / 2; baseline: 43 * Lco.px; text: Profile.initial; cast: false; }
+        }
+    }
+    for f[k] in Profile.facts : Rectangle {
+        x: 0px; y: 0px; visible: k < 3;
+        if k < 3 : Rectangle {
+            property <length> base: k == 0 ? 59.5 * Lco.px : k == 1 ? 85.9 * Lco.px : 111.5 * Lco.px;
+            value := TextRow { x: 380.6 * Lco.px - self.width; baseline: parent.base - (k == 0 ? 1 : k == 1 ? 1.2 : 0) * Lco.px; cap: 16.5 * Lco.px; spacing: -0.02; color: #f2f7fb; shadow: #00000059; text: f.text == "" ? "\u{2014}" : f.text; width: Math.min(self.text-width, 220 * Lco.px); }
+            TextRow { x: 90.4 * Lco.px; baseline: parent.base; cap: 16.5 * Lco.px; spacing: 0.03; color: #f2f7fb; shadow: #00000059; text: f.label; width: Math.min(self.text-width, value.x - self.x - 8 * Lco.px); }
+            if k == 1 : FactSign { key: f.key; opacity: 0.8; x: 398.2 * Lco.px - self.width / 2; y: 78.2 * Lco.px - self.height / 2; width: 21.2 * Lco.px; height: 21.2 * Lco.px; }
+        }
+    }
+}
+
+/// Two lines with a bar each.
+component TwoBars inherits Rectangle {
+    in property <string> label-a; in property <float> value-a; in property <string> text-a;
+    in property <string> label-b; in property <float> value-b; in property <string> text-b;
+    /// its slate stands in front: its words are brighter than further back
+    in property <bool> front;
+    property <color> ink: root.front ? #eaf2f7 : #d6e0e6;
+    x: 0px; y: 0px; width: 1280 * Lco.px; height: 260 * Lco.px;
+    TextBarLabel { x: 206.4 * Lco.px; baseline: 190.2 * Lco.px; cap: 13.2 * Lco.px; spacing: 0.014; color: root.ink; text: root.label-a; width: Math.min(self.text-width, 140 * Lco.px); }
+    ValueBar { x: 351.6 * Lco.px; y: 172.6 * Lco.px; width: 185.8 * Lco.px; height: 22.4 * Lco.px; value: root.value-a; text: root.text-a; }
+    TextBarLabel { x: 206.4 * Lco.px; baseline: 221.2 * Lco.px; cap: 13.2 * Lco.px; spacing: 0.014; color: root.ink; text: root.label-b; width: Math.min(self.text-width, 140 * Lco.px); }
+    ValueBar { x: 351.6 * Lco.px; y: 203.7 * Lco.px; width: 185.8 * Lco.px; height: 22.4 * Lco.px; value: root.value-b; text: root.text-b; }
+}
+
+/// A game on a slate: its tile and two bars.
+component GameBars inherits Rectangle {
+    in property <Game> game;
+    in property <bool> front;
+    x: 0px; y: 0px; width: 1280 * Lco.px; height: 260 * Lco.px;
+    Rectangle { x: 126.7 * Lco.px; y: 174 * Lco.px; width: 64 * Lco.px; height: 64 * Lco.px; background: #1b262e; clip: true; Image { width: 100%; height: 100%; image-fit: cover; source: root.game.tile; } }
+    TwoBars {
+        front: root.front;
+        label-a: Lco.tr("Playing time"); value-a: root.game.playtime-part; text-a: root.game.playtime-s > 0 ? root.game.playtime-text : "\u{2014}";
+        label-b: Lco.tr("Of all your time"); value-b: root.game.playtime-share; text-b: root.game.playtime-share-text;
+    }
+}
+
+component GameTitle inherits TextHead { x: 126.2 * Lco.px; baseline: 157.5 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.031; shadow: #00000059; width: Math.min(self.text-width, 405 * Lco.px); }
+
+/// Slate 1: how much of the library is installed, how much of all time was this week, and the games that were played last, each with a bar of its time.
+component Recent inherits Rectangle {
+    in property <bool> front;
+    x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+    GameTitle { text: Lco.tr("Recent games"); }
+    Image { x: 125.5 * Lco.px; y: 174.5 * Lco.px; width: 68 * Lco.px; height: 68 * Lco.px; image-fit: fill; source: @image-url("../assets/icons/flat/recent.svg"); colorize: #0c1216; opacity: 0.55; }
+    Image { x: 127 * Lco.px; y: 173 * Lco.px; width: 68 * Lco.px; height: 68 * Lco.px; image-fit: fill; source: @image-url("../assets/icons/flat/recent.svg"); colorize: #d3d9dd; }
+    TwoBars {
+        front: root.front;
+        label-a: Lco.tr("Installed"); value-a: Profile.bars[0].progress; text-a: Profile.bars[0].text;
+        label-b: Lco.tr("This week"); value-b: Profile.bars[1].progress; text-b: Profile.bars[1].text;
+    }
+    for g[k] in Library.recent : Rectangle {
+        x: 0px; y: k * 62 * Lco.px; visible: k < 5; width: parent.width; height: 330 * Lco.px;
+        if k < 5 : Rectangle {
+            Rectangle { x: 131.5 * Lco.px; y: 267 * Lco.px; width: 45.3 * Lco.px; height: 45.3 * Lco.px; background: #1b262e; clip: true; Image { width: 100%; height: 100%; image-fit: cover; source: g.tile; } }
+            TextBarLabel { x: 206.4 * Lco.px; baseline: 281.6 * Lco.px; cap: 13.2 * Lco.px; spacing: 0.014; color: root.front ? #eaf2f7 : #d6e0e6; text: g.name; width: Math.min(self.text-width, 331 * Lco.px); }
+            TextBarLabel { x: 206.4 * Lco.px; baseline: 307 * Lco.px; cap: 12 * Lco.px; color: Look.value; text: g.last-played-text; width: Math.min(self.text-width, 138 * Lco.px); }
+            ValueBar { x: 351.6 * Lco.px; y: 289.6 * Lco.px; width: 185.8 * Lco.px; height: 22.4 * Lco.px; value: g.playtime-part; text: g.playtime-s > 0 ? g.playtime-text : "\u{2014}"; }
+        }
+    }
+    if Library.recent.length == 0 : TextSlateBody { x: 127 * Lco.px; baseline: 341.2 * Lco.px; cap: 13.5 * Lco.px; pitch: 24 * Lco.px; text: Lco.tr("The games you play appear here, with the time you spent in them."); width: 390 * Lco.px; }
+}
+
+/// Slate 2: the favourites, twelve tiles at a time; the chosen one's tile and bars above them, its name below while the slate is in front.
+component Favourites inherits Rectangle {
+    in property <bool> active;
+    in property <float> bar-strength: 1;
+    in-out property <int> current: 0;
+    property <int> top: 0;
+    property <int> count: Library.favourites.length;
+    callback chosen();
+    public function land() { root.current = Math.max(0, Math.min(root.count - 1, root.current)); if (Math.floor(root.current / 4) < root.top) { root.top = Math.floor(root.current / 4); } if (Math.floor(root.current / 4) > root.top + 2) { root.top = Math.floor(root.current / 4) - 2; } }
+    /// true when another tile is chosen now
+    public function move(dx: int, dy: int) -> bool {
+        let next = root.current + dx + 4 * dy;
+        if (dx != 0 && (next < 0 || next >= root.count || Math.floor(next / 4) != Math.floor(root.current / 4))) { return false; }
+        let to = dy > 0 && next >= root.count && Math.floor(root.current / 4) < Math.floor((root.count - 1) / 4) ? root.count - 1 : next;
+        if (to < 0 || to >= root.count) { return false; }
+        root.current = to; root.land(); return true;
+    }
+    x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+    changed count => { root.land(); }
+    GameTitle { text: Lco.tr("Favourites"); }
+    if root.count > 0 : GameBars { game: Library.favourites[root.current]; front: root.active; }
+    if root.count > 0 : Rectangle {
+        visible: root.active;
+        x: (122 + 100 * Math.mod(root.current, 4)) * Lco.px; y: (257.5 + 100 * (Math.floor(root.current / 4) - root.top)) * Lco.px; width: 91 * Lco.px; height: 89 * Lco.px;
+        border-radius: 3 * Lco.px; background: Faces.bar; opacity: root.bar-strength;
+    }
+    for k in Math.min(12, Math.max(0, root.count - 4 * root.top)) : Rectangle {
+        property <int> i: 4 * root.top + k;
+        x: (145 + 100 * Math.mod(k, 4)) * Lco.px; y: (279 + 100 * Math.floor(k / 4)) * Lco.px; width: 45.3 * Lco.px; height: 47 * Lco.px; background: #1b262e; clip: true;
+        Image { width: 100%; height: 100%; image-fit: cover; source: Library.favourites[parent.i].tile; }
+        TouchArea { clicked => { if (root.current == parent.i) { root.chosen(); } else { root.current = parent.i; root.land(); } } }
+    }
+    if root.count > 0 : TextSlateBody { visible: root.active; x: 131.5 * Lco.px; baseline: 562 * Lco.px; text: Library.favourites[root.current].name; width: Math.min(self.text-width, 330 * Lco.px); wrap: no-wrap; pitch: 0px; }
+    if root.count > 12 : TextSlateBody { visible: root.active; x: 532 * Lco.px - self.width; baseline: 562 * Lco.px; color: Look.counter-in; text: (root.current + 1) + " " + Lco.tr("of") + " " + root.count; wrap: no-wrap; pitch: 0px; width: self.text-width; }
+    if root.count == 0 : TextSlateBody { x: 127 * Lco.px; baseline: 340.7 * Lco.px; cap: 13.5 * Lco.px; pitch: 24 * Lco.px; text: Lco.tr("Press Start on a game and make it a favourite. It stands here from then on."); width: 390 * Lco.px; }
+}
+
+/// The slates after those: one game each.
+component OneGame inherits Rectangle {
+    in property <Game> game;
+    in property <bool> front;
+    x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+    GameTitle { text: root.game.name; }
+    GameBars { game: root.game; front: root.front; }
+    property <[{a: string, b: string}]> lines: [{ a: Lco.tr("Last played"), b: root.game.last-played-text }, { a: Lco.tr("Source"), b: root.game.runner-label }, { a: Lco.tr("Platform"), b: root.game.platform }, { a: Lco.tr("Installed"), b: root.game.installed ? Lco.tr("Yes") : Lco.tr("No") }];
+    for l[k] in root.lines : Rectangle {
+        x: 0px; y: (279 + 45 * k) * Lco.px; width: 1280 * Lco.px; height: 45 * Lco.px;
+        v := TextRow { x: 529 * Lco.px - self.width; baseline: 29 * Lco.px; spacing: 0; color: Look.value; shadow: #00000059; text: l.b == "" ? "\u{2014}" : l.b; width: Math.min(self.text-width, 260 * Lco.px); }
+        TextRow { x: 131.5 * Lco.px; baseline: 29 * Lco.px; shadow: #00000059; text: l.a; width: Math.min(self.text-width, v.x - self.x - 12 * Lco.px); }
+        Rectangle { x: 124.2 * Lco.px; y: 44 * Lco.px; width: 404.8 * Lco.px; height: 1.3 * Lco.px; background: #ffffff20; }
+    }
+}
+
+export component Screen inherits Page {
+    route: "home";
+    page: "profile";
+    zone: slates.current == 2 && Library.favourites.length > 0 ? "tiles" : "rows";
+    own-shoulder: true;
+    own-search: true;
+    /// one slate for each game that was played last, eight at most
+    property <int> games: Math.min(8, Library.recent.length);
+    property <bool> placed: false;
+    doors := Doors { leaving: root.leaving; }
+    slates := PageSlates { count: 3 + root.games; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; leaving: root.leaving; turned(i) => { Nav.remember("profile/slate", i); } }
+    for g in root.games : Slate {
+        property <int> i: root.games - 1 - g;
+        index: 3 + self.i; n: slates.n-of(self.index); strength: slates.strength-of(self.index); dim: slates.dim-of(slates.n-of(self.index)); shown: slates.shown(self.index) && slates.n-of(self.index) < 4.5;
+        door: slates.current == self.index ? doors.door : 0deg;
+        wanted => { slates.go(self.index); }
+        if self.shown : OneGame { game: Library.recent[parent.i]; front: slates.current == parent.index; }
+    }
+    Slate {
+        index: 2; n: slates.n-of(2); strength: slates.strength-of(2); dim: slates.dim-of(slates.n-of(2)); shown: slates.shown(2); door: slates.current == 2 ? doors.door : 0deg;
+        wanted => { slates.go(2); }
+        favourites := Favourites { active: slates.current == 2; bar-strength: doors.bar; chosen => { root.act(); } }
+    }
+    Slate {
+        index: 1; n: slates.n-of(1); strength: slates.strength-of(1); dim: slates.dim-of(slates.n-of(1)); shown: slates.shown(1); door: slates.current == 1 ? doors.door : 0deg;
+        wanted => { slates.go(1); }
+        Recent { front: slates.current == 1; }
+    }
+    Slate {
+        n: slates.n-of(0); strength: slates.strength-of(0); dim: slates.dim-of(slates.n-of(0)); shown: slates.shown(0); door: slates.current == 0 ? doors.door : 0deg;
+        wanted => { slates.go(0); }
+        Header { }
+        rows := RowList {
+            active: slates.current == 0; count: 3; bar-strength: doors.bar; down: Input.down == "a";
+            row-of(i) => { return { text: Profile.rows[i].label, value: Profile.rows[i].hint, off: !Profile.rows[i].enabled }; }
+            bar-x: 120.3 * Lco.px; bar-w: 412.8 * Lco.px; first-y: 262.2 * Lco.px; ink-x: 135.5 * Lco.px; ink: #a1acb3; ink-top: #a1acb3;
+            moved(i) => { Lco.sound("list-click"); Nav.remember("profile/row", i); }
+            chosen => { root.act(); }
+        }
+    }
+    // the figure takes notice when the slate changes (display only; the host decides what it does with it)
+    property <int> slate: slates.current;
+    changed slate => { Avatar.notice("profile", "focus"); }
+    // and looks toward what the cursor is on: the row of the first slate, or the slate itself, which stands to its left. x and y are in
+    // figure heights from its soles; only on a change, the host does the rest
+    property <bool> aims: root.placed && !root.leaving && Look.figures && !Test.faces;
+    property <float> aim-x: ((slates.current == 0 ? 330 : 400) - 979.5) / 401;
+    property <float> aim-y: (612 - (slates.current == 0 ? 262.2 + rows.current * 45 : 330)) / 401;
+    changed aims => { Avatar.gaze("profile", self.aim-x, self.aim-y, self.aims); }
+    changed aim-x => { if (self.aims) { Avatar.gaze("profile", self.aim-x, self.aim-y, true); } }
+    changed aim-y => { if (self.aims) { Avatar.gaze("profile", self.aim-x, self.aim-y, true); } }
+    // the figure stands on the stage, in front of the slates, while they move behind it
+    if Look.figures && !Test.faces : Figure {
+        place: "profile"; center-x: 979.5 * Lco.px; feet-y: Footing.feet(612 * Lco.px, 401 * Lco.px); body: Footing.body(401 * Lco.px); outline: #061a22;
+        opacity: root.leaving ? 1 - doors.out-at(3, 24) : doors.how == "none" ? 1 : Math.max(doors.still(3, 24), doors.in-at(55, 74));
+        visible: self.opacity > 0;
+    }
+    // what it says comes with it, as large as it is (it does not grow here), and is gone as soon as the page goes
+    if Look.figures && !Test.faces && !root.leaving : Bubble { text: Profile.says; tail-x: 906.5 * Lco.px; tail-y: 293 * Lco.px; strength: doors.how == "none" ? 1 : Math.max(doors.still(3, 24), doors.in-at(55, 74)); }
+    Counter { at: Math.round(slates.position); count: slates.count; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : Math.max(doors.still(0, 1), doors.in-at(68, 70)); }
+    focused => {
+        Avatar.notice("profile", "arrive");
+        slates.begin();
+        if (root.placed) { return; }
+        root.placed = true;
+        if (doors.how == "pop" || doors.how == "none") { slates.jump(Nav.recall("profile/slate")); rows.jump(Nav.recall("profile/row")); favourites.current = Nav.recall("profile/tile"); favourites.land(); }
+        else {
+            Nav.remember("profile/slate", 0); Nav.remember("profile/row", 0); Nav.remember("profile/tile", 0);
+            // there is nothing to go on with: the next row
+            if (!Profile.rows[0].enabled) { rows.jump(1); }
+        }
+    }
+    function act() {
+        if (doors.deaf) { return; }
+        doors.finish(); slates.deal();
+        if (slates.current == 0) {
+            if (rows.current == 0) { Profile.activate("continue"); }
+            else if (rows.current == 1) { Nav.go("settings", "profile"); }
+            else { Nav.open-page("figures"); }
+        } else if (slates.current == 1) { Nav.go("library", ""); }
+        else if (slates.current == 2) { if (Library.favourites.length > 0) { Nav.remember("profile/tile", favourites.current); Nav.go("game", Library.favourites[favourites.current].key); } }
+        else { Nav.go("game", Library.recent[slates.current - 3].key); }
+    }
+    function tile(dx: int, dy: int) -> bool { if (slates.current != 2 || !favourites.move(dx, dy)) { return false; } Lco.sound("list-click"); return true; }
+    left => { if (!root.tile(-1, 0)) { slates.turn(-1); } }
+    right => { if (!root.tile(1, 0)) { slates.turn(1); } }
+    up => { if (slates.current == 0) { rows.step(-1, root.repeating); } else { root.tile(0, -1); } }
+    down => { if (slates.current == 0) { rows.step(1, root.repeating); } else { root.tile(0, 1); } }
+    wheel(d) => { if (slates.current == 0) { rows.step(d, true); } else if (slates.current == 2) { root.tile(0, d); } }
+    shoulder(d) => { slates.deal(); slates.go(slates.current + 5 * d); }
+    trigger(d) => { if (slates.current == 0) { rows.end(d > 0); } }
+    activate => { root.act(); }
+    options => {
+        if (slates.current == 2 && Library.favourites.length > 0) { Nav.open-layer("context-menu", Library.favourites[favourites.current].key); }
+        else if (slates.current > 2) { Nav.open-layer("context-menu", Library.recent[slates.current - 3].key); }
+    }
+}

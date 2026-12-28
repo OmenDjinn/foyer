@@ -1,0 +1,9 @@
+# written by hand: a comment, and keys not in Lutris's order
+system:
+  env:
+    B_SHAPE: two
+    A_SHAPE: one
+game:
+  working_dir: @FX@/bench
+  exe: @FX@/bench/shape-linux.sh
+  args: -x

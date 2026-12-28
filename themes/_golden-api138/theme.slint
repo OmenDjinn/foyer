@@ -1,0 +1,54 @@
+// Golden theme for the members theme API 1.38 added (`ModItem`, `ModList` and `Blanks.mod-item`: a game's mods as a list).
+// Like _golden-api137 it is not a design: the part below the marker is generated and reads every member added after 1.37.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { ModItem as T_ModItem, Blanks as G_Blanks, ModList as G_ModList } from "@lco/api.slint";
+component GoldenMembers138 inherits Rectangle {
+    property <T_ModItem> s-ModItem;
+    property <string> f0: s-ModItem.id;
+    property <string> f1: s-ModItem.name;
+    property <string> f2: s-ModItem.version;
+    property <string> f3: s-ModItem.detail;
+    property <bool> f4: s-ModItem.on;
+    property <bool> f5: s-ModItem.movable;
+    property <string> f6: s-ModItem.order-text;
+    property <string> f7: s-ModItem.note;
+    property <T_ModItem> p8: G_Blanks.mod-item;
+    property <string> p9: G_ModList.state;
+    property <string> p10: G_ModList.state-text;
+    property <string> p11: G_ModList.title;
+    property <string> p12: G_ModList.summary-line;
+    property <string> p13: G_ModList.notice;
+    property <[T_ModItem]> p14: G_ModList.items;
+    property <int> p15: G_ModList.cursor;
+    property <string> p16: G_ModList.position-text;
+    property <bool> p17: G_ModList.moving;
+    property <bool> p18: G_ModList.busy;
+    property <string> p19: G_ModList.busy-text;
+    property <float> p20: G_ModList.progress;
+    property <string> p21: G_ModList.act-text;
+    property <string> p22: G_ModList.move-text;
+    property <string> p23: G_ModList.more-text;
+    property <string> p24: G_ModList.add-text;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_ModList.refresh();
+        G_ModList.select(0);
+        G_ModList.act("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api138";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers138 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

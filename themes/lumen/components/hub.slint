@@ -1,0 +1,711 @@
+// The page of one game: its name or logo, Play, and below that what is known of it, in rows of cards. Home has it under the row, the route
+// "game" has it alone. The keys come through up(), down(), left(), right(), activate() and back(); each says whether it did something.
+import { Actions, Field, Game, Gallery, GamePage, Lco, Library, LogoEditor, LogoPlace, LogoPlaces, Motion, Nav, Online, Params, Scenery, Session, Video } from "@lco/api.slint";
+import { Stagger } from "@lco/motion.slint";
+import { Dissolve } from "stage.slint";
+import { Look } from "look.slint";
+import { Here } from "state.slint";
+import { T, Lines } from "type.slint";
+import { Icon } from "icon.slint";
+import { Bar, Busy, Chip, Pill, Round } from "parts.slint";
+import { Card, Fact, Head, News, Shot, Story } from "cards.slint";
+import { Reader } from "reader.slint";
+import { GameCover } from "cover.slint";
+import { Viewer } from "viewer.slint";
+
+/// What one game's face says. The page has two: the one that goes and the one that comes.
+struct Face { key: string, game: Game, logo: image, has-logo: bool, spot: LogoPlace }
+
+component Words inherits Rectangle {
+    in property <Face> face;
+    in property <bool> shown;
+    in property <float> pushed;
+    /// there is no picture to wait for
+    in property <bool> late;
+    property <bool> known: root.face.key != "" && GamePage.game-key == root.face.key;
+    // (measured) the old words are gone within two frames, the new ones come when the picture behind has begun to change. Nothing slides
+    x: 0px;
+    y: 0px;
+    opacity: root.shown ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: Motion.dur(root.shown ? 200 : 50); delay: root.shown && !root.late ? Motion.dur(120) : 0ms; easing: ease-out; }
+
+    // ---- the name: the logo stands on the line 640, words where there is none
+    if root.face.has-logo : Image {
+        // on its way up it is gone before it can reach the small name at the top left
+        property <length> top: self.y + 60 * self.s * Look.u - root.pushed * Look.u - Look.oy;
+        opacity: Math.max(Math.clamp((self.top / Look.u - 100) / 140, 0, 1), Math.clamp(1 - root.pushed / 100, 0, 1));
+        property <float> lw: Math.max(1, self.source.width - 120);
+        property <float> lh: Math.max(1, self.source.height - 120);
+        // the place from the logo editor (screens/logo.slint works it out the same way), else the usual place
+        property <bool> placed: root.face.spot.set && root.face.spot.pin == 0;
+        property <length> room: Look.oy + 850 * Look.u;
+        property <float> usual: Math.min(530 / self.lw, 150 / self.lh);
+        property <float> s: !self.placed ? self.usual : self.usual * Math.min(root.face.spot.size, Math.min(0.96 * root.width / (self.lw * self.usual * Look.u), 0.96 * self.room / (self.lh * self.usual * Look.u)));
+        property <length> sw: self.lw * self.s * Look.u;
+        property <length> sh: self.lh * self.s * Look.u;
+        x: (self.placed ? Math.clamp(root.face.spot.x * root.width - self.sw * root.face.spot.ax, 0px, root.width - self.sw) : Look.ox + 172 * Look.u) - 60 * self.s * Look.u;
+        y: (self.placed ? Math.clamp(root.face.spot.y * root.height - self.sh * root.face.spot.ay, 0px, self.room - self.sh) : Look.oy + (640 - self.lh * self.s) * Look.u) - 60 * self.s * Look.u;
+        width: (self.lw + 120) * self.s * Look.u;
+        height: (self.lh + 120) * self.s * Look.u;
+        source: root.face.logo;
+        image-fit: fill;
+    }
+    title := Lines { visible: false; width: 100px; text: "x"; size: 54; }
+    // two lines at most, standing on the same line as a logo. They wait a moment, so that a logo on its way is not preceded by plain words
+    if !root.face.has-logo && root.face.key != "" : Rectangle {
+        // on the way up everything here is gone before it can reach the small name at the top left. (its own element: what is animated and
+        // what follows the page do not go into one value)
+        opacity: Here.under-name(644 - named.height / Look.u - root.pushed);
+        named := Lines {
+            opacity: 0;
+            init => { self.opacity = 1; }
+            animate opacity { duration: Motion.dur(120); delay: 140ms; easing: ease-out; }
+            x: Look.ox + 172 * Look.u;
+            y: Look.oy + 644 * Look.u - self.height;
+            width: 900 * Look.u;
+            height: Math.min(self.preferred-height, 2 * title.preferred-height);
+            text: root.face.game.name;
+            size: 54;
+        }
+    }
+
+    // ---- what it is about, at most two lines, cut between lines and so never inside a word. It comes late: it fades in where it stands
+    probe := Lines { visible: false; width: 100px; text: "x"; size: 30; }
+    Rectangle {
+        opacity: Here.under-name(664 - root.pushed);
+        Rectangle {
+            x: Look.ox + 172 * Look.u;
+            y: Look.oy + 664 * Look.u;
+            width: 770 * Look.u;
+            height: 2 * probe.preferred-height;
+            clip: true;
+            opacity: root.known && GamePage.about != "" ? 1 : 0;
+            animate opacity { duration: Motion.dur(200); easing: ease-out; }
+            // three dots where it goes on
+            Lines { x: 0px; y: 0px; width: parent.width; height: parent.height + 4 * Look.u; overflow: elide; text: root.known ? GamePage.about : ""; size: 30; color: Look.ink-2; }
+        }
+        T {
+            x: Look.ox + 172 * Look.u;
+            // under the two lines above: with larger text they reach further down
+            y: Look.oy + Math.max(778 * Look.u, 682 * Look.u + 2 * probe.preferred-height);
+            width: 1100 * Look.u;
+            height: 36 * Look.u;
+            opacity: root.known ? 1 : 0;
+            animate opacity { duration: Motion.dur(200); easing: ease-out; }
+            text: root.known ? GamePage.line : "";
+            size: 24;
+            color: Look.ink-2;
+        }
+    }
+
+    // ---- the column at the right: its cover, how long and when it was played
+    // (a soft shade under the words: the picture may be light there)
+    if root.face.game.playtime-text != "" || root.face.game.last-played-text != "" : Image {
+        x: Look.ox + 1150 * Look.u;
+        y: Look.oy + 712 * Look.u;
+        width: 850 * Look.u;
+        height: 352 * Look.u;
+        source: @image-url("../assets/art/mote.png");
+        colorize: Look.night;
+        image-fit: fill;
+        opacity: 0.6;
+    }
+    Rectangle {
+        x: Look.ox + 1452 * Look.u;
+        y: Look.oy + 508 * Look.u;
+        width: 296 * Look.u;
+        height: self.width;
+        border-radius: Look.corner * Look.u;
+        clip: true;
+        visible: root.face.game.has-cover;
+        // (it goes while the small window comes)
+        opacity: root.small ? 0 : 1;
+        animate opacity { duration: root.small ? Motion.dur(350) : 0ms; easing: ease-in-out; }
+        Image {
+            property <float> cw: self.source.width;
+            property <float> ch: self.source.height;
+            width: 100%; height: 100%; source: root.face.game.cover; image-fit: fill;
+            source-clip-x: 0; source-clip-width: self.cw; source-clip-height: Math.min(self.cw, self.ch); source-clip-y: Math.max(0, (self.ch - self.cw) / 5);
+        }
+        if Look.contrast : Rectangle { border-radius: Look.corner * Look.u; border-width: Look.edge-w; border-color: Look.edge; }
+    }
+    // the trailer, where the settings want it in a small window: in the place of the cover, on the same two lines
+    property <bool> small: root.shown && root.face.key != "" && Params.text("trailer") == "window" && Video.active && Video.slot != "attract" && Video.game-key == root.face.key;
+    if root.small : Rectangle {
+        x: Look.ox + 1452 * Look.u;
+        y: Look.oy + 588 * Look.u;
+        width: 384 * Look.u;
+        height: 216 * Look.u;
+        border-radius: Look.corner * Look.u;
+        clip: true;
+        background: Look.night;
+        opacity: 0;
+        init => { self.opacity = 1; }
+        animate opacity { duration: Motion.dur(350); easing: ease-in-out; }
+        Image { width: 100%; height: 100%; source: Video.frame; image-fit: cover; }
+        if Look.contrast : Rectangle { border-radius: Look.corner * Look.u; border-width: Look.edge-w; border-color: Look.edge; }
+    }
+    // (wider than the cover: "Last played 26 September 2026" stays on one line)
+    VerticalLayout {
+        x: Look.ox + 1452 * Look.u;
+        y: Look.oy + 826 * Look.u;
+        width: 380 * Look.u;
+        height: self.preferred-height;
+        spacing: 10 * Look.u;
+        if root.face.game.playtime-text != "" : HorizontalLayout { spacing: 12 * Look.u; VerticalLayout { alignment: start; padding-top: 3 * Look.u; Icon { name: "clock"; size: 26; ink: Look.ink-2; } } T { text: root.face.game.playtime-text; size: 24; color: Look.ink-2; height: 32 * Look.u; horizontal-stretch: 1; } }
+        if root.face.game.last-played-text != "" : HorizontalLayout { spacing: 12 * Look.u; VerticalLayout { alignment: start; padding-top: 3 * Look.u; Icon { name: "calendar"; size: 26; ink: Look.ink-2; } } Lines { text: root.face.game.last-played-text; size: 24; color: Look.ink-2; horizontal-stretch: 1; } }
+    }
+}
+
+export component Hub inherits Rectangle {
+    in property <string> key;
+    in property <Game> game;
+    /// the cursor has come to rest on this game: false takes the words away while the row runs
+    in property <bool> rest: true;
+    /// the keys are here
+    in property <bool> keys: false;
+    /// the direction is held (the reader is quiet at its end then)
+    in property <bool> held: false;
+    /// a page of its own, with no row above it: the name stands small at the top left
+    in property <bool> alone: false;
+    /// the logo of the game, with the edge of 60 the app puts round it
+    in property <image> logo: Scenery.logo;
+    in property <bool> has-logo: Scenery.has-logo && Scenery.key == "game:" + root.key;
+    /// how far up the page is at this moment (the caller animates it)
+    in property <float> pushed: 0;
+    /// where it wants to be while the keys are here: lifted, and from the first cards on the section in front with its name at 214
+    out property <float> want: root.line == 0 ? Here.lift : (root.line <= 2 ? root.y1 : root.line == 3 ? root.y2 : root.line == 4 ? root.y3 : root.y4) - 214;
+    /// 0 Play, 1 the large cards, 2 the facts, 3 news, 4 pictures, 5 about
+    in-out property <int> line: 0;
+    /// something lies over the page: a text or a picture
+    out property <bool> over: root.reads != "" || root.shows >= 0;
+    /// the word for the prompts then: "next" when left and right lead to another one
+    out property <string> lies: (root.shows >= 0 && root.n3 > 1) || (root.reads == "news" && root.n2 > 1) ? "next" : "over";
+
+    property <int> c0: 0;
+    property <int> c1: 0;
+    property <int> c2: 0;
+    property <int> c3: 0;
+    property <int> c4: 0;
+    property <float> o1: 0;
+    property <float> o2: 0;
+    property <float> o3: 0;
+    property <float> o4: 0;
+    animate o1, o2, o3, o4 { duration: Motion.dur(280); easing: cubic-bezier(0.22, 0.8, 0.24, 1); }
+
+    // where the user has put this game's logo in the logo editor. Asked again when the editor shuts and when the app says something changed
+    property <LogoPlace> spot: LogoPlaces.place-of(!LogoEditor.open && Scenery.logo-place.x > -99 && Lco.revision >= 0 ? root.key : "");
+
+    // ---- the two faces. The next one comes only when its game's picture and logo are known (or soon after): until then neither is seen
+    property <Face> head-a;
+    property <Face> head-b;
+    property <bool> second: false;
+    property <Face> front: root.second ? root.head-b : root.head-a;
+    property <string> seen: root.front.key;
+    property <Game> face: root.front.game;
+    // the picture and the logo behind belong to the game that is wanted
+    property <bool> ready: root.alone || Scenery.key == "game:" + root.key;
+    property <bool> waiting: false;
+    // the row has run past: the face that was in front does not come back for a moment before the new one
+    property <bool> gone: false;
+    /// one game's words have gone and the next one's are not there yet: Play and the cards go and come with them
+    property <bool> between: root.waiting || root.gone;
+    property <bool> late: false;
+    swap := Timer { interval: 260ms; running: false; triggered => { self.running = false; root.late = true; root.change(); } }
+    // Play's word: the host's once it has looked, before that the same word from what the row already knows. It is held while Play fades
+    // out on a step to something that is no game
+    property <string> word: root.known && root.picked && GamePage.play-label != "" ? GamePage.play-label : root.face.running ? Lco.tr("Back to the game") : root.face.last-played-text != "" ? Lco.tr("Continue") : Lco.tr("Play");
+    property <string> held-word;
+    changed word => { if (root.seen != "") { root.held-word = root.word; } }
+    function now-face() -> Face { return { key: root.key, game: root.game, logo: root.logo, has-logo: root.has-logo, spot: root.spot }; }
+    function put() { root.late = false; root.change(); }
+    function change() {
+        swap.running = false;
+        root.waiting = false;
+        root.gone = false;
+        if (root.front.key == root.key) {
+            if (root.second) { root.head-b = root.now-face(); } else { root.head-a = root.now-face(); }
+        } else {
+            if (root.second) { root.head-a = root.now-face(); } else { root.head-b = root.now-face(); }
+            root.second = !root.second;
+        }
+    }
+    function want-face() {
+        if (!root.rest) { swap.running = false; root.waiting = false; root.gone = true; }
+        else if (root.ready || root.key == "" || root.front.key == root.key) { root.put(); }
+        else { root.waiting = true; swap.start(); swap.restart(); }
+    }
+    function refresh() { if (root.rest && root.front.key == root.key) { root.put(); } }
+    changed rest => { root.want-face(); }
+    changed ready => { if (root.ready && root.rest) { root.put(); } }
+    changed has-logo => { root.refresh(); }
+    changed logo => { root.refresh(); }
+    changed game => { root.refresh(); }
+    changed spot => { root.refresh(); }
+
+    // ---- what there is to show
+    property <bool> known: root.seen != "" && GamePage.game-key == root.seen;
+    property <bool> mine: root.known && Online.game-key == root.seen;
+    // the cards are drawn for what the app last looked up: they fade out as they are when the row moves on
+    property <bool> drawn: GamePage.game-key != "";
+    property <bool> pg: root.drawn && GamePage.beat-main > 0;
+    property <bool> md: root.drawn && (GamePage.mods-button || GamePage.mods-state != "none");
+    property <bool> nw: root.drawn && Online.game-key == GamePage.game-key && Online.news.length > 0;
+    property <bool> pc: root.drawn && Online.game-key == GamePage.game-key && Library.selected.game.key == GamePage.game-key && Library.selected.shots.length > 0;
+    property <bool> ak: root.drawn && Online.available && !Online.allowed;
+    // their places in the first row: resume, progress, mods, news, pictures, the offer to look online
+    property <int> im: 1 + (root.pg ? 1 : 0);
+    property <int> inw: root.im + (root.md ? 1 : 0);
+    property <int> ipc: root.inw + (root.nw ? 1 : 0);
+    property <int> iak: root.ipc + (root.pc ? 1 : 0);
+    property <int> n1: root.seen == "" ? 0 : !root.known ? 1 : root.iak + (root.ak ? 1 : 0);
+    property <int> gn: root.known ? GamePage.glance.length : 0;
+    property <int> n2: root.mine ? Online.news.length : 0;
+    property <int> n3: root.mine && Library.selected.game.key == root.seen ? Library.selected.shots.length : 0;
+    property <bool> has5: root.known && (GamePage.about != "" || GamePage.details.length > 0);
+    // where the rows begin: the first one looks in below Play
+    property <float> y1: 932;
+    property <float> y2: root.y1 + (root.gn > 0 ? 696 : root.n1 > 0 ? 454 : 0);
+    property <float> y3: root.y2 + (root.n2 > 0 ? 408 : 0);
+    property <float> y4: root.y3 + (root.n3 > 0 ? 408 : 0);
+    animate y2, y3, y4 { duration: Motion.dur(300); easing: ease-out; }
+    // at rest the first row only looks in, and each card says what it is. The lift brings what stands in the upper half of a card, the way on
+    // down the rest of it. A row's name is read only once the row has slid well up: before that it would sit cramped under Play
+    property <float> deep: Math.max(0, root.pushed - Here.lift);
+    property <float> half: Math.clamp(root.pushed / Here.lift, 0, 1);
+    property <float> told: Math.clamp(root.deep / 300, 0, 1);
+    property <float> heads: Math.clamp((root.deep - 100) / 300, 0, 1);
+    // what is above the row in front has gone: the small name stands there
+    property <float> a0: root.line > 0 ? 0 : 1;
+    property <float> a1: root.line > 2 ? 0 : 1;
+    property <float> a2: root.line > 3 ? 0 : 1;
+    property <float> a3: root.line > 4 ? 0 : 1;
+    animate a0, a1, a2, a3 { duration: Motion.dur(240); easing: ease-out; }
+    // the cards come in one after the other, once, as the page is entered
+    rise := Stagger { each: 260ms; gap: 50ms; count: 8; scale: Motion.scale; }
+    property <bool> entered: false;
+    changed line => {
+        // back at Play the rows look in from below again, from their beginning
+        if (root.line == 0) { root.entered = false; root.c1 = 0; root.c2 = 0; root.c3 = 0; root.c4 = 0; root.o1 = 0; root.o2 = 0; root.o3 = 0; root.o4 = 0; }
+        else if (!root.entered) { root.entered = true; rise.restart(); }
+    }
+    pure function lift(i: int) -> float { return 18 * (1 - rise.at(i)); }
+
+    // The menu of another game, opened from the guide, borrows the chosen game until it closes: the cursor waits where it was
+    property <bool> lent: Nav.layer != "none" && Library.selected.game.key != (root.alone ? Nav.params : root.key);
+    // another game: from the start
+    property <string> begun;
+    init => { root.begun = root.key; root.want-face(); root.held-word = root.word; root.tell-tale(); }
+    function begin() {
+        if ((root.alone && root.lent) || root.begun == root.key) { return; }
+        root.begun = root.key;
+        root.line = 0; root.c0 = 0; root.c1 = 0; root.c2 = 0; root.c3 = 0; root.c4 = 0; root.o1 = 0; root.o2 = 0; root.o3 = 0; root.o4 = 0; root.reads = ""; root.shows = -1;
+    }
+    changed key => { root.want-face(); root.begin(); }
+    changed lent => { root.begin(); root.keep-in(); }
+
+    // a card can leave while the cursor is on it ("Get details online" once it is on): the cursor stays on the row
+    function keep-in() {
+        if (root.lent) { return; }
+        if (root.n1 > 0 && root.c1 >= root.n1) { root.c1 = root.n1 - 1; root.o1 = root.follow1(root.c1, root.o1); }
+        if (root.gn > 0 && root.c2 >= root.gn) { root.c2 = root.gn - 1; root.o2 = root.follow(root.c2, root.o2, 370); }
+    }
+    changed n1 => { root.keep-in(); }
+    changed gn => { root.keep-in(); }
+    pure function there(r: int) -> bool { return r == 0 || (r == 1 && root.n1 > 0) || (r == 2 && root.gn > 0) || (r == 3 && root.n2 > 0) || (r == 4 && root.n3 > 0) || (r == 5 && root.has5); }
+    pure function above(r: int) -> int { return r > 4 && root.there(4) ? 4 : r > 3 && root.there(3) ? 3 : r > 2 && root.there(2) ? 2 : r > 1 && root.there(1) ? 1 : r > 0 ? 0 : -1; }
+    pure function below(r: int) -> int { return r < 1 && root.there(1) ? 1 : r < 2 && root.there(2) ? 2 : r < 3 && root.there(3) ? 3 : r < 4 && root.there(4) ? 4 : r < 5 && root.has5 ? 5 : -1; }
+    /// the strip follows its card: it moves only when the card would be cut off
+    pure function follow(i: int, o: float, w: float) -> float {
+        let a = i * (w + 32);
+        return a < o ? a : a + w > o + 1576 ? a + w - 1576 : o;
+    }
+    /// the left edge of a card of the first row, whose first one is the wide one
+    pure function at1(i: int) -> float { return i == 0 ? 0 : 672 + (i - 1) * 536; }
+    pure function follow1(i: int, o: float) -> float {
+        let a = root.at1(i);
+        let w = i == 0 ? 640 : 504;
+        return a < o ? a : a + w > o + 1576 ? a + w - 1576 : o;
+    }
+    public function up() -> bool {
+        if (root.reads != "") { page.scroll(-1, root.held); return true; }
+        if (root.shows >= 0) { return false; }
+        let r = root.above(root.line);
+        if (r < 0) { return false; }
+        root.line = r;
+        Lco.sound("channel");
+        return true;
+    }
+    public function down() -> bool {
+        if (root.seen != root.key) { root.put(); }
+        if (root.reads != "") { page.scroll(1, root.held); return true; }
+        if (root.shows >= 0) { return false; }
+        let r = root.below(root.line);
+        if (r < 0) { return false; }
+        root.line = r;
+        Lco.sound("channel");
+        return true;
+    }
+    public function side(d: int) -> bool {
+        if (root.reads != "") {
+            if (root.reads != "news") { return false; }
+            let to = root.c3 + d;
+            if (to < 0 || to >= root.n2) { return false; }
+            root.c3 = to; root.o3 = root.follow(to, root.o3, 504); page.top(); Lco.sound("move");
+            return true;
+        }
+        if (root.shows >= 0) {
+            let to = root.shows + d;
+            if (to < 0 || to >= root.n3) { return false; }
+            root.shows = to; root.c4 = to; root.o4 = root.follow(to, root.o4, 504); Online.look(to); Lco.sound("move");
+            return true;
+        }
+        if (root.line == 0) { if (root.c0 + d < 0 || root.c0 + d > 1) { return false; } root.c0 += d; }
+        else if (root.line == 1) { if (root.c1 + d < 0 || root.c1 + d >= root.n1) { return false; } root.c1 += d; root.o1 = root.follow1(root.c1, root.o1); }
+        else if (root.line == 2) { if (root.c2 + d < 0 || root.c2 + d >= root.gn) { return false; } root.c2 += d; root.o2 = root.follow(root.c2, root.o2, 370); }
+        else if (root.line == 3) { if (root.c3 + d < 0 || root.c3 + d >= root.n2) { return false; } root.c3 += d; root.o3 = root.follow(root.c3, root.o3, 504); }
+        else if (root.line == 4) { if (root.c4 + d < 0 || root.c4 + d >= root.n3) { return false; } root.c4 += d; root.o4 = root.follow(root.c4, root.o4, 504); }
+        else { return false; }
+        Lco.sound("move");
+        return true;
+    }
+    /// the mouse over a picture: its wheel, or a press at a side
+    public function turn(d: int) { if (root.shows >= 0 && !root.side(d) && !root.held) { Lco.sound("bump"); } }
+    function play() { Here.send(root.key); Session.play(root.key); }
+    public function activate() {
+        if (root.over) { root.back(); return; }
+        if (root.seen != root.key) { root.put(); }
+        if (root.line == 0) { if (root.c0 == 0) { root.play(); } else { root.more(); } }
+        else if (root.line == 1) { root.press(root.c1); }
+        else if (root.line == 2) { root.about(); }
+        else if (root.line == 3) { root.reads = "news"; page.top(); Lco.sound("accept"); }
+        else if (root.line == 4) { root.shows = root.c4; Online.look(root.c4); Lco.sound("accept"); }
+        else { root.reads = "about"; page.top(); Lco.sound("accept"); }
+    }
+    /// the menu of the game, beside the button it was asked from
+    function more() {
+        Here.ask((dots.x - Look.ox) / Look.u, (dots.x + dots.width - Look.ox) / Look.u, 845 - root.pushed);
+        Nav.open-layer("context-menu", root.key);
+    }
+    /// Start: the same menu. From the two buttons it opens where theirs does, from further down beside the small picture at the top left
+    public function options() {
+        if (root.line == 0) { root.more(); return; }
+        Here.ask(48, 128, 48);
+        Nav.open-layer("context-menu", root.key);
+    }
+    /// down to the words about the game, from a card that only sums them up
+    function about() {
+        if (root.has5) { root.line = 5; Lco.sound("channel"); }
+        else { Lco.sound("bump"); }
+    }
+    /// a card of the first row
+    function press(i: int) {
+        if (i == 0) { root.play(); }
+        else if (root.pg && i == 1) { root.about(); }
+        else if (root.md && i == root.im) { GamePage.open-mods(); }
+        else if (root.nw && i == root.inw) { root.c3 = 0; root.o3 = 0; root.reads = "news"; page.top(); Lco.sound("accept"); }
+        else if (root.pc && i == root.ipc) { root.shows = 0; Online.look(0); Lco.sound("accept"); }
+        else if (root.ak && i == root.iak) { Actions.invoke("game.online", root.key); }
+        else { Lco.sound("bump"); }
+    }
+    /// true: something that lay over the page is gone, or the page is back at Play
+    public function back() -> bool {
+        if (root.reads != "") { root.reads = ""; Lco.sound("close"); return true; }
+        if (root.shows >= 0) { root.shows = -1; Online.look(-1); Lco.sound("close"); return true; }
+        if (root.line > 0) { root.line = 0; Lco.sound("back"); return true; }
+        return false;
+    }
+    public function reset() { root.line = 0; root.c0 = 0; root.reads = ""; if (root.shows >= 0) { root.shows = -1; Online.look(-1); } }
+
+    property <string> reads: "";
+    // the sheet still shows what it held while it goes
+    property <bool> read-news: false;
+    changed reads => { if (root.reads != "") { root.read-news = root.reads == "news"; } }
+    property <int> shows: -1;
+
+    // ---- the newest capture of this game, where the console has one (Gallery.latest names a capture only by the game's name)
+    pure function shot-of(name: string) -> int {
+        return Gallery.latest.length > 0 && Gallery.latest[0].title == name && Gallery.latest[0].has-thumb ? 0
+            : Gallery.latest.length > 1 && Gallery.latest[1].title == name && Gallery.latest[1].has-thumb ? 1
+            : Gallery.latest.length > 2 && Gallery.latest[2].title == name && Gallery.latest[2].has-thumb ? 2
+            : Gallery.latest.length > 3 && Gallery.latest[3].title == name && Gallery.latest[3].has-thumb ? 3
+            : -1;
+    }
+    property <int> cap: root.shot-of(root.face.name);
+    property <bool> picked: Library.selected.game.key == root.seen;
+    property <image> scene: root.cap >= 0 ? Gallery.latest[root.cap].thumb
+        : root.picked && Library.selected.shots.length > 0 && Library.selected.shots[0].has ? Library.selected.shots[0].image
+        : root.picked && Library.selected.media.has-hero ? Library.selected.media.hero
+        : Scenery.has-art && Scenery.key == "game:" + root.seen ? Scenery.art
+        : root.face.cover;
+    // the picture of the card about the story: one that no other card of its row shows, else the wide one where the first card has another.
+    // It stays while the cards fade out
+    property <int> tale-at: Library.selected.shots.length > 2 ? 1 : root.cap >= 0 && Library.selected.shots.length == 2 ? 0 : -1;
+    property <string> tale-of: !root.known || !root.picked ? "" : root.tale-at >= 0 && Library.selected.shots[root.tale-at].has ? "shot"
+        : Library.selected.media.has-hero && (root.cap >= 0 || (Library.selected.shots.length > 0 && Library.selected.shots[0].has)) ? "wide" : "none";
+    property <string> tale-key: root.tale-of == "" ? "" : root.seen + "|" + root.tale-of;
+    property <image> tale;
+    property <bool> has-tale: false;
+    function tell-tale() {
+        if (root.tale-of == "") { return; }
+        root.has-tale = root.tale-of != "none";
+        if (root.tale-of == "shot") { root.tale = Library.selected.shots[root.tale-at].image; }
+        if (root.tale-of == "wide") { root.tale = Library.selected.media.hero; }
+    }
+    changed tale-key => { root.tell-tale(); }
+    // facts of the game that stand on a card above are not said again below
+    pure function told-above(k: string) -> bool {
+        return k != "" && (k == GamePage.glance[0].key || k == GamePage.glance[1].key || k == GamePage.glance[2].key || k == GamePage.glance[3].key
+            || k == GamePage.glance[4].key || k == GamePage.glance[5].key || k == GamePage.glance[6].key);
+    }
+    // the size on disk comes late: it stands last, so that nothing moves over when it arrives
+    property <int> late-fact: GamePage.glance[0].key == "disk_size" ? 0 : GamePage.glance[1].key == "disk_size" ? 1 : GamePage.glance[2].key == "disk_size" ? 2
+        : GamePage.glance[3].key == "disk_size" ? 3 : -1;
+    pure function slot(i: int) -> int { return root.late-fact < 0 || i < root.late-fact ? i : i == root.late-fact ? GamePage.glance.length - 1 : i - 1; }
+
+    // ---- everything that moves with the page
+    sheet := Rectangle {
+        y: -root.pushed * Look.u;
+        width: root.width;
+        height: root.height;
+        // gone only while the row runs fast
+        opacity: root.rest ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: root.rest ? Motion.dur(200) : Motion.dur(50); easing: ease-out; }
+
+        Rectangle {
+            width: root.width;
+            height: root.height;
+            opacity: root.a0;
+            Words { width: root.width; height: root.height; face: root.head-a; shown: !root.between && !root.second && root.head-a.key != ""; pushed: root.pushed; late: root.late; }
+            Words { width: root.width; height: root.height; face: root.head-b; shown: !root.between && root.second && root.head-b.key != ""; pushed: root.pushed; late: root.late; }
+        }
+
+        // ---- Play: it goes and comes with the words
+        Rectangle {
+            width: root.width;
+            height: root.height;
+            // (a0 moves by itself: an animation of the product would begin anew, with its delay, at every step of it)
+            property <bool> there: root.seen != "" && !root.between;
+            property <float> with: self.there ? 1 : 0;
+            animate with { duration: Motion.dur(self.there ? 200 : 50); delay: self.there && !root.late ? Motion.dur(120) : 0ms; easing: ease-out; }
+            opacity: self.with * root.a0;
+            visible: self.opacity > 0;
+            play := Pill {
+                x: Look.ox + 172 * Look.u;
+                y: Look.oy + 845 * Look.u;
+                text: root.seen != "" ? root.word : root.held-word;
+                on: root.keys && root.line == 0 && root.c0 == 0 && !root.over;
+                pressed => { root.play(); }
+            }
+            dots := Round { x: play.x + play.width + 17 * Look.u; y: play.y; icon: "dots"; on: root.keys && root.line == 0 && root.c0 == 1 && !root.over; pressed => { root.more(); } }
+        }
+
+        // ---- the first row: go on playing, and what else is new. It looks in from below
+        Head { y: Look.oy + (root.y1 + root.lift(0)) * Look.u; text: Lco.tr("Overview"); there: root.seen == "" ? 0 : root.heads * root.a1; }
+        first := Rectangle {
+            x: Look.ox + (172 - root.o1) * Look.u;
+            y: Look.oy + (root.y1 + 52) * Look.u;
+            // the cards go and come with the words
+            property <bool> there: root.seen != "" && !root.between;
+            property <float> with: self.there ? 1 : 0;
+            animate with { duration: Motion.dur(self.there ? 200 : 50); delay: self.there && !root.late ? Motion.dur(120) : 0ms; easing: ease-out; }
+            opacity: self.with * root.a1;
+            visible: self.opacity > 0;
+            resume := Card {
+                x: 0px;
+                y: root.lift(1) * Look.u;
+                width: 640 * Look.u;
+                height: 338 * Look.u;
+                on: root.keys && root.line == 1 && root.c1 == 0 && !root.over;
+                pressed => { root.play(); }
+                // (the picture of the next game is there before the card is; a better one that comes later crosses into it)
+                Dissolve { width: 100%; height: 100%; want: root.scene; time: first.with < 0.02 ? 0ms : Motion.dur(350); }
+                Rectangle { width: 100%; height: 100%; opacity: root.told; background: @linear-gradient(0deg, #04060cf4 0%, #04060cc0 34%, #04060c00 72%); }
+                // (large text: the upper line makes room for the lower one)
+                Icon { x: 28 * Look.u; y: (259 - 40 * (Look.fs - 1)) * Look.u; name: "play"; size: 30; opacity: root.told; }
+                T {
+                    x: 70 * Look.u; y: (252 - 40 * (Look.fs - 1)) * Look.u; width: 546 * Look.u; height: 44 * Look.u; size: 30; bold: 500; opacity: root.told;
+                    text: root.face.running ? Lco.tr("Playing now") : root.face.last-played-text != "" ? Lco.tr("Pick up where you left off") : Lco.tr("Start for the first time");
+                }
+                T {
+                    x: 28 * Look.u; y: 294 * Look.u; width: 588 * Look.u; height: 34 * Look.u; size: 24; color: Look.ink-2; opacity: root.told;
+                    text: root.face.last-played-text == "" ? Lco.tr("Not played yet") : root.face.playtime-text == "" ? root.face.last-played-text : root.face.last-played-text + "  ·  " + root.face.playtime-text;
+                }
+            }
+            // what the app looked up: it fades in where it stands
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                opacity: root.known ? 1 : 0;
+                visible: self.opacity > 0;
+                animate opacity { duration: root.known ? Motion.dur(220) : Motion.dur(120); easing: ease-out; }
+                // true: the whole card is on the screen, so its name is not cut by the edge
+                public pure function whole(i: int) -> float { return Look.ox + (172 - root.o1 + root.at1(i) + 504) * Look.u <= root.width ? 1 : 0; }
+                if root.pg : Story {
+                    x: root.at1(1) * Look.u;
+                    y: root.lift(2) * Look.u;
+                    words: parent.whole(1);
+                    half: root.half;
+                    more: root.told;
+                    picture: root.tale;
+                    has-picture: root.has-tale;
+                    time: first.with < 0.02 ? 0ms : Motion.dur(350);
+                    part: GamePage.played-hours / Math.max(0.1, GamePage.beat-main);
+                    played: GamePage.played-text;
+                    takes: GamePage.beat-main-text;
+                    on: root.keys && root.line == 1 && root.c1 == 1 && !root.over;
+                    pressed => { root.press(1); }
+                }
+                if root.md : Fact {
+                    x: root.at1(root.im) * Look.u;
+                    y: root.lift(1 + root.im) * Look.u;
+                    width: 504 * Look.u;
+                    height: 338 * Look.u;
+                    words: parent.whole(root.im);
+                    more: root.half;
+                    label: Lco.tr("Mods"); text: GamePage.mods-text; second: GamePage.mods-detail; sign: "extensions";
+                    on: root.keys && root.line == 1 && root.c1 == root.im && !root.over;
+                    pressed => { root.press(root.im); }
+                }
+                if root.nw : News {
+                    x: root.at1(root.inw) * Look.u;
+                    y: root.lift(1 + root.inw) * Look.u;
+                    height: 338 * Look.u;
+                    words: parent.whole(root.inw);
+                    more: root.told;
+                    name: Lco.tr("News");
+                    n: Online.news[0];
+                    on: root.keys && root.line == 1 && root.c1 == root.inw && !root.over;
+                    pressed => { root.press(root.inw); }
+                }
+                if root.pc : Shot {
+                    x: root.at1(root.ipc) * Look.u;
+                    y: root.lift(1 + root.ipc) * Look.u;
+                    height: 338 * Look.u;
+                    // the last of them: the card above shows the first
+                    s: Library.selected.shots[Library.selected.shots.length - 1];
+                    on: root.keys && root.line == 1 && root.c1 == root.ipc && !root.over;
+                    pressed => { root.press(root.ipc); }
+                    Chip { x: 24 * Look.u; y: 24 * Look.u; text: Lco.tr("Pictures") + "  " + Library.selected.shots.length; size: 22; }
+                }
+                if root.ak : Card {
+                    x: root.at1(root.iak) * Look.u;
+                    y: root.lift(1 + root.iak) * Look.u;
+                    width: 504 * Look.u;
+                    height: 338 * Look.u;
+                    words: parent.whole(root.iak);
+                    on: root.keys && root.line == 1 && root.c1 == root.iak && !root.over;
+                    pressed => { root.press(root.iak); }
+                    Icon { x: 28 * Look.u; y: 30 * Look.u; name: "cloud"; size: 28; ink: Look.ink-2; }
+                    T { x: 68 * Look.u; y: 24 * Look.u; width: 410 * Look.u; height: 40 * Look.u; text: GamePage.about != "" ? Lco.tr("Get news and pictures") : Lco.tr("Get details online"); size: 24; color: Look.ink; }
+                    Lines { opacity: root.told; x: 28 * Look.u; y: 96 * Look.u; width: 448 * Look.u; height: 220 * Look.u; text: Lco.tr("What it is about, news, pictures and who plays it now."); size: 30; color: Look.ink-2; }
+                }
+            }
+        }
+        // ---- the facts at a glance
+        if root.drawn && GamePage.glance.length > 0 : Rectangle {
+            x: Look.ox + (172 - root.o2) * Look.u;
+            y: Look.oy + (root.y1 + 422) * Look.u;
+            opacity: root.known ? root.a1 : 0;
+            visible: self.opacity > 0 && root.deep > 0;
+            animate opacity { duration: Motion.dur(200); easing: ease-out; }
+            public pure function whole(i: int) -> float { return Look.ox + (172 - root.o2 + i * 402 + 370) * Look.u <= root.width ? 1 : 0; }
+            for f[i] in GamePage.glance : Fact { words: parent.whole(root.slot(i)); x: root.slot(i) * 402 * Look.u; y: root.lift(3 + root.slot(i)) * Look.u; f: f; on: root.keys && root.line == 2 && root.c2 == root.slot(i) && !root.over; pressed => { root.line = 2; root.c2 = root.slot(i); root.about(); } }
+        }
+        // ---- news
+        if root.n2 > 0 : Head { y: Look.oy + root.y2 * Look.u; text: Lco.tr("News"); there: root.heads * root.a2; }
+        if root.n2 > 0 : Rectangle {
+            x: Look.ox + (172 - root.o3) * Look.u;
+            y: Look.oy + (root.y2 + 52) * Look.u;
+            opacity: root.a2;
+            visible: root.deep > 60;
+            for n[i] in Online.news : News { x: i * 536 * Look.u; n: n; on: root.keys && root.line == 3 && root.c3 == i && !root.over; pressed => { root.line = 3; root.c3 = i; root.activate(); } }
+        }
+        // ---- pictures
+        if root.n3 > 0 : Head { y: Look.oy + root.y3 * Look.u; text: Lco.tr("Pictures"); there: root.heads * root.a3; }
+        if root.n3 > 0 : Rectangle {
+            x: Look.ox + (172 - root.o4) * Look.u;
+            y: Look.oy + (root.y3 + 52) * Look.u;
+            opacity: root.a3;
+            visible: root.deep > 60;
+            for s[i] in Library.selected.shots : Shot { x: i * 536 * Look.u; s: s; on: root.keys && root.line == 4 && root.c4 == i && !root.over; pressed => { root.line = 4; root.c4 = i; root.activate(); } }
+        }
+        // ---- everything else that is known, as words
+        if root.has5 : Head { y: Look.oy + root.y4 * Look.u; text: Lco.tr("About the game"); there: root.heads; }
+        // more of it is being looked up
+        if root.has5 && Online.busy : Rectangle {
+            x: Look.ox + 172 * Look.u; y: Look.oy + root.y4 * Look.u; width: 1200 * Look.u; height: 44 * Look.u;
+            opacity: root.heads;
+            visible: self.opacity > 0;
+            name := T { visible: false; text: Lco.tr("About the game"); size: 30; }
+            Busy { x: name.preferred-width + 22 * Look.u; y: (parent.height - self.height) / 2 + 1 * Look.u; size: 28; ink: Look.ink-2; }
+        }
+        if root.has5 : Card {
+            x: Look.ox + 172 * Look.u;
+            y: Look.oy + (root.y4 + 52) * Look.u;
+            // without facts of its own beside it the text stands alone, no empty half
+            property <bool> two: list.preferred-height > 1px;
+            width: (self.two ? 1576 : 1080) * Look.u;
+            height: Math.clamp(Math.max(about.preferred-height + 72 * Look.u, list.preferred-height + 64 * Look.u), 240 * Look.u, 640 * Look.u);
+            visible: root.deep > 60;
+            on: root.keys && root.line == 5 && !root.over;
+            pressed => { root.line = 5; root.activate(); }
+            about := Lines { x: 40 * Look.u; y: 36 * Look.u; width: (parent.two ? 700 : 1000) * Look.u; height: parent.height - 72 * Look.u; text: GamePage.about != "" ? GamePage.about : GamePage.empty-note; size: 28; color: Look.ink-2; }
+            Rectangle { visible: parent.two; x: 790 * Look.u; y: 40 * Look.u; width: 2 * Look.u; height: parent.height - 80 * Look.u; background: Look.line; }
+            list := VerticalLayout {
+                x: 836 * Look.u;
+                y: 32 * Look.u;
+                width: 700 * Look.u;
+                height: self.preferred-height;
+                // the user's other games of the series: the app names them last, and they always find a place
+                property <Field> kin: GamePage.details[GamePage.details.length - 1];
+                property <bool> has-kin: self.kin.key == "yours";
+                // as many whole lines as the card has room for
+                Rectangle {
+                    height: Math.min(facts.preferred-height, Math.floor((576 * Look.u - (list.has-kin ? kin.height : 0px)) / (64 * Look.u) + 0.01) * 64 * Look.u);
+                    clip: true;
+                    facts := VerticalLayout {
+                        x: 0px; y: 0px; width: 100%; height: self.preferred-height;
+                        for f in GamePage.details : Rectangle {
+                            visible: f.key != "yours" && !root.told-above(f.key);
+                            height: self.visible ? 64 * Look.u : 0px;
+                            T { x: 0px; width: 270 * Look.u; height: 100%; text: f.label; size: 24; color: Look.ink-3; }
+                            T { x: 280 * Look.u; width: 420 * Look.u; height: 100%; text: f.text; size: 26; horizontal-alignment: right; }
+                        }
+                    }
+                }
+                kin := Rectangle {
+                    visible: list.has-kin;
+                    height: self.visible ? 28 * Look.u + Math.max(36 * Look.u, names.height) : 0px;
+                    // (as high as the first line beside it: they stand on one line in every text size)
+                    T { x: 0px; y: names.y; width: 270 * Look.u; height: 1.36 * names.font-size; text: list.kin.label; size: 24; color: Look.ink-3; }
+                    // (two lines at most)
+                    names := Lines { x: 280 * Look.u; y: 14 * Look.u; width: 420 * Look.u; height: Math.min(self.preferred-height, 2.9 * self.font-size); text: list.kin.text; size: 26; horizontal-alignment: right; }
+                }
+            }
+        }
+    }
+
+    // ---- its small picture and its name at the top left, however far down. On Home the tile of the row goes there itself (row.slint)
+    if root.alone : Rectangle {
+        x: Look.ox + 48 * Look.u; y: Look.oy + 48 * Look.u; width: 80 * Look.u; height: self.width; border-radius: 8 * Look.u; clip: true;
+        GameCover { width: 100%; height: 100%; game: root.face; sharp: true; corner: 8; }
+    }
+    if root.alone : T { x: Look.ox + 172 * Look.u; y: Look.oy + (88 - 24) * Look.u; width: 1390 * Look.u; height: 48 * Look.u; text: root.face.name; size: 30; }
+
+    // ---- a picture, as large as the screen
+    Viewer { width: root.width; height: root.height; at: root.shows; count: root.n3; side(d) => { root.turn(d); } closed => { root.back(); } }
+    // ---- a text, on a sheet of its own
+    page := Reader {
+        width: root.width;
+        height: root.height;
+        open: root.reads != "";
+        news: root.reads == "news" || (root.reads == "" && root.read-news);
+        n: Online.news[root.c3];
+        about: GamePage.about != "" ? GamePage.about : GamePage.empty-note;
+        name: root.face.name;
+        closed => { root.back(); }
+    }
+}

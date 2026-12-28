@@ -1,0 +1,8 @@
+game:
+  args: --fullscreen --width 1280
+  exe: @FX@/bench/shape-linux.sh
+  working_dir: @FX@/bench
+system:
+  disable_runtime: true
+  env:
+    SDL_VIDEODRIVER: wayland

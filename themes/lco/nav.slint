@@ -1,0 +1,399 @@
+// Navigation helpers for themes: index and scroll math for rows, grids, lists and the keyboard.
+// Pure functions, no state. They mirror the tested logic of `lco-input::nav` (clamping, short last
+// rows, edges that never wrap unless asked). Optional: a theme may do its own focus math.
+//
+//   import { NavMath } from "@lco/nav.slint";
+//
+// Slint has no loops in functions, so the "skip disabled items" helpers look at the next 64
+// neighbours (8 windows of 8; a run of more than 64 disabled rows in a row stops the move) and the
+// "find the key under x" helpers at 16 keys per keyboard row.
+
+import { ActionItem, FormRow, Choice, OskKey, PanelRow } from "api.slint";
+
+export global NavMath {
+    /// Move `cur` by `delta` inside 0..count-1. With `wrap` the ends join up, else it clamps.
+    public pure function clamp-step(cur: int, delta: int, count: int, wrap: bool) -> int {
+        if (count <= 0) {
+            return 0;
+        }
+        if (wrap) {
+            if (cur + delta < 0) {
+                return count - 1;
+            }
+            if (cur + delta >= count) {
+                return 0;
+            }
+            return cur + delta;
+        }
+        if (cur + delta < 0) {
+            return 0;
+        }
+        if (cur + delta > count - 1) {
+            return count - 1;
+        }
+        return cur + delta;
+    }
+
+    /// Is `t` the text of one ordinary printable key? Space, control keys and the special keys
+    /// (arrows, F1-F24, Insert, Menu... which Slint sends as private-use characters U+F700 to
+    /// U+F8FF) are not.
+    public pure function printable(t: string) -> bool {
+        if (t.character-count != 1 || t == " ") { return false; }
+        if (t == Key.Backspace || t == Key.Tab || t == Key.Return || t == Key.Escape || t == Key.Backtab || t == Key.Delete || t == Key.Shift || t == Key.Control || t == Key.Alt || t == Key.AltGr || t == Key.CapsLock || t == Key.ShiftR || t == Key.ControlR || t == Key.Meta || t == Key.MetaR || t == Key.UpArrow || t == Key.DownArrow || t == Key.LeftArrow || t == Key.RightArrow || t == Key.Insert || t == Key.Home || t == Key.End || t == Key.PageUp || t == Key.PageDown || t == Key.ScrollLock || t == Key.Pause || t == Key.SysReq || t == Key.Stop || t == Key.Menu || t == Key.F1 || t == Key.F2 || t == Key.F3 || t == Key.F4 || t == Key.F5 || t == Key.F6 || t == Key.F7 || t == Key.F8 || t == Key.F9 || t == Key.F10 || t == Key.F11 || t == Key.F12 || t == Key.F13 || t == Key.F14 || t == Key.F15 || t == Key.F16 || t == Key.F17 || t == Key.F18 || t == Key.F19 || t == Key.F20 || t == Key.F21 || t == Key.F22 || t == Key.F23 || t == Key.F24) { return false; }
+        return true;
+    }
+
+    public pure function row-of(i: int, cols: int) -> int {
+        return cols <= 0 ? 0 : Math.floor(i / cols);
+    }
+    public pure function col-of(i: int, cols: int) -> int {
+        return cols <= 0 ? 0 : i - Math.floor(i / cols) * cols;
+    }
+    public pure function row-count(count: int, cols: int) -> int {
+        return cols <= 0 ? 0 : Math.ceil(count / cols);
+    }
+
+    /// One grid step. dir: "left" | "right" | "up" | "down". Edges stay put; a short last row is
+    /// never entered past its last item.
+    public pure function grid-move(cur: int, dir: string, cols: int, count: int) -> int {
+        if (cols <= 0 || count <= 0) {
+            return cur;
+        }
+        // an index past the end is first brought onto the last item, as lco-input::nav does
+        let c = cur > count - 1 ? count - 1 : cur;
+        if (dir == "left") {
+            return col-of(c, cols) == 0 ? c : c - 1;
+        }
+        if (dir == "right") {
+            return (col-of(c, cols) == cols - 1 || c + 1 >= count) ? c : c + 1;
+        }
+        if (dir == "up") {
+            return c - cols < 0 ? c : c - cols;
+        }
+        return c + cols < count ? c + cols : c;
+    }
+
+    /// PageUp/PageDown by `step` items, clamped.
+    public pure function page-step(cur: int, step: int, forward: bool, count: int) -> int {
+        if (count <= 0) {
+            return 0;
+        }
+        return forward ? Math.min(cur + step, count - 1) : Math.max(cur - step, 0);
+    }
+
+    /// Scroll offset (a positive length: the strip moves by -offset) that puts item `cur` in
+    /// slot `slot` of a row of equally sized items, never scrolling past either end.
+    public pure function pinned-scroll(cur: int, slot: int, item: length, gap: length, count: int, view: length) -> length {
+        if (count <= 0) {
+            return 0px;
+        }
+        // the end bound is the last item's right edge; items that fit need no scroll
+        if (count * (item + gap) - gap <= view) {
+            return 0px;
+        }
+        return Math.max(0px, Math.min((cur - slot) * (item + gap), count * (item + gap) - gap - view));
+    }
+
+    /// Scroll offset that centres item `cur` (size `item`, pitch `item + gap`) in a view,
+    /// clamped to the content.
+    public pure function centered-scroll(cur: int, item: length, gap: length, count: int, view: length) -> length {
+        if (count <= 0) {
+            return 0px;
+        }
+        return Math.max(0px, Math.min(cur * (item + gap) + item / 2 - view / 2, count * (item + gap) - gap - view));
+    }
+
+    /// Index of the first item that can be on screen for the given offset (minus `margin`).
+    public pure function first-visible(offset: length, item: length, gap: length, margin: int) -> int {
+        return Math.max(0, Math.floor(offset / (item + gap)) - margin);
+    }
+    /// How many items fit in `view` (rounded up).
+    public pure function visible-count(view: length, item: length, gap: length) -> int {
+        return Math.ceil(view / (item + gap)) + 1;
+    }
+
+    // ---- the slot window (phase perf; docs/themes/guide.md, "Long lists") --------------------
+    //
+    // A list of games builds a fixed set of slots, the rows a view can show plus `margin` rows on
+    // each side, not one element per game. Slot `r` shows row `window-row(r, first, slots)`: every
+    // row of the window is in exactly one slot, and when the window slides by a row only the slot
+    // that leaves takes the row that enters (the others keep their game, their focus ring and
+    // their animations).
+
+    /// The slot rows of a window over a view `view` long with rows `pitch` apart: the rows that can
+    /// be in view plus `margin` rows on each side.
+    public pure function window-rows(view: length, pitch: length, margin: int) -> int {
+        return pitch > 0px ? Math.ceil(view / pitch) + 2 * margin : 1 + 2 * margin;
+    }
+    /// The first row of the window: `offset` is how far the content is scrolled now (where the
+    /// strip is in its glide, not its target, so the window follows the glide), `rows` the rows of
+    /// the list and `slots` the window's rows.
+    public pure function window-first(offset: length, pitch: length, margin: int, rows: int, slots: int) -> int {
+        return pitch > 0px ? Math.max(0, Math.min(Math.floor(offset / pitch) - margin, rows - slots)) : 0;
+    }
+    /// The row slot `r` of a window that starts at row `first` shows: first + ((r - first) mod
+    /// slots), with a mod that is never negative (Slint's `Math.mod` keeps the sign).
+    public pure function window-row(r: int, first: int, slots: int) -> int {
+        return slots > 0 ? first + Math.mod(Math.mod(r - first, slots) + slots, slots) : r;
+    }
+
+    // ---- skipping items that cannot be focused: up to 64 neighbours (8 windows of 8) ---------
+
+    pure function act-ok(items: [ActionItem], i: int) -> bool {
+        return i >= 0 && i < items.length && items[i].enabled;
+    }
+    /// the first of 8 positions from `s` (stepping by `dir`) that can be focused, or -1
+    pure function act-win(items: [ActionItem], s: int, dir: int) -> int {
+        if (act-ok(items, s)) { return s; }
+        if (act-ok(items, s + 1 * dir)) { return s + 1 * dir; }
+        if (act-ok(items, s + 2 * dir)) { return s + 2 * dir; }
+        if (act-ok(items, s + 3 * dir)) { return s + 3 * dir; }
+        if (act-ok(items, s + 4 * dir)) { return s + 4 * dir; }
+        if (act-ok(items, s + 5 * dir)) { return s + 5 * dir; }
+        if (act-ok(items, s + 6 * dir)) { return s + 6 * dir; }
+        if (act-ok(items, s + 7 * dir)) { return s + 7 * dir; }
+        return -1;
+    }
+    /// The index of the choice with this id, or -1. Only the first 16 entries are searched (Slint has
+    /// no loop in a function). The base theme page does not use it: it marks the active entry from a
+    /// repeater, so it works for any length.
+    public pure function index-of-choice(items: [Choice], id: string) -> int {
+        if (items.length > 0 && items[0].id == id) { return 0; }
+        if (items.length > 1 && items[1].id == id) { return 1; }
+        if (items.length > 2 && items[2].id == id) { return 2; }
+        if (items.length > 3 && items[3].id == id) { return 3; }
+        if (items.length > 4 && items[4].id == id) { return 4; }
+        if (items.length > 5 && items[5].id == id) { return 5; }
+        if (items.length > 6 && items[6].id == id) { return 6; }
+        if (items.length > 7 && items[7].id == id) { return 7; }
+        if (items.length > 8 && items[8].id == id) { return 8; }
+        if (items.length > 9 && items[9].id == id) { return 9; }
+        if (items.length > 10 && items[10].id == id) { return 10; }
+        if (items.length > 11 && items[11].id == id) { return 11; }
+        if (items.length > 12 && items[12].id == id) { return 12; }
+        if (items.length > 13 && items[13].id == id) { return 13; }
+        if (items.length > 14 && items[14].id == id) { return 14; }
+        if (items.length > 15 && items[15].id == id) { return 15; }
+        return -1;
+    }
+    /// The index of the action with this id (the first 32 are searched), or -1.
+    public pure function index-of-action(items: [ActionItem], id: string) -> int {
+        if (items.length > 0 && items[0].id == id) { return 0; }
+        if (items.length > 1 && items[1].id == id) { return 1; }
+        if (items.length > 2 && items[2].id == id) { return 2; }
+        if (items.length > 3 && items[3].id == id) { return 3; }
+        if (items.length > 4 && items[4].id == id) { return 4; }
+        if (items.length > 5 && items[5].id == id) { return 5; }
+        if (items.length > 6 && items[6].id == id) { return 6; }
+        if (items.length > 7 && items[7].id == id) { return 7; }
+        if (items.length > 8 && items[8].id == id) { return 8; }
+        if (items.length > 9 && items[9].id == id) { return 9; }
+        if (items.length > 10 && items[10].id == id) { return 10; }
+        if (items.length > 11 && items[11].id == id) { return 11; }
+        if (items.length > 12 && items[12].id == id) { return 12; }
+        if (items.length > 13 && items[13].id == id) { return 13; }
+        if (items.length > 14 && items[14].id == id) { return 14; }
+        if (items.length > 15 && items[15].id == id) { return 15; }
+        if (items.length > 16 && items[16].id == id) { return 16; }
+        if (items.length > 17 && items[17].id == id) { return 17; }
+        if (items.length > 18 && items[18].id == id) { return 18; }
+        if (items.length > 19 && items[19].id == id) { return 19; }
+        if (items.length > 20 && items[20].id == id) { return 20; }
+        if (items.length > 21 && items[21].id == id) { return 21; }
+        if (items.length > 22 && items[22].id == id) { return 22; }
+        if (items.length > 23 && items[23].id == id) { return 23; }
+        if (items.length > 24 && items[24].id == id) { return 24; }
+        if (items.length > 25 && items[25].id == id) { return 25; }
+        if (items.length > 26 && items[26].id == id) { return 26; }
+        if (items.length > 27 && items[27].id == id) { return 27; }
+        if (items.length > 28 && items[28].id == id) { return 28; }
+        if (items.length > 29 && items[29].id == id) { return 29; }
+        if (items.length > 30 && items[30].id == id) { return 30; }
+        if (items.length > 31 && items[31].id == id) { return 31; }
+        return -1;
+    }
+    /// Next enabled action in direction `dir` (1 or -1), or `cur` when none of the next 64 is enabled.
+    public pure function next-action(items: [ActionItem], cur: int, dir: int) -> int {
+        if (act-win(items, cur + 1 * dir, dir) >= 0) { return act-win(items, cur + 1 * dir, dir); }
+        if (act-win(items, cur + 9 * dir, dir) >= 0) { return act-win(items, cur + 9 * dir, dir); }
+        if (act-win(items, cur + 17 * dir, dir) >= 0) { return act-win(items, cur + 17 * dir, dir); }
+        if (act-win(items, cur + 25 * dir, dir) >= 0) { return act-win(items, cur + 25 * dir, dir); }
+        if (act-win(items, cur + 33 * dir, dir) >= 0) { return act-win(items, cur + 33 * dir, dir); }
+        if (act-win(items, cur + 41 * dir, dir) >= 0) { return act-win(items, cur + 41 * dir, dir); }
+        if (act-win(items, cur + 49 * dir, dir) >= 0) { return act-win(items, cur + 49 * dir, dir); }
+        if (act-win(items, cur + 57 * dir, dir) >= 0) { return act-win(items, cur + 57 * dir, dir); }
+        return cur;
+    }
+
+    pure function cho-ok(items: [Choice], i: int) -> bool {
+        return i >= 0 && i < items.length && items[i].enabled;
+    }
+    /// the first of 8 positions from `s` (stepping by `dir`) that can be focused, or -1
+    pure function cho-win(items: [Choice], s: int, dir: int) -> int {
+        if (cho-ok(items, s)) { return s; }
+        if (cho-ok(items, s + 1 * dir)) { return s + 1 * dir; }
+        if (cho-ok(items, s + 2 * dir)) { return s + 2 * dir; }
+        if (cho-ok(items, s + 3 * dir)) { return s + 3 * dir; }
+        if (cho-ok(items, s + 4 * dir)) { return s + 4 * dir; }
+        if (cho-ok(items, s + 5 * dir)) { return s + 5 * dir; }
+        if (cho-ok(items, s + 6 * dir)) { return s + 6 * dir; }
+        if (cho-ok(items, s + 7 * dir)) { return s + 7 * dir; }
+        return -1;
+    }
+    /// Next enabled choice in direction `dir`, or `cur` when none of the next 64 is enabled.
+    public pure function next-choice(items: [Choice], cur: int, dir: int) -> int {
+        if (cho-win(items, cur + 1 * dir, dir) >= 0) { return cho-win(items, cur + 1 * dir, dir); }
+        if (cho-win(items, cur + 9 * dir, dir) >= 0) { return cho-win(items, cur + 9 * dir, dir); }
+        if (cho-win(items, cur + 17 * dir, dir) >= 0) { return cho-win(items, cur + 17 * dir, dir); }
+        if (cho-win(items, cur + 25 * dir, dir) >= 0) { return cho-win(items, cur + 25 * dir, dir); }
+        if (cho-win(items, cur + 33 * dir, dir) >= 0) { return cho-win(items, cur + 33 * dir, dir); }
+        if (cho-win(items, cur + 41 * dir, dir) >= 0) { return cho-win(items, cur + 41 * dir, dir); }
+        if (cho-win(items, cur + 49 * dir, dir) >= 0) { return cho-win(items, cur + 49 * dir, dir); }
+        if (cho-win(items, cur + 57 * dir, dir) >= 0) { return cho-win(items, cur + 57 * dir, dir); }
+        return cur;
+    }
+
+    /// `cur` brought into 0..count-1 (0 for an empty list): the index a widget really uses when
+    /// its `current` is stale after the list changed.
+    public pure function clamp-index(cur: int, count: int) -> int {
+        return count <= 0 ? 0 : Math.max(0, Math.min(cur, count - 1));
+    }
+
+    /// The action a list really focuses: `cur` clamped into the list, and when that one is
+    /// disabled the next enabled one (or the previous one, or the clamped index when none is).
+    public pure function action-cur(items: [ActionItem], cur: int) -> int {
+        let c = clamp-index(cur, items.length);
+        if (items.length == 0 || items[c].enabled) { return c; }
+        if (next-action(items, c, 1) != c) { return next-action(items, c, 1); }
+        return next-action(items, c, -1);
+    }
+
+    /// The same for a list of choices.
+    public pure function choice-cur(items: [Choice], cur: int) -> int {
+        let c = clamp-index(cur, items.length);
+        if (items.length == 0 || items[c].enabled) { return c; }
+        if (next-choice(items, c, 1) != c) { return next-choice(items, c, 1); }
+        return next-choice(items, c, -1);
+    }
+
+    /// Can a form row take focus? Headings, info text and read-only rows cannot.
+    public pure function row-focusable(r: FormRow) -> bool {
+        return r.visible && r.enabled && r.kind != "section" && r.kind != "info" && r.kind != "readonly";
+    }
+
+    pure function frm-ok(items: [FormRow], i: int) -> bool {
+        return i >= 0 && i < items.length && row-focusable(items[i]);
+    }
+    /// the first of 8 positions from `s` (stepping by `dir`) that can be focused, or -1
+    pure function frm-win(items: [FormRow], s: int, dir: int) -> int {
+        if (frm-ok(items, s)) { return s; }
+        if (frm-ok(items, s + 1 * dir)) { return s + 1 * dir; }
+        if (frm-ok(items, s + 2 * dir)) { return s + 2 * dir; }
+        if (frm-ok(items, s + 3 * dir)) { return s + 3 * dir; }
+        if (frm-ok(items, s + 4 * dir)) { return s + 4 * dir; }
+        if (frm-ok(items, s + 5 * dir)) { return s + 5 * dir; }
+        if (frm-ok(items, s + 6 * dir)) { return s + 6 * dir; }
+        if (frm-ok(items, s + 7 * dir)) { return s + 7 * dir; }
+        return -1;
+    }
+    /// Next focusable form row in direction `dir`, or `cur` when none of the next 64 can take focus.
+    public pure function next-row(items: [FormRow], cur: int, dir: int) -> int {
+        if (frm-win(items, cur + 1 * dir, dir) >= 0) { return frm-win(items, cur + 1 * dir, dir); }
+        if (frm-win(items, cur + 9 * dir, dir) >= 0) { return frm-win(items, cur + 9 * dir, dir); }
+        if (frm-win(items, cur + 17 * dir, dir) >= 0) { return frm-win(items, cur + 17 * dir, dir); }
+        if (frm-win(items, cur + 25 * dir, dir) >= 0) { return frm-win(items, cur + 25 * dir, dir); }
+        if (frm-win(items, cur + 33 * dir, dir) >= 0) { return frm-win(items, cur + 33 * dir, dir); }
+        if (frm-win(items, cur + 41 * dir, dir) >= 0) { return frm-win(items, cur + 41 * dir, dir); }
+        if (frm-win(items, cur + 49 * dir, dir) >= 0) { return frm-win(items, cur + 49 * dir, dir); }
+        if (frm-win(items, cur + 57 * dir, dir) >= 0) { return frm-win(items, cur + 57 * dir, dir); }
+        return cur;
+    }
+
+    /// First focusable form row, or 0.
+    public pure function first-row(rows: [FormRow]) -> int {
+        if (rows.length > 0 && row-focusable(rows[0])) { return 0; }
+        return next-row(rows, 0, 1);
+    }
+
+    /// Can a panel row take focus? Only enabled buttons and links.
+    public pure function panel-row-focusable(r: PanelRow) -> bool {
+        return r.enabled && (r.kind == "button" || r.kind == "link");
+    }
+
+    pure function prw-ok(items: [PanelRow], i: int) -> bool {
+        return i >= 0 && i < items.length && panel-row-focusable(items[i]);
+    }
+    /// the first of 8 positions from `s` (stepping by `dir`) that can be focused, or -1
+    pure function prw-win(items: [PanelRow], s: int, dir: int) -> int {
+        if (prw-ok(items, s)) { return s; }
+        if (prw-ok(items, s + 1 * dir)) { return s + 1 * dir; }
+        if (prw-ok(items, s + 2 * dir)) { return s + 2 * dir; }
+        if (prw-ok(items, s + 3 * dir)) { return s + 3 * dir; }
+        if (prw-ok(items, s + 4 * dir)) { return s + 4 * dir; }
+        if (prw-ok(items, s + 5 * dir)) { return s + 5 * dir; }
+        if (prw-ok(items, s + 6 * dir)) { return s + 6 * dir; }
+        if (prw-ok(items, s + 7 * dir)) { return s + 7 * dir; }
+        return -1;
+    }
+    /// Next focusable panel row in direction `dir`, or `cur` when none of the next 64 can take focus.
+    public pure function next-panel-row(items: [PanelRow], cur: int, dir: int) -> int {
+        if (prw-win(items, cur + 1 * dir, dir) >= 0) { return prw-win(items, cur + 1 * dir, dir); }
+        if (prw-win(items, cur + 9 * dir, dir) >= 0) { return prw-win(items, cur + 9 * dir, dir); }
+        if (prw-win(items, cur + 17 * dir, dir) >= 0) { return prw-win(items, cur + 17 * dir, dir); }
+        if (prw-win(items, cur + 25 * dir, dir) >= 0) { return prw-win(items, cur + 25 * dir, dir); }
+        if (prw-win(items, cur + 33 * dir, dir) >= 0) { return prw-win(items, cur + 33 * dir, dir); }
+        if (prw-win(items, cur + 41 * dir, dir) >= 0) { return prw-win(items, cur + 41 * dir, dir); }
+        if (prw-win(items, cur + 49 * dir, dir) >= 0) { return prw-win(items, cur + 49 * dir, dir); }
+        if (prw-win(items, cur + 57 * dir, dir) >= 0) { return prw-win(items, cur + 57 * dir, dir); }
+        return cur;
+    }
+
+    /// Is `g` one of the field groups every theme is expected to draw?
+    public pure function known-group(g: string) -> bool {
+        return g == "badges" || g == "stats" || g == "details" || g == "about" || g == "system" || g == "achievements" || g == "links";
+    }
+
+    // ---- on-screen keyboard: rows of keys with widths in units ------------------------------
+
+    /// Unit offset of key `col` in a row (sum of the widths before it). Rows have at most 16 keys.
+    public pure function osk-unit-x(keys: [OskKey], col: int) -> int {
+        return (col > 0 ? keys[0].wide : 0) + (col > 1 ? keys[1].wide : 0) + (col > 2 ? keys[2].wide : 0)
+            + (col > 3 ? keys[3].wide : 0) + (col > 4 ? keys[4].wide : 0) + (col > 5 ? keys[5].wide : 0)
+            + (col > 6 ? keys[6].wide : 0) + (col > 7 ? keys[7].wide : 0) + (col > 8 ? keys[8].wide : 0)
+            + (col > 9 ? keys[9].wide : 0) + (col > 10 ? keys[10].wide : 0) + (col > 11 ? keys[11].wide : 0)
+            + (col > 12 ? keys[12].wide : 0) + (col > 13 ? keys[13].wide : 0) + (col > 14 ? keys[14].wide : 0)
+            + (col > 15 ? keys[15].wide : 0);
+    }
+
+    /// Total width of a row in units.
+    public pure function osk-units(keys: [OskKey]) -> int {
+        return osk-unit-x(keys, 16);
+    }
+
+    /// The key of `keys` that covers the horizontal position `x2` (twice the unit position,
+    /// so key centres are whole numbers); the last key when `x2` is past the end.
+    public pure function osk-col-at(keys: [OskKey], x2: int) -> int {
+        if (keys.length == 0) { return 0; }
+        if (x2 < 2 * osk-unit-x(keys, 1)) { return 0; }
+        if (x2 < 2 * osk-unit-x(keys, 2)) { return 1; }
+        if (x2 < 2 * osk-unit-x(keys, 3)) { return 2; }
+        if (x2 < 2 * osk-unit-x(keys, 4)) { return 3; }
+        if (x2 < 2 * osk-unit-x(keys, 5)) { return 4; }
+        if (x2 < 2 * osk-unit-x(keys, 6)) { return 5; }
+        if (x2 < 2 * osk-unit-x(keys, 7)) { return 6; }
+        if (x2 < 2 * osk-unit-x(keys, 8)) { return 7; }
+        if (x2 < 2 * osk-unit-x(keys, 9)) { return 8; }
+        if (x2 < 2 * osk-unit-x(keys, 10)) { return 9; }
+        if (x2 < 2 * osk-unit-x(keys, 11)) { return 10; }
+        if (x2 < 2 * osk-unit-x(keys, 12)) { return 11; }
+        if (x2 < 2 * osk-unit-x(keys, 13)) { return 12; }
+        if (x2 < 2 * osk-unit-x(keys, 14)) { return 13; }
+        if (x2 < 2 * osk-unit-x(keys, 15)) { return 14; }
+        return Math.min(15, keys.length - 1);
+    }
+
+    /// Twice the unit position of the centre of key `col` (its `x2` for `osk-col-at`).
+    public pure function osk-center2(keys: [OskKey], col: int) -> int {
+        return 2 * osk-unit-x(keys, col) + keys[col].wide;
+    }
+}

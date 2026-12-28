@@ -1,0 +1,11 @@
+id = "golden-api13"
+name = "Golden (API 1.3)"
+version = "1.0.0"
+api = "1.3"
+entry = "theme.slint"
+summary = "Reads every member theme API 1.3 added; a contract check, not a design."
+authors = ["Lutris Console"]
+license = "GPL-3.0-only"
+
+[screens]
+implemented = []

@@ -1,0 +1,28 @@
+// The square picture of a game.
+import { Game, Lco } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+
+/// The upper part of the game's cover, or the app's own small square; on a square the app made up stands the name.
+export component GameCover inherits Rectangle {
+    in property <Game> game;
+    /// large enough for the cover itself; the app's small square does for the rest
+    in property <bool> sharp: true;
+    in property <float> corner: 10;
+    property <image> art: root.game.cover;
+    property <float> cw: self.art.width;
+    property <float> ch: self.art.height;
+    property <float> side: Math.min(root.cw, root.ch);
+    border-radius: root.corner * Look.u;
+    clip: true;
+    background: @linear-gradient(135deg, #3a3d41 0%, #14171c 100%);
+    Image { width: 100%; height: 100%; source: root.game.tile; image-fit: cover; }
+    if root.game.tile-generated : T {
+        x: 0.08 * root.width; y: 0.08 * root.height; width: 0.84 * root.width; height: 0.84 * root.height;
+        text: root.game.name; wrap: word-wrap; vertical-alignment: bottom; bold: 500; font-size: Math.max(Lco.min-text(), Math.min(0.15 * root.width, 34 * Look.u));
+    }
+    if root.game.has-cover && root.sharp : Image {
+        width: 100%; height: 100%; source: root.art; image-fit: fill;
+        source-clip-x: (root.cw - root.side) / 2; source-clip-y: (root.ch - root.side) / 5; source-clip-width: root.side; source-clip-height: root.side;
+    }
+}

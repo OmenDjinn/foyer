@@ -1,0 +1,220 @@
+// The tabs behind the guide's panel, like the edges of cards in a stack. They come out of the panel (10
+// frames, sine-out), blank, and get their names when they stand; they slide by one when another tab is chosen (10 frames, 1.5 t - 0.5 t3): then one tab goes from one side to the other.
+import { Lco } from "@lco/api.slint";
+import { Timeline, Ease } from "@lco/motion.slint";
+import { TextGuide, Type } from "text.slint";
+import { Test } from "look.slint";
+import { Calm } from "calm.slint";
+
+/// The soft shadow on the floor and the sky around a panel: 14 px wide, at the bottom 7.5 px more. Rings without a fill, so nothing is blurred.
+export component Halo inherits Rectangle {
+    for a[k] in [0.77, 0.73, 0.67, 0.56, 0.42, 0.34, 0.26, 0.175, 0.115, 0.065, 0.02] : Rectangle {
+        property <length> more: (2 * k - 6) * Lco.px;
+        x: -self.more; y: -self.more;
+        width: root.width + 2 * self.more; height: root.height + 7.5 * Lco.px + 2 * self.more;
+        border-radius: Math.max(2, 2 * k) * Lco.px;
+        border-width: 2 * Lco.px;
+        border-color: black.with-alpha(a);
+    }
+}
+
+/// The outline of a tab, `more` wider on every side but the inner one. It lies in a box of 18 (what its shade needs) + w; `left`: the outer side is the left one.
+/// The outer side curves in by `dip`.
+component Side inherits Path {
+    in property <bool> left;
+    in property <float> w: 66;
+    in property <float> h: 303.1;
+    in property <float> dip: 3.2;
+    in property <float> r: 6.5;
+    in property <float> more: 0;
+    /// Only the strip of the box that starts at `crop-x` and is `crop-w` wide (0 = all of it) is made, with the same scale: the item is put at `crop-x` and is that wide.
+    in property <float> crop-x: 0;
+    in property <float> crop-w: 0;
+    pure function at(d: float) -> float { return root.left ? 18 + d : root.w - d; }
+    viewbox-x: root.crop-x;
+    viewbox-width: root.crop-w > 0 ? root.crop-w : root.w + 18;
+    viewbox-height: root.h;
+    MoveTo { x: root.at(root.w); y: -root.more; }
+    LineTo { x: root.at(root.r); y: -root.more; }
+    QuadraticTo { x: root.at(-root.more); y: root.r; control-x: root.at(-root.more); control-y: -root.more; }
+    QuadraticTo { x: root.at(-root.more); y: root.h - root.r; control-x: root.at(2 * root.dip - root.more); control-y: root.h / 2; }
+    QuadraticTo { x: root.at(root.r); y: root.h + root.more; control-x: root.at(-root.more); control-y: root.h + root.more; }
+    LineTo { x: root.at(root.w); y: root.h + root.more; }
+    Close { }
+}
+
+/// The first and the last 2 px of the layers of a Shade, from where their windows end (5 px inside the face) to the inner side, all layers in one, with their
+/// alpha together (`a`: 1 minus the product of 1 minus the alpha of each; change it with the steps of the Shade). There every layer is whole, and over the
+/// first and the last row of the face, which is only partly there, they show through. The path lies over the whole window, so the edge of the inner side
+/// is as soft as the layers' own.
+component Cap inherits Path {
+    in property <bool> left;
+    in property <bool> top;
+    in property <float> w: 66;
+    in property <float> h: 303.1;
+    in property <float> a;
+    pure function at(d: float) -> float { return root.left ? 18 + d : root.w - d; }
+    property <float> x0: root.left ? 23 : 0;
+    property <float> y0: root.top ? 0 : root.h - 2;
+    /// how much the box is scaled (a tab over a game is made smaller by its size, not by a transform)
+    in property <float> k: 1;
+    viewbox-x: root.x0;
+    viewbox-y: root.y0;
+    viewbox-width: root.w - 5;
+    viewbox-height: 2;
+    x: root.x0 * Lco.px * root.k; y: root.y0 * Lco.px * root.k; width: (root.w - 5) * Lco.px * root.k; height: 2 * Lco.px * root.k;
+    fill: black.with-alpha(root.a);
+    MoveTo { x: root.at(root.w); y: root.y0 - 1; }
+    LineTo { x: root.at(0); y: root.y0 - 1; }
+    LineTo { x: root.at(0); y: root.y0 + 3; }
+    LineTo { x: root.at(root.w); y: root.y0 + 3; }
+    Close { }
+}
+
+/// The shade that a tab (or the panel) throws on the tab behind it: .31 at the edge and gone after 13 px at the left, .35 and 16 px at the right.
+component Shade inherits Rectangle {
+    in property <bool> left;
+    in property <float> w: 66;
+    in property <float> h: 303.1;
+    in property <float> dip: 3.2;
+    /// the box against its own size (84 px wide): over a game the tabs of the stack are smaller, and the software renderer does not scale
+    property <float> k: root.width / (84 * Lco.px);
+    property <[{ m: float, l: float, r: float }]> steps: [{ m: 16, l: 0, r: 0.010 }, { m: 13.5, l: 0.013, r: 0.015 }, { m: 11, l: 0.017, r: 0.030 }, { m: 9, l: 0.026, r: 0.040 }, { m: 7, l: 0.034, r: 0.048 }, { m: 5, l: 0.046, r: 0.060 }, { m: 3.5, l: 0.060, r: 0.068 },
+        { m: 2.2, l: 0.075, r: 0.075 }, { m: 1, l: 0.090, r: 0.080 }];
+    // The software renderer (over a game) makes a mask for the whole box of every filled path, and the face and the panel lie over all but the outer strip of
+    // a layer: there a layer is made only as far as it can be seen (from 1 px outside its edge to 5 px inside the face), a third of the cost of a tab turn.
+    for s in root.steps : Side {
+        left: root.left; w: root.w; h: root.h; dip: root.dip; more: s.m;
+        crop-x: Lco.overlay ? (root.left ? 17 - s.m : root.w - 5) : 0;
+        crop-w: Lco.overlay ? s.m + 6 : 0;
+        x: Lco.overlay ? self.crop-x * Lco.px * root.k : 0px;
+        width: Lco.overlay ? self.crop-w * Lco.px * root.k : root.width;
+        height: root.height;
+        fill: black.with-alpha(root.left ? s.l : s.r);
+    }
+    // The face is only partly there in its first and its last row (its edge is soft), and the layers show through it: so over a game, where they are made only
+    // near the outer edge, the rest of them lies there in one piece.
+    if Lco.overlay : Cap { k: root.k; left: root.left; top: true; w: root.w; h: root.h; a: root.left ? 0.311 : 0.3555; }
+    if Lco.overlay : Cap { k: root.k; left: root.left; top: false; w: root.w; h: root.h; a: root.left ? 0.311 : 0.3555; }
+}
+
+component Tab inherits Rectangle {
+    in property <bool> left;
+    in property <string> label;
+    /// over a game: the name turned, drawn by the host (`Guide.word-image`)
+    in property <image> word-image;
+    /// how far from the outer side the label stands, and how much of it is there
+    in property <float> mid: 22;
+    in property <float> said: 1;
+    /// over a game: how much smaller this tab is than the front one's size (the console scales it with a transform, which the software renderer ignores)
+    in property <float> sz: 1;
+    property <length> u: Lco.px * root.sz;
+    pure function at(d: length, w: length) -> length { return root.left ? 18 * root.u + d : 66 * root.u - d - w; }
+    width: 84 * root.u;
+    height: 303.1 * root.u;
+    Rectangle {
+        cache-rendering-hint: true;
+        Shade { left: root.left; width: 100%; height: 100%; }
+        Side {
+            left: root.left; width: 100%; height: 100%;
+            fill: @linear-gradient(180deg, #cad2dc 0%, #c8d2da 2.5%, #c7d1d9 10.4%, #c7cfd6 14.4%, #c4ced4 18.3%, #c6cad4 22.3%, #c6c9d0 26.2%, #c5c9ce 30.2%, #c4c7cd 34.2%, #c3c4cb 38.1%,
+                #c1c2ca 42%, #c1c1cb 46%, #c0c0cb 50%, #c0c0ca 54%, #c2c3ca 61.9%, #c3c5cc 69.8%, #c2c7ce 73.7%, #c0c8ce 77.7%, #c0c9cf 81.7%, #bfcad0 85.6%, #c0cad2 89.6%, #c1ccd3 93.5%, #c0ccd3 97.5%, #c2cad0 100%);
+        }
+        // the top has a light line
+        Rectangle { x: root.at(4 * root.u, self.width); y: 0.2 * root.u; width: 62 * root.u; height: 2.4 * root.u; background: @linear-gradient(180deg, #ffffffa0 0%, #ffffff70 35%, #ffffff28 70%, #ffffff00 100%); }
+        // the lower part is darker next to the panel: a band with a soft edge and a round end
+        for b in [{ d: 18.6px, a: 0.072 }, { d: 17.4px, a: 0.013 }, { d: 16.2px, a: 0.013 }] : Rectangle {
+            x: root.at(b.d / 1px * root.u, self.width); y: 164 * root.u; width: 66 * root.u - b.d / 1px * root.u; height: 137 * root.u;
+            border-bottom-left-radius: root.left ? 4 * root.u : 0px; border-bottom-right-radius: root.left ? 0px : 4 * root.u;
+            background: @linear-gradient(180deg, transparent 0%, black.with-alpha(0.12 * b.a) 18%, black.with-alpha(0.42 * b.a) 38%, black.with-alpha(0.66 * b.a) 58%, black.with-alpha(0.84 * b.a) 78%, black.with-alpha(b.a) 100%);
+        }
+    }
+    // reads from top to bottom; not in the cached face, so that it stays sharp at another size
+    // (not over a game: the software renderer does not turn text; the guide draws the names in a line there)
+    if !Lco.overlay : Rectangle {
+        x: root.at(root.mid * Lco.px, 0px) - self.width / 2; y: 146.2 * Lco.px - self.height / 2; width: word.width; height: word.cap;
+        transform-rotation: 90deg;
+        visible: root.said > 0;
+        opacity: root.said;
+        word := TextGuide { cap: 14.7 * Lco.px; spacing: 0.038; embolden: Type.own ? 0 : 0.042; baseline: self.cap; color: #474a52; text: root.label; width: Math.min(self.text-width, 240 * Lco.px); }
+    }
+    if Lco.overlay : Image {
+        source: root.word-image; colorize: #474a52;
+        width: self.source.width * 1phx * root.sz; height: self.source.height * 1phx * root.sz;
+        x: root.at(root.mid * root.u, 0px) - self.width / 2; y: 146.2 * root.u - self.height / 2;
+        visible: root.said > 0;
+        opacity: root.said;
+    }
+}
+
+export component Tabs inherits Rectangle {
+    in property <[image]> word-images;
+    property <image> no-word;
+    in property <[string]> labels;
+    in property <int> current;
+    /// the panel stands: they come out
+    in property <bool> shown;
+    /// how far the panel's own texts have come: the names on the tabs have the last quarter of it
+    in property <float> coming: 1;
+    property <float> said: Math.clamp(4 * root.coming - 3, 0, 1);
+    callback pressed(int);
+    /// 0 = behind the panel (in the first frame of the list too), 1 = out
+    out property <float> out-part: !root.shown || (fan.running && fan.t < 8ms) ? 0 : fan.running ? Ease.out-sine(Math.clamp((fan.t / 1s * 60 + 0.7) / 10.06, 0, 1)) : 1;
+    /// which tab is in front, with the parts of a step
+    out property <float> at: slide.running ? root.from + (root.goal - root.from) * Ease.out-15(Math.clamp(slide.t / 1s * 6, 0, 1)) : root.goal;
+    property <float> from;
+    property <float> goal;
+    changed out-part => { Test.tabs = root.out-part; }
+    changed at => { Test.tab = Math.abs(root.at - root.from); }
+    changed shown => { if (root.shown) { root.from = root.current; root.goal = root.current; slide.finish(); fan.play(); } else { fan.finish(); } }
+    // a step in the middle of another one goes on from where the stack is
+    changed current => { root.from = root.at; root.goal = root.current; if (root.shown) { slide.play(); } else { slide.finish(); } }
+    init => { root.goal = root.current; }
+    fan := Timeline { length: 170ms; scale: Calm.scale; }
+    slide := Timeline { length: 167ms; scale: Calm.scale; }
+    width: 1280 * Lco.px;
+    height: 720 * Lco.px;
+    // the outer side, at the height of the corners, of the tab p steps from the front; the stack is a little closer together when it has moved on
+    property <float> on: Math.clamp(root.at - 2, 0, 1);
+    pure function left-x(p: float) -> float { return 363.7 - root.out-part * (p <= 1 ? 36.8 * p : p <= 2 ? 36.8 + (39.5 - 1.6 * root.on) * (p - 1) : 76.3 - 1.6 * root.on + (37 + 1.5 * root.on) * (p - 2)); }
+    pure function right-x(p: float) -> float { return 914.4 + root.out-part * (p <= 1 ? (37.35 - 0.2 * root.on) * p : p <= 2 ? 37.35 - 0.2 * root.on + 34.65 * (p - 1) : 72 + 36 * (p - 2)); }
+    pure function size(p: float) -> float { return 1.0305 - 0.0312 * p * root.out-part; }
+    // a label stands 3.8 px inwards of the middle of what one sees of its tab
+    pure function left-mid(p: float) -> float { return ((root.left-x(p - 1) - root.left-x(p)) / 2 + 3.8 * root.out-part) / root.size(p); }
+    pure function right-mid(p: float) -> float { return ((root.right-x(p) - root.right-x(p - 1)) / 2 + 3.8 * root.out-part) / root.size(p); }
+    property <float> most: root.labels.length - 1 - root.at;
+    Halo { visible: root.at > 0.02 && root.out-part > 0; x: (root.left-x(root.at) + 8) * Lco.px; y: 360 * Lco.px - self.height / 2; width: 420 * Lco.px - self.x; height: 303.1 * Lco.px * root.size(root.at); }
+    Halo { visible: root.most > 0.02 && root.out-part > 0; x: 860 * Lco.px; y: 360 * Lco.px - self.height / 2; width: (root.right-x(root.most) - 8) * Lco.px - self.x; height: 303.1 * Lco.px * root.size(root.most); }
+    Rectangle {
+        for l[i] in root.labels : Tab {
+            visible: root.at - i > 0.001 && root.out-part > 0;
+            left: true; label: l; word-image: root.word-images.length > i ? root.word-images[i] : root.no-word; said: root.said; mid: root.left-mid(Math.max(1, root.at - i));
+            sz: Lco.overlay ? root.size(Math.max(0, root.at - i)) : 1;
+            x: root.left-x(Math.max(0, root.at - i)) * Lco.px - 18 * Lco.px + 18 * Lco.px * (1 - self.sz);
+            y: 208.45 * Lco.px + 151.55 * Lco.px * (1 - self.sz);
+            transform-origin: { x: 18 * Lco.px, y: 151.55 * Lco.px };
+            transform-scale-x: root.size(Math.max(0, root.at - i)); transform-scale-y: root.size(Math.max(0, root.at - i));
+            TouchArea { clicked => { root.pressed(i); } }
+        }
+    }
+    Rectangle {
+        for l[i] in root.labels : Tab {
+            z: -i;
+            visible: i - root.at > 0.001 && root.out-part > 0;
+            label: l; word-image: root.word-images.length > i ? root.word-images[i] : root.no-word; said: root.said; mid: root.right-mid(Math.max(1, i - root.at));
+            sz: Lco.overlay ? root.size(Math.max(0, i - root.at)) : 1;
+            x: root.right-x(Math.max(0, i - root.at)) * Lco.px - 66 * Lco.px + 66 * Lco.px * (1 - self.sz);
+            y: 208.45 * Lco.px + 151.55 * Lco.px * (1 - self.sz);
+            transform-origin: { x: 66 * Lco.px, y: 151.55 * Lco.px };
+            transform-scale-x: root.size(Math.max(0, i - root.at)); transform-scale-y: root.size(Math.max(0, i - root.at));
+            TouchArea { clicked => { root.pressed(i); } }
+        }
+    }
+    // what the panel throws on the first tab of each side
+    Rectangle {
+        visible: root.out-part > 0;
+        cache-rendering-hint: true;
+        Shade { left: true; x: (363.7 - 18) * Lco.px; y: 202.3 * Lco.px; width: 84 * Lco.px; height: 315.7 * Lco.px; h: 315.7; dip: 3.3; }
+        Shade { x: (914.4 - 66) * Lco.px; y: 202.3 * Lco.px; width: 84 * Lco.px; height: 315.7 * Lco.px; h: 315.7; dip: 3.3; }
+    }
+}

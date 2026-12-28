@@ -1,0 +1,63 @@
+# The NXE console's RAM and frame time on one build (tests/bench/nxe-baseline.sh; one-host stage 0, P5).
+# Each figure is the mean of the runs below, with its spread; tests/bench/mem/baseline.py says what each one
+# is. Measure a new build against it (the stage 1 kill gate):
+#   tests/bench/nxe-baseline.sh check tests/bench/baselines/nxe-e3-3-off.txt --bin <new lutris-console>
+name = e3-3-off
+measured = 2026-12-18 02:31:06 +03
+git = 6c79438-dirty (350 paths changed or new in the worktree)
+binary = ~/Dev/foyer/target/bench/release/lutris-console
+binary_sha256 = f6b0bfc8af8b07f93c8c3b1e0615d06d35dc2cb3f6939c29fb07e06f66ce25f5
+binary_built = 2026-12-18 01:56:44 +03
+themes_sum = bf07766c5b475aad
+nxe_sum = 2da8baab2e7dbe89
+copy = target/bench/baseline-e3-3-off (the binary, lco-theme, themes/ and nxe/ as measured; not in git)
+kit = ~/Dev/sandbox/lutris-console-nxe-test-kit/fx3
+kit_sum = 8e003c94426fbd66
+walk = tests/bench/mem/nxe-steps (9330a83bfea73a68), 2560x1440, NXE_FRAMES=1
+host = 7.3.8-1-cachyos; NVIDIA GeForce RTX 5070 Ti, 620.85.02; 16 threads
+warmup = 1
+quiet before each run = load 2.19 gpu 29%;load 1.33 gpu 15%;load 2.77 gpu 16%
+runs = nxe-e3-3-off-1 nxe-e3-3-off-2 nxe-e3-3-off-3
+
+[figures]
+figure            mean      sd      min      max  unit   limit
+anon_settled       383     2.0      381      385  MB     +20 MB gate
+anon_library       578     4.5      574      583  MB     +20 MB gate
+anon_scrolled      438     2.3      437      441  MB     +20 MB gate
+anon_idle60        442     2.0      440      444  MB     +20 MB gate
+peak_anon          590     5.0      585      595  MB     +20 MB gate
+kids_anon            0     0.0        0        0  MB     +20 MB watch
+rss_settled        676     6.0      670      682  MB     -
+rss_library        897     4.2      892      900  MB     -
+rss_scrolled       744     4.0      740      748  MB     -
+rss_idle60         716     4.5      711      720  MB     -
+peak_rss           923     8.7      913      928  MB     -
+compile         593.33  25.384   565.00   614.00  ms     -
+frame_p95         4.10   0.200     3.90     4.30  ms     +0.5 ms gate
+frame_mean        1.34   0.069     1.26     1.39  ms     +0.1 ms watch
+frame_worst      32.67   1.332    31.80    34.20  ms     +2 ms watch
+gap_p95          18.47   0.058    18.40    18.50  ms     +2 ms watch
+gap_max          46.20   0.436    45.90    46.70  ms     +10 ms watch
+gaps_over_25         7     0.0        7        7  count  +3 count watch
+start_worst     329.93   4.676   324.70   333.70  ms     -
+
+per run (3): run1 8066 frames  run2 8055 frames  run3 8079 frames
+  anon_settled      381.0     385.0     383.0
+  anon_library      574.0     583.0     578.0
+  anon_scrolled     437.0     441.0     437.0
+  anon_idle60       440.0     444.0     442.0
+  peak_anon         585.0     595.0     589.0
+  kids_anon           0.0       0.0       0.0
+  rss_settled       670.0     682.0     675.0
+  rss_library       892.0     900.0     898.0
+  rss_scrolled      745.0     740.0     748.0
+  rss_idle60        716.0     711.0     720.0
+  peak_rss          913.0     928.0     928.0
+  compile         565.000   614.000   601.000
+  frame_p95         3.900     4.100     4.300
+  frame_mean        1.363     1.260     1.392
+  frame_worst      32.000    31.800    34.200
+  gap_p95          18.500    18.500    18.400
+  gap_max          45.900    46.000    46.700
+  gaps_over_25        7.0       7.0       7.0
+  start_worst     331.400   333.700   324.700

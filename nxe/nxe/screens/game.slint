@@ -1,0 +1,239 @@
+// Part "pages": a game's page, layout "Slates": upright panels one behind the other over the game's picture: the game with the rows of Actions.game
+// (Play or Stop first), its facts at a glance, what it is about, its news and its pictures. A panel that has nothing to show is left out.
+import { Library, Actions, Nav, Lco, Input, Online, GamePage } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Slate } from "../components/slate.slint";
+import { RowList, Triangle } from "../components/list.slint";
+import { Bar } from "../components/bar.slint";
+import { Counter } from "../components/counter.slint";
+import { Doors } from "../components/doors.slint";
+import { T, Dim, Para, Capsule, Badge, Dot, Flag, Trailer, Film, NewsFilm, Shot, Muted, Beat, Line, Scroll, NewsReader, ShotView, Backdrop, Under } from "../components/facts-parts.slint";
+import { PageSlates, Working } from "library.slint";
+
+component Head inherits T { x: 126 * Lco.px; baseline: 157.4 * Lco.px; px: 18.2; shadow: #00000059; width: Math.min(self.text-width, 340 * Lco.px); }
+
+export component Screen inherits Page {
+    route: "game";
+    zone: root.looking >= 0 ? "game/view" : root.reading >= 0 ? "game/read"
+        : root.at == 0 ? "game/rows" : root.at == 3 ? "game/news" : root.at == 4 ? "game/shots" : "game/info";
+    own-search: true;
+    own-shoulder: true;
+    own-back: root.looking >= 0 || root.reading >= 0;
+    doors := Doors { leaving: root.leaving; }
+    Backdrop { here: !root.leaving; }
+    property <int> news: Online.news.length;
+    property <int> shots: Library.selected.shots.length;
+    property <bool> has-about: GamePage.about != "";
+    property <int> about-n: 2;
+    property <int> news-n: root.has-about ? 3 : 2;
+    property <int> shots-n: root.news-n + (root.news > 0 ? 1 : 0);
+    /// which panel stands in front: 0 game, 1 at a glance, 2 about, 3 news, 4 pictures
+    property <int> at: slates.current < 2 ? slates.current : root.has-about && slates.current == root.about-n ? 2 : root.news > 0 && slates.current == root.news-n ? 3 : 4;
+    property <int> news-at: 0;
+    property <int> news-top: 0;
+    property <int> shot-at: 0;
+    property <int> shot-top: 0;
+    property <int> about-line: 0;
+    property <int> fact-top: 0;
+    property <int> reading: -1;
+    property <int> read-line: 0;
+    property <int> looking: -1;
+    property <float> veil: root.leaving ? 1 - doors.out-at(1, 29) : doors.how == "none" ? 1 : doors.in-at(45, 75);
+    Under { z: -49; width: root.width; strength: root.veil; shade: @linear-gradient(0deg, #04080bf0 0%, #04080b90 30%, #04080b50 100%); }
+    if Trailer.behind : Muted { x: root.width - 96 * Lco.px - self.width; y: 56 * Lco.px; z: -48; visible: true; opacity: root.veil; }
+    if Online.busy : Working { x: 1094 * Lco.px; y: 66 * Lco.px; opacity: root.veil; }
+
+    slates := PageSlates {
+        count: 2 + (root.has-about ? 1 : 0) + (root.news > 0 ? 1 : 0) + (root.shots > 0 ? 1 : 0);
+        how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; leaving: root.leaving;
+        turned(i) => { Nav.remember("game/slate", i); }
+    }
+    property <int> slate-count: slates.count;
+    changed slate-count => { if (slates.current >= root.slate-count) { slates.jump(0); } }
+    // ---- its pictures
+    if root.shots > 0 : Slate {
+        index: root.shots-n; n: slates.n-of(root.shots-n); strength: slates.strength-of(root.shots-n); dim: slates.dim-of(slates.n-of(root.shots-n)); shown: slates.shown(root.shots-n);
+        door: slates.current == root.shots-n ? doors.door : 0deg;
+        wanted => { slates.go(root.shots-n); }
+        Head { text: Lco.tr("Pictures"); }
+        for p[i] in Library.selected.shots : Shot {
+            visible: Math.floor(i / 2) >= root.shot-top && Math.floor(i / 2) < root.shot-top + 3;
+            x: (126 + 204 * Math.mod(i, 2)) * Lco.px; y: (182 + 126 * (Math.floor(i / 2) - root.shot-top)) * Lco.px; width: 196 * Lco.px; height: 110 * Lco.px;
+            source: p.image; has: p.has; front: root.at == 4 && i == root.shot-at;
+            clicked => { root.wake(); if (i == root.shot-at) { root.look(i); } else { root.shot-go(i); } }
+        }
+        if (root.shot-top + 3) * 2 < root.shots : Triangle { x: 504 * Lco.px; y: 568 * Lco.px; }
+        if root.shot-top > 0 : Triangle { up: true; x: 476 * Lco.px; y: 568 * Lco.px; }
+    }
+    // ---- its news
+    if root.news > 0 : Slate {
+        index: root.news-n; n: slates.n-of(root.news-n); strength: slates.strength-of(root.news-n); dim: slates.dim-of(slates.n-of(root.news-n)); shown: slates.shown(root.news-n);
+        door: slates.current == root.news-n ? doors.door : 0deg;
+        wanted => { slates.go(root.news-n); }
+        Head { text: Lco.tr("News"); }
+        if GamePage.fresh > 0 : Capsule { x: 526 * Lco.px - self.width; y: 138 * Lco.px; px: 10.4; text: GamePage.fresh-text; fill: #9fd531; ink: #173000; }
+        if root.news-at < root.news : NewsFilm { x: 126 * Lco.px; y: 180 * Lco.px; width: 400 * Lco.px; height: 170 * Lco.px; item: Online.news[root.news-at]; }
+        if root.news-at < root.news : Flag { x: 136 * Lco.px; y: 190 * Lco.px; px: 10.4; item: Online.news[root.news-at]; }
+        for n[i] in Online.news : Rectangle {
+            property <bool> on: root.at == 3 && i == root.news-at;
+            visible: i >= root.news-top && i < root.news-top + 3;
+            x: 120 * Lco.px; y: (358 + 71 * (i - root.news-top)) * Lco.px; width: 412 * Lco.px; height: 69 * Lco.px;
+            accessible-role: list-item; accessible-label: n.title; accessible-item-selected: self.on;
+            if self.on : Bar { x: 0px; y: 0px; width: 412 * Lco.px; height: 69 * Lco.px; strength: doors.bar; down: Input.down == "a"; }
+            T { x: 18 * Lco.px; baseline: 31 * Lco.px; px: 15.4; text: n.title; width: Math.min(self.text-width, 376 * Lco.px); overflow: elide; color: parent.on ? #e0f5d2 : #e8f3f8; }
+            T { x: 18 * Lco.px; baseline: 55 * Lco.px; px: 12; text: n.second; color: parent.on ? #d3eabf : #a9b5bd; width: Math.min(self.text-width, 376 * Lco.px); }
+            TouchArea { clicked => { root.wake(); if (i == root.news-at) { root.read(i); } else { root.news-go(i); } } }
+        }
+        if root.news-top + 3 < root.news : Triangle { x: 504 * Lco.px; y: 575 * Lco.px; }
+        if root.news-top > 0 : Triangle { up: true; x: 476 * Lco.px; y: 575 * Lco.px; }
+    }
+    // ---- what it is about
+    if root.has-about : Slate {
+        index: 2; n: slates.n-of(2); strength: slates.strength-of(2); dim: slates.dim-of(slates.n-of(2)); shown: slates.shown(2);
+        door: slates.current == 2 && root.has-about ? doors.door : 0deg;
+        wanted => { slates.go(2); }
+        Head { text: Lco.tr("About"); }
+        Film { x: 126 * Lco.px; y: 180 * Lco.px; width: 400 * Lco.px; height: 170 * Lco.px; }
+        Scroll { x: 126 * Lco.px; y: 362 * Lco.px; width: 400 * Lco.px; height: root.known > 0 ? 126 * Lco.px : 200 * Lco.px; px: 13.6; text: GamePage.about; line <=> root.about-line; arrows: root.at == 2; }
+        for f[k] in GamePage.sub-lines : Line {
+            visible: f.key != ""; x: 126 * Lco.px; y: (522 + 28 * k) * Lco.px; width: 372 * Lco.px; at: 116 * Lco.px; px: 13; fact: f;
+        }
+    }
+    property <int> known: GamePage.line != "" ? 1 : 0;
+    // ---- at a glance
+    Slate {
+        index: 1; n: slates.n-of(1); strength: slates.strength-of(1); dim: slates.dim-of(slates.n-of(1)); shown: slates.shown(1);
+        door: slates.current == 1 ? doors.door : 0deg;
+        wanted => { slates.go(1); }
+        Head { text: Lco.tr("At a glance"); }
+        Dim { x: 126 * Lco.px; baseline: 198 * Lco.px; px: 12.4; text: GamePage.beat-words; visible: beat.any; width: Math.min(self.text-width, 400 * Lco.px); }
+        beat := Beat { x: 126 * Lco.px; y: 212 * Lco.px; width: 400 * Lco.px; px: 13; }
+        for f[i] in GamePage.details : Rectangle {
+            property <length> b: root.glance-y + 36 * (i - root.fact-top) * Lco.px;
+            visible: i >= root.fact-top && i < root.fact-top + root.glance-fit;
+            if f.kind != "tier" : Line { x: 126 * Lco.px; y: parent.b; width: 400 * Lco.px; at: 140 * Lco.px; px: 14.2; fact: f; }
+            if f.kind == "tier" : Dim { x: 126 * Lco.px; baseline: parent.b; px: 14.2; text: f.label; }
+            if f.kind == "tier" : tier := Badge { x: 266 * Lco.px; y: parent.b - 18.6 * Lco.px; px: 11.4; fact: f; }
+            if f.kind == "tier" : Dim { x: 366 * Lco.px; baseline: parent.b; px: 12.2; text: f.secondary; width: Math.min(self.text-width, 160 * Lco.px); }
+            if f.live : Dot { x: 248 * Lco.px; y: parent.b - 9.6 * Lco.px; }
+        }
+        if !Online.allowed && GamePage.details.length <= 7 && !beat.any : Para { x: 126 * Lco.px; baseline: root.glance-y + (36 * GamePage.details.length + 14) * Lco.px; px: 14.4; width: 400 * Lco.px; height: 170 * Lco.px; text: GamePage.empty-note; color: #a9b5bd; }
+        if Online.allowed && GamePage.details.length == 0 : Para { x: 126 * Lco.px; baseline: 206 * Lco.px; px: 14.4; width: 400 * Lco.px; height: 260 * Lco.px; text: GamePage.empty-note; color: #a9b5bd; }
+        if root.fact-top + root.glance-fit < GamePage.details.length : Triangle { x: 504 * Lco.px; y: 568 * Lco.px; }
+        if root.fact-top > 0 : Triangle { up: true; x: 476 * Lco.px; y: 568 * Lco.px; }
+    }
+    property <bool> timed: GamePage.beat-main > 0 || GamePage.beat-extras > 0 || GamePage.beat-all > 0;
+    property <length> glance-y: (root.timed ? 318 : 206) * Lco.px;
+    property <int> glance-fit: root.timed ? 7 : 10;
+    // ---- the game
+    Slate {
+        n: slates.n-of(0); strength: slates.strength-of(0); dim: slates.dim-of(slates.n-of(0)); shown: slates.shown(0);
+        door: slates.current == 0 ? doors.door : 0deg;
+        wanted => { slates.go(0); }
+        Film { x: 100.3 * Lco.px; y: 109.2 * Lco.px; width: 452.2 * Lco.px; height: 254 * Lco.px; live: Trailer.window; }
+        Muted { x: 110 * Lco.px; y: 332 * Lco.px; visible: Trailer.window; }
+        T { x: 126 * Lco.px; baseline: 403 * Lco.px; px: 20; text: Library.selected.game.name; shadow: #00000059; overflow: elide; width: Math.min(self.text-width, (GamePage.tier != "" ? 290 : 400) * Lco.px); }
+        for f in GamePage.details : Rectangle {
+            visible: f.kind == "tier";
+            if f.kind == "tier" : Badge { x: 526 * Lco.px - self.width; y: 383 * Lco.px; px: 11.4; fact: f; }
+        }
+        list := RowList {
+            active: root.at == 0; count: Actions.game.length;
+            row-of(i) => { let a = Actions.game[i]; return { text: a.label, value: a.hint, off: !a.enabled }; }
+            first-y: 436 * Lco.px; bar-x: 110 * Lco.px; bar-w: 432 * Lco.px; ink-x: 126 * Lco.px; pitch: 54 * Lco.px; cap: 16.2 * Lco.px; fit: 2; line-y: 2 * Lco.px;
+            bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 504 * Lco.px; arrow-y: 570 * Lco.px;
+            moved(i) => { Lco.sound("list-click"); Nav.remember("game/row", i); }
+            chosen => { root.act(); }
+        }
+    }
+    Counter { at: Math.round(slates.position); count: slates.count; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : doors.in-at(68, 70); }
+    if root.reading >= 0 && root.reading < root.news : reader := NewsReader { width: root.width; height: root.height; item: Online.news[root.reading]; line <=> root.read-line; opacity: root.veil; }
+    if root.looking >= 0 : ShotView { width: root.width; height: root.height; at: root.looking; count: root.shots; opacity: root.veil; turned(d) => { root.look-on(d); } }
+
+    property <bool> placed: false;
+    focused => {
+        slates.begin();
+        if (!root.placed) {
+            root.placed = true;
+            // a game's page begins with Play; who comes back to it finds it as they left it
+            if (doors.how == "pop" || doors.how == "return" || (doors.how == "none" && Nav.action == "pop")) {
+                slates.jump(Math.max(0, Math.min(slates.count - 1, Nav.recall("game/slate"))));
+                list.jump(Math.max(0, Nav.recall("game/row")));
+            } else { Nav.remember("game/slate", 0); Nav.remember("game/row", 0); }
+        }
+    }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } slates.deal(); }
+    function news-go(i: int) {
+        let to = Math.max(0, Math.min(root.news - 1, i));
+        if (to == root.news-at) { return; }
+        Lco.sound("list-click");
+        root.news-at = to;
+        root.news-top = to < root.news-top ? to : to > root.news-top + 2 ? to - 2 : root.news-top;
+    }
+    function shot-go(i: int) {
+        if (i < 0 || i >= root.shots || i == root.shot-at) { return; }
+        Lco.sound("list-click");
+        root.shot-at = i;
+        let row = Math.floor(i / 2);
+        root.shot-top = row < root.shot-top ? row : row > root.shot-top + 2 ? row - 2 : root.shot-top;
+    }
+    function facts-by(d: int) {
+        let to = Math.max(0, Math.min(Math.max(0, GamePage.details.length - root.glance-fit), root.fact-top + d));
+        if (to != root.fact-top) { Lco.sound("list-click"); root.fact-top = to; }
+    }
+    function read(i: int) { root.read-line = 0; root.reading = i; }
+    function look(i: int) { root.looking = i; Online.look(i); }
+    function look-on(d: int) {
+        let i = root.looking + d;
+        if (i >= 0 && i < root.shots) { root.look(i); root.shot-go(i); }
+    }
+    function act() {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (root.at == 1 || root.at == 2) { Nav.go("details", Library.selected.game.key); }
+        else if (root.at == 3) { if (root.news-at < root.news) { root.read(root.news-at); } }
+        else if (root.at == 4) { if (root.shot-at < root.shots) { root.look(root.shot-at); } }
+        else if (Actions.game.length > list.current) { Actions.invoke(Actions.game[list.current].id, Library.selected.game.key); }
+    }
+    function step(d: int, held: bool) {
+        root.wake();
+        if (root.looking >= 0) { root.look-on(d); }
+        else if (root.reading >= 0) { root.read-line += d; }
+        else if (root.at == 0) { list.step(d, held); }
+        else if (root.at == 1) { root.facts-by(d); }
+        else if (root.at == 2) { root.about-line += d; }
+        else if (root.at == 3) { root.news-go(root.news-at + d); }
+        else { root.shot-go(d > 0 && root.shot-at + 2 >= root.shots && Math.floor(root.shot-at / 2) < Math.floor((root.shots - 1) / 2) ? root.shots - 1 : root.shot-at + 2 * d); }
+    }
+    function side(d: int) {
+        root.wake();
+        if (root.looking >= 0) { root.look-on(d); }
+        else if (root.reading >= 0) { }
+        // within the pictures first; beyond their edge the panels turn
+        else if (root.at == 4 && Math.mod(root.shot-at, 2) == (d > 0 ? 0 : 1) && root.shot-at + d < root.shots) { root.shot-go(root.shot-at + d); }
+        else { slates.turn(d); }
+    }
+    left => { root.side(-1); }
+    right => { root.side(1); }
+    up => { root.step(-1, root.repeating); }
+    down => { root.step(1, root.repeating); }
+    wheel(d) => { root.step(d, true); }
+    shoulder(d) => {
+        root.wake();
+        if (root.looking >= 0) { root.look-on(d); } else if (root.reading >= 0) { root.read-line += 12 * d; } else { slates.turn(d); }
+    }
+    trigger(d) => {
+        root.wake();
+        if (root.looking >= 0) { root.look-on(d); }
+        else if (root.reading >= 0) { root.read-line = d > 0 ? 9999 : 0; }
+        else if (root.at == 0) { list.end(d > 0); }
+        else if (root.at == 1) { root.facts-by(d * 9999); }
+        else if (root.at == 2) { root.about-line = d > 0 ? 9999 : 0; }
+        else if (root.at == 3) { root.news-go(d > 0 ? root.news - 1 : 0); }
+        else { root.shot-go(d > 0 ? root.shots - 1 : 0); }
+    }
+    activate => { if (root.looking < 0 && root.reading < 0) { root.act(); } }
+    back => { if (root.looking >= 0) { root.looking = -1; Online.look(-1); } else { root.reading = -1; } }
+    options => { Nav.open-layer("context-menu", Library.selected.game.key); }
+}

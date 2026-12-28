@@ -1,0 +1,3 @@
+# What GitHub's language bar leaves out: the Blender scripts that make the avatars. They are tools for making the
+# art, no part of the program. They stay in the search and in every diff.
+scripts/avatar/** linguist-detectable=false

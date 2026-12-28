@@ -1,0 +1,17 @@
+// The widget library of Foyer themes (theme API 1.0). Optional for themes, used by the
+// base theme. Import what you need or everything:
+//
+//   import { Tile, HRow, FormList, WDefaults } from "@lco/widgets.slint";
+//
+// See widgets-core.slint for the rules every widget follows (style in as a struct, data in as API
+// structs, intent out as callbacks, no contract globals read, motion through `st.motion`).
+// `nav.slint` has the focus math and `glyphs.slint` the controller glyphs.
+
+export { WStyle, WDefaults, RingFrame, Focusable, CoverArt, Pill, Chip, Button, Toggle, ProgressBar, ProgressRing, Skeleton, Marquee, ScrimGradient, PageTransition } from "widgets-core.slint";
+export { RunnerBadge, Tile, HeroBackdrop, VideoSurface } from "widgets-media.slint";
+export { ListRow, HRow, VGrid, ActionList, ContextMenu, PickerList } from "widgets-lists.slint";
+export { FieldRow, FieldList, PanelView, FormList } from "widgets-data.slint";
+export { HintBar, ToastStack, DialogShell, TextEntryBox, OskGrid } from "widgets-overlay.slint";
+export { RowControl, TabStrip, RunnerMark, BadgeSlot, ManageList, CollectionList, RuleList, PropsList, FilterPanes, GroupedRows, ChoiceIndex } from "widgets-organize.slint";
+export { Glyph, Keycap } from "glyphs.slint";
+export { NavMath } from "nav.slint";

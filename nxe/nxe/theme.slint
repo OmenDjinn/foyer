@@ -1,0 +1,244 @@
+// NXE: the root of the theme. What lies where, from back to front:
+//   Stage        sky, floor, orb, ornaments; it knows by itself when the second background comes and goes
+//   pages        a page that leaves stays for [motion] leave_ms and plays its way out (Nav.leaving); the page that comes plays its way in
+//   Prompts      the line of keys of the page (a layer draws its own)
+//   Fade         the way to black of a launch, and what stands on it (screens/splash.slint)
+//   layers       always there, drawn while they are open or still shrinking
+//   toast        over everything
+// Over a running game (Lco.overlay) only the pause menu and the question box exist and nothing is drawn behind them.
+import "fonts/TitilliumWeb-Regular.ttf";
+import "fonts/TitilliumWeb-SemiBold.ttf";
+import { Nav, Lco, Motion, Tokens, Input, Hint, Channels, Params, Attract, Forms, Intro } from "@lco/api.slint";
+export * from "@lco/api.slint";
+import { Ambient } from "@lco/page.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Look, Clock, Test } from "components/look.slint";
+import { Stage } from "components/stage.slint";
+import { Prompts } from "components/prompts.slint";
+import { Fade } from "components/fade.slint";
+import { Slate } from "components/slate.slint";
+import { Bar } from "components/bar.slint";
+import { Screen as HomeScreen } from "screens/home.slint";
+import { Screen as LibraryScreen } from "screens/library.slint";
+import { Screen as CollectionScreen } from "screens/collection.slint";
+import { Screen as HiddenScreen } from "screens/hidden.slint";
+import { Screen as GameScreen } from "screens/game.slint";
+import { Screen as GameHub } from "screens/game-hub.slint";
+import { Screen as GameCinema } from "screens/game-cinema.slint";
+import { Screen as GameDash } from "screens/game-dash.slint";
+import { Screen as DetailsScreen } from "screens/details.slint";
+import { Screen as SearchScreen } from "screens/search.slint";
+import { Screen as SettingsScreen } from "screens/settings.slint";
+import { Screen as PropertiesScreen } from "screens/properties.slint";
+import { LayoutPage } from "screens/layout.slint";
+import { Screen as ExtensionsScreen } from "screens/extensions.slint";
+import { Screen as ThemePickerScreen } from "screens/theme-picker.slint";
+import { Screen as CategoriesScreen } from "screens/categories.slint";
+import { Screen as AchievementsScreen } from "screens/achievements.slint";
+import { Screen as AttractScreen, Overlay as AttractOverlay } from "screens/attract.slint";
+import { Screen as CreditsScreen } from "screens/credits.slint";
+import { Screen as PanelScreen } from "screens/panel.slint";
+import { Screen as PicturesScreen } from "screens/pictures.slint";
+import { Screen as LogoScreen } from "screens/logo.slint";
+import { Screen as SplashScreen } from "screens/splash.slint";
+import { Screen as MainMenuScreen } from "screens/main-menu.slint";
+import { Screen as ContextMenuScreen } from "screens/context-menu.slint";
+import { Screen as SubmenuScreen } from "screens/submenu.slint";
+import { Screen as AddToCategoryScreen } from "screens/add-to-category.slint";
+import { Screen as PowerScreen } from "screens/power.slint";
+import { Screen as PickerScreen } from "screens/picker.slint";
+import { Screen as OskScreen } from "screens/osk.slint";
+import { Screen as FilterScreen } from "screens/filter.slint";
+import { Screen as DialogScreen } from "screens/dialog.slint";
+import { Screen as PauseScreen } from "screens/pause.slint";
+import { Screen as ToastScreen } from "screens/toast.slint";
+import { Screen as ProfilePage } from "pages/profile.slint";
+import { Screen as FiguresPage } from "pages/figures.slint";
+import { Screen as CollectionsPage } from "pages/collections.slint";
+import { Screen as FirstPage } from "pages/first.slint";
+import { Screen as CreationsPage } from "pages/creations.slint";
+import { Screen as EditorPage } from "pages/editor.slint";
+import { Screen as GroupPage } from "pages/group.slint";
+import { Screen as SpotifyPage } from "pages/spotify.slint";
+import { Screen as IntrosPage } from "pages/intros.slint";
+import { Screen as PresentmonPage } from "pages/presentmon.slint";
+import { Screen as ShadersPage } from "pages/shaders.slint";
+import { Screen as DownloadsPage } from "pages/downloads.slint";
+import { Screen as ModsPage } from "pages/mods.slint";
+import { Screen as NexusPage } from "pages/nexus.slint";
+import { Screen as GalleryPage } from "pages/gallery.slint";
+import { IntroOverlay } from "components/intro.slint";
+
+/// What the warm-up draws: one of each thing that is costly to prepare, so that the first real move has nothing to wait for.
+component Warm inherits Rectangle {
+    opacity: 0.01;
+    Slate { n: 0.4; door: 20deg; Bar { x: 130 * Lco.px; y: 200 * Lco.px; width: 300 * Lco.px; height: 49 * Lco.px; } }
+}
+
+export component Theme inherits Window {
+    in property <string> theme-name: "NXE";
+    title: "Foyer";
+    preferred-width: 1280px;
+    preferred-height: 720px;
+    background: Lco.overlay ? transparent : Test.faces ? black : Tokens.background;
+    default-font-family: Tokens.font;
+    default-font-size: Tokens.font-size;
+
+    // ---- for the films and the corner check
+    out property <float> test-row: Test.row;
+    out property <float> test-names: Test.names;
+    out property <float> test-slate: Test.slate;
+    out property <float> test-door-out: Test.door-out;
+    out property <float> test-door-in: Test.door-in;
+    out property <float> test-dim: Test.dim;
+    out property <float> test-page: Test.page;
+    out property <float> test-icon: Test.icon;
+    out property <float> test-bar: Test.bar;
+    out property <float> test-fade: Test.fade;
+    out property <float> test-bubble: Test.bubble;
+    in-out property <bool> test-faces <=> Test.faces;
+    in-out property <bool> test-figure <=> Test.figure;
+
+    // every Page takes the keys when Nav.focus-gen rises, which the app does together with this call
+    public function lco-focus() { }
+    public function lco-clear-focus() { }
+
+    // ---- where we are
+    property <bool> full: !Lco.overlay;
+    /// the controller layout (Settings, or the layout of one game) has its own page; every other form uses the generic one
+    property <bool> layout-form: Forms.current.style == "layout";
+    /// pages of lists, slates and forms stand on the sky alone, pages of text slates and of achievements on the stage
+    pure function plain(route: string) -> bool { return route != "home" && route != "attract" && route != "splash" && route != "achievements" && route != "details" && route != "theme-picker"; }
+    property <bool> splash: Nav.route == "splash";
+    property <bool> on-page: root.splash ? root.plain(Nav.previous-route) : root.plain(Nav.route);
+
+    // ---- the one clock of everything that moves by itself
+    ambient := Ambient { on: root.full && Look.moving && !root.splash; fps: 60; }
+    property <float> ambient-t: ambient.t;
+    property <float> ambient-s: ambient.strength;
+    changed ambient-t => { Clock.t = root.ambient-t; }
+    changed ambient-s => { Clock.strength = root.ambient-s; }
+
+    // ---- the prompts of the page stay while a layer is open
+    property <[Hint]> hints: Input.hints;
+    property <[Hint]> page-hints;
+    property <string> here: Nav.route + "/" + Nav.page;
+    property <string> hints-of;
+    property <string> hints-way;
+    changed hints => {
+        // a launch takes the line into the dark as it stands
+        if (Nav.layer == "none" && Nav.route != "splash") {
+            root.hints-way = root.hints-of == root.here ? "" : Nav.action == "push" ? "push" : "pop";
+            root.hints-of = root.here;
+            root.page-hints = root.hints;
+        }
+    }
+    /// another channel of the same page
+    property <string> channel: root.here + "#" + (Nav.page == "group" ? Channels.sub-current : Channels.current);
+    property <string> channel-of;
+    property <int> channels: 0;
+    changed channel => { if (root.channel-of == root.here) { root.channels += 1; } root.channel-of = root.here; }
+    init => { root.page-hints = Input.hints; root.hints-of = root.here; root.channel-of = root.here; if (root.first-time) { begin.play(); } }
+    // ---- the app's start: the prompts come first, the page has the rest (Doors)
+    property <bool> first-time: Lco.starting && !Lco.returning && !Motion.reduced;
+    changed first-time => { if (root.first-time) { begin.play(); } }
+    begin := Timeline { length: 400ms; scale: Motion.scale; }
+    property <float> prompts: begin.running ? Math.clamp((begin.t / 1000ms * 60 - 6) / 16, 0, 1) : 1;
+    changed prompts => { Test.prompts = root.prompts; }
+
+    // ---- a faint breath of air: 483 ms after A, when the page that comes begins to swing, 483 and 750 ms after B. Another page change before that
+    // begins it again; a launch and a return from a game have none
+    breath := Timeline { length: 766ms; scale: Motion.scale; }
+    property <bool> back: false;
+    property <bool> air: breath.running && breath.t >= 483ms;
+    property <bool> air-again: breath.running && breath.t >= 750ms && root.back;
+    changed air => { if (root.air) { Lco.sound("page-in"); } }
+    changed air-again => { if (root.air-again) { Lco.sound("page-in"); } }
+    changed here => {
+        if (Nav.route == "splash" || Nav.previous-route == "splash" || (Nav.action != "push" && Nav.action != "pop")) { breath.rewind(); }
+        else { root.back = Nav.action == "pop"; breath.play(); }
+    }
+
+    // ---- a launch: the whole picture to black, as it stands
+    launch := Timeline { length: 730ms; scale: Motion.scale; }
+    changed splash => { if (root.splash) { launch.play(); } else { launch.rewind(); } }
+    property <float> launch-t: !root.splash ? 0 : launch.running ? launch.t / 1000ms * 60 : 100;
+    changed launch-t => { Clock.launch = root.launch-t; }
+    property <float> light: !root.splash ? 1 : !launch.running ? 0 : root.launch-t < 13 ? 1 : root.launch-t < 31 ? 1 - 0.04 * (root.launch-t - 13)
+        : root.launch-t < 43 ? Math.max(0, 0.28 - 0.04 * (root.launch-t - 31) + 0.001385 * Math.pow(root.launch-t - 31, 2)) : 0;
+
+    // ---- from back to front
+    if root.full : Stage {
+        visible: !Test.faces;
+        width: root.width; height: root.height;
+        on-page: root.on-page;
+        warm: Nav.route == "home" && (Nav.page == "editor" || Nav.page == "first");
+        channel: ((Nav.route == "home" && Nav.page == "") || Nav.route == "theme-picker") && Channels.list.length > 0 ? Channels.list[Channels.current].id : "";
+    }
+    if root.full && ((Nav.route == "home" && Nav.page == "") || (Nav.leaving == "home" && Nav.leaving-page == "") || Nav.route == "theme-picker") : HomeScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "library" || Nav.leaving == "library") : LibraryScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "collection" || Nav.leaving == "collection") : CollectionScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "hidden" || Nav.leaving == "hidden") : HiddenScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    property <bool> game: root.full && (Nav.route == "game" || Nav.leaving == "game");
+    property <string> layout: Params.text("game-page");
+    if root.game && root.layout == "slates" : GameScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.game && root.layout == "dashboard" : GameDash { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.game && root.layout == "cinema" : GameCinema { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.game && root.layout != "slates" && root.layout != "dashboard" && root.layout != "cinema" : GameHub { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "details" || Nav.leaving == "details") : DetailsScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "search" || Nav.leaving == "search") : SearchScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    // the layout page and the form page take turns on one route, by the form alone: the one that goes stops being the route's at once
+    // ("gone"), or a place change on that route (Gyro settings, B) lets it take the keys back from the one that comes after the new one
+    // took them (Nav.focus-gen), and the keys go with it when it is removed
+    if root.full && root.layout-form && (Nav.route == "settings" || Nav.leaving == "settings") : LayoutPage { route: root.layout-form ? "settings" : "gone"; width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && root.layout-form && (Nav.route == "properties" || Nav.leaving == "properties") : LayoutPage { route: root.layout-form ? "properties" : "gone"; width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && !root.layout-form && (Nav.route == "settings" || Nav.leaving == "settings") : SettingsScreen { route: root.layout-form ? "gone" : "settings"; width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && !root.layout-form && (Nav.route == "properties" || Nav.leaving == "properties") : PropertiesScreen { route: root.layout-form ? "gone" : "properties"; width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "extensions" || Nav.leaving == "extensions") : ExtensionsScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "theme-picker" || Nav.leaving == "theme-picker") : ThemePickerScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "categories" || Nav.leaving == "categories") : CategoriesScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "achievements" || Nav.leaving == "achievements") : AchievementsScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "attract" || Nav.leaving == "attract") : AttractScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "credits" || Nav.leaving == "credits") : CreditsScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "panel" || Nav.leaving == "panel") : PanelScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && (Nav.route == "pictures" || Nav.leaving == "pictures") : PicturesScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "profile") || (Nav.leaving == "home" && Nav.leaving-page == "profile")) : ProfilePage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "figures") || (Nav.leaving == "home" && Nav.leaving-page == "figures")) : FiguresPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "collections") || (Nav.leaving == "home" && Nav.leaving-page == "collections")) : CollectionsPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "first") || (Nav.leaving == "home" && Nav.leaving-page == "first")) : FirstPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "creations") || (Nav.leaving == "home" && Nav.leaving-page == "creations")) : CreationsPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "editor") || (Nav.leaving == "home" && Nav.leaving-page == "editor")) : EditorPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "group") || (Nav.leaving == "home" && Nav.leaving-page == "group")) : GroupPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "spotify") || (Nav.leaving == "home" && Nav.leaving-page == "spotify")) : SpotifyPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "intros") || (Nav.leaving == "home" && Nav.leaving-page == "intros")) : IntrosPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "presentmon") || (Nav.leaving == "home" && Nav.leaving-page == "presentmon")) : PresentmonPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "shaders") || (Nav.leaving == "home" && Nav.leaving-page == "shaders")) : ShadersPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "downloads") || (Nav.leaving == "home" && Nav.leaving-page == "downloads")) : DownloadsPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "mods") || (Nav.leaving == "home" && Nav.leaving-page == "mods")) : ModsPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "nexus") || (Nav.leaving == "home" && Nav.leaving-page == "nexus")) : NexusPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "gallery") || (Nav.leaving == "home" && Nav.leaving-page == "gallery")) : GalleryPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && root.launch-t < 44 && !Test.faces && !Test.bare : Prompts { width: root.width; y: Look.oy; height: 720 * Lco.px; hints: root.page-hints; way: root.hints-way; channel: root.channels; strength: root.prompts; }
+    if root.full : Fade { width: root.width; height: root.height; light: root.light; }
+    if root.full && root.splash : SplashScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    // ---- layers
+    if root.full : MainMenuScreen { visible: Nav.layer == "main-menu" || self.there; width: root.width; height: root.height; }
+    if root.full : ContextMenuScreen { visible: Nav.layer == "context-menu" || self.there; width: root.width; height: root.height; }
+    if root.full : SubmenuScreen { visible: Nav.layer == "submenu" || self.there; width: root.width; height: root.height; }
+    if root.full : AddToCategoryScreen { visible: Nav.layer == "add-to-category" || self.there; width: root.width; height: root.height; }
+    if root.full : PowerScreen { visible: Nav.layer == "power" || self.there; width: root.width; height: root.height; }
+    if root.full : LogoScreen { visible: Nav.layer == "logo" || self.there; width: root.width; height: root.height; }
+    if root.full : PickerScreen { visible: Nav.layer == "picker" || self.there; width: root.width; height: root.height; }
+    if root.full : OskScreen { layer: "osk"; visible: Nav.layer == "osk" || self.there; width: root.width; height: root.height; }
+    if root.full : OskScreen { layer: "text-entry"; visible: Nav.layer == "text-entry" || self.there; width: root.width; height: root.height; }
+    if root.full : FilterScreen { visible: Nav.layer == "filter" || self.there; width: root.width; height: root.height; }
+    PauseScreen { visible: Nav.layer == "pause" || self.there; width: root.width; height: root.height; }
+    DialogScreen { visible: Nav.layer == "dialog" || self.there; width: root.width; height: root.height; }
+    if root.full : ToastScreen { width: root.width; height: root.height; }
+    if root.full : AttractOverlay { visible: self.there || Attract.active; width: root.width; height: root.height; }
+
+    property <int> warm: 0;
+    Timer { interval: 16ms; running: root.full && root.warm < 3; triggered => { root.warm += 1; } }
+    if root.full && root.warm < 3 : Warm { width: root.width; height: root.height; }
+    // the user's own intro, over everything
+    if root.full : IntroOverlay { visible: self.there || Intro.active; width: root.width; height: root.height; }
+}

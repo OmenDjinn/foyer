@@ -1,0 +1,43 @@
+// What the controller test, its instruments and the drawings of the pads (pad-art.slint) share.
+import { Lco } from "@lco/api.slint";
+
+export global Bits {
+    pure public function on(buttons: int, bit: int) -> bool { return Math.mod(Math.floor(buttons / Math.pow(2, bit)), 2) >= 1; }
+}
+
+/// The colours shared by the parts.
+export global Pal {
+    out property <color> lime: #c5f04c;
+    out property <color> lime-deep: #a7d928;
+    /// the dark letter / symbol on a lit (lime) part
+    out property <color> ink: #0d1208;
+    out property <color> rim: #07080a;
+}
+
+/// A part placed by its centre (cx, cy) and size (w x h), all in art pixels.
+export component Spot inherits Rectangle {
+    in property <float> cx;
+    in property <float> cy;
+    in property <float> w;
+    in property <float> h: root.w;
+    x: (root.cx - root.w / 2) * Lco.px;
+    y: (root.cy - root.h / 2) * Lco.px;
+    width: root.w * Lco.px;
+    height: root.h * Lco.px;
+}
+
+/// What the drawing of a pad shows (pad-art.slint): the buttons held, the sticks and the triggers, as the theme API's `PadTest` has them, in the
+/// 410 x 270 frame of every pad, `k` times its size. `u` is one px of the frame.
+export component PadFrame inherits Rectangle {
+    in property <float> k: 1;
+    in property <int> buttons;
+    in property <float> lx;
+    in property <float> ly;
+    in property <float> rx;
+    in property <float> ry;
+    in property <float> lt;
+    in property <float> rt;
+    out property <length> u: root.k * Lco.px;
+    width: 410 * root.u;
+    height: 270 * root.u;
+}

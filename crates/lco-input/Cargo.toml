@@ -1,0 +1,18 @@
+[package]
+name = "lco-input"
+description = "Gamepad input for lutris-console: SDL3 reader thread, PadEvent, deadzone, repeat, grid navigation."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sdl3.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+libc.workspace = true

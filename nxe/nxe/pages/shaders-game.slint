@@ -1,0 +1,332 @@
+// A game's own page of the Shaders page (Theme API 1.28, `Shaders.game-*`): three tabs over the wide panel, Overview, Last play and
+// Settings, as the approved mockups (research/scskiller-mockups/game-page/D1-D4). It stands in the panel where the games list was while
+// `Shaders.game-open`; the Screen in shaders.slint draws the tab row, holds the keys and calls `step`, `press`, `side` and `wheel` here.
+// Every word, number, tone and row comes from the host; this file only lays them out. Sizes are the mockup's px of a 1280 x 720 frame.
+import { Lco, Input, Motion, Shaders, ShaderCard, ShaderSegment, ShaderMark, FrameTick } from "@lco/api.slint";
+import { TextSecond, TextRow, TextBody, TextTitle } from "../components/text.slint";
+import { RowList } from "../components/list.slint";
+import { Tile, Head, Chip, Figure } from "shaders-parts.slint";
+
+/// the colour of a tone the host names
+global Tone {
+    pure public function of(t: string) -> color {
+        if (t == "good") { return #8cc63a; }
+        if (t == "warn") { return #f2a33a; }
+        if (t == "bad") { return #e86a5a; }
+        if (t == "info") { return #4fb3e8; }
+        if (t == "hitch") { return #ffffff; }
+        if (t == "busy") { return #8d9aa2; }
+        return #8d9aa2;
+    }
+}
+
+/// the strip under the name: a tinted band with a bar at its left; while the game compiles the band fills from the left
+component Verdict inherits Rectangle {
+    in property <string> text;
+    in property <string> tone;
+    in property <float> progress: -1;
+    border-radius: 3 * Lco.px; clip: true;
+    background: Tone.of(root.tone).with-alpha(root.tone == "busy" ? 0.12 : 0.17);
+    if root.progress >= 0 : Rectangle {
+        x: 0px; width: parent.width * Math.clamp(root.progress, 0, 1); height: parent.height; background: #8cc63a40;
+        animate width { duration: 240ms * Motion.scale; easing: ease-out; }
+    }
+    Rectangle { x: 0px; width: 4 * Lco.px; height: parent.height; background: Tone.of(root.tone); }
+    // one line stands in the middle of the band; two lines fill it, a third is elided (a hidden unwrapped copy measures the words)
+    probe := TextBody { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; cap: 12.3 * Lco.px; spacing: 0.02; wrap: no-wrap; text: root.text; }
+    property <bool> one-line: probe.text-width <= root.width - 28 * Lco.px;
+    TextBody {
+        x: 16 * Lco.px; baseline: (root.one-line ? 27.5 : 19) * Lco.px; cap: 12.3 * Lco.px; spacing: 0.02; pitch: 19 * Lco.px; width: parent.width - 28 * Lco.px; height: (root.one-line ? 22 : 40) * Lco.px;
+        text: root.text; color: #ffffff; shadow: transparent; overflow: elide;
+    }
+}
+
+/// the ring: the share the host gives, a big number in it and a small word under that
+component Ring inherits Rectangle {
+    in property <float> share;
+    in property <string> text;
+    in property <string> note;
+    property <float> p: Math.clamp(root.share, 0, 0.9999);
+    property <float> a: 2 * 3.14159265 * self.p;
+    Rectangle { border-radius: self.width / 2; border-width: 8 * Lco.px; border-color: #ffffff1c; }
+    Path {
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        stroke: #9be04a; stroke-width: 8 * Lco.px; stroke-line-cap: round;
+        commands: "M 50 4 A 46 46 0 " + (parent.p > 0.5 ? "1" : "0") + " 1 " + (50 + 46 * Math.sin(parent.a * 1rad)) + " " + (50 - 46 * Math.cos(parent.a * 1rad));
+    }
+    TextTitle { x: 0px; baseline: root.height * 0.56; cap: 20 * Lco.px; spacing: 0.01; width: root.width; horizontal-alignment: center; text: root.text; color: #ffffff; }
+    TextSecond { x: 0px; baseline: root.height * 0.74; cap: 9.1 * Lco.px; spacing: 0.02; width: root.width; horizontal-alignment: center; text: root.note; color: #a9b5bc; }
+}
+
+/// a bar whose parts share a whole, and the key under it
+component ShareBar inherits Rectangle {
+    in property <[ShaderSegment]> parts;
+    height: 48 * Lco.px;
+    Rectangle { y: 0px; height: 12 * Lco.px; border-radius: 2 * Lco.px; background: #ffffff14; clip: true;
+        HorizontalLayout {
+            alignment: start; spacing: 0px;
+            for p in root.parts : Rectangle { width: parent.width * Math.clamp(p.share, 0, 1); background: Tone.of(p.tone); }
+        }
+    }
+    // the key: the items share the bar's width (an equal part each, elided past it), so they end at its right edge
+    property <length> key-part: (root.width - 16 * Lco.px * Math.max(0, root.parts.length - 1)) / Math.max(1, root.parts.length) - 14 * Lco.px;
+    HorizontalLayout {
+        y: 22 * Lco.px; height: 20 * Lco.px; alignment: start; spacing: 16 * Lco.px;
+        for p in root.parts : Rectangle {
+            width: 14 * Lco.px + k.width; height: 20 * Lco.px;
+            Rectangle { x: 0px; y: 5 * Lco.px; width: 10 * Lco.px; height: 10 * Lco.px; border-radius: 2 * Lco.px; background: Tone.of(p.tone); }
+            k := TextSecond { x: 14 * Lco.px; baseline: 14 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: p.label; color: #c3ced5; width: Math.min(self.text-width, root.key-part); overflow: elide; }
+        }
+    }
+}
+
+/// a fact: its label at the left, its value at the right, a small note under the label; a rule under it
+component Fact inherits Rectangle {
+    in property <ShaderCard> c;
+    height: 36 * Lco.px;
+    l := TextRow { x: 10 * Lco.px; baseline: 23 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; text: root.c.label; color: #b1bbc2; shadow: transparent; width: Math.min(self.text-width, root.width - 150 * Lco.px); overflow: elide; }
+    // the value takes what the label leaves (elided past that), so the two never run into each other
+    v := TextRow { x: root.width - 10 * Lco.px - self.width; baseline: 23 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; text: root.c.value == "" ? "\u{2014}" : root.c.value; color: #ffffff; shadow: transparent; width: Math.min(self.text-width, root.width - 44 * Lco.px - l.width); horizontal-alignment: right; }
+    // a small qualifier after the label ("recording on"), dimmer, kept clear of the value
+    TextSecond { x: l.x + l.width + 10 * Lco.px; baseline: 23 * Lco.px; cap: 9.1 * Lco.px; spacing: 0.02; text: root.c.note; color: #8f9ca4; width: Math.max(0px, v.x - 10 * Lco.px - self.x); overflow: elide; }
+    Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #ffffff1a; }
+}
+
+/// the frame-time chart of a play: the host's line in a 1000 x 240 box, the area under it, the marks of the axes, the hitches
+component Chart inherits Rectangle {
+    in property <string> line;
+    in property <string> area;
+    in property <[FrameTick]> xt;
+    in property <[FrameTick]> yt;
+    in property <[ShaderMark]> marks;
+    property <length> lm: 8 * Lco.px;
+    property <length> rm: 58 * Lco.px; // the strip of the "100 ms" labels: the line never runs behind them
+    property <length> bm: 22 * Lco.px;
+    property <length> plot-w: root.width - root.lm - root.rm;
+    property <length> plot-h: root.height - root.bm;
+    border-radius: 3 * Lco.px; background: #0c151dcc; clip: true;
+    for t in root.yt : Rectangle {
+        x: root.lm; y: (1 - t.at) * root.plot-h; width: root.plot-w; height: 1 * Lco.px; background: #ffffff33;
+        TextSecond { x: root.plot-w + 8 * Lco.px; baseline: t.at > 0.95 ? 13 * Lco.px : 5 * Lco.px; cap: 9.1 * Lco.px; spacing: 0; text: t.text; color: #a9b5bc; width: self.text-width; }
+    }
+    for t in root.xt : TextSecond {
+        x: root.lm + t.at * root.plot-w - (t.at > 0.5 ? self.width : 0px); baseline: root.plot-h + 16 * Lco.px; cap: 9.1 * Lco.px; spacing: 0; text: t.text; color: #a9b5bc; width: self.text-width;
+    }
+    Rectangle {
+        x: root.lm; y: 0px; width: root.plot-w; height: root.plot-h; clip: true;
+        for m in root.marks : Rectangle {
+            visible: m.kind == "loading";
+            x: m.at * parent.width; y: 0px; width: Math.max(2 * Lco.px, m.width * parent.width); height: parent.height; background: #8d9aa233;
+        }
+        // `fill`: the box stretches to the plot, as the marks and the time axis do (Slint's own default keeps its shape and centres it)
+        if root.area != "" : Path {
+            width: parent.width; height: parent.height; viewbox-width: 1000; viewbox-height: 240; fit: ImageFit.fill;
+            commands: root.area; fill: @linear-gradient(180deg, #4fb3e84a 0%, #4fb3e806 100%); stroke-width: 0px;
+        }
+        if root.line != "" : Path {
+            width: parent.width; height: parent.height; viewbox-width: 1000; viewbox-height: 240; fit: ImageFit.fill;
+            commands: root.line; fill: transparent; stroke: #7fd0ff; stroke-width: 1.4 * Lco.px; stroke-line-join: round;
+        }
+        for m in root.marks : Rectangle {
+            visible: m.kind != "loading";
+            x: m.at * parent.width - 4 * Lco.px; y: (1 - Math.clamp(m.y, 0, 1)) * parent.height - 4 * Lco.px; width: 8 * Lco.px; height: 8 * Lco.px; border-radius: 4 * Lco.px;
+            background: m.kind == "compile" ? #f2a33a : #ffffff;
+        }
+    }
+}
+
+/// a session as a pill; the one the tab shows is green
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <bool> lit;
+    callback clicked;
+    width: t.width + 24 * Lco.px; height: 30 * Lco.px; border-radius: 3 * Lco.px;
+    background: root.lit ? @linear-gradient(180deg, #8cc63ae0 0%, #4f8f0ce0 100%) : #ffffff14;
+    t := TextSecond { x: 12 * Lco.px; baseline: 20 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: root.text; color: root.lit ? #ffffff : #c3ced5; width: Math.min(self.text-width, 260 * Lco.px); }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+/// the page: it stands in the panel in the page's own coordinates (as the lists of shaders.slint do)
+export component GameView inherits Rectangle {
+    /// the page is open (the Screen keeps the element, so that its keys can reach it; nothing is drawn while this is false)
+    in property <bool> shown;
+    in property <bool> leaving;
+    in property <float> bar-strength: 1;
+    x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+    visible: root.shown;
+    property <int> tab: Shaders.game-tab;
+    property <int> cursor: Shaders.game-cursor;
+    property <bool> has-chart: Shaders.game-chart != "";
+    property <bool> ring: Shaders.game-ring >= 0;
+    /// where the lit session pill stands in its row (the pill writes it), so that the row can slide it into view
+    property <length> sess-lit-x: 0px;
+    property <length> sess-lit-w: 0px;
+    changed cursor => { root.land(); }
+    changed tab => { root.land(); }
+    init => { root.land(); }
+    function land() {
+        if (root.tab == 0 && root.cursor >= 0 && root.cursor != alist.current) { alist.jump(root.cursor); }
+        if (root.tab == 2 && root.cursor >= 0 && root.cursor != slist.current) { slist.jump(root.cursor); }
+    }
+    /// Up and Down
+    public function step(d: int, repeating: bool) {
+        if (root.tab == 0) { alist.step(d, repeating); } else if (root.tab == 2) { slist.step(d, repeating); }
+    }
+    /// A: the row in front acts, or takes its next value
+    public function press() {
+        if (root.tab == 0 && alist.count > 0 && alist.current < Shaders.game-actions.length) {
+            if (Shaders.game-actions[alist.current].enabled) { Shaders.act("row:" + Shaders.game-actions[alist.current].id); }
+        } else if (root.tab == 2 && slist.count > 0 && slist.current < Shaders.game-settings.length) {
+            if (Shaders.game-settings[slist.current].enabled) { Shaders.act("row:" + Shaders.game-settings[slist.current].id); }
+        }
+    }
+    /// Left (-1) and Right (1): a setting steps, a session steps
+    public function side(d: int) {
+        if (root.tab == 2 && slist.count > 0 && slist.current < Shaders.game-settings.length) {
+            if (Shaders.game-settings[slist.current].enabled) { Lco.sound("list-click"); Shaders.act("step:" + Shaders.game-settings[slist.current].id + ":" + d); }
+        } else if (root.tab == 1 && Shaders.game-sessions.length > 1) { Lco.sound("list-click"); Shaders.act("session:" + d); }
+    }
+    public function wheel(d: int) { root.step(d, true); }
+
+    // ---- Overview: the game at the left, what can be done at the right
+    if root.shown && root.tab == 0 : Rectangle {
+        x: 0px; y: 0px; width: 1px; height: 1px;
+        property <length> lx: 122 * Lco.px;
+        property <length> lw: 618 * Lco.px;
+        property <int> n-lines: Shaders.detail-lines.length;
+        property <length> chips-y: (163 + 23 * self.n-lines + 8) * Lco.px;
+        property <length> cards-x: self.lx + (root.ring ? 114 * Lco.px : 0px);
+        property <length> cards-w: self.lw - (root.ring ? 114 * Lco.px : 0px);
+        Tile { x: parent.lx; y: 122 * Lco.px; width: 116 * Lco.px; height: 116 * Lco.px; border-radius: 4 * Lco.px; art: Shaders.detail-art; has-art: Shaders.detail-has-art; initial: Shaders.detail-initial; generated: Shaders.detail-tile-generated; }
+        // a long name shrinks to fit its line (down to 15 px cap), then elides; the hidden copy measures it at full size
+        name-probe := TextTitle { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; cap: 21.7 * Lco.px; spacing: 0.01; text: Shaders.detail-name; }
+        TextTitle { x: parent.lx + 134 * Lco.px; baseline: 152 * Lco.px; cap: Math.max(15 * Lco.px, Math.min(21.7 * Lco.px, 21.7 * Lco.px * (parent.lw - 134 * Lco.px) / Math.max(1px, name-probe.text-width))); spacing: 0.01; text: Shaders.detail-name; width: parent.lw - 134 * Lco.px; overflow: elide; color: #ffffff; }
+        for l[k] in Shaders.detail-lines : TextSecond {
+            x: parent.lx + 134 * Lco.px; baseline: (181 + k * 23) * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; text: l; color: #c3ced5; width: parent.lw - 134 * Lco.px; overflow: elide;
+        }
+        Rectangle {
+            x: parent.lx + 134 * Lco.px; y: parent.chips-y; height: 25 * Lco.px; width: parent.lw - 134 * Lco.px; clip: true;
+            HorizontalLayout {
+                x: 0px; y: 0px; width: parent.width; height: parent.height; alignment: start; spacing: 8 * Lco.px;
+                for c in Shaders.detail-chips : Chip { text: c.text; warn: c.warn; }
+            }
+        }
+        Verdict { x: parent.lx; y: 254 * Lco.px; width: parent.lw; height: 46 * Lco.px; text: Shaders.game-verdict; tone: Shaders.game-verdict-tone; progress: Shaders.game-progress; }
+        if root.ring : Ring { x: parent.lx; y: 316 * Lco.px; width: 96 * Lco.px; height: 96 * Lco.px; share: Shaders.game-ring; text: Shaders.game-ring-text; note: Shaders.game-ring-note; }
+        for c[k] in Shaders.game-cards : Figure {
+            x: parent.cards-x + k * (parent.cards-w + 10 * Lco.px) / 3; y: 316 * Lco.px; width: (parent.cards-w - 20 * Lco.px) / 3; height: 96 * Lco.px; c: c;
+        }
+        Head { x: parent.lx; y: 430 * Lco.px; width: parent.lw; text: Shaders.game-play-head; count: Shaders.game-play-side; }
+        if Shaders.game-play-segments.length > 0 : ShareBar { x: parent.lx; y: 468 * Lco.px; width: parent.lw; parts: Shaders.game-play-segments; }
+        if Shaders.game-play-segments.length == 0 : TextBody {
+            x: parent.lx; baseline: 486 * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; width: parent.lw; text: Shaders.game-play-text; color: #c3ced5; shadow: transparent;
+        }
+        TextBody {
+            x: parent.lx; baseline: 540 * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; pitch: 22 * Lco.px; width: parent.lw; height: 48 * Lco.px; text: Shaders.game-note; color: #dbe4ea; shadow: transparent;
+        }
+    }
+    Rectangle { visible: root.shown && root.tab != 1; x: (root.tab == 0 ? 756 : 656) * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
+    if root.shown && root.tab == 0 : Head { x: 772 * Lco.px; y: 116 * Lco.px; width: 396 * Lco.px; text: Shaders.game-actions-head; count: ""; }
+    alist := RowList {
+        visible: root.shown && root.tab == 0 && Shaders.game-actions.length > 0;
+        active: root.shown && root.tab == 0 && !root.leaving; count: Shaders.game-actions.length; fit: 5;
+        row-of(i) => { let a = Shaders.game-actions[i]; return { text: a.label, value: a.value, off: !a.enabled }; }
+        bar-x: 766 * Lco.px; bar-w: 408 * Lco.px; bar-h: 38 * Lco.px; pitch: 40 * Lco.px; first-y: 148 * Lco.px; line-y: 0px;
+        ink-x: 782 * Lco.px; value-right: 1158 * Lco.px; icon-x: 0px; icon-size: 1px;
+        base: 25.5 * Lco.px; cap: 13.3 * Lco.px; value-cap: 11.9 * Lco.px; spacing: 0.02;
+        bar-strength: root.bar-strength; down: Input.down == "a";
+        moved(i) => { Lco.sound("list-click"); Shaders.select(i); }
+        chosen(i) => { root.press(); }
+    }
+    if root.shown && root.tab == 0 : Rectangle {
+        x: 0px; y: 0px; width: 1px; height: 1px;
+        property <length> help-y: (148 + Math.min(5, Shaders.game-actions.length) * 40 + 10) * Lco.px;
+        property <length> facts-y: self.help-y + 66 * Lco.px;
+        TextBody {
+            x: 772 * Lco.px; baseline: parent.help-y + 14 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; pitch: 18 * Lco.px; width: 396 * Lco.px; height: 56 * Lco.px; text: Shaders.game-help; color: #a9b5bc; shadow: transparent;
+        }
+        if Shaders.game-facts.length > 0 : Head { x: 772 * Lco.px; y: parent.facts-y; width: 396 * Lco.px; text: Shaders.game-facts-head; count: ""; }
+        for f[k] in Shaders.game-facts : Fact { x: 772 * Lco.px; y: parent.facts-y + 30 * Lco.px + k * 36 * Lco.px; width: 396 * Lco.px; c: f; }
+    }
+
+    // ---- Last play: the head, the sentence, the chart (when there is one), the figures, the sessions
+    if root.shown && root.tab == 1 : Rectangle {
+        x: 0px; y: 0px; width: 1px; height: 1px;
+        property <length> lx: 122 * Lco.px;
+        property <length> lw: 1046 * Lco.px;
+        property <length> cards-y: root.has-chart ? 422 * Lco.px : 212 * Lco.px;
+        Head { x: parent.lx; y: 116 * Lco.px; width: parent.lw; text: Shaders.game-last-head; }
+        // the day and length of the play: longer than a Head's own count may be
+        TextSecond { x: parent.lx + parent.lw - 10 * Lco.px - self.width; baseline: 137 * Lco.px; cap: 9.1 * Lco.px; spacing: 0; color: #8b98a0; text: Shaders.game-last-side; width: Math.min(self.text-width, 300 * Lco.px); }
+        // the sentence: one line or two, a third is elided
+        TextBody { x: parent.lx; baseline: 170 * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; pitch: 22 * Lco.px; width: parent.lw; height: 44 * Lco.px; text: Shaders.game-last-text; color: #dbe4ea; shadow: transparent; overflow: elide; }
+        if root.has-chart : Chart {
+            x: parent.lx; y: 212 * Lco.px; width: parent.lw; height: 180 * Lco.px;
+            line: Shaders.game-chart; area: Shaders.game-chart-area; xt: Shaders.game-chart-x; yt: Shaders.game-chart-y; marks: Shaders.game-chart-marks;
+        }
+        if root.has-chart : HorizontalLayout {
+            x: parent.lx; y: 396 * Lco.px; width: parent.lw; height: 20 * Lco.px; alignment: center; spacing: 16 * Lco.px;
+            for p in Shaders.game-chart-keys : Rectangle {
+                width: 14 * Lco.px + k.width; height: 20 * Lco.px;
+                Rectangle { x: 0px; y: 5 * Lco.px; width: 10 * Lco.px; height: 10 * Lco.px; border-radius: 5 * Lco.px; background: Tone.of(p.tone); }
+                k := TextSecond { x: 14 * Lco.px; baseline: 14 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: p.label; color: #c3ced5; width: self.text-width; }
+            }
+        }
+        for c[k] in Shaders.game-last-cards : Figure {
+            x: parent.lx + k * (parent.lw + 12 * Lco.px) / 4; y: parent.cards-y; width: (parent.lw - 36 * Lco.px) / 4; height: 96 * Lco.px; c: c; value-cap: 21 * Lco.px;
+        }
+        if !root.has-chart && Shaders.game-chart-note != "" : TextSecond {
+            x: parent.lx; baseline: parent.cards-y + (Shaders.game-last-cards.length > 0 ? 126 * Lco.px : 10 * Lco.px); cap: 10.5 * Lco.px; spacing: 0.02; width: parent.lw; text: Shaders.game-chart-note; color: #8f9ca4; overflow: elide;
+        }
+        if Shaders.game-sessions-head != "" : Head { x: parent.lx; y: 532 * Lco.px; width: parent.lw; text: Shaders.game-sessions-head; count: Shaders.game-sessions-side; }
+        if Shaders.game-sessions.length > 0 : Rectangle {
+            x: parent.lx; y: 562 * Lco.px; width: parent.lw; height: 30 * Lco.px; clip: true;
+            // the row slides left so that the lit pill stays in view (which pill is lit is the host's; the slide is layout)
+            property <length> slide: Shaders.game-session <= 0 ? 0px : Math.max(0px, root.sess-lit-x + root.sess-lit-w - self.width);
+            HorizontalLayout {
+                x: -parent.slide; y: 0px; height: 30 * Lco.px; alignment: start; spacing: 10 * Lco.px;
+                animate x { duration: 160ms; easing: ease-out; }
+                for t[k] in Shaders.game-sessions : Pill {
+                    text: t; lit: k == Shaders.game-session;
+                    changed lit => { if (self.lit) { root.sess-lit-x = self.x; root.sess-lit-w = self.width; } }
+                    clicked => { Shaders.act("session:" + (k - Shaders.game-session)); }
+                }
+            }
+        }
+    }
+
+    // ---- Settings: the rows at the left, the one in front explained at the right
+    if root.shown && root.tab == 2 : Head { x: 122 * Lco.px; y: 116 * Lco.px; width: 518 * Lco.px; text: Shaders.game-settings-head; count: ""; }
+    slist := RowList {
+        visible: root.shown && root.tab == 2 && Shaders.game-settings.length > 0;
+        active: root.shown && root.tab == 2 && !root.leaving; count: Shaders.game-settings.length; fit: 8;
+        row-of(i) => { let s = Shaders.game-settings[i]; return { text: s.label, value: s.value, off: !s.enabled }; }
+        bar-x: 116 * Lco.px; bar-w: 530 * Lco.px; bar-h: 38 * Lco.px; pitch: 40 * Lco.px; first-y: 148 * Lco.px; line-y: 0px;
+        ink-x: 134 * Lco.px; value-right: 628 * Lco.px; icon-x: 0px; icon-size: 1px;
+        base: 25.5 * Lco.px; cap: 13.3 * Lco.px; value-cap: 11.9 * Lco.px; spacing: 0.02;
+        bar-strength: root.bar-strength; down: Input.down == "a";
+        moved(i) => { Lco.sound("list-click"); Shaders.select(i); }
+        chosen(i) => { root.press(); }
+    }
+    if root.shown && root.tab == 2 : Rectangle {
+        x: 0px; y: 0px; width: 1px; height: 1px;
+        property <length> rx: 672 * Lco.px;
+        property <length> rw: 496 * Lco.px;
+        property <length> rec-y: 284 * Lco.px;
+        property <length> comp-y: self.rec-y + (Shaders.game-record-head != "" ? (30 + Shaders.game-record-facts.length * 36 + 18) * Lco.px : 0px);
+        TextBody {
+            x: 122 * Lco.px; baseline: (148 + Math.min(8, Shaders.game-settings.length) * 40 + 26) * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; pitch: 18 * Lco.px; width: 518 * Lco.px; height: 56 * Lco.px;
+            text: Shaders.game-settings-note; color: #a9b5bc; shadow: transparent;
+        }
+        if Shaders.game-settings-title != "" : Head { x: parent.rx; y: 116 * Lco.px; width: parent.rw; text: Shaders.game-settings-title; count: ""; }
+        TextBody {
+            x: parent.rx; baseline: 166 * Lco.px; cap: 12.3 * Lco.px; spacing: 0.02; pitch: 24 * Lco.px; width: parent.rw; height: 120 * Lco.px; text: Shaders.game-settings-text; color: #dbe4ea; shadow: transparent;
+        }
+        if Shaders.game-record-head != "" : Head { x: parent.rx; y: parent.rec-y; width: parent.rw; text: Shaders.game-record-head; count: ""; }
+        for f[k] in Shaders.game-record-facts : Fact { x: parent.rx; y: parent.rec-y + 30 * Lco.px + k * 36 * Lco.px; width: parent.rw; c: f; }
+        if Shaders.game-last-compile-head != "" : Head { x: parent.rx; y: parent.comp-y; width: parent.rw; text: Shaders.game-last-compile-head; count: ""; }
+        TextBody {
+            x: parent.rx; baseline: parent.comp-y + 50 * Lco.px; cap: 12.3 * Lco.px; spacing: 0.02; pitch: 24 * Lco.px; width: parent.rw; height: 96 * Lco.px; text: Shaders.game-last-compile-text; color: #dbe4ea; shadow: transparent;
+        }
+    }
+}

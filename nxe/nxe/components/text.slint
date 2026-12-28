@@ -1,0 +1,87 @@
+// Part "primitives": text styles (memo 3.7). One component for each use: cap height, weight and letter spacing were measured; `baseline` and
+// `x` are where it stands. The user's own typeface is drawn as it is: no added weight, no letter spacing.
+import { Lco, Tokens } from "@lco/api.slint";
+import { CapText } from "@lco/text.slint";
+import { Look } from "look.slint";
+export { CapText }
+
+export global Type {
+    out property <bool> own: Lco.revision >= 0 && Lco.asset-source("body") == "user";
+    out property <bool> own-title: Lco.revision >= 0 && Lco.asset-source("title") == "user";
+    /// Titillium Web Regular is a little too light for what the console drew
+    out property <float> heavier: root.own ? 0 : 0.004;
+}
+
+/// The first of two words that says something.
+export global Words {
+    public pure function or(a: string, b: string) -> string { return a == "" ? b : a; }
+}
+
+/// body text of the dashboard; `cast` is its shadow on the stage and on panels
+export component Txt inherits CapText {
+    in property <bool> cast: true;
+    in property <float> spacing: 0.03;
+    font-family: Tokens.font;
+    font-weight: Tokens.weight;
+    embolden: Type.heavier;
+    // over a game the software renderer has no text stroke: a second copy a little to the right does the same
+    fatten: Lco.overlay && !Type.own ? root.embolden * root.font-size + 0.5 * Lco.px : 0px;
+    tracking: Type.own ? 0 : root.spacing;
+    overflow: elide;
+    shadow: root.cast ? #00000033 : transparent;
+    shadow-x: 1.3 * Lco.px;
+    shadow-y: 1 * Lco.px;
+}
+component Strong inherits CapText {
+    in property <bool> cast: true;
+    in property <float> spacing: 0.02;
+    font-family: Tokens.font-title;
+    font-weight: Tokens.weight-title;
+    tracking: Type.own-title ? 0 : root.spacing;
+    overflow: elide;
+    shadow: root.cast ? #00000033 : transparent;
+    shadow-x: 1.3 * Lco.px;
+    shadow-y: 1 * Lco.px;
+}
+
+// ---- dashboard
+export component TextName inherits Strong { cap: 28.7 * Lco.px; spacing: 0.016; }                  // channel names, laid out once at this size and scaled
+export component TextTitle inherits Strong { cap: 23 * Lco.px; spacing: 0.023; }                   // page title
+export component TextLabel inherits Txt { cap: 18.4 * Lco.px; spacing: 0.022; }                    // a panel's label
+export component TextSub inherits Txt { cap: 14.9 * Lco.px; spacing: 0.027; }                      // its second line
+export component TextCardTitle inherits Txt { cap: 19 * Lco.px; spacing: 0.022; }                  // text card
+export component TextCardBody inherits Txt { cap: 16.6 * Lco.px; spacing: 0.023; pitch: 30 * Lco.px; wrap: word-wrap; }
+export component TextPlayer inherits Txt { cap: 20.3 * Lco.px; spacing: 0.022; }                   // profile name
+export component TextNumber inherits Txt { cap: 18.5 * Lco.px; spacing: 0.022; }                   // the number under it
+// the profile's corner (corner.slint): a strong name over a lighter line; `cap` is the look's own
+export component TextCornerName inherits Strong { shadow: #0000004d; spacing: 0.01; }
+export component TextCornerLine inherits Txt { shadow: #0000004d; spacing: 0.012; color: #ffffffdb; }
+export component TextCornerValue inherits Strong { shadow: transparent; spacing: 0.01; }
+export component TextCounter inherits Txt { cap: 13.4 * Lco.px; spacing: 0.023; color: Look.counter; shadow: #ffffff40; }
+export component TextPrompt inherits Txt { cap: 12.6 * Lco.px; spacing: 0.042; shadow: #00000050; embolden: Type.own ? 0 : 0.012; }
+// ---- slates, big panels
+export component TextRow inherits Txt { cap: 16.4 * Lco.px; spacing: 0.035; color: Look.name; cast: false; }
+export component TextSecond inherits Txt { cap: 14.4 * Lco.px; spacing: 0.066; color: Look.second; cast: false; }
+export component TextSection inherits Txt { cap: 11.8 * Lco.px; spacing: 0.13; embolden: Type.own ? 0 : 0.014; color: Look.section; cast: false; shadow: #00000059; } // a section's name (in capitals)
+export component TextHead inherits Txt { cap: 16.4 * Lco.px; spacing: 0.037; color: Look.header; cast: false; }   // a slate's header
+export component TextSetting inherits Txt { cap: 18.5 * Lco.px; spacing: 0.013; color: Look.head; cast: false; } // the right column of the settings
+export component TextBody inherits Txt { cap: 16.6 * Lco.px; spacing: 0.038; embolden: 0; color: Look.body; cast: false; pitch: 30 * Lco.px; wrap: word-wrap; }
+/// the text of a big panel that only says something (look-24)
+export component TextPage inherits TextBody { x: 216.2 * Lco.px; baseline: 154.5 * Lco.px; spacing: 0.030; shadow: #00000059; width: 832 * Lco.px; }
+export component TextSlateHead inherits Txt { cap: 19.4 * Lco.px; color: Look.header; cast: false; }
+export component TextSlateBody inherits Txt { cap: 15 * Lco.px; color: #cad5dc; cast: false; pitch: 26 * Lco.px; wrap: word-wrap; }
+export component TextBarLabel inherits Txt { cap: 11 * Lco.px; spacing: 0; color: Look.body; cast: false; }
+export component TextBarValue inherits Txt { cap: 10.3 * Lco.px; spacing: 0; cast: false; }
+// ---- overlays: no shadow
+export component TextGuide inherits Txt { cap: 17.9 * Lco.px; spacing: 0.047; color: Look.over-guide; cast: false; }
+export component TextDialog inherits Txt { cap: 16.5 * Lco.px; spacing: 0.041; embolden: Type.own ? 0 : 0.008; color: Look.over-body; cast: false; }
+export component TextKey inherits Txt { cap: 17.8 * Lco.px; spacing: 0; color: #d6dae2; cast: false; }
+export component TextToast inherits Txt { cap: 15.7 * Lco.px; spacing: 0.015; cast: false; }
+export component TextClock inherits Txt { cap: 13.8 * Lco.px; spacing: 0.04; color: #c7c9c6; cast: false; }
+export component TextOverPrompt inherits Txt { cap: 14.65 * Lco.px; spacing: 0.056; color: #f0f0f2; cast: false; embolden: Type.own ? 0 : 0.016; }
+
+/// the page's title over a slate row or a big panel, and the text at the right of the same line; where there are both, the title ends before the text (`room`)
+export component PageTitle inherits TextTitle { in property <float> strength: 1; in property <length> room: 900 * Lco.px; x: 96.2 * Lco.px; baseline: 79.3 * Lco.px; opacity: 0.69 * root.strength; width: Math.min(self.text-width, root.room); }
+export component PageHeader inherits Txt { cap: 17.3 * Lco.px; baseline: 78.9 * Lco.px; embolden: Type.own ? 0 : 0.017; color: #f4faf2; shadow: #00000059; x: Look.w - 95 * Lco.px - self.width; width: Math.min(self.text-width, 560 * Lco.px);
+    out property <length> room: root.text == "" ? 900 * Lco.px : Math.min(900 * Lco.px, root.x - 124 * Lco.px);
+}

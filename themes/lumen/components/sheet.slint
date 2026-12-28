@@ -1,0 +1,111 @@
+// What every page but Home stands on (Sheet) and every layer over a page (Over): how they come and go, the title, the dark behind a layer.
+import { Lco, Motion, Nav } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Look } from "look.slint";
+import { T, Lines } from "type.slint";
+import { Icon } from "icon.slint";
+
+/// A page. It comes with a short way and leaves much faster than it came. `title` stands at the left above, a grey `line` beside it; a page
+/// with a head of its own leaves both "". What it holds keeps to the column (Look.left, Look.wide) below y 200 and above y 980.
+export component Sheet inherits Page {
+    in property <string> title;
+    in property <string> line;
+    in property <string> sign;
+    /// the page has nothing to show: a sign, a word and a line about it stand in the middle
+    in property <string> nothing;
+    in property <string> nothing-line;
+    in property <string> nothing-sign: "info";
+    /// how far right of the middle it stands, in design pixels: beside a panel that lies over the page
+    in property <float> nothing-by: 0;
+    /// what runs to the window's lower edge goes dark there, under the prompts
+    in property <bool> foot-shade: false;
+    // Two pages are never read together: the one that goes is gone in 90 ms, the one that comes begins as the last of it goes and then travels
+    // its short way. Deeper it rises from below and the old one leaves upward; going back is the same the other way round.
+    property <float> way: root.age > 0 && !root.leaving ? 1 : 0;
+    animate way { duration: Motion.dur(root.leaving ? 90 : 230); delay: root.leaving ? 0ms : Motion.dur(50); easing: root.leaving ? ease-in : cubic-bezier(0.22, 0.8, 0.24, 1); }
+    property <float> dir: (Nav.action == "pop" ? -1 : 1) * (root.leaving ? -1 : 1);
+    opacity: root.way;
+    // a key the page has no use for is refused, once for each press: what stands on this one says what its keys do
+    function no-use() { if (!root.repeating) { Lco.sound("bump"); } }
+    left => { root.no-use(); }
+    right => { root.no-use(); }
+    up => { root.no-use(); }
+    down => { root.no-use(); }
+    activate => { root.no-use(); }
+    secondary => { root.no-use(); }
+    tertiary => { root.no-use(); }
+    view => { root.no-use(); }
+    options => { root.no-use(); }
+    trigger(d) => { root.no-use(); }
+    shoulder(d) => { root.no-use(); }
+    // read it before the first tick of `age` can: a value nobody has read yet does not travel, it is simply there
+    property <float> first-way;
+    init => { root.first-way = root.way; }
+    Rectangle {
+        y: (1 - root.way) * root.dir * 28 * Look.u;
+        if root.sign != "" : Icon { x: Look.ox + 99 * Look.u; y: Look.oy + 80 * Look.u; name: root.sign; size: 48; }
+        if root.title != "" : head := T {
+            x: Look.ox + (root.sign != "" ? 168 : 99) * Look.u;
+            y: Look.oy + 70 * Look.u;
+            width: Math.min(self.preferred-width, 1200 * Look.u);
+            height: 68 * Look.u;
+            text: root.title;
+            size: 45;
+            if root.line != "" : T { x: parent.width + 32 * Look.u; y: 8 * Look.u; width: Math.max(0px, 1700 * Look.u - parent.width); height: 60 * Look.u; text: root.line; size: 26; color: Look.ink-3; }
+        }
+        if root.nothing != "" : VerticalLayout {
+            x: Look.ox + (460 + root.nothing-by) * Look.u;
+            y: Look.oy + 380 * Look.u;
+            width: 1000 * Look.u;
+            height: self.preferred-height;
+            spacing: 18 * Look.u;
+            Rectangle { height: 96 * Look.u; Icon { x: (parent.width - self.width) / 2; name: root.nothing-sign; size: 88; ink: Look.ink-3; } }
+            Lines { text: root.nothing; size: 36; horizontal-alignment: center; }
+            if root.nothing-line != "" : Lines { text: root.nothing-line; size: 26; color: Look.ink-2; horizontal-alignment: center; }
+        }
+        @children
+    }
+    if root.foot-shade : Rectangle { y: root.height - self.height; height: 150 * Look.u; background: @linear-gradient(180deg, #05070d00 0%, #05070de6 75%, #05070df2 100%); }
+}
+
+/// A layer over a page: it lays a shade over what is behind it, and a press beside it closes it. What it holds uses `shown` (0 to 1) to come.
+export component Over inherits Page {
+    in property <float> shade: 0.55;
+    // a key the page has no use for is refused, once for each press: what stands on this one says what its keys do
+    function no-use() { if (!root.repeating) { Lco.sound("bump"); } }
+    left => { root.no-use(); }
+    right => { root.no-use(); }
+    up => { root.no-use(); }
+    down => { root.no-use(); }
+    activate => { root.no-use(); }
+    secondary => { root.no-use(); }
+    tertiary => { root.no-use(); }
+    view => { root.no-use(); }
+    options => { root.no-use(); }
+    trigger(d) => { root.no-use(); }
+    shoulder(d) => { root.no-use(); }
+    callback beside();
+    beside => { if (root.on-top) { Nav.close-layer(); } }
+    // it has had another layer over it: when it comes back to the front it is simply there (`in-front`), only its shade crosses with the
+    // one that goes
+    property <bool> top: root.on-top;
+    out property <bool> covered: false;
+    changed top => { if (!root.top && Nav.layer != "none") { root.covered = true; } }
+    /// what it holds shows by this: `shown`, but at once for a layer that comes back
+    out property <float> in-front: root.on-top && root.covered ? 1 : root.shown;
+    // a layer that is covered, or gone, takes no press
+    visible: root.on-top || root.shown > 0.001;
+    Rectangle { background: #02040a; opacity: root.shown * root.shade; }
+    TouchArea { clicked => { root.beside(); } }
+    @children
+}
+
+/// The plate of a menu, a question, a panel. No border but in high contrast; it is lighter at its lower left.
+export component Panel inherits Rectangle {
+    border-radius: Look.corner * Look.u;
+    background: Look.panel;
+    border-width: Look.edge-w; border-color: Look.edge;
+    // a press on it is not a press beside it
+    TouchArea { }
+    @children
+}

@@ -1,0 +1,19 @@
+[package]
+name = "lco-fpv"
+description = "The picture-in-picture clip player of the Share tab (`lutris-console --fpv`): libmpv loaded at run time, frames into a shared memory ring. No build-time link to libmpv."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# libmpv.so.2 is opened by name at run time: the main program must not link it (its RSS is only there while a clip plays)
+libloading.workspace = true
+libc.workspace = true
+memmap2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

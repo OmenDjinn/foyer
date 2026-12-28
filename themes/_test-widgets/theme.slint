@@ -1,0 +1,291 @@
+// API test theme: a small but complete theme built only from the widget library, wired to every
+// part of the theme API that phase 3 fills (navigation, library, game page, settings forms, menus,
+// dialogs, pickers, the on-screen keyboard for any text field, toasts, hints). It is the
+// conformance and screenshot fixture of the widget library and the API fillers; it is not a design.
+// Every screen is always instantiated and shown with `visible`, so the root can move focus into it
+// (elements inside `if` cannot be reached from outside).
+
+import { Lco, Motion, Params, ThemeStore, Nav, Library, Session, Search, TextEntry, Actions,
+         Dialog, Picker, Toasts, Forms, Themes, Extensions, Input, System, Video, Panels,
+         Achievements, Stats, Reader, Attract } from "@lco/api.slint";
+export * from "@lco/api.slint";
+import { WStyle, HRow, VGrid, FieldList, FormList, ActionList, ContextMenu, PickerList, DialogShell, OskGrid,
+         TextEntryBox, HintBar, ToastStack, HeroBackdrop, VideoSurface, CoverArt, Button, PanelView, Focusable,
+         PageTransition, RunnerBadge, Pill, Tile, Chip, Toggle, ProgressBar, ProgressRing, Skeleton, Marquee,
+         ScrimGradient, Glyph, Keycap, ListRow, RingFrame } from "@lco/widgets.slint";
+
+component Backdrop inherits Rectangle {
+    in property <WStyle> st;
+    background: root.st.surface;
+    HeroBackdrop {
+        hero: Library.selected.media.hero;
+        blur: Library.selected.media.hero-blur;
+        base: root.st.surface;
+        scrim: root.st.surface;
+        motion: root.st.motion;
+    }
+}
+
+component HomeScreen inherits Rectangle {
+    in property <WStyle> st;
+    out property <string> owner: shelf.has-focus ? "shelf" : "";
+    public function lco-focus() { shelf.take-focus(); }
+    // the small widgets, so every one of the library is instantiated and drawn by the test theme
+    HorizontalLayout {
+        x: 48 * root.st.u; y: 150 * root.st.u; height: 40 * root.st.u; spacing: 16 * root.st.u; alignment: start;
+        Chip { label: "Chip"; selected: true; st: root.st; }
+        Toggle { on: true; st: root.st; }
+        ProgressBar { value: 0.4; width: 120 * root.st.u; fill: root.st.accent-2; track: root.st.surface-raised; motion: root.st.motion; }
+        ProgressRing { value: 0.6; size: 32 * root.st.u; fill: root.st.accent-2; track: root.st.surface-raised; motion: root.st.motion; }
+        Skeleton { width: 80 * root.st.u; height: 20 * root.st.u; base: root.st.surface-raised; motion: root.st.motion; }
+        Marquee { width: 160 * root.st.u; text: "A very long marquee line that does not fit"; text-color: root.st.text; font-size: 16 * root.st.u; motion: root.st.motion; }
+        RunnerBadge { runner: "wine"; label: "Wine"; st: root.st; }
+        Glyph { glyph: "a"; size: 28 * root.st.u; st: root.st; }
+        Keycap { label: "K"; size: 32 * root.st.u; st: root.st; }
+        Pill { label: "Pill"; tone: "good"; st: root.st; }
+        ScrimGradient { width: 60 * root.st.u; tint: root.st.surface-raised; }
+        ListRow { width: 200 * root.st.u; title: "Row"; subtitle: "sub"; st: root.st; }
+        RingFrame { width: 40 * root.st.u; height: 40 * root.st.u; active: true; pulse: true; motion: root.st.motion; }
+    }
+    Text { x: 48 * root.st.u; y: 40 * root.st.u; width: parent.width - 96 * root.st.u; text: Library.selected.game.name; color: root.st.text; font-size: 40 * root.st.u; font-weight: 800; overflow: elide; }
+    Text { x: 48 * root.st.u; y: 96 * root.st.u; text: Library.selected.game.subtitle; color: root.st.text-dim; font-size: 18 * root.st.u; }
+    shelf := HRow {
+        x: 0px; y: 220 * root.st.u; width: parent.width;
+        games: Library.recent;
+        tile-w: 220 * root.st.u; tile-h: 300 * root.st.u; gap: 24 * root.st.u; pad-x: 48 * root.st.u;
+        pinned-slot: 1;
+        st: root.st;
+        moved(i) => { Library.select-key(Library.recent[i].key); Nav.zone = "shelf"; }
+        activated(i) => { Nav.go("game", Library.recent[i].key); }
+        menu(i) => { Library.select-key(Library.recent[i].key); Nav.open-layer("context-menu", Library.recent[i].key); }
+        search => { Search.begin(""); }
+        guide => { Nav.open-layer("main-menu", ""); }
+        typed(t) => { Search.begin(t); }
+        cancelled => { Nav.back(); }
+    }
+}
+
+component LibraryScreen inherits Rectangle {
+    in property <WStyle> st;
+    out property <string> owner: grid.has-focus ? "grid" : tabs.has-focus ? "tabs" : "";
+    /// does the grid draw the ring on its focused tile (not while the tab strip has the focus)
+    out property <bool> ring: grid.ring-on;
+    public function lco-focus() { grid.take-focus(); }
+    Text { x: 48 * root.st.u; y: 20 * root.st.u; text: Library.view-title + "  " + Library.view-subtitle; color: root.st.text; font-size: 26 * root.st.u; font-weight: 700; }
+    // the tab zone above the grid: Up from the first row lands here, Down goes back
+    tabs := Focusable {
+        x: 0px; y: 54 * root.st.u; width: parent.width; height: 16 * root.st.u;
+        moved(dir) => {
+            if (dir == "down") { Nav.zone = "grid"; grid.take-focus(); }
+            else if (dir == "left") { Library.select-tab(Math.max(0, Library.active-tab - 1)); }
+            else if (dir == "right") { Library.select-tab(Math.min(Library.tabs.length - 1, Library.active-tab + 1)); }
+        }
+        cancelled => { Nav.back(); }
+        Rectangle { background: tabs.has-focus ? root.st.surface-raised : transparent; }
+    }
+    grid := VGrid {
+        x: 0px; y: 70 * root.st.u; width: parent.width; height: parent.height - 70 * root.st.u;
+        games: Library.games;
+        current <=> Library.selected-index;
+        columns: 7;
+        highlight: !tabs.has-focus;
+        st: root.st;
+        edge(dir) => { if (dir == "up") { Nav.zone = "tabs"; tabs.take-focus(); } }
+        page(dir) => { Library.select-tab(Math.max(0, Math.min(Library.tabs.length - 1, Library.active-tab + (dir == "down" ? 1 : -1)))); }
+        guide => { Nav.open-layer("main-menu", ""); }
+        typed(t) => { Search.begin(t); }
+        moved(i) => { Library.select(i); Nav.remember("library", i); }
+        activated(i) => { Nav.go("game", Library.games[i].key); }
+        menu(i) => { Nav.open-layer("context-menu", Library.games[i].key); }
+        option => { Library.cycle-sort(); }
+        search => { Search.begin(""); }
+        cancelled => { Nav.back(); }
+    }
+}
+
+component GameScreen inherits Rectangle {
+    in property <WStyle> st;
+    out property <string> owner: buttons.has-focus ? "buttons" : "";
+    public function lco-focus() { buttons.take-focus(); }
+    Tile { x: 48 * root.st.u; y: 48 * root.st.u; width: 300 * root.st.u; height: 450 * root.st.u; game: Library.selected.game; st: root.st; title: "never"; }
+    Text { x: 400 * root.st.u; y: 48 * root.st.u; width: 1100 * root.st.u; text: Library.selected.game.name; color: root.st.text; font-size: 44 * root.st.u; font-weight: 800; overflow: elide; }
+    Text { x: 400 * root.st.u; y: 110 * root.st.u; width: 1100 * root.st.u; text: Library.selected.description; color: root.st.text-dim; font-size: 16 * root.st.u; wrap: word-wrap; }
+    FieldList {
+        x: 400 * root.st.u; y: 230 * root.st.u; width: 560 * root.st.u;
+        fields: Library.selected.fields; st: root.st; show-provenance: true;
+    }
+    buttons := ActionList {
+        x: 1040 * root.st.u; y: 230 * root.st.u; width: 420 * root.st.u;
+        items: Actions.game; st: root.st;
+        glyph-set: Input.glyph-set; device: Input.last-device;
+        invoked(id) => { Actions.invoke(id, Library.selected.game.key); }
+        cancelled => { Nav.back(); }
+        option => { Library.toggle-favourite(Library.selected.game.key); }
+    }
+    for p in Panels.game : PanelView {
+        x: 1040 * root.st.u; y: 640 * root.st.u; width: 420 * root.st.u;
+        panel: p; st: root.st;
+    }
+}
+
+component SettingsScreen inherits Rectangle {
+    in property <WStyle> st;
+    out property <string> owner: form.has-focus ? "form" : "";
+    public function lco-focus() { form.take-focus(); }
+    Text { x: 48 * root.st.u; y: 24 * root.st.u; text: Forms.current.title; color: root.st.text; font-size: 30 * root.st.u; font-weight: 800; }
+    form := FormList {
+        x: 48 * root.st.u; y: 80 * root.st.u; width: 900 * root.st.u; height: parent.height - 160 * root.st.u;
+        form: Forms.current; st: root.st;
+        activated(id) => { Forms.activate(id); }
+        flag-set(id, on) => { Forms.set-flag(id, on); }
+        stepped(id, d) => { Forms.step(id, d); }
+        page-changed(p) => { Forms.set-page(p); }
+        save => { Forms.save(); }
+        revert => { Forms.revert(); }
+        cancelled => { Nav.back(); }
+    }
+}
+
+component SearchScreen inherits Rectangle {
+    in property <WStyle> st;
+    out property <string> owner: res.has-focus ? "results" : "";
+    public function lco-focus() { res.take-focus(); }
+    Text { x: 48 * root.st.u; y: 24 * root.st.u; text: "Search: " + Search.query; color: root.st.text; font-size: 28 * root.st.u; }
+    res := VGrid {
+        x: 0px; y: 80 * root.st.u; width: parent.width; height: parent.height - 80 * root.st.u;
+        games: Search.results; columns: 7; st: root.st;
+        activated(i) => { Nav.go("game", Search.results[i].key); }
+        search => { Search.begin(""); }
+        cancelled => { Search.cancel(); }
+    }
+}
+
+component Layers inherits Rectangle {
+    in property <WStyle> st;
+    out property <string> owner: ctx.has-focus ? "context-menu" : main.has-focus ? "main-menu" : power.has-focus ? "power" : dlg.has-focus ? "dialog" : pick.has-focus ? "picker" : osk.has-focus ? "osk" : "";
+    public function lco-focus() {
+        if (Nav.layer == "context-menu" || Nav.layer == "submenu") { ctx.take-focus(); }
+        else if (Nav.layer == "main-menu") { main.take-focus(); }
+        else if (Nav.layer == "power") { power.take-focus(); }
+        else if (Nav.layer == "dialog") { dlg.take-focus(); }
+        else if (Nav.layer == "picker" || Nav.layer == "add-to-category") { pick.take-focus(); }
+        else if (Nav.layer == "osk" || Nav.layer == "text-entry") { osk.take-focus(); }
+    }
+    property <bool> modal: Nav.layer != "none" || Dialog.open || Picker.open || TextEntry.active;
+    Rectangle { background: root.st.scrim; visible: root.modal; opacity: root.modal ? 1.0 : 0.0; }
+    ctx := ContextMenu {
+        visible: Nav.layer == "context-menu" || Nav.layer == "submenu";
+        x: (parent.width - self.width) / 2; y: 140 * root.st.u;
+        title: Actions.menu-title; items: Actions.menu; st: root.st;
+        glyph-set: Input.glyph-set; device: Input.last-device;
+        invoked(id) => { Actions.invoke(id, Library.selected.game.key); }
+        cancelled => { Nav.close-layer(); }
+    }
+    main := ContextMenu {
+        visible: Nav.layer == "main-menu";
+        x: 40 * root.st.u; y: 100 * root.st.u;
+        title: "Menu"; items: Actions.main; st: root.st;
+        glyph-set: Input.glyph-set; device: Input.last-device;
+        invoked(id) => { Actions.invoke(id, ""); }
+        cancelled => { Nav.close-layer(); }
+    }
+    power := ContextMenu {
+        visible: Nav.layer == "power";
+        x: (parent.width - self.width) / 2; y: 140 * root.st.u;
+        title: "Power"; items: Actions.power; st: root.st;
+        invoked(id) => { Actions.invoke(id, ""); }
+        cancelled => { Nav.close-layer(); }
+    }
+    dlg := DialogShell {
+        visible: Dialog.open;
+        x: (parent.width - self.width) / 2; y: 240 * root.st.u;
+        spec: Dialog.spec; st: root.st; glyph-set: Input.glyph-set;
+        responded(i) => { Dialog.respond(i); }
+    }
+    Rectangle {
+        visible: Picker.open;
+        x: (parent.width - self.width) / 2; y: 140 * root.st.u;
+        width: 520 * root.st.u; height: 520 * root.st.u;
+        background: root.st.surface; border-radius: root.st.radius-panel;
+        Text { x: 24px; y: 16px; text: Picker.title; color: root.st.text; font-size: 22 * root.st.u; font-weight: 700; }
+        pick := PickerList {
+            x: 12px; y: 64px; width: parent.width - 24px;
+            items: Picker.items; multi: Picker.multi; st: root.st;
+            picked(i) => { Picker.pick(i); }
+            toggled(i) => { Picker.toggle(i); }
+            done => { Picker.done(); }
+            cancelled => { Picker.cancel(); }
+        }
+    }
+    Rectangle {
+        visible: TextEntry.active;
+        x: (parent.width - self.width) / 2; y: parent.height - self.height - 120 * root.st.u;
+        width: 1100 * root.st.u; height: 480 * root.st.u;
+        background: root.st.surface; border-radius: root.st.radius-panel;
+        VerticalLayout {
+            padding: 24 * root.st.u; spacing: 12 * root.st.u;
+            TextEntryBox { title: TextEntry.title; value: TextEntry.value; placeholder: TextEntry.placeholder; error: TextEntry.error; cursor: TextEntry.cursor; before-cursor: TextEntry.before-cursor; shown: TextEntry.active; st: root.st; }
+            osk := OskGrid {
+                rows: TextEntry.keys; page: TextEntry.page; st: root.st; device: Input.last-device;
+                pressed(a) => { TextEntry.press(a); }
+                typed(t) => { TextEntry.type(t); }
+                cancelled => { TextEntry.cancel(); }
+            }
+        }
+    }
+}
+
+export component Theme inherits Window {
+    in property <string> theme-name: "test-widgets";
+    preferred-width: 1920px; preferred-height: 1080px;
+    background: root.st.surface;
+    property <string> route: Nav.route;
+    property <string> layer: Nav.layer;
+    property <WStyle> st: {
+        text: #f8f8f2, text-dim: #8d95b5, text-on-accent: #15161b,
+        surface: #1b1d25, surface-raised: #343646, surface-pill: #444759,
+        accent: #ff79c6, accent-2: #bd93f9, ring-from: #bd93f9, ring-to: #ff79c6,
+        danger: #ff5555, success: #50fa7b, warning: #f1fa8c, scrim: #15161bd9,
+        radius: 20px * Lco.scale, radius-panel: 10px * Lco.scale, radius-button: 12px * Lco.scale,
+        font: Math.max(Lco.min-text(), 16px * Lco.scale * Params.font-scale), u: 1px * Lco.scale, min-text: Lco.min-text(), motion: Motion.scale,
+    };
+    changed route => { root.lco-focus(); }
+    changed layer => { root.lco-focus(); }
+    // the dialog and the keyboard are open without a layer id in some flows: follow their flags too
+    property <bool> dialog-open: Dialog.open;
+    property <bool> entry-open: TextEntry.active;
+    changed dialog-open => { root.lco-focus(); }
+    changed entry-open => { root.lco-focus(); }
+    public function lco-focus() {
+        if (Nav.layer != "none" || Dialog.open || TextEntry.active) { layers.lco-focus(); }
+        else if (Nav.route == "library" || Nav.route == "collection" || Nav.route == "hidden") { library.lco-focus(); }
+        else if (Nav.route == "game" || Nav.route == "details") { game.lco-focus(); }
+        else if (Nav.route == "settings" || Nav.route == "properties") { settings.lco-focus(); }
+        else if (Nav.route == "search") { search.lco-focus(); }
+        else { home.lco-focus(); }
+    }
+    public function lco-clear-focus() { }
+    /// which widget owns the keyboard focus now (tests assert on it)
+    out property <bool> grid-ring: library.ring;
+    out property <string> focus-owner: layers.owner != "" ? layers.owner : home.owner != "" ? home.owner : library.owner != "" ? library.owner : game.owner != "" ? game.owner : settings.owner != "" ? settings.owner : search.owner;
+
+    Backdrop { st: root.st; }
+    PageTransition {
+        page-key: Nav.route + Nav.params;
+        direction: Nav.action;
+        motion: root.st.motion;
+        width: root.width; height: root.height - 56px * Lco.scale;
+        home := HomeScreen { visible: Nav.route == "home" || (Nav.route != "library" && Nav.route != "collection" && Nav.route != "hidden" && Nav.route != "game" && Nav.route != "details" && Nav.route != "settings" && Nav.route != "properties" && Nav.route != "search"); st: root.st; }
+        library := LibraryScreen { visible: Nav.route == "library" || Nav.route == "collection" || Nav.route == "hidden"; st: root.st; }
+        game := GameScreen { visible: Nav.route == "game" || Nav.route == "details"; st: root.st; }
+        settings := SettingsScreen { visible: Nav.route == "settings" || Nav.route == "properties"; st: root.st; }
+        search := SearchScreen { visible: Nav.route == "search"; st: root.st; }
+    }
+    HintBar {
+        y: parent.height - self.height;
+        width: parent.width;
+        hints: Input.hints; glyph-set: Input.glyph-set; device: Input.last-device; st: root.st;
+    }
+    layers := Layers { st: root.st; }
+    ToastStack { x: parent.width - self.width - 32px * Lco.scale; y: 32px * Lco.scale; items: Toasts.items; st: root.st; }
+}

@@ -1,0 +1,183 @@
+// Our own short beginning, at a cold start only: black, a small light that opens into a soft thin ring, the ring widens and
+// is gone while Home comes out of the black. In the last part the user's picture greets ("Hello, NAME") and, as Home
+// stands clear, flies to its place in the line above it. 1.9 s; with movement off only a short fade, the chime the same.
+// Afterwards nothing is left of it. The user may want to be asked ("Wait for a button"): then the picture and the name stand
+// in the dark room of the look until a button is pressed, and only that press brings Home.
+import { Lco, Motion, Nav, Params, Intro, Profile } from "@lco/api.slint";
+import { Look, Clock } from "../components/look.slint";
+import { Ring } from "../components/ring.slint";
+import { Dust } from "../components/stage.slint";
+import { Here } from "../components/state.slint";
+import { T } from "../components/type.slint";
+import { Face } from "../components/topbar.slint";
+
+export component Screen inherits Rectangle {
+    property <bool> cold: Lco.starting && !Lco.returning && !Intro.active && Params.text("boot") != "false";
+    property <bool> ran: false;
+    property <bool> live: false;
+    property <bool> still: false;
+    // when the last step was: a step adds 50 ms at most, so that the time in which the console
+    // is still loading (nothing is drawn) is not taken from the opening
+    property <duration> seen: 0ms;
+    property <duration> long: root.still ? 300ms : 1900ms;
+    // 0 to 1 over the whole beginning
+    property <float> p: 0;
+    // asked for: at `stop` the greeting stands, until a press (theme.slint)
+    property <bool> asks: Params.flag("boot-wait");
+    property <float> stop: root.still ? 0 : 1.42 / 1.9;
+    property <bool> asked: false;
+    property <bool> waits: Here.waits;
+    changed waits => {
+        if (root.waits || !root.live || !Here.opening) { return; }
+        Lco.sound("accept-layer");
+        root.seen = animation-tick();
+        step.start();
+    }
+    // all of it fades when it is ended early
+    property <float> veil: 1;
+    animate veil { duration: Motion.dur(200); easing: ease-out; }
+
+    function begin() {
+        if (root.ran || !root.cold) { return; }
+        root.ran = true;
+        root.still = Motion.reduced;
+        root.seen = animation-tick();
+        root.live = true;
+        Here.greets = !Motion.reduced && Profile.name != "";
+        Here.opening = true;
+        Here.hush = true;
+        step.start();
+        step.restart();
+        chime.start();
+        chime.restart();
+        hush.start();
+        hush.restart();
+    }
+    changed cold => { root.begin(); }
+    init => { root.begin(); }
+    // the film is for the screen: this is off at once when one begins
+    property <bool> film: Intro.active;
+    changed film => { if (root.film) { root.end(); chime.stop(); hush.stop(); Here.hush = false; } }
+    function end() { root.live = false; Here.opening = false; Here.waits = false; step.stop(); }
+
+    // a press ends it (theme.slint), and so does a button that opens something without a word to the theme
+    property <bool> opening: Here.opening;
+    changed opening => { if (!root.opening && root.live) { root.yield(); } }
+    property <string> moved: Nav.route + "|" + Nav.page + "|" + Nav.layer;
+    changed moved => { if (root.live && root.p > 0.05) { Here.opening = false; } }
+    function yield() { root.veil = 0; last.start(); last.restart(); }
+    last := Timer { interval: Motion.dur(200) + 20ms; running: false; triggered => { self.stop(); root.end(); } }
+
+    step := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            root.p = Math.min(1, root.p + Math.min(50ms, animation-tick() - root.seen) / root.long);
+            root.seen = animation-tick();
+            if (root.asks && !root.asked && root.p >= root.stop) {
+                root.p = root.stop;
+                root.asked = true;
+                Here.waits = true;
+                self.stop();
+            }
+            if (root.p >= 1) { root.end(); }
+        }
+    }
+    // later than 600 ms: the host drops a sound that comes earlier
+    chime := Timer { interval: 650ms; running: false; triggered => { self.stop(); Lco.sound("boot"); } }
+    // the music begins a good second after the place has got another name: as the sound (2.6 s) rings out
+    hush := Timer { interval: 1900ms; running: false; triggered => { self.stop(); Here.hush = false; } }
+
+    pure function cut(v: float) -> float { return Math.max(0, Math.min(1, v)); }
+    pure function soft(v: float) -> float { return v * v * (3 - 2 * v); }
+
+    if root.live : Rectangle {
+        property <length> u: Look.u;
+        property <float> t: root.p * 1.9;
+        opacity: root.veil;
+        Rectangle {
+            background: #000000;
+            opacity: root.still ? 1 - root.p : 1 - root.soft(root.cut(root.asks ? (parent.t - 1.42) / 0.48 : (parent.t - 0.9) / 1.0));
+            if root.asks : Rectangle {
+                width: 100%; height: 100%;
+                opacity: root.still ? 1 : root.soft(root.cut((root.p * 1.9 - 0.8) / 0.6));
+                Image { width: 100%; height: 100%; source: Lco.asset("backdrop-home"); image-fit: cover; }
+                if Params.flag("dust") && Clock.strength > 0 : Dust { width: 100%; height: 100%; strength: Clock.strength; }
+            }
+        }
+        // pressed with the mouse as well, and nothing behind the dark is
+        if root.asks && (Here.waits || !root.asked) : TouchArea { width: 100%; height: 100%; clicked => { Here.waits = false; } }
+        if !root.still : Rectangle {
+            // the point of light: comes, then gives itself to the ring
+            property <length> dia: (10 + 26 * root.soft(root.cut(parent.t / 0.6))) * parent.u;
+            width: self.dia * 3;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            opacity: root.soft(root.cut(parent.t / 0.35)) * (1 - root.soft(root.cut((parent.t - 0.6) / 0.4)));
+            background: @radial-gradient(circle, #ffffff 0%, #dbe8ffcc 18%, #9fc0ff33 46%, #9fc0ff00 70%);
+        }
+        if !root.still && self.t > 0.55 : Rectangle {
+            // (it is gone before the greeting stands)
+            property <float> q: root.cut((parent.t - 0.55) / (root.asks ? 0.85 : 1.25));
+            property <float> out: 1 - (1 - self.q) * (1 - self.q) * (1 - self.q);
+            width: (60 + 1900 * self.out) * parent.u;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            opacity: root.soft(root.cut(self.q / 0.15)) * (1 - root.soft(root.cut((self.q - 0.3) / 0.7)));
+            // the soft edge around the thin line
+            Rectangle {
+                width: parent.width + 24 * Look.u; height: self.width; x: -12 * Look.u; y: -12 * Look.u;
+                border-radius: self.width / 2; border-width: 12 * Look.u; border-color: #9fc0ff14;
+            }
+            Rectangle {
+                width: parent.width + 10 * Look.u; height: self.width; x: -5 * Look.u; y: -5 * Look.u;
+                border-radius: self.width / 2; border-width: 5 * Look.u; border-color: #bcd4ff33;
+            }
+            border-width: 2 * parent.u;
+            border-color: #eaf2ff;
+        }
+        // (with no name there is no greeting, and the start still waits)
+        if Here.waits : T {
+            x: Look.ox + 260 * Look.u;
+            y: Look.oy + 696 * Look.u;
+            width: 1400 * Look.u;
+            height: 48 * Look.u;
+            size: 32;
+            horizontal-alignment: center;
+            text: Lco.tr("Press any button");
+            opacity: Motion.reduced ? 1 : 0.82 + 0.18 * Math.sin(Clock.t * 120deg);
+        }
+        // the greeting, in the last part: it comes in the middle and the picture goes home to the line above Home
+        if (root.asks || !root.still) && Profile.name != "" && (root.still || self.t > 0.85) : Rectangle {
+            property <float> come: root.still ? 1 - root.p : root.soft(root.cut((parent.t - 0.85) / 0.35));
+            // only Home has the place the picture flies to
+            property <bool> lands: Nav.route == "home" && Nav.page == "";
+            property <float> go: root.still ? 0 : root.soft(root.cut((parent.t - 1.45) / 0.45));
+            property <float> fly: self.lands ? self.go : 0;
+            property <float> size: 168 + (42 - 168) * self.fly;
+            width: parent.width;
+            height: parent.height;
+            pic := Face {
+                size: parent.size;
+                x: Look.ox + (960 + (1582 - 960) * parent.fly - parent.size / 2) * Look.u;
+                y: Look.oy + (482 + (63 - 482) * parent.fly - parent.size / 2 + 20 * (1 - parent.come)) * Look.u;
+                opacity: parent.come * (parent.lands ? 1 : 1 - parent.go);
+            }
+            if root.asks : Ring { x: pic.x; y: pic.y; width: pic.width; height: pic.height; on: Here.waits; corner: 84; gap: 5; line: 4; }
+            T {
+                x: Look.ox + 260 * Look.u;
+                y: Look.oy + (600 + 20 * (1 - parent.come) - 12 * parent.go) * Look.u;
+                width: 1400 * Look.u;
+                height: 72 * Look.u;
+                size: 46;
+                horizontal-alignment: center;
+                text: Lco.tr("Hello,") + " " + Profile.name;
+                opacity: parent.come * (1 - root.soft(root.cut(parent.go / 0.55)));
+            }
+        }
+    }
+}

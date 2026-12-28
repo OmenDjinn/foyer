@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lutrisconsole.invalid/contracts/tokens.schema.json",
+  "title": "Foyer design tokens, schema 1",
+  "description": "The active preset's tokens, written by the console UI to ~/.local/share/lutris-console/tokens.json and read by the overlay. Closed set: renaming, removing or adding a token means a new schema number.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "preset",
+    "tokens"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1,
+      "description": "Token vocabulary version."
+    },
+    "preset": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "maxLength": 64,
+      "description": "Id of the preset the tokens came from."
+    },
+    "tokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bg",
+        "surface",
+        "surface-2",
+        "surface-raised",
+        "surface-pill",
+        "text",
+        "text-dim",
+        "accent",
+        "accent-2",
+        "focus-gradient-from",
+        "focus-gradient-to",
+        "danger",
+        "success",
+        "warning",
+        "scrim",
+        "radius-card",
+        "radius-panel",
+        "radius-button",
+        "radius-pill",
+        "card-w",
+        "card-h",
+        "side-panel-w",
+        "quick-panel-w",
+        "context-bar-h",
+        "shadow-card",
+        "shadow-card-focus",
+        "shadow-panel",
+        "card-raise-y",
+        "card-raise-scale",
+        "card-raise-ms",
+        "highlight-ms",
+        "panel-ms",
+        "hero-fade-ms",
+        "easing-out",
+        "font-family",
+        "font-size-base",
+        "font-weight-bold",
+        "button-text-transform"
+      ],
+      "properties": {
+        "bg": {
+          "$ref": "#/$defs/value",
+          "description": "Page background."
+        },
+        "surface": {
+          "$ref": "#/$defs/value",
+          "description": "Main panels and card backs."
+        },
+        "surface-2": {
+          "$ref": "#/$defs/value",
+          "description": "Darker or nested panels."
+        },
+        "surface-raised": {
+          "$ref": "#/$defs/value",
+          "description": "Raised strips and pills (card strip, game page button pill)."
+        },
+        "surface-pill": {
+          "$ref": "#/$defs/value",
+          "description": "Pill and chip fill (game page button pill)."
+        },
+        "text": {
+          "$ref": "#/$defs/value",
+          "description": "Primary text."
+        },
+        "text-dim": {
+          "$ref": "#/$defs/value",
+          "description": "Secondary text."
+        },
+        "accent": {
+          "$ref": "#/$defs/value",
+          "description": "Main accent colour."
+        },
+        "accent-2": {
+          "$ref": "#/$defs/value",
+          "description": "Second accent colour."
+        },
+        "focus-gradient-from": {
+          "$ref": "#/$defs/value",
+          "description": "Focus highlight gradient start."
+        },
+        "focus-gradient-to": {
+          "$ref": "#/$defs/value",
+          "description": "Focus highlight gradient end (equal to start for a flat highlight)."
+        },
+        "danger": {
+          "$ref": "#/$defs/value",
+          "description": "Error and destructive colour."
+        },
+        "success": {
+          "$ref": "#/$defs/value",
+          "description": "Success and enabled colour."
+        },
+        "warning": {
+          "$ref": "#/$defs/value",
+          "description": "Warning colour."
+        },
+        "scrim": {
+          "$ref": "#/$defs/value",
+          "description": "Dimming layer behind panels and dialogs."
+        },
+        "radius-card": {
+          "$ref": "#/$defs/value",
+          "description": "Game card corner radius."
+        },
+        "radius-panel": {
+          "$ref": "#/$defs/value",
+          "description": "Panel corner radius."
+        },
+        "radius-button": {
+          "$ref": "#/$defs/value",
+          "description": "Button and context bar corner radius."
+        },
+        "radius-pill": {
+          "$ref": "#/$defs/value",
+          "description": "Fully rounded shapes."
+        },
+        "card-w": {
+          "$ref": "#/$defs/value",
+          "description": "Game card width."
+        },
+        "card-h": {
+          "$ref": "#/$defs/value",
+          "description": "Game card height."
+        },
+        "side-panel-w": {
+          "$ref": "#/$defs/value",
+          "description": "Left main-menu panel width."
+        },
+        "quick-panel-w": {
+          "$ref": "#/$defs/value",
+          "description": "Right quick-access panel width."
+        },
+        "context-bar-h": {
+          "$ref": "#/$defs/value",
+          "description": "Context bar (button hints) height."
+        },
+        "shadow-card": {
+          "$ref": "#/$defs/value",
+          "description": "Card box-shadow at rest."
+        },
+        "shadow-card-focus": {
+          "$ref": "#/$defs/value",
+          "description": "Card box-shadow when focused."
+        },
+        "shadow-panel": {
+          "$ref": "#/$defs/value",
+          "description": "Panel box-shadow."
+        },
+        "card-raise-y": {
+          "$ref": "#/$defs/value",
+          "description": "Focused card vertical offset (negative lifts)."
+        },
+        "card-raise-scale": {
+          "$ref": "#/$defs/value",
+          "description": "Focused card scale factor."
+        },
+        "card-raise-ms": {
+          "$ref": "#/$defs/value",
+          "description": "Card raise duration."
+        },
+        "highlight-ms": {
+          "$ref": "#/$defs/value",
+          "description": "Focus highlight fade duration."
+        },
+        "panel-ms": {
+          "$ref": "#/$defs/value",
+          "description": "Panel slide/fade duration."
+        },
+        "hero-fade-ms": {
+          "$ref": "#/$defs/value",
+          "description": "Hero art fade duration."
+        },
+        "easing-out": {
+          "$ref": "#/$defs/value",
+          "description": "Ease-out timing function."
+        },
+        "font-family": {
+          "$ref": "#/$defs/value",
+          "description": "CSS font-family list."
+        },
+        "font-size-base": {
+          "$ref": "#/$defs/value",
+          "description": "Base font size."
+        },
+        "font-weight-bold": {
+          "$ref": "#/$defs/value",
+          "description": "Bold weight."
+        },
+        "button-text-transform": {
+          "$ref": "#/$defs/value",
+          "description": "CSS text-transform for buttons (none or uppercase)."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "value": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "A CSS-compatible value string."
+    }
+  }
+}

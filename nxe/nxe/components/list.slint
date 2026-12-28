@@ -1,0 +1,309 @@
+// Part "primitives": rows with the selection bar (memo 3.5): one and two lines, values, icons, pictures, headings, counter, arrows, wrap.
+// It draws in the page's own coordinates (0, 0, 1280, 720) wherever a Slate or a BigPanel holds it, so the numbers of the memo go in as they are.
+import { Lco, Motion } from "@lco/api.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Bar } from "bar.slint";
+import { TextRow, TextSecond, TextCounter, TextSection } from "text.slint";
+import { Look, Mouse } from "look.slint";
+import { Icons } from "icons.slint";
+
+/// What one row shows. Build it in `row-of(i)`; leave out what a row has not.
+export struct ListRow {
+    text: string,
+    /// two-line rows
+    second: string,
+    /// at the right end of the second line, with the list's round sign behind it
+    second-value: string,
+    /// right-aligned at value-right
+    value: string,
+    picture: image,
+    has-picture: bool,
+    /// an icon name of the app (24 px, at icon-x); a name the theme has no picture for draws nothing
+    icon: string,
+    /// a line that cannot be chosen
+    heading: bool,
+    /// cannot be used: drawn dim, chosen with the dull bar
+    off: bool,
+    /// with `off`: the row follows another setting and is read, so it stays legible
+    inherited: bool,
+    /// a switch before the icon: 1 off, 2 on
+    switch: int,
+    /// a flat sign before the text (Icons.flat, at glyph-x), like the pictograms of the 360's settings; "" for none
+    glyph: string,
+    /// the row has a meter before its value (a hot setting of the guide), filled as far as `level`, 0..1
+    meter: bool,
+    level: float,
+    /// the row opens a small menu (OverRows): 0 it does not, 1 closed (a sign that points down), 2 open (up)
+    opens: int,
+}
+
+/// A switch: the knob goes over, the track fills with the accent. `lit`: it stands on the bar.
+component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> lit;
+    in property <bool> dim;
+    width: 42 * Lco.px; height: 22 * Lco.px; border-radius: self.height / 2; opacity: root.dim ? 0.35 : 1;
+    background: root.on ? (root.lit ? @linear-gradient(180deg, #ffffff66 0%, #ffffff38 100%) : @linear-gradient(180deg, #5f9c12 0%, #8cc63a 100%)) : @linear-gradient(180deg, #0a1014a6 0%, #1a242ca6 100%);
+    border-width: 1px; border-color: root.lit ? #ffffff99 : root.on ? #a9d860 : #8997a280;
+    Rectangle {
+        x: root.on ? root.width - self.width - 3 * Lco.px : 3 * Lco.px; y: (root.height - self.height) / 2;
+        width: 16 * Lco.px; height: self.width; border-radius: self.width / 2;
+        background: @linear-gradient(180deg, #ffffff 0%, root.on ? #dfe9d2 : #aeb7be 100%); opacity: root.on ? 1 : 0.8;
+        animate x { duration: Motion.reduced ? 0ms : 140ms; easing: ease-out; }
+    }
+}
+
+/// the little arrow for "there is more" (measured on look-14, look-15 and look-10: 19.5 x 10.5 px, grey, darker at the lower right, blunt ends)
+export component Triangle inherits Path {
+    in property <bool> up;
+    /// 0 to 1: the list has just gone on in this direction
+    in property <float> lit: 0;
+    width: 19.5 * Lco.px; height: 10.5 * Lco.px; viewbox-width: 195; viewbox-height: 105;
+    fill: @linear-gradient(155deg, #ffffff.mix(#a8b2bb, root.lit) 0%, #ffffff.mix(#a0a9b1, root.lit) 25%, #ffffff.mix(#99a2aa, root.lit) 48%, #ffffff.mix(#868f98, root.lit) 60%, #ffffff.mix(#7f8890, root.lit) 100%);
+    commands: root.up ? "M0 97 Q0 105 8 105 L34 105 Q97 79 161 105 L187 105 Q195 105 195 97 L195 87 L110 6 Q97 -5 85 6 L0 87 Z"
+        : "M0 8 Q0 0 8 0 L34 0 Q97 26 161 0 L187 0 Q195 0 195 8 L195 18 L110 99 Q97 110 85 99 L0 18 Z";
+}
+
+/// A section's name over the rows that belong to it: small capitals in the green of the bar, low in its place so it sits on its own rows, and
+/// a thin rule from the words out to the right that fades, so it is never taken for a row. Without words it is the rule alone (a divider).
+/// In the coordinates of its row: `ink-x` where the words start, `base` their baseline, `end-x` where the rule ends.
+export component SectionHead inherits Rectangle {
+    in property <string> text;
+    /// small and grey after the name ("12 games")
+    in property <string> note;
+    in property <length> ink-x;
+    in property <length> base;
+    in property <length> end-x;
+    in property <length> cap: 11.8 * Lco.px;
+    property <bool> worded: root.text != "" || root.note != "";
+    name := TextSection {
+        x: root.ink-x; baseline: root.base; cap: root.cap; text: root.text.to-uppercase();
+        width: Math.min(self.text-width, Math.max(1px, root.end-x - 60 * Lco.px - self.x));
+    }
+    note := TextSection {
+        x: name.x + (root.text != "" ? name.width + 11 * Lco.px : 0px); baseline: root.base; cap: root.cap; color: Look.section-note; text: root.note.to-uppercase();
+        width: Math.min(self.text-width, Math.max(1px, root.end-x - 40 * Lco.px - self.x));
+    }
+    property <length> rule-x: !root.worded ? root.ink-x : (root.note != "" ? note.x + note.width : name.x + name.width) + 14 * Lco.px;
+    Rectangle {
+        x: root.rule-x; y: root.base - root.cap / 2 - 0.7 * Lco.px; width: Math.max(0px, root.end-x - root.rule-x); height: 1.4 * Lco.px;
+        background: @linear-gradient(90deg, Look.section-rule 0%, Look.section-rule.transparentize(0.6) 55%, #8cc63a00 100%);
+    }
+}
+
+export component RowList inherits Rectangle {
+    in property <int> count;
+    /// the row with this number, 0 to count - 1. Called once for each row that comes into view
+    pure callback row-of(int) -> ListRow;
+    in-out property <int> current: 0;
+    /// the bar is here (the list has the keys)
+    in property <bool> active: true;
+    in property <bool> two: false;
+    in property <bool> overlay: false;
+    // ---- places, in the page's coordinates
+    in property <length> bar-x: 117.3 * Lco.px;
+    in property <length> bar-w: 417.8 * Lco.px;
+    in property <length> bar-h: (root.two ? 73.7 : 49) * Lco.px;
+    in property <length> first-y: 175.6 * Lco.px;
+    in property <length> pitch: (root.two ? 72 : 45) * Lco.px;
+    in property <length> ink-x: 132.9 * Lco.px;
+    in property <length> icon-x: 224 * Lco.px;
+    in property <length> icon-size: 24 * Lco.px;
+    /// where a row's `glyph` stands, and how big
+    in property <length> glyph-x: 222 * Lco.px;
+    in property <length> glyph-size: 28 * Lco.px;
+    in property <length> picture-x: root.ink-x - 78 * Lco.px;
+    /// the picture's width (its height stays 64 px); wide pictures, like a sky, want more
+    in property <length> picture-w: 64 * Lco.px;
+    /// the round sign behind a `second-value`: a clock, for hours played
+    in property <image> sign: @image-url("../assets/signs/fact-clock.svg");
+    in property <length> value-right: 0px;
+    /// the value text's own cap-height; 0 = the same as the names
+    in property <length> value-cap: 0px;
+    /// baseline of the (first) line and of the second one under the top of the bar
+    in property <length> base: (root.two ? 32.4 : 32) * Lco.px;
+    in property <length> base-2: 56.6 * Lco.px;
+    /// cap heights, when the page's own differ a little
+    in property <length> cap: 16.4 * Lco.px;
+    in property <length> cap-2: 14.4 * Lco.px;
+    in property <float> spacing: 0.035;
+    /// how many rows have room
+    in property <int> fit: 8;
+    /// lines between the rows: none, or from x to x + w; line-y = under the top of a row's bar
+    in property <bool> lines: !root.overlay;
+    in property <length> line-x: root.bar-x + 3.9 * Lco.px;
+    in property <length> line-w: root.bar-w - 8 * Lco.px;
+    in property <length> line-y: (root.two ? 0.3 : 3) * Lco.px;
+    /// the baseline of a heading's words under the top of its place: low, so it sits on the rows it is the name of
+    in property <length> head-base: root.pitch - (root.two ? 15 : 9) * Lco.px;
+    /// the arrow for more rows, and the counter "1 of 15" left of it (right edge; 0 = none)
+    in property <length> arrow-x: 0px;
+    in property <length> arrow-y: 567 * Lco.px;
+    in property <length> counter-right: 0px;
+    in property <length> counter-base: 580.5 * Lco.px;
+    /// its words; a list with headings counts its own way
+    in property <string> counter: (root.current + 1) + " " + Lco.tr("of") + " " + root.count;
+    in property <color> ink: root.overlay ? Look.over-row : Look.name;
+    in property <color> ink-top: root.overlay ? Look.over-row : Look.name-top;
+    in property <color> ink-on: root.overlay ? Look.over-row-on : Look.name-on;
+    /// A went down: the bar fades (Bar.down)
+    in property <bool> down: false;
+    /// the text of the new row comes with the bar, a straight line of 14 frames (the pages of settings); else it is there with the bar's first frame (slates, pages of games)
+    in property <bool> soft: false;
+    /// a page that comes brings its bar in later (Doors.bar)
+    in property <float> bar-strength: 1;
+    /// the current row changed (play the sound here); a row was pressed (A); right button (Start)
+    callback moved(int);
+    callback chosen(int);
+    callback options(int);
+    /// the first row on the screen
+    out property <int> top: 0;
+    /// how far the last step moved the rows, and the light of the arrow that points there: white, then grey again with the new bar (W 258)
+    property <int> went: 0;
+    property <float> light: Math.clamp((1 - bar.shown) / 0.744, 0, 1);
+    out property <length> bar-y: root.first-y + (root.current - root.top) * root.pitch;
+    out property <int> slots: Math.max(0, Math.min(root.fit, root.count));
+    // the row that the last step has left: its text goes from that of a chosen row to its grey in four frames. By its number, so a slot that takes another row
+    // does not flash; a jump moves nothing. Read frame by frame in a list page, the library, the filter list and the pages of settings (A 25714, 24366, D 45843, A 31949)
+    property <int> from-row: -1;
+    property <float> f: turn.t / 1s * 60;
+    turn := Timeline { length: root.soft ? 234ms : 84ms; scale: Motion.scale; }
+
+    function land() {
+        // never on a heading
+        if (root.count > 0 && !root.ok(root.current)) { if (root.ok(root.current + 1)) { root.current += 1; } else if (root.ok(root.current - 1)) { root.current -= 1; } }
+        if (root.current < root.top) { root.top = root.current; }
+        if (root.current > root.top + root.fit - 1) { root.top = root.current - root.fit + 1; }
+        if (root.top > Math.max(0, root.count - root.fit)) { root.top = Math.max(0, root.count - root.fit); }
+        // a heading above the first chosen row stays in sight
+        if (root.top == root.current && root.top > 0 && root.row-of(root.top - 1).heading) { root.top -= 1; }
+        bar.land();
+    }
+    pure function ok(i: int) -> bool { return i >= 0 && i < root.count && !root.row-of(i).heading; }
+    pure function heading-at(i: int) -> bool { return i >= 0 && i < root.count && root.row-of(i).heading; }
+    /// go to row i at once; true when the current row changed
+    public function go(i: int) -> bool {
+        if (!root.ok(i) || i == root.current) { return false; }
+        let was = root.top;
+        root.from-row = root.current;
+        root.current = i; root.land(); root.went = root.top - was; turn.play(); root.moved(i); return true;
+    }
+    /// one row; down wraps to the first row (not while the key repeats), up stops. Headings are stepped over
+    public function step(d: int, repeating: bool) -> bool {
+        let to = root.current + d;
+        if (root.ok(to)) { return root.go(to); }
+        if (root.ok(to + d)) { return root.go(to + d); }
+        if (d > 0 && !repeating && root.count > 1 && to >= root.count) { return root.go(root.ok(0) ? 0 : 1); }
+        return false;
+    }
+    /// a page up or down; the first or the last row
+    public function page(d: int) -> bool {
+        let to = Math.max(0, Math.min(root.count - 1, root.current + d * Math.max(1, root.fit - 1)));
+        return root.ok(to) ? root.go(to) : root.ok(to + 1) ? root.go(to + 1) : root.go(to - 1);
+    }
+    public function end(last: bool) -> bool { return last ? root.go(root.ok(root.count - 1) ? root.count - 1 : root.count - 2) : root.go(root.ok(0) ? 0 : 1); }
+    /// be there without a move (a page that comes back)
+    public function jump(i: int) { turn.finish(); root.from-row = -1; root.current = Math.max(0, Math.min(Math.max(0, root.count - 1), i)); root.land(); }
+    changed count => { if (root.count > 0 && root.current > root.count - 1) { root.current = root.count - 1; } root.land(); }
+    changed current => { if (root.current < root.top || root.current > root.top + root.fit - 1) { root.land(); } }
+    init => { root.land(); }
+
+    width: 1280 * Lco.px;
+    height: 720 * Lco.px;
+    bar := Bar {
+        visible: root.active && root.count > 0;
+        x: root.bar-x; y: root.bar-y; width: root.bar-w; height: root.bar-h;
+        overlay: root.overlay; strength: root.bar-strength; down: root.down && root.active; off: root.count > 0 && root.ok(root.current) && root.row-of(root.current).off;
+    }
+    // the lines: a row has one above and one below it, so between two rows there are two of them; none directly above or under the bar,
+    // and none around a heading: its own rule parts the sections, and nothing comes between it and its rows
+    if root.lines : Rectangle {
+        for k in root.slots + 1 : Rectangle {
+            visible: (!root.active || (k + root.top != root.current && k + root.top != root.current + 1)) && !root.heading-at(k + root.top) && !(k > 0 && root.heading-at(k + root.top - 1));
+            x: root.line-x; width: root.line-w; height: 2 * Lco.px;
+            y: root.first-y + root.line-y + k * root.pitch - 1 * Lco.px;
+            background: k == 0 || k == root.slots ? #ffffff16 : #ffffff2b;
+        }
+    }
+    for r in root.slots : it := Rectangle {
+        // the row it draws, for as long as that can be seen: written, so that a step works out only the row that comes into view
+        property <int> i;
+        property <int> now: root.top + Math.mod(r - root.top, Math.max(1, root.slots));
+        changed now => { self.i = self.now; }
+        init => { self.i = self.now; }
+        property <ListRow> d: root.row-of(self.i);
+        property <bool> on: root.active && self.i == root.current;
+        // how far down the panel this row stands
+        property <length> down-there: root.first-y + (self.i - root.top) * root.pitch - 130 * Lco.px;
+        // what its texts are at rest, and how much of the light of the row that was chosen they still have
+        property <color> rest: root.ink.mix(root.ink-top, Math.clamp(self.down-there / (160 * Lco.px), 0, 1));
+        property <color> rest-2: root.overlay ? root.ink : Look.second.mix(Look.second-top, Math.clamp(self.down-there / (405 * Lco.px), 0, 1));
+        property <color> rest-v: root.overlay ? root.ink : Look.value;
+        property <bool> going: self.i == root.from-row && !root.overlay && turn.running;
+        property <bool> coming: self.on && root.soft && turn.running;
+        property <float> part: self.going ? Math.clamp(1.25 - root.f / 4, 0, 1) : self.coming ? Math.min(1, root.f / 14) : 1;
+        property <color> c: self.d.off ? (self.d.inherited ? Look.off-read : Look.off) : self.on ? (bar.pressed > 0 ? Look.name-down.mix(root.ink-on, bar.pressed) : self.coming ? root.ink-on.mix(self.rest, self.part) : root.ink-on) : self.going ? Look.name-left.mix(self.rest, self.part) : self.rest;
+        property <color> c2: self.on ? (bar.pressed > 0 ? Look.second-down.mix(Look.second-on, bar.pressed) : self.coming ? Look.second-on.mix(self.rest-2, self.part) : Look.second-on) : self.going ? Look.second-left.mix(self.rest-2, self.part) : self.rest-2;
+        property <color> cv: self.d.off ? (self.d.inherited ? Look.off-read : Look.off) : self.on ? (bar.pressed > 0 ? Look.name-down.mix(root.ink-on, bar.pressed) : self.coming ? root.ink-on.mix(self.rest-v, self.part) : root.ink-on) : self.going ? Look.name-left.mix(self.rest-v, self.part) : self.rest-v;
+        property <color> shade: root.overlay ? transparent : self.on ? #1a360066 : #00000059;
+        x: 0px;
+        y: root.first-y + (self.i - root.top) * root.pitch;
+        width: root.width;
+        height: root.pitch;
+        accessible-role: list-item;
+        accessible-label: it.d.text;
+        accessible-item-index: it.i;
+        accessible-item-count: root.count;
+        accessible-item-selectable: !it.d.heading;
+        accessible-item-selected: it.on;
+        accessible-action-default => { root.chosen(it.i); }
+        if it.d.has-picture : Image { x: root.picture-x; y: (root.bar-h - 64 * Lco.px) / 2; width: root.picture-w; height: 64 * Lco.px; source: it.d.picture; image-fit: cover; }
+        if it.d.switch > 0 : Switch { x: root.icon-x - self.width - 8 * Lco.px; y: (root.bar-h - self.height) / 2; on: it.d.switch == 2; lit: it.on; dim: it.d.off; }
+        if it.d.glyph != "" : Image { x: root.glyph-x; y: (root.bar-h - root.glyph-size) / 2; width: root.glyph-size; height: root.glyph-size; source: Icons.flat(it.d.glyph); colorize: it.c; }
+        if Icons.has-row(it.d.icon) : Image { x: root.icon-x; y: (root.bar-h - root.icon-size) / 2; width: root.icon-size; height: root.icon-size; source: Lco.icon(it.d.icon); colorize: it.c; }
+        if it.d.heading : SectionHead {
+            ink-x: root.ink-x; base: root.head-base; end-x: root.bar-x + root.bar-w - 14 * Lco.px;
+            text: it.d.text; note: it.d.second != "" ? it.d.second : it.d.value;
+        }
+        name := TextRow {
+            visible: !it.d.heading;
+            x: root.ink-x; baseline: root.base; cap: root.cap; spacing: root.spacing; text: it.d.text; color: it.c; shadow: it.shade;
+            width: Math.min(self.text-width, Math.max(1px, Math.min(value.text != "" ? value.x - 12 * Lco.px : root.bar-x + root.bar-w - 14 * Lco.px, root.icon-x > root.ink-x && it.d.switch > 0 ? root.icon-x - 60 * Lco.px : root.icon-x > root.ink-x && Icons.has-row(it.d.icon) ? root.icon-x - 10 * Lco.px : 1280 * Lco.px) - self.x));
+        }
+        if !it.d.heading && (it.d.second != "" || it.d.second-value != "") : Rectangle {
+            amount := TextSecond {
+                x: root.bar-x + root.bar-w - 37.3 * Lco.px - self.width; baseline: root.base-2; cap: root.cap-2; text: it.d.second-value; color: it.c2; shadow: it.shade;
+                width: Math.min(self.text-width, root.bar-w * 0.4);
+            }
+            TextSecond {
+                x: root.ink-x; baseline: root.base-2; cap: root.cap-2; text: it.d.second; color: it.c2; shadow: it.shade;
+                width: Math.min(self.text-width, (it.d.second-value != "" ? amount.x - 12 * Lco.px : root.bar-x + root.bar-w - 14 * Lco.px) - self.x);
+            }
+            // a disc of 18 px, the picture has a little air around it
+            if it.d.second-value != "" : Image {
+                x: root.bar-x + root.bar-w - 29.2 * Lco.px; y: root.base-2 - 16.5 * Lco.px; width: 19.9 * Lco.px; height: 19.9 * Lco.px;
+                source: root.sign; colorize: it.on ? #d8f1b6 : #c8d2da;
+            }
+        }
+        value := TextRow {
+            visible: !it.d.heading;
+            x: (root.value-right > 0px ? root.value-right : root.bar-x + root.bar-w - 14 * Lco.px) - self.width; baseline: root.base; cap: root.value-cap > 0px ? root.value-cap : root.cap; spacing: 0;
+            text: it.d.value; color: it.cv; shadow: it.shade; width: Math.min(self.text-width, root.bar-w * 0.5);
+        }
+        ta := TouchArea {
+            x: root.bar-x; width: root.bar-w;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.move && !it.d.heading && root.active && Mouse.moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) { root.go(it.i); }
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right && !it.d.heading) { root.go(it.i); root.options(it.i); }
+            }
+            clicked => { if (!it.d.heading) { root.go(it.i); root.chosen(it.i); } }
+        }
+    }
+    // more rows below (and above)
+    if root.arrow-x > 0px && root.top + root.slots < root.count : Triangle { x: root.arrow-x - 1.4 * Lco.px; y: root.arrow-y - 1.1 * Lco.px; lit: root.went > 0 ? root.light : 0; }
+    if root.arrow-x > 0px && root.top > 0 : Triangle { up: true; x: root.arrow-x - (root.top + root.slots < root.count ? 29.9 : 1.4) * Lco.px; y: root.arrow-y - 1.1 * Lco.px; lit: root.went < 0 ? root.light : 0; }
+    if root.counter-right > 0px && root.count > 1 : TextCounter {
+        x: root.counter-right - self.width; baseline: root.counter-base; cap: 14.4 * Lco.px; spacing: 0.015; color: Look.counter-in; shadow: #00000059;
+        text: root.counter;
+    }
+}

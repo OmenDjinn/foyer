@@ -1,0 +1,94 @@
+// Part "primitives": the selection bar (memo 3.5, look 5.8). 49 px high for a row of one line, 73.7 for two lines, 42 to 44 in overlays.
+import { Lco, Motion, Nav } from "@lco/api.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Faces, Clock, Test } from "look.slint";
+
+/// The bar under the chosen row. Call `land()` when it has come to another row: the new bar goes from .26 to 1 in 14 frames (the old one is
+/// simply gone), and 6 s later a glint runs over it from right to left, every 6 s.
+export component Bar inherits Rectangle {
+    /// the flatter one of the guide, the dialogs and the keyboard
+    in property <bool> overlay: false;
+    /// A went down on its row: it fades to a quarter in 12 frames, a straight line, whatever the finger does then, and stays so until the page turns
+    /// or the picture goes to black (+14; read at A 25400, A 36959, D 46583). A row that stays takes it back as a new bar comes
+    in property <bool> down: false;
+    /// a row that cannot be used
+    in property <bool> off: false;
+    /// for pages that bring the bar in themselves (and for a launch, which dims it)
+    in property <float> strength: 1;
+    /// 0 to 1 since land()
+    out property <float> shown: Math.clamp(0.256 + 0.0572 * (clock.t / 1s * 60 - 1), 0.2, 1);
+    /// how far the fade of a press is, 0 to 1
+    property <float> fade: press.running ? Math.min(1, press.t / 200ms) : 1;
+    /// the same for the text on it, which comes back with the bar
+    out property <float> pressed: root.held ? root.fade : root.returns && clock.running ? Math.clamp(1 - (clock.t / 1s * 60 - 1) / 13, 0, 1) : 0;
+    public function land() { root.held = false; root.returns = false; clock.play(); root.since = Clock.t; }
+    property <bool> held: false;
+    property <bool> returns: false;
+    press := Timeline { length: 217ms; scale: Motion.scale; done => { root.let-go(); } }
+    function let-go() { if (root.held && !root.down && !root.launches) { root.held = false; root.returns = true; clock.play(); } }
+    // a launch is the press of its row (also when the mouse or a menu began it) and takes the bar into the dark as it stands
+    property <bool> launches: Clock.launch > 0;
+    changed launches => {
+        if (!root.launches) { if (!press.running) { root.let-go(); } }
+        else if (!root.held && !root.off && !root.overlay) { root.held = true; press.play(); }
+    }
+    // the A that has just closed a layer over the page is none of its presses, for as long as it stays down
+    property <bool> covered: !root.overlay && Nav.layer != "none";
+    property <bool> stale: false;
+    changed covered => { root.stale = root.covered || root.down; }
+    changed down => {
+        if (root.down) { if (!root.off && !root.covered && !root.stale) { root.held = true; press.play(); } }
+        else { root.stale = root.covered; if (!press.running) { root.let-go(); } }
+    }
+    property <float> since: 0;
+    property <float> run: Clock.strength > 0 && !root.overlay && !root.held && !root.off ? Math.mod(Math.max(0, Clock.t - root.since), 6.0) : 0;
+    property <length> at: root.width - root.run * 127 * Lco.px;
+    property <length> glint: Math.max(110 * Lco.px, 0.36 * root.width);
+    clock := Timeline { length: 260ms; scale: Motion.scale; }
+    property <float> seen: root.strength * (clock.running ? root.shown : 1);
+    // a press: the parts of the bar fade each by itself, so on the way it is not a pale bar but a dull one (`Faces.bar-down`, look-14: +10), and paler only then
+    property <bool> dims: root.held && 1 - 0.75 * root.fade <= root.seen + 0.07;
+    opacity: root.dims ? Math.min(1, 2.7 - 2.04 * root.fade) : root.seen;
+    changed seen => { if (!root.overlay) { Test.bar = root.seen; } }
+    // a thin light line around it, 1.3 px wide, dull green over the panel; the green ends where it begins (one line of text) or under it (two)
+    property <bool> tall: root.height > 60 * Lco.px;
+    property <length> low: root.overlay ? 0px : root.tall ? 0.6 * Lco.px : 1.3 * Lco.px;
+    if !root.overlay && !root.off : Rectangle {
+        x: -0.8 * Lco.px; y: -1 * Lco.px; width: root.width + 1.5 * Lco.px; height: root.height + (root.tall ? 1.7 : 1) * Lco.px;
+        border-radius: 4.5 * Lco.px; border-width: 1.3 * Lco.px;
+        border-color: @linear-gradient(180deg, #d8f0c044 0%, #cdeba073 100%);
+    }
+    face := Rectangle {
+        x: 0px; y: 0px; width: 100%; height: root.height - root.low;
+        border-radius: (root.overlay ? 3 : 3.7) * Lco.px;
+        clip: true;
+        background: root.off ? Faces.bar-off : root.overlay ? Faces.overlay-bar : Faces.bar;
+        // the glow at the bottom is the upper half of an ellipse that fades out evenly (fitted to two bars of one line and one of two lines)
+        if !root.overlay && !root.off : Rectangle {
+            property <length> cx: root.width / 2;
+            property <length> cy: root.height;
+            property <length> rx: root.width * (root.tall ? 0.47 : 0.5125);
+            property <length> ry: (root.tall ? 25 : 17.5) * Lco.px;
+            background: @radial-gradient(ellipse self.rx self.ry at self.cx self.cy, #b0e26a 0%, #aade61 20%, #a8d95e 30%, #9ccf54 40%, #94c94d 50%, #8bc343 60%, #82bd38 70%, #77b82a 80%, #6bb118 90%, #60ab0b00 100%);
+        }
+        // the first 3 px come out of the dark, the sides have a light rim, the last line is darker than the glow
+        if !root.overlay && !root.off : Rectangle { x: 0px; y: 0px; width: 100%; height: 3 * Lco.px; background: @linear-gradient(180deg, #6f9445 0%, #8fb564 35%, #a3cb78 60%, #bbd598 100%); }
+        if !root.overlay && !root.off : Rectangle { x: 0px; y: 0px; width: 1 * Lco.px; height: 100%; background: #ffffff44; }
+        if !root.overlay && !root.off : Rectangle { x: parent.width - self.width; y: 0px; width: 1.1 * Lco.px; height: 100%; background: #ffffff30; }
+        if !root.overlay && !root.off : Rectangle { x: 0px; y: parent.height - self.height; width: 100%; height: 0.8 * Lco.px; background: #5fab0b99; }
+        if root.dims && !root.off : Rectangle {
+            opacity: Math.min(1, 1.2 * root.fade); background: Faces.bar-down;
+            if !root.overlay : Rectangle { x: 0px; y: 0px; width: 1 * Lco.px; height: 100%; background: #ffffff44; }
+            if !root.overlay : Rectangle { x: parent.width - self.width; y: 0px; width: 1.1 * Lco.px; height: 100%; background: #ffffff30; }
+        }
+        // its light is a third of the bar wide: 110 px on the lists, 310 on the bar of 859 px of look-24, where the stops were read
+        if root.run > 0 && root.at > -root.glint : Rectangle {
+            x: root.at; width: root.glint;
+            background: @linear-gradient(90deg, #ffffff00 0%, #ffffff0c 10%, #ffffff20 19%, #ffffff36 29%, #ffffff3e 39%, #ffffff41 48%, #ffffff41 58%, #ffffff38 68%, #ffffff22 77%, #ffffff0d 87%, #ffffff04 97%, #ffffff00 100%);
+            opacity: Clock.strength;
+            // the upper edge shines
+            Rectangle { x: 0px; y: 0px; width: 100%; height: 3.4 * Lco.px; background: @linear-gradient(90deg, #ffffff00 12%, #ffffff30 32%, #ffffff58 55%, #ffffff30 72%, #ffffff00 88%); }
+        }
+    }
+    if root.off : Rectangle { y: parent.height - self.height; height: 1 * Lco.px; background: #657478; }
+}

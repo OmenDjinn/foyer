@@ -1,0 +1,62 @@
+// Golden theme for the members theme API 1.7 added (music, launch options). Like _golden-api16 it is
+// not a design: the part below the marker is generated and reads every member added after 1.6, so a
+// later 1.x edit that drops or retypes one of them stops this theme from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { MusicItem as T_MusicItem, Music as G_Music } from "@lco/api.slint";
+component GoldenMembers17 inherits Rectangle {
+    property <T_MusicItem> s-MusicItem;
+    property <string> f0: s-MusicItem.label;
+    property <string> f1: s-MusicItem.detail;
+    property <image> f2: s-MusicItem.image;
+    property <bool> f3: s-MusicItem.has-image;
+    property <bool> p4: G_Music.there;
+    property <bool> p5: G_Music.playing;
+    property <bool> p6: G_Music.song;
+    property <string> p7: G_Music.title;
+    property <string> p8: G_Music.artist;
+    property <string> p9: G_Music.album;
+    property <bool> p10: G_Music.has-cover;
+    property <image> p11: G_Music.cover;
+    property <string> p12: G_Music.at;
+    property <string> p13: G_Music.full;
+    property <float> p14: G_Music.part;
+    property <bool> p15: G_Music.shuffled;
+    property <int> p16: G_Music.again;
+    property <bool> p17: G_Music.has-volume;
+    property <float> p18: G_Music.volume;
+    property <bool> p19: G_Music.lists-available;
+    property <bool> p20: G_Music.busy;
+    property <string> p21: G_Music.opened;
+    property <[T_MusicItem]> p22: G_Music.items;
+    property <bool> p23: G_Music.game-music;
+    property <string> p24: G_Music.game-key;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Music.watch(false);
+        G_Music.toggle();
+        G_Music.next();
+        G_Music.previous();
+        G_Music.shuffle();
+        G_Music.repeat();
+        G_Music.seek(0);
+        G_Music.set-volume(0.0);
+        G_Music.activate(0);
+        G_Music.close();
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api17";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers17 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

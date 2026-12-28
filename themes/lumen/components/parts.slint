@@ -1,0 +1,207 @@
+// Buttons, switches, bars, the line of prompts: the small parts every page is made of. All sizes in design pixels.
+import { Params, Hint, Input, Motion } from "@lco/api.slint";
+import { Look, Clock } from "look.slint";
+import { T } from "type.slint";
+import { Icon, PadKey } from "icon.slint";
+import { Ring } from "ring.slint";
+
+/// A press with the mouse, and the hand coming over something. It lies over the thing and draws nothing.
+export component Touch inherits TouchArea {
+    callback came();
+    mouse-cursor: pointer;
+    changed has-hover => { if (self.has-hover) { self.came(); } }
+}
+
+/// The wide button of a page and of a question. White when it is chosen.
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> on: false;
+    in property <bool> enabled: true;
+    in property <bool> danger: false;
+    in property <float> least: 334;
+    in property <float> tall: 72;
+    in property <float> size: 30;
+    callback pressed();
+    callback came();
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.pressed(); } }
+    width: Math.max(root.least * Look.u, word.preferred-width + (root.icon != "" ? 172 : 112) * Look.u);
+    height: root.tall * Look.u;
+    border-radius: self.height / 2;
+    background: root.on ? Look.ink : Look.glass;
+    opacity: root.enabled ? 1 : 0.4;
+    animate background { duration: Motion.dur(150); easing: ease-out; }
+    /// how far the white plate has come in: the words change sides where it passes the middle, so they can be read in every frame
+    property <float> lit: root.on ? 1 : 0;
+    animate lit { duration: Motion.dur(150); easing: ease-out; }
+    // chosen, a dangerous one keeps its colour: dark red words on the white (7:1), red words on the glass when it is not
+    property <color> words: root.lit > 0.4 ? (root.danger ? #a8101f : Look.dark) : root.danger ? Look.danger : Look.ink;
+    property <length> all: word.preferred-width + (root.icon != "" ? 48 * Look.u : 0px);
+    if root.icon != "" : Icon { x: (root.width - root.all) / 2; y: (root.height - self.height) / 2; name: root.icon; size: 34; ink: root.words; }
+    word := T {
+        x: (root.width - root.all) / 2 + (root.icon != "" ? 48 * Look.u : 0px);
+        width: Math.min(self.preferred-width, root.width - 60 * Look.u);
+        height: root.height;
+        text: root.text;
+        size: root.size;
+        bold: 500;
+        color: root.words;
+    }
+    Ring { on: root.on; corner: root.tall / 2; edge: true; }
+    Touch { enabled: root.enabled; clicked => { root.pressed(); } came => { root.came(); } }
+}
+
+/// The round one with a sign.
+export component Round inherits Rectangle {
+    in property <string> icon: "more";
+    in property <bool> on: false;
+    in property <float> size: 72;
+    in property <float> sign: 34;
+    in property <bool> bare: false;
+    callback pressed();
+    callback came();
+    width: root.size * Look.u;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: root.on ? Look.ink : root.bare ? transparent : Look.glass;
+    animate background { duration: Motion.dur(150); easing: ease-out; }
+    property <float> lit: root.on ? 1 : 0;
+    animate lit { duration: Motion.dur(150); easing: ease-out; }
+    Icon { x: (root.width - self.width) / 2; y: (root.height - self.height) / 2; name: root.icon; size: root.sign; ink: root.lit > 0.4 ? Look.dark : Look.ink; }
+    Ring { on: root.on; corner: root.size / 2; edge: !root.bare; }
+    Touch { clicked => { root.pressed(); } came => { root.came(); } }
+}
+
+/// A switch.
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> enabled: true;
+    accessible-role: switch;
+    accessible-checked: root.on;
+    width: 64 * Look.u;
+    height: 32 * Look.u;
+    border-radius: self.height / 2;
+    // as measured: a pale grey track, a filled white knob at the right when on and a hollow ring at the left when off, so
+    // that the state never hangs on colour alone. "check-marks" (Accessibility) adds a check or a cross in the free end
+    background: root.on ? (Look.contrast ? #ffffff99 : #ffffff73) : Look.track;
+    opacity: root.enabled ? 1 : 0.4;
+    animate background { duration: Motion.dur(150); }
+    property <bool> marked: Params.flag("check-marks");
+    if root.marked : Icon {
+        x: (root.on ? 10 : 37) * Look.u; y: (parent.height - self.height) / 2;
+        name: root.on ? "check" : "close"; size: 18; ink: root.on && Look.contrast ? Look.dark : #ffffff;
+    }
+    Rectangle {
+        x: (root.on ? 36 : 4) * Look.u;
+        y: 4 * Look.u;
+        width: 24 * Look.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.on ? #ffffff : transparent;
+        border-width: root.on ? 0px : 3 * Look.u;
+        border-color: #ffffffcc;
+        animate x { duration: Motion.dur(150); easing: ease-out; }
+    }
+}
+
+/// How far something is: 0 to 1. Below 0 nobody knows: a light runs along it.
+export component Bar inherits Rectangle {
+    in property <float> value;
+    in property <brush> ink: Look.ink;
+    in property <float> tall: 6;
+    /// a slider: a round knob stands where its value is (a meter of progress has none)
+    in property <bool> knob;
+    height: root.tall * Look.u;
+    border-radius: self.height / 2;
+    background: Look.glass;
+    accessible-role: progress-indicator;
+    accessible-value: root.value < 0 ? "" : Math.round(root.there * 100) + " %";
+    clip: !root.knob;
+    property <float> there: Math.clamp(root.value, 0, 1);
+    animate there { duration: Motion.dur(200); easing: ease-out; }
+    Rectangle {
+        property <float> run: Math.mod(Clock.t / 1.6, 1);
+        x: root.value < 0 ? root.width * (1.3 * self.run - 0.3) : 0px;
+        width: root.width * (root.value < 0 ? 0.3 : root.there);
+        height: 100%;
+        border-radius: self.height / 2;
+        background: root.ink;
+    }
+    if root.knob && root.value >= 0 : Rectangle {
+        width: 20 * Look.u; height: self.width; border-radius: self.width / 2;
+        x: (root.width - self.width) * root.there;
+        y: (root.height - self.height) / 2;
+        background: root.ink;
+        drop-shadow-blur: 6 * Look.u; drop-shadow-color: #00000080;
+    }
+}
+
+/// Something is being done: a broken ring that turns.
+export component Busy inherits Rectangle {
+    in property <float> size: 44;
+    in property <brush> ink: Look.ink;
+    width: root.size * Look.u;
+    height: self.width;
+    property <angle> turn: Clock.t * 360deg;
+    Rectangle {
+        border-radius: self.width / 2;
+        border-width: 0.1 * root.size * Look.u;
+        border-color: @conic-gradient(from root.turn, #ffffff00 0deg, #ffffff 300deg, #ffffff00 301deg, #ffffff00 360deg);
+    }
+}
+
+/// The small white plate with a word: "Running", "New".
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <color> plate: Look.ink;
+    in property <color> ink: Look.dark;
+    in property <float> size: 24;
+    width: word.preferred-width + 20 * Look.u;
+    height: (root.size + 10) * Look.u;
+    border-radius: 4 * Look.u;
+    background: root.plate;
+    word := T { width: parent.width; height: parent.height; text: root.text; size: root.size; bold: 500; color: root.ink; horizontal-alignment: center; }
+}
+
+/// Where prompts lie over pictures or words that reach this far down, the window's foot goes dark behind them.
+export component Foot inherits Rectangle {
+    in property <bool> on: false;
+    Rectangle {
+        opacity: root.on ? 1 : 0;
+        visible: self.opacity > 0;
+        y: root.height - self.height;
+        height: 176 * Look.u;
+        background: @linear-gradient(180deg, #05070d00 0%, #05070dee 56%, #05070df5 100%);
+        animate opacity { duration: Motion.dur(240); easing: ease-out; }
+    }
+}
+
+/// The prompts at the lower right: a button of the pad and what it does.
+export component Prompts inherits Rectangle {
+    in property <[Hint]> hints: Input.hints;
+    /// what is written beside the key: a page may know a better word than the table of prompts
+    pure callback word(Hint) -> string;
+    word(h) => { return h.label; }
+    in property <float> strength: 1;
+    /// the right edge and the middle line, from the stage's corner
+    in property <float> right: 1875;
+    in property <float> mid: 1029;
+    opacity: root.strength;
+    visible: self.opacity > 0;
+    HorizontalLayout {
+        x: Look.ox + root.right * Look.u - self.width;
+        y: Look.oy + (root.mid - 20) * Look.u;
+        width: self.preferred-width;
+        height: 40 * Look.u;
+        spacing: 34 * Look.u;
+        for h in root.hints : HorizontalLayout {
+            spacing: 12 * Look.u;
+            opacity: h.enabled ? 1 : 0.4;
+            VerticalLayout { alignment: center; PadKey { glyph: h.glyph; face: h.face; } }
+            T { text: root.word(h); size: 26; bold: 500; height: 40 * Look.u; }
+        }
+    }
+}

@@ -1,0 +1,27 @@
+// Golden theme for the members theme API 1.41 added (`Profile.fact-line` and `Profile.card`: the profile in words).
+// Like _golden-api140 it is not a design: the part below the marker is generated and reads every member added after 1.40.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Field as T_Field, Profile as G_Profile } from "@lco/api.slint";
+component GoldenMembers141 inherits Rectangle {
+    property <string> p0: G_Profile.fact-line;
+    property <[T_Field]> p1: G_Profile.card;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api141";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers141 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

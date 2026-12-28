@@ -1,0 +1,324 @@
+// The field, the letters (10 in a row, four rows), Backspace and Space, three keys on each side, from TextEntry.
+// The rows are the app's own; what a pad has a button for (Backspace X, Space Y, the cursor LB and RB, symbols LT, clear RT, capitals the left stick,
+// done Start) stands around them, as on the console, and not a second time among the letters.
+import { TextEntry, OskKey, Input, Lco, Motion } from "@lco/api.slint";
+import { NavMath } from "@lco/nav.slint";
+import { Timeline, Table } from "@lco/motion.slint";
+import { BigOverlay, OverBar } from "overlay.slint";
+import { TextDialog, TextKey, Type } from "text.slint";
+import { Disc } from "prompts.slint";
+import { Mouse } from "look.slint";
+
+/// The field: light, a soft shade at its top and its left; text that is too long runs out at the left, the caret stays inside.
+component Field inherits Rectangle {
+    in property <bool> shown;
+    in property <bool> lines;
+    // 20 half-periods after the last change the caret stands
+    property <bool> blink: true;
+    property <int> blinks: 0;
+    function again() { root.blink = true; root.blinks = 0; }
+    property <string> text: TextEntry.value;
+    changed text => { root.again(); }
+    property <int> cursor: TextEntry.cursor;
+    changed cursor => { root.again(); }
+    changed shown => { root.again(); }
+    Timer { interval: 530ms; running: root.shown && !Motion.reduced && root.blinks < 20; triggered => { root.blink = !root.blink; root.blinks += 1; } }
+    property <length> caret: TextEntry.value == "" ? 0px : Math.max(0px, before.text-width - bar.text-width);
+    property <length> gone: root.lines ? 0px : Math.max(0px, root.caret - root.width + 32 * Lco.px);
+    border-radius: 4.4 * Lco.px;
+    background: #2b2e39;
+    before := TextDialog { visible: false; width: 0px; text: TextEntry.before-cursor + "|"; cap: root.size; spacing: 0.028; }
+    bar := TextDialog { visible: false; width: 0px; text: "|"; cap: root.size; spacing: 0.028; }
+    property <length> size: 17.4 * Lco.px;
+    Rectangle { x: -1.3 * Lco.px; y: -1.3 * Lco.px; width: root.width - 2 * self.x; height: root.height - 2 * self.y; border-radius: 5.4 * Lco.px; border-width: 1.3 * Lco.px; border-color: #ffffff12; }
+    Rectangle {
+        x: 2.6 * Lco.px; y: 2.8 * Lco.px; width: root.width - 2 * self.x; height: root.height - 2 * self.y; border-radius: 3 * Lco.px; clip: true;
+        background: #dad9e0;
+        Rectangle { y: 0px; height: 12 * Lco.px; background: @linear-gradient(180deg, #00000058 0%, #0000004a 18%, #0000003a 35%, #00000024 55%, #00000010 78%, #00000000 100%); }
+        Rectangle { x: 0px; width: 10 * Lco.px; background: @linear-gradient(90deg, #00000042 0%, #00000038 25%, #00000020 55%, #0000000c 80%, #00000000 100%); }
+        Rectangle { y: parent.height - self.height; height: 1.2 * Lco.px; background: #ffffff30; }
+        TextDialog {
+            visible: TextEntry.value != ""; x: 8.6 * Lco.px - root.gone; baseline: 31.3 * Lco.px; color: #17161b; text: TextEntry.value + (root.lines && root.blink && TextEntry.before-cursor == TextEntry.value ? "|" : ""); cap: root.size; spacing: 0.028; embolden: Type.own ? 0 : 0.035;
+            pitch: 26 * Lco.px; wrap: root.lines ? word-wrap : no-wrap; width: root.lines ? root.width - 24 * Lco.px : self.text-width;
+        }
+        TextDialog { visible: TextEntry.value == ""; x: 11 * Lco.px; baseline: 31 * Lco.px; color: #85868f; text: TextEntry.placeholder; width: Math.min(self.text-width, root.width - 30 * Lco.px); }
+        if !root.lines : Rectangle { visible: root.blink; x: 8.2 * Lco.px + root.caret - root.gone; y: 7.6 * Lco.px; width: 2.4 * Lco.px; height: 27.4 * Lco.px; background: #8fc458; }
+    }
+}
+
+/// A key: outline and face; the bar lies over it when it is the chosen one.
+component Cap inherits Rectangle {
+    border-radius: 5 * Lco.px;
+    border-width: 2 * Lco.px;
+    border-color: #55616d;
+    background: #27303d;
+    accessible-role: button;
+}
+
+component Arrow inherits Path {
+    in property <bool> left;
+    in property <color> ink;
+    width: 17 * Lco.px; height: 17.5 * Lco.px; viewbox-width: 170; viewbox-height: 175;
+    fill: root.ink;
+    commands: root.left ? "M0 88 L86 0 L86 45 L170 45 L170 130 L86 130 L86 175 Z" : "M170 88 L84 0 L84 45 L0 45 L0 130 L84 130 L84 175 Z";
+}
+
+/// The button of the pad that does the same as a key: a block with its letters (what: lb rb lt rt), the stick, or the disc of Start.
+component Sign inherits Rectangle {
+    in property <string> what;
+    in property <color> ink;
+    property <bool> block: root.what == "lb" || root.what == "rb" || root.what == "lt" || root.what == "rt";
+    property <bool> low: root.what == "lt" || root.what == "rt";
+    property <bool> left: root.what == "lb" || root.what == "lt";
+    width: (root.what == "start" ? 31 : !root.block ? 35 : root.low ? 22.6 : 30.6) * Lco.px;
+    height: (root.what == "start" ? 31 : !root.block ? 35 : root.low ? 28 : 21) * Lco.px;
+    if root.block : Rectangle {
+        background: root.ink;
+        border-radius: 2.4 * Lco.px;
+        border-top-left-radius: (root.left && !root.low ? 14 : 2.4) * Lco.px;
+        border-top-right-radius: (!root.left && !root.low ? 14 : 2.4) * Lco.px;
+        border-bottom-right-radius: (root.left && root.low ? 13 : 2.4) * Lco.px;
+        border-bottom-left-radius: (!root.left && root.low ? 13 : 2.4) * Lco.px;
+        TextKey {
+            x: (parent.width - self.width) / 2 + (root.low ? 0 : root.left ? 2.6 : -2.6) * Lco.px; baseline: (root.low ? 17.4 : 15.8) * Lco.px; cap: (root.low ? 9.6 : 10.6) * Lco.px;
+            color: #27303d; embolden: 0.05; text: root.what == "lb" ? "LB" : root.what == "rb" ? "RB" : root.what == "lt" ? "LT" : "RT"; width: self.text-width;
+        }
+    }
+    if !root.block : Image { width: 100%; height: 100%; source: root.what == "stick" ? @image-url("../assets/prompts/key-stick.svg") : @image-url("../assets/prompts/key-start.svg"); colorize: root.ink; image-fit: contain; }
+    if root.what == "stick" : TextKey { x: (root.width - self.width) / 2 - 0.2 * Lco.px; baseline: 22.4 * Lco.px; cap: 9.8 * Lco.px; color: #27303d; embolden: 0.05; text: "L"; width: self.text-width; }
+}
+
+/// What a key at the side shows: its name, and under it the button that does the same.
+component SideKey inherits Cap {
+    in property <string> label;
+    in property <string> what;
+    in property <bool> works: true;
+    in property <bool> lit;
+    /// the cursor's arrow: -1 left of the sign, 1 right of it
+    in property <int> arrow;
+    property <bool> pad: Input.last-device == "pad";
+    /// what stands on the bar: no face of its own, light ink
+    in property <bool> over: false;
+    property <color> grey: root.over ? (root.works ? #dfead2 : #7d8894) : !root.works ? #3c4552 : root.lit ? #b9e35c : #868d98;
+    background: root.over ? transparent : #27303d;
+    border-color: #46515f;
+    border-width: (root.over ? 0 : 2.3) * Lco.px;
+    border-radius: 6 * Lco.px;
+    accessible-label: root.label;
+    accessible-enabled: root.works;
+    TextKey {
+        x: (root.width - self.width) / 2 - 1.3 * Lco.px; baseline: (root.pad || root.arrow != 0 ? 27.2 : 42) * Lco.px; spacing: 0.047; text: root.label;
+        color: root.over ? (root.works ? #eef4e2 : #7d8894) : !root.works ? #3c4552 : root.lit ? #b9e35c : #ebeff8; width: Math.min(self.text-width, root.width - 12 * Lco.px);
+    }
+    if root.arrow != 0 : Arrow { left: root.arrow < 0; ink: root.grey; x: (root.pad ? (root.arrow < 0 ? 43 : 77.3) : 60) * Lco.px; y: 42.2 * Lco.px; }
+    if root.pad : Sign { what: root.what; ink: root.grey; x: (root.arrow < 0 ? 62.8 : root.arrow > 0 ? 43.4 : root.what == "start" ? 51 : root.what == "stick" ? 51.2 : root.what == "lt" ? 57 : 56.6) * Lco.px; y: (root.arrow != 0 ? 38.7 : root.what == "lt" || root.what == "rt" ? 35.4 : root.what == "stick" ? 33 : 34) * Lco.px; }
+}
+
+/// the six of them: 0 to 2 at the left, 3 to 5 at the right
+component Side inherits SideKey {
+    in property <int> k;
+    x: (root.k < 3 ? 242.1 : 898.8) * Lco.px; y: (358.8 + 73.35 * Math.mod(root.k, 3)) * Lco.px; width: 137.8 * Lco.px; height: 68.6 * Lco.px;
+    label: TextEntry.side-keys[root.k].label;
+    what: root.k == 0 ? "lb" : root.k == 1 ? "lt" : root.k == 2 ? "stick" : root.k == 3 ? "rb" : root.k == 4 ? "rt" : "start";
+    arrow: root.k == 0 ? -1 : root.k == 3 ? 1 : 0;
+    works: TextEntry.side-keys[root.k].enabled;
+    lit: TextEntry.side-keys[root.k].active;
+}
+
+export component Keyboard inherits BigOverlay {
+    /// the bar has moved, a key was taken
+    callback moved();
+    /// where the bar is: 0 the letters, 1 backspace and space, 2 the left keys, 3 the right keys, 4 the suggestions
+    out property <int> part: 0;
+    property <int> line: 0;
+    property <int> key: 0;
+    property <int> wide: 0;
+    property <int> at-side: 0;
+    property <int> sug: 0;
+
+    // ---- the typing keys, from the host (TextEntry.pad-grid)
+    pure function count(r: int) -> int { return TextEntry.pad-grid[r].keys.length; }
+    pure function label(r: int, c: int) -> string { return TextEntry.pad-grid[r].keys[c].label; }
+    pure function action(r: int, c: int) -> string { return TextEntry.pad-grid[r].keys[c].action; }
+    pure function on(r: int, c: int) -> bool { return TextEntry.pad-grid[r].keys[c].enabled; }
+    property <int> lines: TextEntry.pad-grid.length;
+    property <float> high: Math.min(40.5, 162 / Math.max(1, root.lines));
+    pure function pitch(r: int) -> float { return root.count(r) == 1 && TextEntry.pad-grid[r].keys[0].wide > 1 ? 153.3 : 511 / Math.max(10, root.count(r)); }
+    /// centre of a key
+    pure function cx(r: int, c: int) -> float { return (TextEntry.page == "numeric" ? 638.65 - root.pitch(r) * root.count(r) / 2 : 383.15) + root.pitch(r) * (c + 0.5); }
+    pure function cy(r: int) -> float { return 358.45 + root.high * (r + 0.5); }
+    pure function nearest(r: int, x: float) -> int { return Math.max(0, Math.min(root.count(r) - 1, Math.round((x - root.cx(r, 0)) / root.pitch(r)))); }
+    property <bool> placed: root.lines > 0 && root.line < root.lines && root.key < root.count(root.line);
+
+    // ---- what the keys around them can do
+    /// a side key (0 to 5), as the host made it: its action word, when it works
+    public function take-side(i: int) {
+        if (TextEntry.side-keys[i].enabled) {
+            if (TextEntry.side-keys[i].action == "done") { TextEntry.commit(); }
+            else if (TextEntry.side-keys[i].action == "clear") { TextEntry.clear(); }
+            else { TextEntry.press(TextEntry.side-keys[i].action); }
+            if (i == 1) { root.settle(); }
+        }
+    }
+    public function third() { root.take-side(4); }
+    public function symbols() { root.take-side(1); }
+    /// a button of the pad has done what a key around the letters does: that key is lit for six frames (D 20351, X and Backspace)
+    public function lit(part: int, k: int) { if (Input.last-device == "pad") { root.lit-part = part; root.lit-at = k; flash.play(); } }
+    property <int> lit-part: 1;
+    property <int> lit-at: 0;
+    flash := Timeline { length: 116ms; scale: Motion.scale; }
+    public function shift() { root.take-side(2); }
+    function settle() { root.line = Math.max(0, Math.min(root.line, root.lines - 1)); root.key = Math.max(0, Math.min(root.key, root.count(root.line) - 1)); }
+    property <int> rows-now: root.lines;
+    changed rows-now => { root.settle(); }
+    property <int> n-sug: TextEntry.suggestions.length;
+    changed n-sug => { root.sug = Math.max(0, Math.min(root.sug, root.n-sug - 1)); if (root.n-sug == 0 && root.part == 4) { root.part = 0; } }
+
+    public function start() { root.part = 0; root.line = 0; root.key = 0; root.wide = 0; root.at-side = 0; root.sug = 0; }
+    // the next text of a chain
+    property <string> owner: TextEntry.owner;
+    changed owner => { if (root.open) { root.start(); } }
+    /// back from the suggestions; false: the bar was not there
+    public function from-suggestions() -> bool { if (root.part != 4) { return false; } root.go(0); return true; }
+    function go(part: int) { root.part = part; bar.land(); root.moved(); }
+    public function across(d: int) {
+        if (root.part == 0) {
+            if (root.key + d >= 0 && root.key + d < root.count(root.line)) { root.key += d; root.go(0); }
+            else { root.at-side = Math.max(0, Math.min(2, Math.floor(root.line * 3 / Math.max(1, root.lines)))); root.go(d < 0 ? 2 : 3); }
+        } else if (root.part == 1) {
+            if (root.wide + d >= 0 && root.wide + d < 2) { root.wide += d; root.go(1); } else { root.at-side = 2; root.go(d < 0 ? 2 : 3); }
+        } else if (root.part == 2 || root.part == 3) {
+            if ((root.part == 2) == (d > 0)) {
+                if (root.at-side == 2) { root.wide = root.part == 2 ? 0 : 1; root.go(1); }
+                else { root.line = Math.max(0, Math.min(root.lines - 1, root.at-side == 0 ? 0 : 2)); root.key = root.part == 2 ? 0 : root.count(root.line) - 1; root.go(0); }
+            }
+        } else if (root.sug + d >= 0 && root.sug + d < root.n-sug) { root.sug += d; root.go(4); }
+    }
+    public function along(d: int, repeating: bool) {
+        if (root.part == 0) {
+            if (root.line + d >= 0 && root.line + d < root.lines) { let x = root.cx(root.line, root.key); root.line += d; root.key = root.nearest(root.line, x); root.go(0); }
+            else if (d > 0) { root.wide = root.cx(root.line, root.key) < 638.65 ? 0 : 1; root.go(1); }
+            else if (root.n-sug > 0 && !repeating) { root.go(4); }
+        } else if (root.part == 1) {
+            if (d < 0) { root.line = Math.max(0, root.lines - 1); root.key = root.nearest(root.line, root.wide == 0 ? 510 : 767); root.go(0); }
+        } else if (root.part == 4) { if (d > 0) { root.go(0); } }
+        else if (root.at-side + d >= 0 && root.at-side + d <= 2) { root.at-side += d; root.go(root.part); }
+    }
+    public function press() {
+        if (root.part == 4) { TextEntry.pick-suggestion(TextEntry.suggestions[root.sug].id); return; }
+        root.take(root.part, root.part == 0 ? root.key : root.part == 1 ? root.wide : root.at-side);
+    }
+    function take(part: int, k: int) {
+        if (part == 0) { if (root.placed && root.on(root.line, k)) { TextEntry.press(root.action(root.line, k)); } }
+        else if (part == 1) { TextEntry.press(k == 0 ? "backspace" : "space"); }
+        else if (part == 2) { root.take-side(k); }
+        else { root.take-side(3 + k); }
+    }
+    /// what the keys of a real keyboard do, and the pad's buttons that Page has no name for (F3 = Y, F7 = left stick); true: it was used
+    public function raw(t: string, ctrl: bool) -> bool {
+        if (t == Key.F3) { root.lit(1, 1); TextEntry.press("space"); return true; }
+        if (t == Key.F7) { root.lit(2, 2); root.shift(); return true; }
+        if (t == Key.Backspace) { TextEntry.press("backspace"); return true; }
+        if (Input.last-device != "pad") {
+            if (t == Key.Return) { TextEntry.press(TextEntry.multiline ? "enter" : "done"); return true; }
+            if (t == Key.LeftArrow && root.part == 0) { TextEntry.press("left"); return true; }
+            if (t == Key.RightArrow && root.part == 0) { TextEntry.press("right"); return true; }
+            if (t == Key.Delete) { TextEntry.press("delete"); return true; }
+            if (t == " ") { TextEntry.press("space"); return true; }
+        }
+        if ((NavMath.printable(t) || t.character-count > 1) && !ctrl) { TextEntry.type(t); return true; }
+        return false;
+    }
+
+    head: TextEntry.title;
+    slab-h: 525 * Lco.px;
+    TextDialog { x: 250.8 * Lco.px; baseline: 133.8 * Lco.px; cap: 15.5 * Lco.px; spacing: 0.0385; embolden: Type.own ? 0 : 0.014; pitch: 28 * Lco.px; color: #eef2fc; wrap: word-wrap; text: TextEntry.hint; width: 786 * Lco.px; }
+    if TextEntry.error != "" : TextDialog { x: 250.8 * Lco.px; baseline: 239 * Lco.px; cap: 15.5 * Lco.px; spacing: 0.0385; color: #ffbfae; text: TextEntry.error; width: Math.min(self.text-width, 780 * Lco.px); }
+    Field {
+        x: 245.2 * Lco.px; width: 791.4 * Lco.px; y: (root.many ? 181 : 253.4) * Lco.px; height: (root.many ? 120.4 : 48) * Lco.px;
+        shown: root.open; lines: root.many;
+    }
+    property <bool> many: TextEntry.multiline;
+    // ---- suggestions under the field
+    if root.n-sug > 0 && root.there : HorizontalLayout {
+        x: 244.5 * Lco.px; y: 312 * Lco.px; width: 791 * Lco.px; height: 34 * Lco.px; alignment: LayoutAlignment.start; spacing: 8 * Lco.px;
+        for s[i] in TextEntry.suggestions : Cap {
+            width: Math.min(260 * Lco.px, word.text-width + 26 * Lco.px);
+            accessible-label: s.label;
+            accessible-action-default => { TextEntry.pick-suggestion(s.id); }
+            if root.part == 4 && root.sug == i : OverBar { width: 100%; height: 100%; }
+            word := TextKey { x: 13 * Lco.px; baseline: 24.8 * Lco.px; cap: 16 * Lco.px; text: s.label; color: root.part == 4 && root.sug == i ? #eef4e2 : #d6dae2; width: Math.min(self.text-width, parent.width - 26 * Lco.px); }
+            TouchArea { clicked => { TextEntry.pick-suggestion(s.id); } }
+        }
+    }
+    // ---- the keys: one picture; what moves is the bar with the chosen key's letter
+    if root.there : Rectangle {
+        cache-rendering-hint: true;
+        for r in root.lines : Rectangle {
+            for c in root.count(r) : Cap {
+                x: (root.cx(r, c) - root.pitch(r) / 2 + 1.25) * Lco.px; y: (root.cy(r) - root.high / 2 + 1.2) * Lco.px; width: (root.pitch(r) - 2.5) * Lco.px; height: (root.high - 2.4) * Lco.px;
+                accessible-label: root.label(r, c);
+                accessible-enabled: root.on(r, c);
+                accessible-action-default => { root.line = r; root.key = c; root.go(0); root.take(0, c); }
+                TextKey { x: (parent.width - self.width) / 2; baseline: parent.height / 2 + 9.2 * Lco.px; text: root.label(r, c); color: root.on(r, c) ? #e7ebf2 : #3c4552; width: Math.min(self.text-width, parent.width); }
+            }
+        }
+        for t[k] in [Lco.tr("Backspace"), Lco.tr("Space")] : Cap {
+            x: (384.8 + 255.3 * k) * Lco.px; y: 523.8 * Lco.px; width: 253 * Lco.px; height: 50.4 * Lco.px; border-color: #46515f; border-width: 2.3 * Lco.px;
+            accessible-label: t;
+            accessible-action-default => { root.take(1, k); }
+            Disc { x: 22.7 * Lco.px - self.r; y: parent.height / 2 - self.r; r: 10.4 * Lco.px; glyph: k == 0 ? "x" : "y"; down: false; visible: Input.last-device == "pad"; }
+            TextKey { x: 42 * Lco.px; baseline: 33.5 * Lco.px; spacing: 0.053; cap: 18 * Lco.px; text: t; color: #ebeff8; width: Math.min(self.text-width, 200 * Lco.px); }
+        }
+        for k in 6 : Side { k: k; accessible-action-default => { root.take(k < 3 ? 2 : 3, Math.mod(k, 3)); } }
+    }
+    // ---- the chosen key
+    property <float> bx: root.part == 0 ? root.cx(root.line, root.key) - root.pitch(root.line) / 2 + 1.05 : root.part == 1 ? 384.8 + 255.3 * root.wide : root.part == 2 ? 242.1 : 898.8;
+    property <float> by: root.part == 0 ? root.cy(root.line) - root.high / 2 + 0.85 : root.part == 1 ? 523.8 : 358.8 + 73.35 * root.at-side;
+    property <float> bw: root.part == 0 ? root.pitch(root.line) - 2.2 : root.part == 1 ? 253 : 137.8;
+    property <float> bh: root.part == 0 ? root.high - 1.6 : root.part == 1 ? 50.4 : 68.6;
+    bar := OverBar {
+        visible: root.part < 4 && root.lines > 0;
+        x: root.bx * Lco.px; y: root.by * Lco.px; width: root.bw * Lco.px; height: root.bh * Lco.px;
+        strength: root.bar-strength; down: Input.down == "a";
+        off: root.part == 0 ? root.placed && !root.on(root.line, root.key) : (root.part == 2 || root.part == 3) && !TextEntry.side-keys[(root.part == 2 ? 0 : 3) + root.at-side].enabled;
+    }
+    if root.part == 0 && root.placed : TextKey {
+        x: root.cx(root.line, root.key) * Lco.px - self.width / 2; baseline: root.cy(root.line) * Lco.px + 9.2 * Lco.px; text: root.label(root.line, root.key);
+        color: root.on(root.line, root.key) ? #eef4e2 : #7d8894; width: self.text-width;
+    }
+    if root.part == 1 : TextKey { x: (root.bx + 42) * Lco.px; baseline: (root.by + 33.5) * Lco.px; spacing: 0.053; cap: 18 * Lco.px; color: #eef4e2; text: root.wide == 0 ? Lco.tr("Backspace") : Lco.tr("Space"); width: self.text-width; }
+    if root.part == 2 || root.part == 3 : Side { k: (root.part - 2) * 3 + root.at-side; over: true; accessible-role: none; }
+    if root.part == 1 && Input.last-device == "pad" : Disc { x: (root.bx + 22.7) * Lco.px - self.r; y: (root.by + 25.2) * Lco.px - self.r; r: 10.4 * Lco.px; glyph: root.wide == 0 ? "x" : "y"; down: false; }
+    // ---- the key of a button of the pad
+    if flash.running && !(root.part == root.lit-part && root.lit-at == (root.part == 1 ? root.wide : root.at-side)) : Rectangle {
+        OverBar {
+            x: (root.lit-part == 1 ? 384.8 + 255.3 * root.lit-at : root.lit-part == 2 ? 242.1 : 898.8) * Lco.px; y: (root.lit-part == 1 ? 523.8 : 358.8 + 73.35 * root.lit-at) * Lco.px;
+            width: (root.lit-part == 1 ? 253 : 137.8) * Lco.px; height: (root.lit-part == 1 ? 50.4 : 68.6) * Lco.px; strength: Table.at(self.dips, flash.t / 1s * 60 - 1);
+        }
+        if root.lit-part == 1 : TextKey { x: (426.8 + 255.3 * root.lit-at) * Lco.px; baseline: 557.3 * Lco.px; spacing: 0.053; cap: 18 * Lco.px; color: #eef4e2; text: root.lit-at == 0 ? Lco.tr("Backspace") : Lco.tr("Space"); width: self.text-width; }
+        if root.lit-part == 1 : Disc { x: (407.5 + 255.3 * root.lit-at) * Lco.px - self.r; y: 549 * Lco.px - self.r; r: 10.4 * Lco.px; glyph: root.lit-at == 0 ? "x" : "y"; down: false; }
+        if root.lit-part != 1 : Side { k: (root.lit-part - 2) * 3 + root.lit-at; over: true; accessible-role: none; }
+    }
+    // ---- the mouse: one area for all of them
+    ta := TouchArea {
+        x: 242 * Lco.px; y: 358 * Lco.px; width: 795 * Lco.px; height: 217 * Lco.px;
+        property <float> mx: 242 + self.mouse-x / Lco.px;
+        property <float> my: 358 + self.mouse-y / Lco.px;
+        pure function where() -> int { return self.mx < 381 ? 2 : self.mx > 897 ? 3 : self.my > 522 ? 1 : 0; }
+        pure function of-side() -> int { return Math.max(0, Math.min(2, Math.floor((self.my - 355.5) / 73.35))); }
+        pure function of-line() -> int { return Math.max(0, Math.min(root.lines - 1, Math.floor((self.my - 358.45) / root.high))); }
+        function point() -> bool {
+            let w = self.where();
+            if (w == 0 && (root.lines == 0 || Math.abs(self.mx - root.cx(self.of-line(), root.nearest(self.of-line(), self.mx))) > root.pitch(self.of-line()) / 2)) { return false; }
+            let l = self.of-line(); let k = w == 0 ? root.nearest(l, self.mx) : w == 1 ? (self.mx < 638.65 ? 0 : 1) : self.of-side();
+            if (w != root.part || (w == 0 ? l != root.line || k != root.key : w == 1 ? k != root.wide : k != root.at-side)) {
+                if (w == 0) { root.line = l; root.key = k; } else if (w == 1) { root.wide = k; } else { root.at-side = k; }
+                root.go(w);
+            }
+            return true;
+        }
+        pointer-event(e) => { if (e.kind == PointerEventKind.move && Mouse.moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) { self.point(); } }
+        clicked => { if (self.point()) { root.press(); } }
+    }
+}

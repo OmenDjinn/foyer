@@ -1,0 +1,267 @@
+// Shaders: what SCSKiller has compiled for the games, and the queue that compiles more. It is reached from the blade in the System channel.
+// Three tabs above the panel (LB and RB turn them), as the approved mockups (research/scskiller-mockups/PageSplitCovers, QueueCovers):
+// a wide panel at left 96, 1088 x 496. Games: the list (sections drawn in it) at the left, the game in front at the right (cover, facts, chips,
+// four figures, a paragraph and the two switches that A changes after Right). Queue: what is being compiled with its progress at the left,
+// the games that wait and those that are done at the right. Settings: what to do after a graphics driver update, and SCSKiller's version.
+// A on a game opens its own page over the list (shaders-game.slint, 1.28): the tab row then shows the page's tabs and the game's name, the keys go to
+// the page, X plays and Y adds to the queue on both, B closes it. Every word comes from the host (the global Shaders); this file only lays it out.
+// Sizes are the mockup's px of a 1280 x 720 frame.
+import { Lco, Input, Motion, Nav, Shaders } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { TextSecond, TextRow, TextBody, TextTitle } from "../components/text.slint";
+import { RowList } from "../components/list.slint";
+import { Look } from "../components/look.slint";
+import { Doors } from "../components/doors.slint";
+import { Working } from "../screens/library.slint";
+import { PromptIcons } from "../components/icons.slint";
+import { WidePanel, Tile, Dot, Head, Chip, Figure, SwitchRow, Job } from "shaders-parts.slint";
+import { GameView } from "shaders-game.slint";
+
+export component Screen inherits Page {
+    route: "home";
+    page: "shaders";
+    zone: Shaders.game-open ? "game" : Shaders.tab == 0 ? (root.pane >= 0 ? "switches" : Shaders.can-play ? "games" : "games-noplay") : Shaders.tab == 1 ? "queue" : "settings";
+    own-search: true;
+    own-shoulder: true;
+    own-back: true;
+    /// the switch of the games tab's pane that has the keys: -1 = the list
+    property <int> pane: -1;
+    property <bool> ok: Shaders.state == "ok";
+    property <int> tab: Shaders.tab;
+    property <int> cursor: Shaders.cursor;
+    /// a game's own page stands over the list
+    property <bool> game: Shaders.game-open;
+    changed cursor => {
+        if (Shaders.tab == 0 && root.cursor >= 0 && root.cursor != list.current) { list.jump(root.cursor); }
+        if (Shaders.tab == 1 && root.cursor >= 0 && root.cursor != qlist.current) { qlist.jump(root.cursor); }
+    }
+    changed tab => { root.pane = -1; }
+    doors := Doors { leaving: root.leaving; fades: true; }
+
+    // ---- above the panel: LB, the tabs, RB at the left; the graphics card at the right
+    Rectangle {
+        x: Look.ox + 96 * Lco.px; y: 58 * Lco.px; width: 700 * Lco.px; height: 36 * Lco.px; opacity: doors.fade;
+        HorizontalLayout {
+            alignment: start; spacing: 30 * Lco.px;
+            Image { width: 40 * Lco.px; height: 32 * Lco.px; y: 0px; source: PromptIcons.source("lb"); image-fit: contain; }
+            for t[i] in (root.game ? Shaders.game-tabs : Shaders.tabs) : Rectangle {
+                property <bool> lit: i == (root.game ? Shaders.game-tab : Shaders.tab);
+                width: tt.width; height: 36 * Lco.px;
+                tt := TextRow { baseline: 25 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.02; cast: true; text: t; color: parent.lit ? #ffffff : #a7b2b9; shadow: #00000099; width: self.text-width; }
+                if lit : Rectangle { y: 33 * Lco.px; height: 3 * Lco.px; background: #9be04a; }
+                TouchArea { clicked => { if (root.game) { Shaders.act("game-tab:" + i); } else { root.pane = -1; Shaders.set-tab(i); } } }
+            }
+            Image { width: 40 * Lco.px; height: 32 * Lco.px; source: PromptIcons.source("rb"); image-fit: contain; }
+        }
+    }
+    TextRow {
+        x: Look.w - 96 * Lco.px - self.width; baseline: 81.5 * Lco.px; cap: root.game ? 15.4 * Lco.px : 12.6 * Lco.px; spacing: 0.02; cast: true; text: root.game ? Shaders.detail-name : Shaders.gpu-line; color: #eef3f5; opacity: doors.fade;
+        width: Math.min(self.text-width, 440 * Lco.px); overflow: elide;
+    }
+    WidePanel {
+        strength: doors.fade;
+        // ---- not read, too old, or it did not answer
+        if !root.ok && Shaders.state == "" : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
+        if !root.ok && Shaders.state != "" : TextBody { x: 300 * Lco.px; y: 300 * Lco.px; baseline: 330 * Lco.px; width: 660 * Lco.px; text: Shaders.state-text; }
+
+        // ---- the games tab: the list (its heads are drawn over the slots the list keeps for them)
+        list := RowList {
+            visible: root.ok && Shaders.tab == 0 && !root.game && Shaders.rows.length > 0;
+            active: root.ok && Shaders.tab == 0 && !root.game && root.pane < 0 && !root.leaving; count: Shaders.rows.length; fit: 10;
+            row-of(i) => {
+                let r = Shaders.rows[i];
+                if (r.kind == "head") { return { text: "", heading: true }; }
+                return { text: r.name, value: r.side-text, off: r.dim };
+            }
+            bar-x: 112 * Lco.px; bar-w: 370 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 116 * Lco.px; line-y: 0px;
+            picture-x: 120 * Lco.px; ink-x: 168 * Lco.px; value-right: 474 * Lco.px; icon-x: 0px; icon-size: 1px;
+            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 9.8 * Lco.px; spacing: 0.02; head-base: 51.6 * Lco.px;
+            bar-strength: doors.bar; down: Input.down == "a";
+            moved(i) => { Lco.sound("list-click"); Shaders.select(i); }
+            chosen(i) => { root.press(); }
+        }
+        for r[i] in Shaders.rows : Rectangle {
+            property <int> at: i - list.top;
+            visible: root.ok && Shaders.tab == 0 && !root.game && self.at >= 0 && self.at < list.slots;
+            x: 112 * Lco.px; y: list.first-y + self.at * list.pitch; width: 370 * Lco.px; height: list.pitch;
+            if r.kind == "head" : Head { y: 18 * Lco.px; width: parent.width; text: r.name; count: r.side-text; }
+            if r.kind == "game" : Tile {
+                x: 8 * Lco.px; y: 5 * Lco.px; width: 36 * Lco.px; height: 36 * Lco.px;
+                art: r.art; has-art: r.has-art; initial: r.initial; generated: r.tile-generated; dim: r.dim;
+            }
+            if r.kind == "game" : Dot { x: 31 * Lco.px; y: 28 * Lco.px; state: r.state; }
+        }
+        // where the list stands, under the panel
+        TextRow {
+            visible: root.ok && Shaders.tab == 0 && !root.game && Shaders.rows.length > 0;
+            x: 466 * Lco.px - self.width; baseline: 615.6 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; cast: true; text: Shaders.position-text; color: #dde3e8; width: Math.min(self.text-width, 300 * Lco.px);
+        }
+        if root.ok && Shaders.tab == 0 && Shaders.rows.length == 0 : TextBody { x: 230 * Lco.px; y: 300 * Lco.px; baseline: 330 * Lco.px; width: 600 * Lco.px; text: Shaders.empty-text; }
+        // between the two columns: the list and the game (Games), what compiles and what waits (Queue)
+        Rectangle { visible: root.ok && Shaders.tab != 2 && !root.game; x: (Shaders.tab == 1 ? 748 : 496) * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
+        // the game in front
+        // a game's own page (1.28), over the list
+        game-view := GameView { shown: root.ok && root.game; leaving: root.leaving; bar-strength: doors.bar; }
+        if root.ok && Shaders.tab == 0 && !root.game && Shaders.has-detail : Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            property <length> px: 520 * Lco.px;
+            property <length> pw: 644 * Lco.px;
+            property <int> n-lines: Shaders.detail-lines.length;
+            property <length> chips-y: (163 + 23 * self.n-lines + 10) * Lco.px;
+            property <length> cards-y: Math.max(254 * Lco.px, self.chips-y + 25 * Lco.px) + 18 * Lco.px;
+            property <length> para-y: self.cards-y + 114 * Lco.px;
+            property <length> block-y: self.para-y + (Shaders.detail-text != "" ? 74 * Lco.px : 0px) + 12 * Lco.px;
+            Tile { x: parent.px; y: 122 * Lco.px; width: 132 * Lco.px; height: 132 * Lco.px; border-radius: 4 * Lco.px; art: Shaders.detail-art; has-art: Shaders.detail-has-art; initial: Shaders.detail-initial; generated: Shaders.detail-tile-generated; }
+            // a long name shrinks to fit its line (down to 15 px cap), then elides; the hidden copy measures it at full size
+            name-probe := TextTitle { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; cap: 21.7 * Lco.px; spacing: 0.01; text: Shaders.detail-name; }
+            TextTitle { x: parent.px + 150 * Lco.px; baseline: 152 * Lco.px; cap: Math.max(15 * Lco.px, Math.min(21.7 * Lco.px, 21.7 * Lco.px * (parent.pw - 150 * Lco.px) / Math.max(1px, name-probe.text-width))); spacing: 0.01; text: Shaders.detail-name; width: parent.pw - 150 * Lco.px; overflow: elide; color: #ffffff; }
+            for l[k] in Shaders.detail-lines : TextSecond {
+                x: parent.px + 150 * Lco.px; baseline: (181 + k * 23) * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; text: l; color: #c3ced5; width: parent.pw - 150 * Lco.px; overflow: elide;
+            }
+            chips := HorizontalLayout {
+                x: parent.px + 150 * Lco.px; y: parent.chips-y; height: 25 * Lco.px; width: parent.pw - 150 * Lco.px; alignment: start; spacing: 8 * Lco.px;
+                for c in Shaders.detail-chips : Chip { text: c.text; warn: c.warn; }
+            }
+            for c[k] in Shaders.detail-cards : Figure {
+                x: parent.px + k * (parent.pw + 10 * Lco.px) / 4; y: parent.cards-y; width: (parent.pw - 30 * Lco.px) / 4; height: 100 * Lco.px; c: c;
+            }
+            TextBody {
+                x: parent.px; baseline: parent.para-y + 17.9 * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; pitch: 24.65 * Lco.px; width: parent.pw; height: 74 * Lco.px; text: Shaders.detail-text; color: #dbe4ea; shadow: transparent;
+            }
+            Rectangle { x: parent.px; y: parent.block-y; width: parent.pw; height: 1 * Lco.px; background: #ffffff1f; visible: Shaders.detail-switches.length > 0; }
+            for s[k] in Shaders.detail-switches : SwitchRow {
+                x: parent.px; y: parent.block-y + 1 * Lco.px + k * 40 * Lco.px; width: parent.pw; s: s; lit: root.pane == k && !root.leaving;
+            }
+            TextSecond {
+                x: parent.px; baseline: parent.block-y + 1 * Lco.px + Shaders.detail-switches.length * 40 * Lco.px + 27.5 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: Shaders.detail-note; color: #9fabb3; width: parent.pw; overflow: elide;
+            }
+        }
+
+        // ---- the queue tab
+        if root.ok && Shaders.tab == 1 && Shaders.has-now : Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            property <length> px: 122 * Lco.px;
+            property <length> pw: 600 * Lco.px;
+            Head { x: 112 * Lco.px; y: 116 * Lco.px; width: 620 * Lco.px; text: Shaders.now-head; count: Shaders.now-count; }
+            Tile { x: parent.px; y: 158 * Lco.px; width: 116 * Lco.px; height: 116 * Lco.px; border-radius: 4 * Lco.px; art: Shaders.now-art; has-art: Shaders.now-has-art; initial: Shaders.now-initial; generated: Shaders.now-tile-generated; }
+            TextTitle { x: parent.px + 134 * Lco.px; baseline: 188 * Lco.px; cap: 21.7 * Lco.px; spacing: 0.01; pitch: 37 * Lco.px; wrap: word-wrap; height: 74 * Lco.px; text: Shaders.now-name; width: parent.pw - 134 * Lco.px; color: #ffffff; }
+            TextTitle { x: parent.px + 134 * Lco.px; baseline: 268 * Lco.px; cap: 28 * Lco.px; spacing: 0.01; text: Shaders.now-percent-text; color: #ffffff; width: Math.min(self.text-width, 160 * Lco.px); }
+            TextSecond { x: parent.px + parent.pw - self.width; baseline: 268 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; text: Shaders.now-left-text; color: #c3ced5; width: Math.min(self.text-width, 260 * Lco.px); }
+            // the bar: green and glossy; still while paused
+            Rectangle {
+                x: parent.px; y: 290 * Lco.px; width: parent.pw; height: 24 * Lco.px; border-radius: 3 * Lco.px; background: #00000061; border-width: 1 * Lco.px; border-color: #ffffff2e; clip: true;
+                Rectangle {
+                    x: 0px; y: 0px; height: parent.height;
+                    width: parent.width * Math.clamp(Shaders.now-progress, 0, 1); border-radius: 2 * Lco.px;
+                    background: Shaders.paused ? @linear-gradient(180deg, #8d9aa2 0%, #5f6b73 100%) : @linear-gradient(180deg, #bbd598 0%, #9ec86a 25%, #6eb41b 48%, #5fab0b 100%);
+                    animate width { duration: 240ms * Motion.scale; easing: ease-out; }
+                }
+            }
+            for c[k] in Shaders.now-cards : Figure {
+                x: parent.px + Math.mod(k, 2) * 305 * Lco.px; y: (330 + Math.floor(k / 2) * 90) * Lco.px; width: 295 * Lco.px; height: 80 * Lco.px; c: c; value-cap: 19.6 * Lco.px;
+            }
+            TextSecond { x: parent.px; baseline: 526 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: Shaders.now-note; color: #a9b5bc; width: parent.pw; overflow: elide; }
+        }
+        if root.ok && Shaders.tab == 1 && !Shaders.has-now : TextBody { x: 130 * Lco.px; y: 300 * Lco.px; baseline: 330 * Lco.px; width: 560 * Lco.px; text: Shaders.queue-empty-text; }
+        if root.ok && Shaders.tab == 1 && Shaders.waiting-head != "" : Head { x: 764 * Lco.px; y: 116 * Lco.px; width: 404 * Lco.px; text: Shaders.waiting-head; count: Shaders.waiting-count; }
+        qlist := RowList {
+            visible: root.ok && Shaders.tab == 1 && Shaders.waiting.length > 0;
+            active: root.ok && Shaders.tab == 1 && !root.leaving; count: Shaders.waiting.length; fit: 5;
+            row-of(i) => { let j = Shaders.waiting[i]; return { text: j.name, value: j.side-text }; }
+            bar-x: 764 * Lco.px; bar-w: 404 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 144 * Lco.px; line-y: 0px;
+            ink-x: 848 * Lco.px; value-right: 1160 * Lco.px; icon-x: 0px; icon-size: 1px;
+            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 9.8 * Lco.px; spacing: 0.02;
+            bar-strength: doors.bar; down: Input.down == "a";
+            moved(i) => { Lco.sound("list-click"); Shaders.select(i); }
+            chosen(i) => { root.press(); }
+        }
+        for j[i] in Shaders.waiting : Rectangle {
+            property <int> at: i - qlist.top;
+            visible: root.ok && Shaders.tab == 1 && self.at >= 0 && self.at < qlist.slots;
+            x: 764 * Lco.px; y: qlist.first-y + self.at * qlist.pitch; width: 404 * Lco.px; height: qlist.pitch;
+            TextSecond { x: 8 * Lco.px; baseline: 28.3 * Lco.px; cap: 10.5 * Lco.px; spacing: 0; text: j.number-text; color: #7f8c94; width: 16 * Lco.px; }
+            Tile { x: 36 * Lco.px; y: 5 * Lco.px; width: 36 * Lco.px; height: 36 * Lco.px; art: j.art; has-art: j.has-art; initial: j.initial; generated: j.tile-generated; }
+            Dot { x: 59 * Lco.px; y: 28 * Lco.px; state: j.state == "first" ? "first" : "stale"; }
+        }
+        if root.ok && Shaders.tab == 1 && Shaders.done-head != "" : Head {
+            x: 764 * Lco.px; y: (144 + Math.min(5, Shaders.waiting.length) * 46 + 14) * Lco.px; width: 404 * Lco.px; text: Shaders.done-head; count: Shaders.done-count;
+        }
+        for j[i] in Shaders.done : Job {
+            visible: root.ok && Shaders.tab == 1 && i < 2;
+            x: 764 * Lco.px; y: (144 + Math.min(5, Shaders.waiting.length) * 46 + 14 + 28 + i * 46) * Lco.px; width: 404 * Lco.px; j: j;
+        }
+        if root.ok && Shaders.tab == 1 && Shaders.queue-note != "" : TextSecond {
+            x: 774 * Lco.px; baseline: 556 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: Shaders.queue-note; color: #8f9ca4; width: 384 * Lco.px; wrap: word-wrap; pitch: 16 * Lco.px;
+        }
+
+        // ---- the settings tab
+        slist := RowList {
+            visible: root.ok && Shaders.tab == 2 && Shaders.settings.length > 0;
+            active: root.ok && Shaders.tab == 2 && !root.leaving; count: Shaders.settings.length;
+            row-of(i) => { let s = Shaders.settings[i]; return { text: s.label, value: s.value }; }
+            bar-x: 112 * Lco.px; bar-w: 1056 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 116 * Lco.px; line-y: 0px;
+            ink-x: 136 * Lco.px; icon-x: 0px; icon-size: 1px; value-right: 1148 * Lco.px;
+            base: 30 * Lco.px; cap: 13.3 * Lco.px; spacing: 0.02;
+            bar-strength: doors.bar; down: Input.down == "a";
+            chosen(i) => { root.press(); }
+        }
+        if root.ok && Shaders.tab == 2 : TextSecond {
+            x: 136 * Lco.px; baseline: 566 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: Shaders.version-line; color: #8f9ca4; width: 1000 * Lco.px; overflow: elide;
+        }
+    }
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function out() { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+    function press() {
+        if (doors.deaf || !root.ok) { return; }
+        root.wake();
+        if (root.game) { game-view.press(); }
+        else if (Shaders.tab == 0) {
+            if (root.pane >= 0) {
+                if (root.pane < Shaders.detail-switches.length && Shaders.detail-switches[root.pane].enabled) { Shaders.act("toggle:" + Shaders.detail-switches[root.pane].id); }
+            } else if (Shaders.has-detail) { Lco.sound("list-click"); Shaders.act("open"); }
+        } else if (Shaders.tab == 1) {
+            if (Shaders.move-text != "") { Shaders.act("next"); }
+        } else if (Shaders.settings.length > 0) {
+            Shaders.act("setting:" + Shaders.settings[0].id);
+        }
+    }
+    focused => { Shaders.refresh(); if (Shaders.tab == 0 && Shaders.cursor >= 0) { list.jump(Shaders.cursor); } }
+    back => { if (root.game) { Lco.sound("back-layer"); Shaders.act("close"); } else if (root.pane >= 0) { root.pane = -1; } else { root.out(); } }
+    up => {
+        root.wake();
+        if (root.game) { game-view.step(-1, root.repeating); }
+        else if (Shaders.tab == 0) { if (root.pane > 0) { root.pane -= 1; Lco.sound("list-click"); } else if (root.pane < 0) { list.step(-1, root.repeating); } }
+        else if (Shaders.tab == 1) { qlist.step(-1, root.repeating); }
+    }
+    down => {
+        root.wake();
+        if (root.game) { game-view.step(1, root.repeating); }
+        else if (Shaders.tab == 0) { if (root.pane >= 0) { if (root.pane + 1 < Shaders.detail-switches.length) { root.pane += 1; Lco.sound("list-click"); } } else { list.step(1, root.repeating); } }
+        else if (Shaders.tab == 1) { qlist.step(1, root.repeating); }
+    }
+    right => { if (root.game) { root.wake(); game-view.side(1); } else if (Shaders.tab == 0 && root.pane < 0 && Shaders.detail-switches.length > 0) { root.wake(); root.pane = 0; Lco.sound("list-click"); } }
+    left => { if (root.game) { root.wake(); game-view.side(-1); } else if (root.pane >= 0) { root.wake(); root.pane = -1; Lco.sound("list-click"); } }
+    wheel(d) => { root.wake(); if (root.game) { game-view.wheel(d); } else if (Shaders.tab == 0 && root.pane < 0) { list.step(d, true); } else if (Shaders.tab == 1) { qlist.step(d, true); } }
+    shoulder(d) => {
+        root.wake();
+        if (!root.ok) { return; }
+        if (root.game) { Lco.sound("list-click"); Shaders.act(d > 0 ? "game-tab:next" : "game-tab:back"); }
+        else if (Shaders.tab + d >= 0 && Shaders.tab + d < Shaders.tabs.length) { Lco.sound("list-click"); root.pane = -1; Shaders.set-tab(Shaders.tab + d); }
+    }
+    trigger(d) => { root.wake(); if (!root.game && Shaders.tab == 0 && root.pane < 0 && Shaders.rows.length > 0) { list.end(d > 0); } }
+    activate => { root.press(); }
+    tertiary => {
+        if (doors.deaf || !root.ok) { return; }
+        root.wake();
+        // Y adds the game in front to the queue, on the list and on its page alike
+        if ((root.game || Shaders.tab == 0) && Shaders.compile-text != "") { Shaders.act("compile"); }
+        else if (!root.game && Shaders.tab == 1 && Shaders.pause-text != "") { Shaders.act(Shaders.paused ? "resume" : "pause"); }
+    }
+    secondary => {
+        if (doors.deaf || !root.ok) { return; }
+        root.wake();
+        // X plays the game in front, on the list and on its page alike
+        if ((root.game || Shaders.tab == 0) && Shaders.can-play) { Shaders.act("play"); }
+        else if (!root.game && Shaders.tab == 1 && Shaders.remove-text != "") { Shaders.act("remove"); }
+    }
+}

@@ -1,0 +1,73 @@
+// The page of one game, reached from the library, the search or a collection: Home's page of the game in front, alone on the screen. The root
+// draws its picture behind.
+import { Lco, Library, Motion, Nav } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Look } from "../components/look.slint";
+import { Hub } from "../components/hub.slint";
+import { Here } from "../components/state.slint";
+
+export component Screen inherits Page {
+    route: "game";
+    zone: hub.over ? hub.lies : hub.line == 0 ? "primary" : "cards";
+    own-back: hub.over || hub.line > 0;
+    own-shoulder: true;
+
+    property <string> key: Library.selected.game.key;
+    // at rest the page stands exactly as on Home after the first step down, so nothing moves when one turns into the other
+    property <float> push: hub.want;
+    animate push { duration: Motion.dur(250); easing: cubic-bezier(0.3, 0.6, 0.2, 1); }
+
+    // the picture goes dark as the page goes down; what was there before is put back on the way out
+    property <float> old-dim;
+    property <float> old-pushed;
+    changed push => { if (!root.leaving) { root.darken(); } }
+    function darken() {
+        Here.push(root.push);
+    }
+    init => {
+        root.old-dim = Here.dim;
+        root.old-pushed = Here.pushed;
+        root.darken();
+    }
+    changed leaving => { if (root.leaving) { Here.dim = root.old-dim; Here.pushed = root.old-pushed; } }
+
+    up => { if (!hub.up() && !root.repeating) { Lco.sound("bump"); } }
+    down => { if (!hub.down() && !root.repeating) { Lco.sound("bump"); } }
+    left => { if (!hub.side(-1) && !root.repeating) { Lco.sound("bump"); } }
+    right => { if (!hub.side(1) && !root.repeating) { Lco.sound("bump"); } }
+    wheel(d) => { if (hub.over) { hub.turn(d); } else if (d > 0) { root.down(); } else { root.up(); } }
+    activate => { hub.activate(); }
+    options => { if (!hub.over) { hub.options(); } else { root.no-use(); } }
+    function no-use() { if (!root.repeating) { Lco.sound("bump"); } }
+    secondary => { root.no-use(); }
+    tertiary => { root.no-use(); }
+    view => { root.no-use(); }
+    trigger(d) => { root.no-use(); }
+    shoulder(d) => { root.no-use(); }
+    back => { hub.back(); }
+
+    Rectangle {
+        opacity: Nav.route == "splash" ? 1 : root.shown;
+        hub := Hub {
+            width: root.width;
+            height: root.height;
+            key: root.key;
+            game: Library.selected.game;
+            keys: root.on-top;
+            held: root.repeating;
+            alone: true;
+            logo: Library.selected.media.logo;
+            has-logo: Library.selected.media.has-logo;
+            pushed: root.push;
+        }
+        // whatever runs out below, at rest or scrolled, fades out under the prompts
+        Rectangle {
+            y: Look.oy + 900 * Look.u;
+            width: root.width;
+            height: root.height - self.y;
+            opacity: hub.over ? 0 : 1;
+            animate opacity { duration: Motion.dur(240); }
+            background: @linear-gradient(180deg, Look.night.transparentize(1) 0%, Look.night.transparentize(0.6) 40%, Look.night.transparentize(0.08) 66%, Look.night.transparentize(0.04) 100%);
+        }
+    }
+}

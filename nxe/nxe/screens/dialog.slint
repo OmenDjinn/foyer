@@ -1,0 +1,124 @@
+// A question, a note, an error, and work in progress: the small panel with the working sign.
+// The choices stand at the bottom, the app's first choice has the bar. A text that is too long scrolls: LB, RB, LT, RT, the wheel, and Up and Down
+// where there is nothing to choose.
+import { Dialog, DialogSpec, Lco, Profile, Motion } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Overlay, OverRows, OverPrompts, TopLine, Arrow, WorkingSign, OverProgress } from "../components/overlay.slint";
+import { TextDialog, TextGuide, Type } from "../components/text.slint";
+import { AskLayout } from "../components/quit-ask.slint";
+
+export component Screen inherits Page {
+    layer: "dialog";
+    zone: "dialog";
+    own-back: true;
+    own-shoulder: true;
+    out property <bool> there: over.there;
+    // what is drawn: while it closes, the app may already have another question
+    property <DialogSpec> d;
+    property <DialogSpec> new-spec: Dialog.spec;
+    changed new-spec => { if (root.on-top) { root.take(); } }
+    pure function same(a: DialogSpec, b: DialogSpec) -> bool { return a.id == b.id && a.kind == b.kind && a.title == b.title && a.buttons.length == b.buttons.length; }
+    function take() {
+        // another question in the same place starts on its own first choice
+        if (!root.same(root.d, Dialog.spec)) { over.stay(); root.d = Dialog.spec; root.off = 0px; root.jump(Math.max(0, root.d.default-index)); }
+        root.d = Dialog.spec;
+    }
+    property <int> n: root.d.buttons.length;
+    /// the question of stopping a game or of the power menu: a compact panel, the game in it (`quit-ask.slint`)
+    property <bool> compact: root.d.confirm;
+    property <int> current: root.compact ? ask.current : l.current;
+    function jump(i: int) { if (root.compact) { ask.jump(i); } else { l.jump(i); } }
+    function step(d: int, repeating: bool) { if (root.compact) { ask.step(d, repeating); } else { l.step(d, repeating); } }
+    property <bool> busy: root.d.kind == "progress";
+    /// work without a choice: the small panel
+    property <bool> small: root.busy && root.n == 0;
+    function answer(i: int) {
+        if (i < 0 || i >= root.n) { return; }
+        over.choose();
+        Dialog.respond(i);
+    }
+    // ---- the text
+    // whole lines of 30
+    property <length> line: 30 * Lco.px;
+    property <length> room: Math.max(2, Math.floor((l.first-y - 118 * Lco.px - (root.busy ? 100 * Lco.px : 0px)) / root.line)) * root.line;
+    property <length> most: Math.ceil(Math.max(0px, text.height - root.room - 2 * Lco.px) / root.line) * root.line;
+    property <length> off: 0px;
+    function scroll(lines: float) { root.off = Math.max(0px, Math.min(root.most, root.off + lines * root.line)); }
+
+    over := Overlay {
+        open: root.on-top;
+        // the short title over the panel (the name is in it); an app of the Apps channel is closed, not stopped (1.15 subject-kind)
+        title: root.small ? "" : (root.compact && root.d.id == "stop") ? (root.d.subject-kind == "app" ? Lco.tr("Close the app?") : Lco.tr("Stop the game?")) : root.d.title;
+        slab-x: (root.small ? 365.2 : 365.8) * Lco.px; slab-w: (root.small ? 548 : 546.9) * Lco.px; side: (root.small ? 2.9 : 2.3) * Lco.px;
+        slab-y: root.compact ? ask.slab-y : (root.small ? 202.6 : 91.6) * Lco.px; slab-h: root.compact ? ask.slab-h : (root.small ? 315.1 : 525) * Lco.px;
+        // ---- the compact question: the game, what is lost, the two choices
+        ask := AskLayout {
+            visible: root.compact;
+            shown: root.compact && over.there;
+            live: root.on-top;
+            subject: root.d.subject-name != "";
+            name: root.d.subject-name; initial: root.d.subject-initial; picture: root.d.subject-picture; has-picture: root.d.subject-has-picture;
+            body: root.compact ? root.d.body : "";
+            buttons: root.compact ? root.d.buttons : [];
+            bar-strength: over.bar-strength;
+            moved => { Lco.sound("list-click"); }
+            chosen(i) => { root.answer(i); }
+        }
+        // ---- a question
+        if !root.small && !root.compact : Image {
+            x: (386 - 16) * Lco.px; y: (66.7 - 16) * Lco.px; width: 32 * Lco.px; height: 32 * Lco.px;
+            source: root.d.kind == "error" ? @image-url("../assets/signs/dialog-error.svg") : root.d.danger-index >= 0 ? @image-url("../assets/signs/dialog-warning.svg")
+                : root.d.kind == "confirm" ? @image-url("../assets/signs/dialog-question.svg") : @image-url("../assets/signs/dialog-info.svg");
+        }
+        Rectangle {
+            visible: !root.small && !root.compact;
+            x: 400 * Lco.px; y: 110.4 * Lco.px; width: 496 * Lco.px; height: root.room; clip: root.most > 0px;
+            text := TextDialog {
+                x: 9 * Lco.px; baseline: 24.9 * Lco.px - root.off; pitch: 30 * Lco.px; wrap: word-wrap; width: 469.3 * Lco.px; text: root.small ? "" : root.d.body; overflow: clip;
+                animate baseline { duration: 134ms * Motion.scale; easing: ease-out-quad; }
+            }
+            TouchArea { scroll-event(e) => { if (root.most <= 0px) { return reject; } root.scroll(e.delta-y > 0px ? -1 : 1); return accept; } }
+        }
+        if root.most > 0px && root.off < root.most - 1px : Arrow { x: 884 * Lco.px; y: 100 * Lco.px + root.room; }
+        if root.most > 0px && root.off > 1px : Arrow { up: true; x: 884 * Lco.px; y: 116 * Lco.px; }
+        l := OverRows {
+            shown: over.there;
+            count: root.compact ? 0 : root.n;
+            row-of(i) => { return { text: root.d.buttons[i] }; }
+            first-y: (538.5 - 42 * (Math.max(1, Math.min(8, root.n)) - 1)) * Lco.px;
+            fit: 8;
+            arrow-x: 862 * Lco.px; arrow-y: 588 * Lco.px;
+            bar-strength: over.bar-strength;
+            moved => { Lco.sound("list-click"); }
+            chosen(i) => { root.answer(i); }
+        }
+        // ---- work: whose it is, what it is, the sign
+        if root.small : TopLine { }
+        if root.small : TextDialog { x: 372.4 * Lco.px; baseline: 192.4 * Lco.px; cap: 16.6 * Lco.px; spacing: 0.03; color: #eaeae7; text: root.d.title; width: Math.min(self.text-width, 235 * Lco.px); }
+        if root.small && Profile.name != "" : Rectangle {
+            Rectangle {
+                x: 459.5 * Lco.px; y: 256.3 * Lco.px; width: 60.3 * Lco.px; height: 60.3 * Lco.px; clip: true; background: #2b3642;
+                if Profile.has-picture : Image { width: 100%; height: 100%; image-fit: cover; source: Profile.picture; }
+                if !Profile.has-picture : TextGuide { x: (parent.width - self.width) / 2; baseline: 40 * Lco.px; cap: 22 * Lco.px; text: Profile.initial; }
+            }
+            TextGuide { x: 527.2 * Lco.px; baseline: 281.8 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.013; embolden: Type.own ? 0 : 0.014; color: #e6edf6; text: Profile.name; width: Math.min(self.text-width, 350 * Lco.px); }
+            if Profile.facts.length > 0 : TextGuide { x: 526.8 * Lco.px; baseline: 310.4 * Lco.px; cap: 14.9 * Lco.px; spacing: 0.032; color: #cdd3dc; text: Profile.first-fact-line; width: Math.min(self.text-width, 250 * Lco.px); }
+            if root.d.progress >= 0 : TextGuide { x: 833.3 * Lco.px - self.width; baseline: 310.4 * Lco.px; cap: 14.9 * Lco.px; spacing: 0.032; color: #cdd3dc; text: root.d.progress-text; width: self.text-width; }
+        }
+        if root.small : TextGuide { x: 645.4 * Lco.px - self.width / 2; baseline: 399.8 * Lco.px; cap: 18.1 * Lco.px; spacing: 0.054; color: #e8f1fe; text: root.d.body != "" ? root.d.body : root.d.title; width: Math.min(self.text-width, 490 * Lco.px); }
+        if root.busy && over.there : WorkingSign { on: over.standing; x: (root.small ? 646.8 : 639.4) * Lco.px - 28 * Lco.px; y: (root.small ? 438.7 : l.first-y / Lco.px - 80) * Lco.px - 28 * Lco.px; }
+        if root.busy && root.d.progress >= 0 : OverProgress { x: 645 * Lco.px - self.width / 2; y: root.small ? 480 * Lco.px : l.first-y - 40 * Lco.px; part: root.d.progress; }
+        OverPrompts { visible: !root.small && !root.compact; big: true; first-x: 382.4 * Lco.px; live: root.on-top; }
+    }
+    focused => { root.d = Dialog.spec; over.stay(); if (over.opens()) { root.off = 0px; root.jump(Math.max(0, root.d.default-index)); } }
+    up => { if (root.n < 2) { root.scroll(-1); } else { root.step(-1, root.repeating); } }
+    down => { if (root.n < 2) { root.scroll(1); } else { root.step(1, root.repeating); } }
+    shoulder(d) => { root.scroll(d * 3); }
+    trigger(d) => { root.scroll(d * 1000); }
+    wheel(d) => { if (root.n > 1) { root.step(d, true); } else { root.scroll(d); } }
+    activate => { root.answer(root.current); }
+    back => {
+        over.stay();
+        Dialog.cancel();
+    }
+}

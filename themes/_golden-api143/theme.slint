@@ -1,0 +1,37 @@
+// Golden theme for the members theme API 1.43 added (the batteries of the controllers: `Input`, `PadItem` and `GuideRow`).
+// Like _golden-api142 it is not a design: the part below the marker is generated and reads every member added after 1.42.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { PadItem as T_PadItem, GuideRow as T_GuideRow, Input as G_Input } from "@lco/api.slint";
+component GoldenMembers143 inherits Rectangle {
+    property <T_PadItem> s-PadItem;
+    property <int> f0: s-PadItem.battery-bars;
+    property <string> f1: s-PadItem.battery-text;
+    property <bool> f2: s-PadItem.charging;
+    property <T_GuideRow> s-GuideRow;
+    property <int> f3: s-GuideRow.battery;
+    property <int> f4: s-GuideRow.battery-bars;
+    property <string> f5: s-GuideRow.battery-text;
+    property <bool> f6: s-GuideRow.charging;
+    property <int> p7: G_Input.pad-battery-bars;
+    property <string> p8: G_Input.pad-battery-text;
+    property <bool> p9: G_Input.pad-charging;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api143";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers143 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

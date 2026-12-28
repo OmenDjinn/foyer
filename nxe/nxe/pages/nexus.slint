@@ -1,0 +1,338 @@
+// Nexus Mods (Theme API 1.31, the global Nexus): three pages a controller drives. Browse: the mods of one game under tabs
+// (LB/RB), a list at the left and the mod in front at the right. Mod: one mod, its picture and facts at the left, its words
+// at the right (up/down scroll them). Files: the mod's files under heads at the left, the file in front at the right. The host
+// moves between the pages (`Nexus.page`), words everything and decides what A, X, Y and Start do (`act-text`, `x-text`,
+// `y-text`, `start-text`); this file only lays it out. Reached from a game's page (Mods).
+// 1.40: from a game's Mods button the page is the game's menu (`ModsMenu.tabbed`): Browse (the lists above, as sub tabs changed
+// with left/right) and Manage (mods-menu.slint) at the head, changed with LB/RB. One wide panel at left 96, 1088 x 496, as the Downloads page. Sizes are px of a 1280 x 720 frame.
+import { Lco, Input, Motion, Nav, ModsMenu, Nexus, NexusMod, NexusFile, NexusFact } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { SlateFill } from "../components/big.slint";
+import { TextSlateHead, TextSecond, TextSection, TextRow, TextBody, TextTitle } from "../components/text.slint";
+import { RowList } from "../components/list.slint";
+import { Look } from "../components/look.slint";
+import { Doors } from "../components/doors.slint";
+import { Working } from "../screens/library.slint";
+import { PromptIcons } from "../components/icons.slint";
+import { Tab, MenuHead, SubTabs, Manage } from "mods-menu.slint";
+
+/// the wide panel of this page: 1088 x 496 at (96, 106); what lies in it is in the page's own coordinates
+component WidePanel inherits Rectangle {
+    in property <float> strength: 1;
+    x: Look.ox + 96 * Lco.px; y: 106 * Lco.px; width: 1088 * Lco.px; height: 496 * Lco.px;
+    visible: root.strength > 0; opacity: root.strength;
+    Rectangle { x: -0.4 * Lco.px; y: -0.7 * Lco.px; width: parent.width + 0.7 * Lco.px; height: parent.height + 1.3 * Lco.px; border-radius: 4 * Lco.px; background: #00000044; }
+    SlateFill {
+        x: 0.7 * Lco.px; y: 0.7 * Lco.px; width: parent.width - 1.3 * Lco.px; height: parent.height - 0.7 * Lco.px;
+        reflection-height: 44 * Lco.px; reflection-offset: 1.4 * Lco.px; reflection-opacity: 0.19;
+    }
+    Rectangle { x: -96 * Lco.px; y: -106 * Lco.px; width: 1280 * Lco.px; height: 720 * Lco.px; @children }
+}
+
+/// a mod's picture (the site's are wide), or a dark ramp with its initial
+component Tile inherits Rectangle {
+    in property <image> art;
+    in property <bool> has-art;
+    in property <string> initial;
+    in property <bool> generated;
+    in property <bool> adult;
+    background: @linear-gradient(135deg, #5b4a6d 0%, #26212f 100%);
+    border-radius: 3 * Lco.px;
+    clip: true;
+    if root.has-art : Image { width: parent.width; height: parent.height; source: root.art; image-fit: cover; }
+    if !root.has-art || root.generated : TextSlateHead {
+        x: 0px; baseline: root.height * 0.68; cap: root.height * 0.42; width: parent.width; horizontal-alignment: center; text: root.initial; color: #ffffffcc; cast: false;
+    }
+    // an adult mod wears a small mark in its corner (the host decides whether it is listed at all)
+    if root.adult : Rectangle {
+        x: parent.width - 22 * Lco.px; y: 4 * Lco.px; width: 18 * Lco.px; height: 12 * Lco.px; border-radius: 2 * Lco.px; background: #c0392bdd;
+        TextSecond { x: 0px; width: parent.width; horizontal-alignment: center; baseline: 9.5 * Lco.px; cap: 6.5 * Lco.px; spacing: 0.05; text: "18"; color: #ffffff; }
+    }
+}
+
+/// a section's head in a list: green capitals with the count at the right and a rule under it
+component Head inherits Rectangle {
+    in property <string> text;
+    in property <string> count;
+    height: 28 * Lco.px;
+    Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #8cc63a99; }
+    TextSection { x: 10 * Lco.px; baseline: 21 * Lco.px; cap: 9.1 * Lco.px; spacing: 0.115; color: #a6d867; text: root.text.to-uppercase(); width: Math.min(self.text-width, root.width - 60 * Lco.px); }
+    TextSecond { x: root.width - 10 * Lco.px - self.width; baseline: 21 * Lco.px; cap: 9.1 * Lco.px; spacing: 0; color: #8b98a0; text: root.count; width: Math.min(self.text-width, 90 * Lco.px); }
+}
+
+/// one key of the legend under the panel: a button's face and the host's words for it
+component Key inherits Rectangle {
+    in property <string> face;
+    in property <string> text;
+    height: 28 * Lco.px;
+    width: 28 * Lco.px + 6 * Lco.px + word.width;
+    Image { x: 0px; y: 2 * Lco.px; width: 24 * Lco.px; height: 24 * Lco.px; source: PromptIcons.source(root.face); image-fit: contain; }
+    word := TextSecond { x: 30 * Lco.px; baseline: 19 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: root.text; color: #c3ced5; width: Math.min(self.text-width, 220 * Lco.px); overflow: elide; }
+}
+
+/// a label and its words, one line of the facts under the picture of the Mod page
+component Fact inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    height: 22 * Lco.px;
+    TextSecond { x: 0px; baseline: 15.5 * Lco.px; cap: 9.8 * Lco.px; spacing: 0.04; text: root.label; color: #8f9ca4; width: 130 * Lco.px; overflow: elide; }
+    TextSecond { x: 134 * Lco.px; baseline: 15.5 * Lco.px; cap: 9.8 * Lco.px; spacing: 0.02; text: root.value; color: #dde3e8; width: parent.width - 134 * Lco.px; overflow: elide; }
+}
+
+export component Screen inherits Page {
+    route: "home";
+    page: "nexus";
+    zone: root.managing ? "manage" : (root.on-mod ? "mod" : (root.on-files ? "files" : "browse"));
+    own-search: true;
+    own-back: true;
+    own-shoulder: true;
+    /// Manage of the Mods menu is in front: the mods of the game instead of the site
+    property <bool> managing: ModsMenu.tabbed && ModsMenu.tab == 1;
+    property <bool> browse: !root.managing && Nexus.page != "mod" && Nexus.page != "files";
+    property <bool> on-mod: !root.managing && Nexus.page == "mod";
+    property <bool> on-files: !root.managing && Nexus.page == "files";
+    /// the tabs of the Mods menu stand over the panel (not over a mod's own page and its files)
+    property <bool> menu: ModsMenu.tabbed && (root.managing || root.browse);
+    property <bool> ok: Nexus.state == "ok";
+    property <bool> loading: Nexus.state == "loading";
+    property <int> cursor: Nexus.cursor;
+    property <int> file-cursor: Nexus.file-cursor;
+    property <bool> front: root.browse && Nexus.mods.length > 0 && root.cursor >= 0 && root.cursor < Nexus.mods.length;
+    property <bool> file-front: root.on-files && Nexus.files.length > 0 && root.file-cursor >= 0 && root.file-cursor < Nexus.files.length;
+    /// `refresh` is sent once per open: a layer that closes over the page focuses it again
+    property <bool> refreshed: false;
+    /// how far the words of the Mod page are scrolled
+    property <length> scroll: 0px;
+    // how far the Mod page's words can scroll (kept by the words element: ids inside an `if` are not reachable here)
+    property <length> scroll-max: 0px;
+    changed cursor => { if (root.cursor >= 0 && root.cursor != list.current) { list.jump(root.cursor); } }
+    changed file-cursor => { if (root.file-cursor >= 0 && root.file-cursor != files.current) { files.jump(root.file-cursor); } }
+    // the legend at the bottom follows the page (the zone names the hints of theme.toml)
+    changed zone => { if (root.on-top) { Nav.zone = root.zone; } root.scroll = 0px; }
+    doors := Doors { leaving: root.leaving; fades: true; }
+
+    // ---- above the panel: the title at the left, the account at the right
+    TextRow {
+        x: Look.ox + 96 * Lco.px; baseline: 83 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.02; cast: true; text: Nexus.title; color: #ffffff; shadow: #00000099; opacity: doors.fade; visible: !root.menu;
+        width: Math.min(self.text-width, 700 * Lco.px); overflow: elide;
+    }
+    TextRow {
+        x: Look.w - 96 * Lco.px - self.width; baseline: 81.5 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; cast: true; text: Nexus.account-line; color: #c3ced5; opacity: doors.fade; visible: !root.menu;
+        width: Math.min(self.text-width, 400 * Lco.px);
+    }
+    if root.menu : MenuHead { opacity: doors.fade; woken => { root.wake(); } }
+    WidePanel {
+        strength: doors.fade;
+        if root.menu : SubTabs { woken => { root.wake(); } }
+        manage := Manage {
+            visible: root.managing; live: root.managing && !root.leaving; bar-strength: doors.bar;
+            woken => { root.wake(); }
+            pressed => { root.press(); }
+        }
+        // ---- with nothing to draw: looking (the dots), failed (its words) or empty (the host's words)
+        if root.browse && Nexus.mods.length == 0 && root.loading : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
+        if root.browse && Nexus.mods.length == 0 && Nexus.state == "failed" : TextBody { x: 230 * Lco.px; y: 300 * Lco.px; baseline: 330 * Lco.px; width: 820 * Lco.px; horizontal-alignment: center; text: Nexus.state-text; color: #ffc87a; }
+        if root.browse && Nexus.mods.length == 0 && Nexus.state == "empty" : TextBody { x: 230 * Lco.px; y: 300 * Lco.px; baseline: 330 * Lco.px; width: 820 * Lco.px; horizontal-alignment: center; text: Nexus.empty-text; }
+        if root.on-files && Nexus.files.length == 0 && root.loading : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
+        if root.on-files && Nexus.files.length == 0 && !root.loading : TextBody { x: 230 * Lco.px; y: 300 * Lco.px; baseline: 330 * Lco.px; width: 820 * Lco.px; horizontal-alignment: center; text: Nexus.state == "failed" ? Nexus.state-text : Nexus.files-note; color: Nexus.state == "failed" ? #ffc87a : #dde3e8; }
+
+        // ======== Browse: the tabs, the list, the mod in front
+        if root.browse : Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            // the tabs stand in a row from the left; the one in front is white with a green line under it
+            if !root.menu : HorizontalLayout {
+                x: 112 * Lco.px; y: 112 * Lco.px; height: 36 * Lco.px; spacing: 34 * Lco.px; alignment: start;
+                for t[i] in Nexus.tabs : Tab { name: Lco.tr(t); front: i == Nexus.tab; clicked => { root.wake(); Nexus.set-tab(i); } }
+            }
+            // the search's words after the tabs, when there are some
+            if Nexus.query != "" : TextSecond { x: 740 * Lco.px - self.width; baseline: 138 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: "\u{201c}" + Nexus.query + "\u{201d}"; color: #a6d867; width: Math.min(self.text-width, 220 * Lco.px); overflow: elide; }
+            if !root.menu : Rectangle { x: 112 * Lco.px; y: 150 * Lco.px; width: 628 * Lco.px; height: 1 * Lco.px; background: #ffffff1f; }
+            // how the list is ordered, under the rule at the right, and the count
+            sort := TextSecond { x: 740 * Lco.px - self.width; baseline: 168 * Lco.px; cap: 8.4 * Lco.px; spacing: 0.04; text: Nexus.sort-text; color: #8f9ca4; width: Math.min(self.text-width, 300 * Lco.px); }
+            if Nexus.y-text != "" : Image { x: sort.x - 26 * Lco.px; y: 153 * Lco.px; width: 20 * Lco.px; height: 20 * Lco.px; source: PromptIcons.source("y"); image-fit: contain; }
+            TextSecond { x: 112 * Lco.px; baseline: 168 * Lco.px; cap: 8.4 * Lco.px; spacing: 0.04; text: Nexus.count-text; color: #8f9ca4; width: Math.min(self.text-width, 300 * Lco.px); }
+            if Nexus.loading-more : Working { x: 700 * Lco.px; y: 560 * Lco.px; }
+        }
+        // the value column ends at 732: the right-hand words of a row (the list clamps the name to them)
+        list := RowList {
+            visible: root.browse && Nexus.mods.length > 0;
+            active: root.browse && !root.leaving; count: Nexus.mods.length; fit: 8;
+            row-of(i) => {
+                let it = Nexus.mods[i];
+                return { text: it.name, value: it.side-text };
+            }
+            bar-x: 112 * Lco.px; bar-w: 628 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 176 * Lco.px; line-y: 0px;
+            picture-x: 120 * Lco.px; ink-x: 184 * Lco.px; value-right: 732 * Lco.px; icon-x: 0px; icon-size: 1px;
+            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 9.8 * Lco.px; spacing: 0.02; head-base: 51.6 * Lco.px;
+            bar-strength: doors.bar; down: Input.down == "a";
+            moved(i) => { Lco.sound("list-click"); Nexus.select(i); }
+            chosen(i) => { root.press(); }
+        }
+        if root.browse : Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            for it[i] in Nexus.mods : mrow := Rectangle {
+                property <int> at: i - list.top;
+                visible: self.at >= 0 && self.at < list.slots;
+                x: 112 * Lco.px; y: list.first-y + self.at * list.pitch; width: 628 * Lco.px; height: list.pitch;
+                Tile { x: 8 * Lco.px; y: 7 * Lco.px; width: 56 * Lco.px; height: 32 * Lco.px; art: it.art; has-art: it.has-art; initial: it.initial; generated: it.tile-generated; adult: it.adult; }
+            }
+            // where the list stands, under the panel
+            TextRow {
+                visible: Nexus.mods.length > 0;
+                x: 466 * Lco.px - self.width; baseline: 615.6 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; cast: true; text: Nexus.position-text; color: #dde3e8; width: Math.min(self.text-width, 300 * Lco.px);
+            }
+            // between the two columns
+            Rectangle { visible: Nexus.mods.length > 0; x: 748 * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
+        }
+        // ---- the mod in front: its wide picture, name, line, summary, figures
+        if root.front : front := Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            property <NexusMod> it: Nexus.mods[Nexus.cursor];
+            property <length> px: 760 * Lco.px;
+            property <length> pw: 408 * Lco.px;
+            Tile { x: parent.px; y: 118 * Lco.px; width: parent.pw; height: 229 * Lco.px; border-radius: 4 * Lco.px; art: parent.it.art; has-art: parent.it.has-art; initial: parent.it.initial; generated: parent.it.tile-generated; adult: parent.it.adult; }
+            TextTitle { x: parent.px; baseline: 382 * Lco.px; cap: 18.9 * Lco.px; spacing: 0.01; pitch: 30 * Lco.px; wrap: word-wrap; height: 60 * Lco.px; text: parent.it.name; width: parent.pw; color: #ffffff; overflow: elide; }
+            TextSecond { x: parent.px; baseline: 440 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: parent.it.by + (parent.it.category != "" ? " \u{b7} " + parent.it.category : "") + (parent.it.version != "" ? " \u{b7} " + parent.it.version : ""); color: #a9b5bc; width: parent.pw; overflow: elide; }
+            TextBody { x: parent.px; baseline: 468 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; pitch: 19 * Lco.px; height: 76 * Lco.px; width: parent.pw; text: parent.it.summary; color: #dde3e8; shadow: transparent; overflow: elide; }
+            // the figures over the dates: side by side a popular mod's ran into each other
+            TextSecond { x: parent.px; baseline: 554 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: parent.it.stats-text; color: #c3ced5; width: parent.pw; overflow: elide; }
+            TextSecond { x: parent.px; baseline: 575 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: parent.it.when-text + (parent.it.size-text != "" ? " \u{b7} " + parent.it.size-text : ""); color: #8f9ca4; width: parent.pw; overflow: elide; }
+        }
+
+        // ======== Mod: the picture and the facts at the left, the words at the right
+        if root.on-mod : Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            Tile { x: 112 * Lco.px; y: 118 * Lco.px; width: 500 * Lco.px; height: 281 * Lco.px; border-radius: 4 * Lco.px; art: Nexus.mod-art; has-art: Nexus.mod-has-art; initial: Nexus.mod.initial; generated: !Nexus.mod-has-art; adult: Nexus.mod.adult; }
+            VerticalLayout {
+                x: 112 * Lco.px; y: 412 * Lco.px; width: 500 * Lco.px; alignment: start; spacing: 0px;
+                for f in Nexus.mod-facts : Fact { label: f.label; value: f.value; }
+            }
+            Rectangle { x: 636 * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
+            TextTitle { x: 656 * Lco.px; baseline: 146 * Lco.px; cap: 18.9 * Lco.px; spacing: 0.01; pitch: 30 * Lco.px; wrap: word-wrap; height: 60 * Lco.px; text: Nexus.mod.name; width: 512 * Lco.px; color: #ffffff; overflow: elide; }
+            TextSecond { x: 656 * Lco.px; baseline: 203 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: Nexus.subtitle; color: #a9b5bc; width: 512 * Lco.px; overflow: elide; }
+            if Nexus.mod-tags != "" : TextSecond { x: 656 * Lco.px; baseline: 224 * Lco.px; cap: 9.1 * Lco.px; spacing: 0.04; text: Nexus.mod-tags; color: #8cc63a; width: 512 * Lco.px; overflow: elide; }
+            // 1.32: the Endorse row's words (Start, Options): "Endorsed" stands by the facts
+            if Nexus.endorse-text != "" : TextSecond { x: 612 * Lco.px - self.width; baseline: 586 * Lco.px; cap: 9.1 * Lco.px; spacing: 0.04; text: Nexus.endorse-text; color: Nexus.endorse-text == "Endorsed" ? #8cc63a : #9aa3a8; }
+            // the words, scrolled by up and down (the host gives them whole)
+            words := Rectangle {
+                changed height => { root.scroll-max = Math.max(0px, body.preferred-height - self.height); root.scroll = Math.min(root.scroll, root.scroll-max); }
+                x: 656 * Lco.px; y: 236 * Lco.px; width: 512 * Lco.px; height: (Nexus.mod-note != "" ? 310 : 346) * Lco.px; clip: true;
+                body := TextBody { init => { root.scroll-max = Math.max(0px, self.preferred-height - words.height); } changed preferred-height => { root.scroll-max = Math.max(0px, self.preferred-height - words.height); root.scroll = Math.min(root.scroll, root.scroll-max); } x: 0px; y: -root.scroll; baseline: 14 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; pitch: 19 * Lco.px; wrap: word-wrap; width: parent.width; height: Math.max(self.preferred-height, parent.height); text: Nexus.mod-text; color: #dde3e8; shadow: transparent; }
+            }
+            // a thin mark at the right says how far the words go
+            if body.preferred-height > words.height : Rectangle {
+                x: 1172 * Lco.px; y: words.y + root.scroll * (words.height / body.preferred-height); width: 3 * Lco.px; height: words.height * (words.height / body.preferred-height); border-radius: 1.5 * Lco.px; background: #ffffff3a;
+            }
+            if Nexus.mod-note != "" : TextBody { x: 656 * Lco.px; baseline: 572 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; pitch: 17 * Lco.px; height: 34 * Lco.px; wrap: word-wrap; width: 512 * Lco.px; text: Nexus.mod-note; color: #ffc87a; shadow: transparent; }
+            if root.loading : Working { x: 1120 * Lco.px; y: 122 * Lco.px; }
+        }
+
+        // ======== Files: the files under their heads at the left, the file in front at the right
+        files := RowList {
+            visible: root.on-files && Nexus.files.length > 0;
+            active: root.on-files && !root.leaving; count: Nexus.files.length; fit: 9;
+            row-of(i) => {
+                let it = Nexus.files[i];
+                if (it.kind == "head") { return { text: "", heading: true }; }
+                return { text: it.name, value: it.side-text, off: it.state == "failed" };
+            }
+            bar-x: 112 * Lco.px; bar-w: 628 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 116 * Lco.px; line-y: 0px;
+            picture-x: 120 * Lco.px; ink-x: 128 * Lco.px; value-right: 732 * Lco.px; icon-x: 0px; icon-size: 1px;
+            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 9.8 * Lco.px; spacing: 0.02; head-base: 51.6 * Lco.px;
+            bar-strength: doors.bar; down: Input.down == "a";
+            moved(i) => { Lco.sound("list-click"); Nexus.select-file(i); }
+            chosen(i) => { root.press(); }
+        }
+        if root.on-files : Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            for it[i] in Nexus.files : frow := Rectangle {
+                property <int> at: i - files.top;
+                visible: self.at >= 0 && self.at < files.slots;
+                x: 112 * Lco.px; y: files.first-y + self.at * files.pitch; width: 628 * Lco.px; height: files.pitch;
+                if it.kind == "head" : Head { y: 18 * Lco.px; width: parent.width; text: it.name; count: it.number-text; }
+                // the main file wears a small green mark before its name
+                if it.kind != "head" && it.primary : Rectangle { x: 6 * Lco.px; y: 18 * Lco.px; width: 6 * Lco.px; height: 10 * Lco.px; border-radius: 1 * Lco.px; background: #8cc63a; }
+            }
+            TextRow {
+                visible: Nexus.files.length > 0;
+                x: 466 * Lco.px - self.width; baseline: 615.6 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; cast: true; text: Nexus.file-position-text; color: #dde3e8; width: Math.min(self.text-width, 300 * Lco.px);
+            }
+            Rectangle { visible: Nexus.files.length > 0; x: 748 * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
+        }
+        if root.file-front : ffront := Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            property <NexusFile> it: Nexus.files[Nexus.file-cursor];
+            property <length> px: 760 * Lco.px;
+            property <length> pw: 408 * Lco.px;
+            TextSecond { x: parent.px; baseline: 136 * Lco.px; cap: 9.1 * Lco.px; spacing: 0.1; text: parent.it.category.to-uppercase() + (parent.it.primary ? "  \u{b7}  " + Lco.tr("MAIN FILE") : ""); color: #a6d867; width: parent.pw; overflow: elide; }
+            TextTitle { x: parent.px; baseline: 176 * Lco.px; cap: 17.5 * Lco.px; spacing: 0.01; pitch: 28 * Lco.px; wrap: word-wrap; height: 56 * Lco.px; text: parent.it.name; width: parent.pw; color: #ffffff; overflow: elide; }
+            TextSecond { x: parent.px; baseline: 232 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: (parent.it.version != "" ? Lco.tr("Version") + " " + parent.it.version + " \u{b7} " : "") + parent.it.size-text; color: #a9b5bc; width: parent.pw; overflow: elide; }
+            TextSecond { x: parent.px; baseline: 254 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: parent.it.when-text; color: #8f9ca4; width: parent.pw; overflow: elide; }
+            Rectangle { x: parent.px; y: 272 * Lco.px; width: parent.pw; height: 1 * Lco.px; background: #ffffff1f; }
+            TextBody { x: parent.px; baseline: 300 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; pitch: 19 * Lco.px; wrap: word-wrap; height: 152 * Lco.px; width: parent.pw; text: parent.it.detail; color: #dde3e8; shadow: transparent; overflow: elide; }
+            if ffront.it.state != "" : TextRow { x: parent.px; baseline: 480 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.04; cast: false; text: parent.it.side-text; color: #a6d867; width: parent.pw; overflow: elide; }
+            Rectangle { x: parent.px; y: 500 * Lco.px; width: parent.pw; height: 1 * Lco.px; background: #ffffff1f; }
+            TextBody { x: parent.px; baseline: 526 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; pitch: 17 * Lco.px; wrap: word-wrap; height: 68 * Lco.px; width: parent.pw; text: Nexus.files-note; color: #a9b5bc; shadow: transparent; }
+        }
+    }
+    // ---- under the panel at the right: the keys and their words, as the host gives them for this page (the menu has them in its hints)
+    if !root.menu : HorizontalLayout {
+        x: Look.w - 96 * Lco.px - self.preferred-width; y: 604 * Lco.px; height: 28 * Lco.px; spacing: 22 * Lco.px; alignment: end; opacity: doors.fade;
+        if Nexus.act-text != "" : Key { face: "a"; text: Nexus.act-text; }
+        if Nexus.x-text != "" : Key { face: "x"; text: Nexus.x-text; }
+        if Nexus.y-text != "" : Key { face: "y"; text: Nexus.y-text; }
+        if Nexus.start-text != "" : Key { face: "start"; text: Nexus.start-text; }
+    }
+    // the game and the site at the left under the panel, where the Downloads page has its engine line
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function out() { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+    function press() {
+        root.key("act");
+    }
+    /// a key of the pad: Manage has its own words and its own acts
+    function key(k: string) {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (root.managing) {
+            if ((k == "act" ? ModsMenu.act-text : (k == "x" ? ModsMenu.x-text : (k == "y" ? ModsMenu.y-text : ModsMenu.start-text))) != "") { ModsMenu.act(k); }
+        } else if ((k == "act" ? Nexus.act-text : (k == "x" ? Nexus.x-text : (k == "y" ? Nexus.y-text : Nexus.start-text))) != "") { Nexus.act(k); }
+    }
+    function scroll-by(lines: int) {
+        if (!root.on-mod) { return; }
+        root.scroll = Math.clamp(root.scroll + lines * 57 * Lco.px, 0px, root.scroll-max);
+    }
+    focused => {
+        if (!root.refreshed) { root.refreshed = true; if (ModsMenu.tabbed) { ModsMenu.refresh(); } else { Nexus.refresh(); } }
+        if (root.browse && Nexus.cursor >= 0) { list.jump(Nexus.cursor); }
+        if (root.on-files && Nexus.file-cursor >= 0) { files.jump(Nexus.file-cursor); }
+        if (root.managing) { manage.follow(); }
+    }
+    back => {
+        if (root.managing && ModsMenu.locked) { root.wake(); ModsMenu.act("cancel"); }
+        else if (root.managing || root.browse) { root.out(); }
+        else { root.wake(); Nexus.act("back"); }
+    }
+    function step(d: int, repeating: bool) {
+        root.wake();
+        if (root.managing) { manage.step(d, repeating); } else if (root.browse) { list.step(d, repeating); } else if (root.on-files) { files.step(d, repeating); } else { root.scroll-by(d); }
+    }
+    up => { root.step(-1, root.repeating); }
+    down => { root.step(1, root.repeating); }
+    wheel(d) => { if (!(root.managing && ModsMenu.locked)) { root.step(d, true); } }
+    // the sub tabs of the menu: the ends stop, and a held key does not run through them
+    left => { if (root.menu && !root.repeating && !doors.deaf) { root.wake(); ModsMenu.step-sub(-1); } }
+    right => { if (root.menu && !root.repeating && !doors.deaf) { root.wake(); ModsMenu.step-sub(1); } }
+    trigger(d) => {
+        root.wake();
+        if (root.managing) { manage.end(d > 0); } else if (root.browse && Nexus.mods.length > 0) { list.end(d > 0); } else if (root.on-files && Nexus.files.length > 0) { files.end(d > 0); } else { root.scroll-by(d * 5); }
+    }
+    shoulder(d) => {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (root.menu) { ModsMenu.step-tab(d); } else if (root.browse) { Nexus.act(d > 0 ? "tab:next" : "tab:back"); }
+    }
+    activate => { root.key("act"); }
+    secondary => { root.key("x"); }
+    tertiary => { root.key("y"); }
+    options => { root.key("start"); }
+}

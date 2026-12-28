@@ -1,0 +1,88 @@
+// Golden theme for the members theme API 1.8 added (channels, profile, the avatar, past creations).
+// Like _golden-api17 it is not a design: the part below the marker is generated and reads every
+// member added after 1.7, so a later 1.x edit that drops or retypes one of them stops this theme
+// from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Field as T_Field, Game as T_Game, ChannelItem as T_ChannelItem, Channel as T_Channel, AvatarPreset as T_AvatarPreset, Channels as G_Channels, Profile as G_Profile, Avatar as G_Avatar, Creations as G_Creations } from "@lco/api.slint";
+component GoldenMembers18 inherits Rectangle {
+    property <T_ChannelItem> s-ChannelItem;
+    property <string> f0: s-ChannelItem.id;
+    property <string> f1: s-ChannelItem.kind;
+    property <string> f2: s-ChannelItem.label;
+    property <string> f3: s-ChannelItem.detail;
+    property <string> f4: s-ChannelItem.icon;
+    property <T_Game> f5: s-ChannelItem.game;
+    property <bool> f6: s-ChannelItem.has-game;
+    property <image> f7: s-ChannelItem.art;
+    property <bool> f8: s-ChannelItem.has-art;
+    property <int> f9: s-ChannelItem.count;
+    property <bool> f10: s-ChannelItem.has-count;
+    property <bool> f11: s-ChannelItem.enabled;
+    property <T_Channel> s-Channel;
+    property <string> f12: s-Channel.id;
+    property <string> f13: s-Channel.label;
+    property <string> f14: s-Channel.kind;
+    property <[T_ChannelItem]> f15: s-Channel.items;
+    property <int> f16: s-Channel.count;
+    property <int> f17: s-Channel.at;
+    property <bool> f18: s-Channel.loading;
+    property <string> f19: s-Channel.empty-reason;
+    property <T_AvatarPreset> s-AvatarPreset;
+    property <string> f20: s-AvatarPreset.id;
+    property <string> f21: s-AvatarPreset.label;
+    property <[T_Channel]> p22: G_Channels.list;
+    property <int> p23: G_Channels.current;
+    property <int> p24: G_Channels.start;
+    property <string> p28: G_Profile.name;
+    property <string> p29: G_Profile.initial;
+    property <image> p30: G_Profile.picture;
+    property <bool> p31: G_Profile.has-picture;
+    property <[T_Field]> p32: G_Profile.facts;
+    property <T_Game> p33: G_Profile.last;
+    property <bool> p34: G_Profile.has-last;
+    property <bool> p35: G_Avatar.available;
+    property <bool> p36: G_Avatar.live;
+    property <int> p37: G_Avatar.tick;
+    property <int> p38: G_Avatar.revision;
+    property <float> p39: G_Avatar.aspect;
+    property <float> p40: G_Avatar.feet;
+    property <float> p41: G_Avatar.fill;
+    property <string> p42: G_Avatar.source;
+    property <string> p43: G_Avatar.name;
+    property <string> p44: G_Avatar.credit;
+    property <image> n45: G_Avatar.frame("", "", "", 0px);
+    property <image> c46: G_Avatar.frame-of("", "", "", 0.0);
+    property <[T_AvatarPreset]> p50: G_Avatar.presets;
+    property <[T_AvatarPreset]> p52: G_Avatar.own;
+    property <[T_AvatarPreset]> p54: G_Creations.list;
+    property <int> p55: G_Creations.in-own;
+    property <T_Channel> p56: G_Creations.shelf;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Channels.select(0, 0);
+        G_Channels.front(0);
+        G_Channels.activate("");
+        G_Avatar.react("", "");
+        G_Avatar.turn("", 0.0);
+        G_Avatar.look("", 0.0, 0.0);
+        G_Avatar.more-presets();
+        G_Avatar.choose("");
+        G_Creations.forget("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api18";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers18 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

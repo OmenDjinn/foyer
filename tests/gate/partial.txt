@@ -1,0 +1,44 @@
+# tests/gate/partial.txt: the partial gate of each merge (spec 10.7, R2-10, 12.1 M4). `make check-partial
+# MERGE=<name>` runs `check lint-partial helper-test`, then the existing steps of the merge's row below (in the order
+# of tests/check-all.sh), then `merge-ids` (tests/run-id.sh --merge <name>: the ids of tests/gate/owners.txt of this
+# merge and every earlier one), through tests/check-all.sh with KEEP_GOING=1 and LCO_GATE_STEPS.
+#
+#     <merge>: <step>...          a step of tests/check-all.sh; `core-integration:basic` passes LCO_IT_PART=basic
+#                                 to tests/integration-core/run.sh (only the basic part of identity-real-lutris.sh,
+#                                 R3-2; the data merge runs the whole script, rename included)
+#     owns <merge>: <path>...     the paths the merge's agent owns (12.1); a step that reads one of them
+#                                 (tests/gate/step_files.txt) must be in that merge's row
+#
+# Rules (tests/lint/partial_steps.sh, lint_check_partial_steps_by_merge): every merge of 12.1 has a row; every step
+# is a step of tests/check-all.sh; `make -n check-partial MERGE=<name>` lists exactly these steps; a step that reads a
+# path a merge owns is in its row; every merge after lutris has e2e and install-test (12.1 M4: a broken start-up
+# shows at the merge that broke it); an #[ignore]d id is proved from the log of the step its tests/lint/ignore.allow
+# line names, so every merge from the id's owner on runs that step (merge-ids runs the ids of every earlier merge, and
+# the gate removes old logs first): from lutris on core-readback and core-integration, for the lutris id
+# it_cat_lutris_readback (spec 10.1, 10.7; G-50). The rows hold at least the steps 10.7 names; the rest come from the
+# owns rule (decision G-15 in docs/phase4/gate.md). The gate's row has every hidden step: the gate changes the step
+# runner.
+gate: run-hidden-test nested-activate input-idle theme-check install-test core-readback core-integration
+base:
+themekit: theme-check
+lutris: nested-activate install-test core-readback core-integration:basic
+data: install-test core-readback core-integration
+rules: install-test core-readback core-integration
+ext: install-test core-readback core-integration
+theme-base: theme-check install-test core-readback core-integration
+ui: theme-check install-test core-readback core-integration
+e2e: install-test core-readback core-integration
+# e2e merges last, and `make check-all` runs once after it (12.1 M4). Its row (e2e row contract note 8, at the e2e
+# merge) holds it to the rules above, like every merge after lutris: e2e and install-test, core-readback and
+# core-integration for the ignored ids that merge-ids proves from their logs, and e2e-phase4 for its own scripts.
+
+owns gate: Makefile tests/check-all.sh tests/run-id.sh tests/gate/ tests/lint/ tests/helper-test.sh tests/bench/ tests/fixture/
+owns base: crates/lco-base/
+owns themekit: crates/lco-themes/src/mock/ crates/lco-themes/src/analyze.rs crates/lco-themes/src/analyze/ crates/lco-themes/src/bin/lco-theme.rs crates/lco-themes/src/manifest.rs tests/golden/compare.py tests/golden/env.txt
+owns lutris: crates/lco-core/src/categories/ crates/lco-core/src/lutris_helper.rs crates/lco-core/src/lib.rs crates/lco-core/src/procinfo.rs crates/lco-core/tests/ crates/lco-desktop/ helper/ scripts/install.sh tests/install-test.sh scripts/live- tests/live/ tests/integration-core/ crates/lco-ui/src/cli_cats.rs crates/lco-ui/src/main.rs crates/lco-core/src/lutris_helper/ crates/lco-core/src/policy.rs crates/lco-core/src/mask.rs crates/lco-core/src/yaml_watch.rs crates/lco-core/src/yaml_watch/ crates/lco-core/src/lutris_probe.rs crates/lco-core/examples/cats_op.rs scripts/check-real-ymls.sh
+owns data: crates/lco-state/
+owns rules: crates/lco-rules/ crates/lco-core/src/search.rs crates/lco-core/src/sort.rs
+owns ext: crates/lco-ext/ extensions/
+owns theme-base: themes/lco/widgets.slint
+owns ui: crates/lco-ui/ crates/lco-api/
+owns e2e: 

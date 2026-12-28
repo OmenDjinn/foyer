@@ -1,0 +1,60 @@
+// Figures made before: A takes one again, X removes one (the host asks first).
+import { Lco, Nav, Motion, Avatar, Creations, AvatarPreset } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { Sheet } from "../components/sheet.slint";
+import { FigureCard } from "../components/figure-card.slint";
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "creations";
+    zone: root.count > 0 ? "cards" : "empty";
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+    title: Lco.tr("Past creations");
+    property <int> count: Creations.list.length;
+    property <int> current: 0;
+    line: root.count > 1 ? (root.current + 1) + " " + Lco.tr("of") + " " + root.count : "";
+    nothing: root.count == 0 ? Lco.tr("No past creations") : "";
+    nothing-line: root.count == 0 ? Lco.tr("A figure you leave behind for another one stands here.") : "";
+    nothing-sign: "history";
+    property <int> first: 0;
+    property <float> scroll: root.first * 320;
+    animate scroll { duration: Motion.dur(220); easing: ease-out; }
+    function see() {
+        if (root.current < root.first) { root.first = root.current; }
+        if (root.current > root.first + 4) { root.first = root.current - 4; }
+        root.first = Math.max(0, Math.min(root.first, root.count - 5));
+    }
+    function go(i: int) {
+        let to = Math.clamp(i, 0, Math.max(0, root.count - 1));
+        if (to == root.current) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        root.current = to;
+        root.see();
+        Lco.sound("move");
+    }
+    function leave() { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+    function bump() { if (!root.repeating) { Lco.sound("bump"); } }
+    function take() { if (root.current < root.count) { Avatar.choose(Creations.list[root.current].id); root.leave(); } else { root.bump(); } }
+    left => { root.go(root.current - 1); }
+    right => { root.go(root.current + 1); }
+    wheel(d) => { root.go(root.current + d); }
+    shoulder(d) => { root.go(root.current + 5 * d); }
+    trigger(d) => { root.go(d > 0 ? root.count - 1 : 0); }
+    activate => { root.take(); }
+    secondary => { if (root.current < root.count) { Creations.forget(Creations.list[root.current].id); } else { root.bump(); } }
+    back => { root.leave(); }
+    changed count => { root.current = Math.clamp(root.current, 0, Math.max(0, root.count - 1)); root.see(); }
+
+    for past[i] in Creations.list : FigureCard {
+        x: Look.ox + (172 + i * 320 - root.scroll) * Look.u;
+        y: Look.oy + 260 * Look.u;
+        place: "past " + i;
+        figure: i >= root.first - 1 && i <= root.first + 5 ? past.id : "";
+        sign: Avatar.available ? "" : "avatar";
+        name: past.label;
+        on: i == root.current && root.on-top;
+        came => { if (root.on-top) { root.current = i; root.see(); } }
+        pressed => { root.current = i; root.take(); }
+    }
+}

@@ -1,0 +1,156 @@
+// What lies behind everything: a picture of the look's own, the wide picture of the game in front, a film, and the shade that makes words
+// on them readable. Only the root has one.
+import { Lco, Library, Motion, Nav, Params, Scenery, Session, Video } from "@lco/api.slint";
+import { Ease, Timeline } from "@lco/motion.slint";
+import { Look, Clock } from "look.slint";
+import { Here } from "state.slint";
+import { WelcomeArt, DoorArt } from "board.slint";
+
+/// One picture dissolves into the next; the new one settles from a little too large. (measured: 1.6 % in 400 ms)
+export component Dissolve inherits Rectangle {
+    in property <image> want;
+    in property <duration> time: Motion.dur(350);
+    in property <bool> settle: false;
+    property <image> one;
+    property <image> two;
+    property <bool> second: false;
+    clip: true;
+    zoom := Timeline { length: 400ms; scale: Motion.scale; }
+    property <float> near: zoom.running ? 1 + 0.016 * (1 - Ease.out-quad(Math.min(1, zoom.t / 400ms))) : 1;
+    changed want => {
+        if (root.second) { root.one = root.want; } else { root.two = root.want; }
+        root.second = !root.second;
+        if (root.settle && Motion.scale > 0) { zoom.play(); }
+    }
+    init => { root.one = root.want; }
+    Image {
+        property <float> near: root.second ? 1 : root.near;
+        width: root.width * self.near;
+        height: root.height * self.near;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        source: root.one;
+        image-fit: cover;
+        visible: over.opacity < 1;
+    }
+    over := Image {
+        property <float> near: root.second ? root.near : 1;
+        width: root.width * self.near;
+        height: root.height * self.near;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        source: root.two;
+        image-fit: cover;
+        opacity: root.second ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: root.time; easing: ease-in-out; }
+    }
+}
+
+/// Small lights that rise and fade, for ever and slowly.
+export component Dust inherits Rectangle {
+    in property <float> strength;
+    for i in 16 : Image {
+        property <float> slow: 26 + Math.mod(i * 7.3, 17);
+        property <float> life: Math.mod(Clock.t / self.slow + i * 0.137, 1);
+        property <float> size: 10 + Math.mod(i * 11.7, 34);
+        x: root.width * (Math.mod(i * 0.381966 + 0.07, 1) + 0.03 * Math.sin(Clock.t * 9deg + i * 40deg));
+        y: root.height * (1.02 - 0.8 * self.life);
+        width: self.size * Look.u;
+        height: self.width;
+        source: @image-url("../assets/art/mote.png");
+        opacity: root.strength * 0.5 * Math.sin(self.life * 180deg);
+    }
+}
+
+export component Stage inherits Rectangle {
+    /// the game whose picture is wanted, "" = none
+    in property <string> key;
+    /// true: the picture is the one of the page of a game (its own route), not the one Home has
+    in property <bool> page: false;
+    /// which of the look's own pictures: "home" | "media" | "welcome" | "page"
+    in property <string> floor: "home";
+    in property <bool> film: false;
+    /// a game starts: all of this stays as it was. The page of the start comes over it with the same picture, so nothing may move behind it
+    in property <bool> hold: false;
+    /// 1 to 0: how much nearer than usual the picture is (a game has ended, and Home comes back)
+    in property <float> nearer: 0;
+
+    // on Home the picture of the game before stays until the next one is there: the app says when there is none to come (Scenery.has-art)
+    property <bool> wanted: root.key != "" && Params.text("game-art") != "none";
+    out property <bool> art: root.wanted && (root.page ? Library.selected.media.has-hero && Library.selected.game.key == root.key : Scenery.has-art);
+    background: Look.night;
+
+    // a page with the plain backdrop (settings, the library) lays it over the picture and takes it away again: the picture itself
+    // stays, so that it is there at once on the way back, with no dark moment in between
+    property <bool> plain: root.floor == "page";
+    property <bool> was-plain: false;
+    property <bool> away: root.hold ? root.was-plain : root.plain;
+    changed plain => { if (!root.hold) { root.was-plain = root.plain; } }
+    // What stood when the backdrop came, or the start: 1 Home without a picture, 2 with one, 3 the page of a game without a picture, 4 with one.
+    // That stays under them, until a page that shows its picture is in front again
+    property <int> stands: root.away || root.hold ? 0 : (root.page ? 3 : 1) + (root.art ? 1 : 0);
+    property <int> stood;
+    changed stands => { if (root.stands > 0) { root.stood = root.stands; } }
+    property <bool> kept: root.away || root.hold;
+    property <bool> of-game: root.kept ? root.stood >= 3 : root.page;
+    init => { root.stood = root.stands; root.was-plain = root.plain; }
+    // The plain backdrop lies over all of it: what changes under it changes at once, and nobody sees the picture of the game before on the way
+    // to the page of another one
+    property <bool> covered: plainly.opacity > 0.95;
+    // whose picture stands (known a frame late: while the next page is worked out this is still the one before)
+    property <string> whose;
+    property <string> shown: root.away ? "" : root.page ? (root.art ? "game:" + root.key : "") : Scenery.has-art ? Scenery.key : "";
+    changed shown => { if (root.shown != "") { root.whose = root.shown; } }
+    property <bool> foreign: root.page && root.whose != "game:" + root.key;
+    property <string> under: "home";
+    property <string> now: root.floor;
+    changed now => { if (!root.plain && !root.hold) { root.under = root.now; } }
+
+    // Welcome has the one the user chose there, a tile of Media the one of what it opens
+    property <string> own: root.away || root.hold ? root.under : root.floor;
+    floor := Dissolve {
+        width: 100%; height: 100%;
+        time: Motion.dur(500);
+        want: root.own == "welcome" && WelcomeArt.chosen > 0 ? WelcomeArt.picture : root.own == "media" && DoorArt.known ? DoorArt.picture : Lco.asset("backdrop-" + root.own);
+        visible: picture.opacity < 1;
+    }
+    if Params.flag("dust") && picture.opacity < 1 && Clock.strength > 0 && root.floor != "page" : Dust { width: 100%; height: 100%; strength: Clock.strength * (1 - picture.opacity) * (1 - Here.dim); }
+    // nobody there: the game's picture draws slowly nearer, once (30 s), and back when somebody is. Not behind a running game
+    property <bool> still: Motion.idle && !Motion.reduced && Motion.scale > 0 && Clock.strength > 0 && !Session.has-running;
+    property <float> drift: root.still ? 1 : 0;
+    animate drift { duration: root.still ? Motion.dur(30000) : Motion.dur(900); easing: linear; }
+    picture := Dissolve {
+        width: root.width * (1 + 0.04 * root.drift + 0.06 * root.nearer);
+        height: root.height * (1 + 0.04 * root.drift + 0.06 * root.nearer);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        settle: true;
+        time: root.covered ? 0ms : Motion.dur(350);
+        want: root.of-game ? Library.selected.media.hero : Scenery.art;
+        opacity: (root.kept ? root.stood == 2 || root.stood == 4 : root.art) ? 1 : 0;
+        visible: self.opacity > 0;
+        // (the page of a game without a picture, opened from anywhere else than its own tile: the other game's goes quickly)
+        animate opacity { duration: root.covered ? 0ms : root.foreign && !root.art ? Motion.dur(120) : Motion.dur(350); easing: ease-in-out; }
+    }
+    // (in a small window it stands on the page, in the place of the cover: hub.slint)
+    property <bool> plays: root.film && Params.text("trailer") != "window" && Video.active && Video.game-key == root.key;
+    if root.plays : Image { width: 100%; height: 100%; source: Video.frame; image-fit: cover; opacity: Video.fade; }
+
+    // ---- the shade: from the left and from below for words, a little from above for the row; over the look's own pictures hardly any
+    property <float> shade: Math.max(picture.opacity, root.plays ? Video.fade : 0) * (1 - 0.25 * (1 - Look.veil)) + Look.veil * 0.25;
+    if Look.contrast : Rectangle { width: 100%; height: 100%; opacity: 0.45 * Math.min(1, root.shade); background: Look.night; }
+    Rectangle { x: 0px; width: Math.min(root.width, Look.ox + 1100 * Look.u); opacity: root.shade; background: @linear-gradient(90deg, #04060ccc 0%, #04060cb8 34%, #04060c5c 68%, #04060c00 100%); }
+    Rectangle { y: root.height - self.height; height: 0.62 * root.height; opacity: root.shade; background: @linear-gradient(0deg, #04060cd9 0%, #04060c99 32%, #04060c33 72%, #04060c00 100%); }
+    Rectangle { y: 0px; height: 0.36 * root.height; opacity: root.shade; background: @linear-gradient(180deg, #04060c8c 0%, #04060c40 55%, #04060c00 100%); }
+    plainly := Image {
+        width: 100%; height: 100%; source: Lco.asset("backdrop-page"); image-fit: cover;
+        opacity: root.away ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: Motion.dur(350); easing: ease-in-out; }
+    }
+    // down the page the picture stays to be seen, dimmed far enough that words read on a bright one (a page with the plain backdrop has none)
+    property <float> deep: root.away ? 0 : 1;
+    animate deep { duration: Motion.dur(350); easing: ease-in-out; }
+    Rectangle { width: 100%; height: 100%; opacity: (Look.contrast ? 0.86 : 0.73) * Here.dim * root.deep; visible: self.opacity > 0; background: #04060c; }
+}

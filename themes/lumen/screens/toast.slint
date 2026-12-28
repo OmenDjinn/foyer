@@ -1,0 +1,272 @@
+// A notice at the upper right. Always mounted, never takes the keys; the overlay draws it over a game too, so there is
+// nothing here a plain renderer cannot do: it fades where it stands (measured) and grows by width and height, no blur, no scaling.
+// A new one while one is shown waits until the old one has gone. Something the player earned is a little larger and
+// has a medal of our own that is drawn in.
+import { Toasts, ToastItem, Motion, Lco } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Bar, Busy } from "../components/parts.slint";
+
+/// The medal of an award, drawn in: `t` runs 0 to 1 once. The disc grows, the star's line is drawn round, fills, and a
+/// small sparkle goes over it.
+component Medal inherits Rectangle {
+    in property <float> t: 1;
+    in property <float> size: 80;
+    property <length> u: Look.u;
+    width: root.size * root.u;
+    height: self.width;
+    property <float> grown: Math.clamp(root.t / 0.3, 0, 1);
+    property <float> drawn: Math.clamp((root.t - 0.12) / 0.56, 0, 1) * 10;
+    property <float> full: Math.clamp((root.t - 0.66) / 0.16, 0, 1);
+    property <float> glint: Math.clamp((root.t - 0.6) / 0.4, 0, 1);
+    property <float> spark: Math.sin(self.glint * 180deg);
+
+    // the next side of the star, as far as the pen has come
+    pure function side(i: int, x0: float, y0: float, x1: float, y1: float) -> string {
+        return root.drawn <= i ? ""
+            : root.drawn >= i + 1 ? " L " + x1 + " " + y1
+            : " L " + (x0 + (x1 - x0) * (root.drawn - i)) + " " + (y0 + (y1 - y0) * (root.drawn - i));
+    }
+
+    Rectangle {
+        width: parent.width * (0.6 + 0.4 * root.grown);
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: 2 * root.u;
+        border-color: Look.sun.with-alpha(0.75 * root.grown);
+        background: Look.sun.with-alpha(0.16 * root.grown);
+    }
+    Path {
+        width: parent.width * 0.66;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: Look.sun;
+        stroke-width: 2.4 * root.u;
+        fill: Look.sun.with-alpha(root.full);
+        commands: "M 12 2.6"
+            + root.side(0, 12, 2.6, 14.6, 8.9) + root.side(1, 14.6, 8.9, 21.4, 9.4)
+            + root.side(2, 21.4, 9.4, 16.2, 13.9) + root.side(3, 16.2, 13.9, 17.8, 20.6)
+            + root.side(4, 17.8, 20.6, 12, 17) + root.side(5, 12, 17, 6.2, 20.6)
+            + root.side(6, 6.2, 20.6, 7.8, 13.9) + root.side(7, 7.8, 13.9, 2.6, 9.4)
+            + root.side(8, 2.6, 9.4, 9.4, 8.9) + root.side(9, 9.4, 8.9, 12, 2.6);
+    }
+    // the sparkle: two thin lines that grow and go
+    Rectangle {
+        x: parent.width * 0.76 - self.width / 2;
+        y: parent.height * 0.22 - self.height / 2;
+        width: 3 * root.u;
+        height: 30 * root.spark * root.u;
+        background: #ffffff;
+        opacity: root.spark;
+    }
+    Rectangle {
+        x: parent.width * 0.76 - self.width / 2;
+        y: parent.height * 0.22 - self.height / 2;
+        width: 30 * root.spark * root.u;
+        height: 3 * root.u;
+        background: #ffffff;
+        opacity: root.spark;
+    }
+}
+
+/// One notice. 650 wide and 111 high with one line of text, 42 more for each further line (three at most).
+component Plate inherits Rectangle {
+    in property <ToastItem> item;
+    /// runs 0 to 1 once when an award comes
+    in property <float> t: 1;
+    property <length> u: Look.u;
+    property <string> kind: root.item.kind;
+    property <bool> award: root.kind == "award";
+    // about a controller whose battery is known: how full it is stands in its sign
+    property <bool> power: root.item.battery-bars >= 0 || root.item.charging;
+    property <bool> low: root.kind == "warn" && root.power;
+    property <string> head: root.item.head != "" ? root.item.head
+        : root.kind == "ok" ? Lco.tr("Done") : root.kind == "warn" ? Lco.tr("Warning") : root.kind == "error" ? Lco.tr("Error")
+        : root.kind == "busy" ? Lco.tr("Working") : root.kind == "pad" ? Lco.tr("Controller") : root.kind == "music" ? Lco.tr("Music")
+        : root.kind == "download" ? Lco.tr("Download") : root.kind == "capture" ? Lco.tr("Capture") : root.award ? Lco.tr("Unlocked")
+        : Lco.tr("Notice");
+    property <color> tone: root.kind == "ok" || root.kind == "download" ? Look.good : root.low || root.kind == "warn" ? Look.warn
+        : root.kind == "error" ? Look.danger : Look.ink;
+    property <string> sign: root.low ? "battery-" + Math.clamp(root.item.battery-bars, 0, 3) : root.kind == "ok" ? "check" : root.kind == "warn" ? "warning"
+        : root.kind == "error" ? "error" : root.kind == "pad" ? "gamepad" : root.kind == "music" ? "music"
+        : root.kind == "download" ? "download" : root.kind == "capture" ? "camera" : "info";
+    // a controller that says how full it is: its sign with a battery under it
+    property <bool> charge: root.kind == "pad" && root.power;
+    // (over a game a picture is made at 64 and drawn as it is made)
+    property <float> side: root.award && !(Lco.overlay && root.item.has-picture) ? 80 : 64;
+    // where the words begin, and their width
+    property <float> left: 24 + root.side + 24;
+    property <float> wide: (root.width / root.u) - root.left - 24;
+
+    width: (root.award ? 690 : 650) * root.u;
+    height: Math.max((root.award ? 135 : 111) * root.u, (root.award ? 94 : 70) * root.u + words.height
+        + (root.item.progress >= 0 ? 8 * root.u : 0px));
+    border-radius: Look.corner * root.u;
+    background: Look.contrast ? #15191f : @linear-gradient(90deg, #24282c 0%, #13171c 100%);
+    border-width: Look.edge-w;
+    border-color: Look.edge;
+    clip: true;
+
+    Rectangle {
+        x: 24 * root.u;
+        y: (parent.height - self.height) / 2;
+        width: root.side * root.u;
+        height: self.width;
+        if !root.item.has-picture && !root.award : Rectangle {
+            border-radius: self.width / 2;
+            background: Look.glass;
+            if root.kind == "busy" : Busy { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; size: 36; }
+            if root.kind != "busy" && !root.charge : Icon {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                name: root.sign; size: 34; ink: root.tone;
+            }
+            if root.charge : Icon { x: (parent.width - self.width) / 2; y: 6 * root.u; name: "gamepad"; size: 34; }
+            if root.charge : Icon { x: (parent.width - self.width) / 2; y: 36 * root.u; name: root.item.charging ? "bolt" : "battery-" + Math.clamp(root.item.battery-bars, 0, 3); size: 22; }
+        }
+        if root.item.has-picture : Rectangle {
+            border-radius: 8 * root.u;
+            clip: true;
+            Image { width: parent.width; height: parent.height; source: root.item.picture; image-fit: cover; }
+        }
+        if root.award && !root.item.has-picture : Medal { size: root.side; t: root.t; }
+        // with a picture of the thing earned the medal hangs on its corner
+        if root.award && root.item.has-picture : Rectangle {
+            x: parent.width - 30 * root.u;
+            y: parent.height - 30 * root.u;
+            width: 40 * root.u;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: #13171c;
+            Medal { x: 0px; y: 0px; size: 40; t: root.t; }
+        }
+    }
+    T {
+        x: root.left * root.u;
+        y: (root.award ? 26 : 18) * root.u;
+        width: root.wide * root.u - (act.text != "" ? act.width + 20 * root.u : 0px);
+        height: 34 * root.u;
+        text: root.head;
+        size: 25;
+        color: root.award ? Look.sun : Look.ink-value;
+    }
+    // the word that can be pressed takes what it needs, the head has the rest
+    act := T {
+        x: parent.width - self.width - 24 * root.u;
+        y: (root.award ? 26 : 18) * root.u;
+        width: Math.min(self.preferred-width, 244 * root.u);
+        height: 34 * root.u;
+        text: root.item.action-label;
+        size: 25;
+        color: Look.accent;
+    }
+    words := Lines {
+        x: root.left * root.u;
+        y: (root.award ? 66 : 54) * root.u;
+        width: root.wide * root.u;
+        height: Math.min(self.preferred-height, 126 * Math.max(1, Look.fs) * root.u);
+        text: root.item.shown != "" ? root.item.shown : root.item.text;
+        size: 30;
+    }
+    if root.item.progress >= 0 : Bar {
+        x: 0px;
+        y: parent.height - self.height;
+        width: parent.width;
+        value: root.item.progress;
+    }
+}
+
+export component Screen inherits Rectangle {
+    // the notice that is drawn: it stays while it goes. `old` is the one it pushes away
+    property <ToastItem> item;
+    property <ToastItem> old;
+    property <bool> have: Toasts.items.length > 0 && Toasts.items[0].text != "";
+    property <int> serial: Toasts.items.length > 0 ? Toasts.items[0].serial : -1;
+    property <string> words: Toasts.items.length > 0 ? Toasts.items[0].shown + "|" + Toasts.items[0].text : "";
+    property <float> in-by: 0;
+    property <float> away: 1;
+    property <float> t: 1;
+    property <bool> snap: false;
+    property <bool> pushed: false;
+    property <length> u: Look.u;
+
+    animate in-by {
+        duration: root.snap ? 0ms : Motion.dur(root.have ? 220 : 150);
+        delay: !root.snap && root.have && root.pushed ? Motion.dur(90) : 0ms;
+        easing: ease-out;
+    }
+    animate away { duration: root.snap ? 0ms : Motion.dur(110); easing: ease-out; }
+    animate t { duration: root.snap ? 0ms : Motion.dur(1200); }
+
+    function anew() {
+        if (!root.have) {
+            go.stop();
+            root.snap = false;
+            root.pushed = false;
+            root.in-by = 0;
+            return;
+        }
+        // the same words again, or a job that goes on: it stays where it is
+        if (root.in-by > 0 && (Toasts.items[0].text == root.item.text || (Toasts.items[0].progress >= 0 && root.item.progress >= 0))) {
+            root.item = Toasts.items[0];
+            root.snap = false;
+            root.in-by = 1;
+            return;
+        }
+        root.pushed = root.in-by > 0;
+        root.snap = true;
+        if (root.pushed) {
+            root.old = root.item;
+            root.away = 0;
+        }
+        root.item = Toasts.items[0];
+        root.in-by = 0;
+        root.t = 0;
+        go.start();
+        go.restart();
+    }
+    changed serial => { root.anew(); }
+    changed have => { root.anew(); }
+    // the same notice with a new number (a job)
+    changed words => { if (root.have && Toasts.items[0].serial == root.item.serial) { root.item = Toasts.items[0]; } }
+    property <float> job: Toasts.items.length > 0 ? Toasts.items[0].progress : -1;
+    changed job => { if (root.have && Toasts.items[0].serial == root.item.serial) { root.item = Toasts.items[0]; } }
+    init => { root.anew(); }
+    go := Timer {
+        interval: 20ms;
+        running: false;
+        triggered => {
+            self.stop();
+            root.snap = false;
+            root.away = 1;
+            root.in-by = 1;
+            root.t = 1;
+        }
+    }
+
+    // the one that was there goes before the new one comes
+    if root.away < 1 : Plate {
+        item: root.old;
+        x: Look.ox + 1886 * root.u - self.width;
+        y: Look.oy + 30 * root.u;
+        opacity: 1 - root.away;
+    }
+    if root.in-by > 0 : Plate {
+        item: root.item;
+        t: root.t;
+        x: Look.ox + 1886 * root.u - self.width;
+        y: Look.oy + 30 * root.u;
+        opacity: root.in-by;
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Toasts.press(root.item.id); }
+        }
+    }
+}

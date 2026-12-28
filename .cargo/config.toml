@@ -1,0 +1,4 @@
+# ComponentContainer (the compiled host window embeds the interpreted theme) is an experimental
+# Slint feature; slint-build and the interpreter read this variable.
+[env]
+SLINT_ENABLE_EXPERIMENTAL_FEATURES = "component-container"

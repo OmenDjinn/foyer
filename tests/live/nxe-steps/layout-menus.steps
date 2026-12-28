@@ -1,0 +1,27 @@
+9000 go settings controllers-menus
+2500 Right
+800 Down
+1000 A
+1500 shot f-menus-list
+800 Up
+1000 A
+1500 shot f-menu-edit
+800 Down
+1000 A
+1500 shot f-menu-preview
+800 Right
+800 Right
+1000 shot f-menu-preview2
+800 B
+1000 B
+1200 Down
+800 Down
+800 Down
+800 Down
+800 Down
+800 Down
+800 Down
+800 Down
+800 Down
+1000 shot f-menu-edit2
+1500 quit

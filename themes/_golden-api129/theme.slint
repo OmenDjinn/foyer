@@ -1,0 +1,29 @@
+// Golden theme for the members theme API 1.29 added (`GuideRow.profile`, `GuideRow.checked` and `GuideMenu.tab-start`: the layout profile of a controller slot in the guide, and the tab the guide opens on).
+// Like _golden-api128 it is not a design: the part below the marker is generated and reads every member added after 1.28.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { GuideRow as T_GuideRow, GuideMenu as G_GuideMenu } from "@lco/api.slint";
+component GoldenMembers129 inherits Rectangle {
+    property <T_GuideRow> s-GuideRow;
+    property <string> f0: s-GuideRow.profile;
+    property <bool> f1: s-GuideRow.checked;
+    property <int> p2: G_GuideMenu.tab-start;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api129";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers129 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

@@ -1,0 +1,36 @@
+// Part "pages": what a page of a form tells and that cannot be chosen (Save backups: the last backup, what the folder holds, the cloud).
+// It stands in a panel of its own at the foot of the right column, so that the cursor goes over rows that do something.
+import { Lco, Forms } from "@lco/api.slint";
+import { Txt } from "text.slint";
+import { Look } from "look.slint";
+import { Well } from "facts-parts.slint";
+
+/// The panel, drawn from the theme API's `Forms.facts-title`, `facts` and `facts-foot` (1.14): a fact's kind "bad" draws the
+/// value red. Its height follows what it holds: give it a width and set `y` from the bottom.
+export component FormFactsPanel inherits Rectangle {
+    out property <bool> told: Forms.facts.length > 0 || Forms.facts-foot != "";
+    /// where the value of a fact begins
+    in property <length> at: 160 * Lco.px;
+    height: root.told ? box.preferred-height : 0px;
+    visible: root.told;
+    Well { width: 100%; height: 100%; }
+    box := VerticalLayout {
+        padding-left: 14 * Lco.px; padding-right: 14 * Lco.px; padding-top: 6 * Lco.px; padding-bottom: 9 * Lco.px;
+        Rectangle {
+            height: 27 * Lco.px;
+            Txt { x: 0px; baseline: 19 * Lco.px; cap: 11.8 * Lco.px; spacing: 0.06; color: Look.counter-in; cast: false; text: Forms.facts-title != "" ? Forms.facts-title : Lco.tr("Details"); width: Math.min(self.text-width, parent.width); }
+        }
+        for f in Forms.facts : Rectangle {
+            height: v.y + v.height + 7 * Lco.px;
+            Txt { x: 0px; baseline: 17 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.03; color: Look.counter-in; cast: false; text: f.label; width: Math.min(self.text-width, root.at - 24 * Lco.px); }
+            v := Txt {
+                x: root.at - 14 * Lco.px; baseline: 17 * Lco.px; cap: 14.2 * Lco.px; pitch: 22 * Lco.px; spacing: 0.03; wrap: word-wrap; cast: false;
+                color: f.kind == "bad" ? #ff8b7d : Look.head-value; text: f.value; width: parent.width - self.x;
+            }
+        }
+        if Forms.facts-foot != "" : Rectangle {
+            height: n.y + n.height + 2 * Lco.px;
+            n := Txt { x: 0px; baseline: 19 * Lco.px; cap: 12.2 * Lco.px; pitch: 20 * Lco.px; spacing: 0.03; wrap: word-wrap; cast: false; color: Look.counter-in; text: Forms.facts-foot; width: parent.width; }
+        }
+    }
+}

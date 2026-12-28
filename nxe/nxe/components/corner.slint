@@ -1,0 +1,194 @@
+// The looks of the profile block at the top right (theme.toml `corner`: Settings, Customization, Dashboard, "Profile corner"). They all
+// say the same, the name, a fact and the picture; the gamer card lists its facts at once instead of in turn. Home draws the chosen one
+// (profile-block.slint), the settings page the one under the cursor.
+// Places are the screen's own at 1280 x 720, `dx` moves them; what stands at the right ends at 1183, the middle of the block is y 96.
+import { Profile, Lco, Motion } from "@lco/api.slint";
+import { Figure } from "@lco/figure.slint";
+import { TextPlayer, TextNumber, TextCornerName, TextCornerLine, TextCornerValue } from "text.slint";
+import { Look } from "look.slint";
+
+/// the round sign of a fact, 26 x 26: light that lets what is behind it through
+export component FactSign inherits Image {
+    in property <string> key;
+    width: 26 * Lco.px;
+    height: 26 * Lco.px;
+    image-fit: fill;
+    colorize: #ffffffaa;
+    source: root.key == "games" ? @image-url("../assets/signs/fact-games.svg") : root.key == "installed" ? @image-url("../assets/signs/fact-installed.svg") : root.key == "playtime" ? @image-url("../assets/signs/fact-clock.svg")
+        : root.key == "week" ? @image-url("../assets/signs/fact-week.svg") : root.key == "last-played" ? @image-url("../assets/signs/fact-last.svg") : root.key == "favourites" ? @image-url("../assets/signs/fact-heart.svg") : @image-url("../assets/signs/fact-star.svg");
+}
+
+/// a fact as a number is set close, as the original's digits stand; words are not
+export component FactText inherits TextNumber { spacing: self.text.is-float() ? -0.05 : -0.01; }
+
+// ---- pieces
+/// the head of the user's avatar (a square picture that can be seen through) in a frame: `size` and `top` are parts of the frame's width.
+/// Without one, the first letter of the name
+component Head inherits Rectangle {
+    in property <float> size: 0.96;
+    in property <float> top: 0.068;
+    in property <color> letter: #2b3642;
+    if Profile.has-picture : Image {
+        width: root.width * root.size; height: self.width; image-fit: cover; source: Profile.picture;
+        // the head stands a little right of the middle of its picture
+        x: root.width / 2 - 0.533 * self.width; y: root.width * root.top;
+    }
+    if !Profile.has-picture : TextCornerName { cap: root.width * 0.36; x: (parent.width - self.width) / 2; baseline: (root.height + self.cap) / 2; color: root.letter; shadow: transparent; text: Profile.initial; }
+}
+/// a head on a light plate with round corners
+component Portrait inherits Rectangle {
+    in property <length> radius;
+    in property <float> size: 0.96;
+    in property <float> top: 0.068;
+    // (what cuts a picture round has to have its radius itself: one given from outside cuts nothing)
+    Rectangle {
+        clip: true; border-radius: root.radius; background: #8497a5;
+        // the light comes from above the middle
+        Rectangle { x: -0.2 * root.width; y: -0.4 * root.width; width: 1.4 * root.width; height: 1.4 * root.width; background: @radial-gradient(circle, #f4f8fb 0%, #c3cfd8 48%, #8497a5 87%); }
+        Head { width: 100%; height: 100%; size: root.size; top: root.top; }
+    }
+}
+/// dark glass with a light edge
+component Glass inherits Rectangle {
+    background: @linear-gradient(180deg, #262e38b8 0%, #0e1218c7 100%);
+    border-width: 1 * Lco.px; border-color: #ffffff29;
+    drop-shadow-blur: 12 * Lco.px; drop-shadow-offset-y: 4 * Lco.px; drop-shadow-color: #00000047;
+}
+/// the name with the fact under it, both ending at `right`; the name alone stands on the middle
+component Lines inherits Rectangle {
+    in property <length> right;
+    in property <length> middle;
+    in property <float> turn: 1;
+    property <bool> two: Profile.fact-line != "";
+    x: 0px; y: 0px; width: 1px; height: 1px;
+    TextCornerName { cap: 20.1 * Lco.px; x: root.right - self.width; baseline: root.middle + (root.two ? -1.2 : 10) * Lco.px; text: Profile.name; width: Math.min(self.text-width, 500 * Lco.px); }
+    if root.two : TextCornerLine { cap: 11.8 * Lco.px; opacity: root.turn; x: root.right - self.width; baseline: root.middle + 24.3 * Lco.px; text: Profile.fact-line; width: Math.min(self.text-width, 500 * Lco.px); }
+}
+
+// ---- the looks
+/// as the original dashboard had it: a number and its sign
+component Classic inherits Rectangle {
+    in property <length> dx;
+    in property <float> turn: 1;
+    TextPlayer { x: root.dx + 1111.9 * Lco.px - self.width; baseline: 87.8 * Lco.px; color: #ebf3e9; shadow: #00000050; text: Profile.name; width: Math.min(self.text-width, 500 * Lco.px); }
+    Rectangle {
+        visible: Profile.fact.text != "";
+        opacity: root.turn;
+        FactText { x: root.dx + 1082.4 * Lco.px - self.width; baseline: 120.9 * Lco.px; color: #ebf6ea; shadow: #00000050; text: Profile.fact.text; width: Math.min(self.text-width, 500 * Lco.px); }
+        FactSign { x: root.dx + 1100.7 * Lco.px - self.width / 2; y: 111.5 * Lco.px - self.height / 2; key: Profile.fact.key; }
+    }
+    Rectangle {
+        x: root.dx + 1119 * Lco.px; y: 64 * Lco.px; width: 64 * Lco.px; height: 64 * Lco.px;
+        background: #2b3642;
+        if Profile.has-picture : Image { width: 100%; height: 100%; image-fit: cover; source: Profile.picture; }
+        if !Profile.has-picture : TextPlayer { x: (parent.width - self.width) / 2; baseline: 42 * Lco.px; text: Profile.initial; cast: false; }
+        Rectangle { border-width: 1 * Lco.px; border-color: #00000080; }
+    }
+}
+/// a round picture in a white ring
+component Round inherits Rectangle {
+    in property <length> dx;
+    in property <float> turn: 1;
+    Lines { right: root.dx + 1098 * Lco.px; middle: 96 * Lco.px; turn: root.turn; }
+    Rectangle {
+        x: root.dx + 1108.5 * Lco.px; y: 57.5 * Lco.px; width: 77 * Lco.px; height: 77 * Lco.px; border-radius: self.width / 2; background: #f2f5f7;
+        drop-shadow-blur: 10 * Lco.px; drop-shadow-offset-y: 4 * Lco.px; drop-shadow-color: #00000059;
+        Portrait { x: 2.5 * Lco.px; y: 2.5 * Lco.px; width: 72 * Lco.px; height: 72 * Lco.px; radius: self.width / 2; }
+    }
+}
+/// everything in one pill of dark glass
+component Capsule inherits Rectangle {
+    in property <length> dx;
+    in property <float> turn: 1;
+    property <bool> two: Profile.fact-line != "";
+    property <length> right: root.dx + 1111 * Lco.px;
+    Glass {
+        width: 96 * Lco.px + Math.max(name.width, root.two ? line.width + 22 * Lco.px : 0px); height: 64 * Lco.px; x: root.dx + 1183 * Lco.px - self.width; y: 64 * Lco.px; border-radius: 32 * Lco.px;
+        // the next fact may be longer than the name: the pill grows while it comes in
+        animate width { duration: Motion.reduced ? 0ms : 250ms * Motion.scale; easing: ease-out; }
+    }
+    name := TextCornerName { cap: 15.9 * Lco.px; x: root.right - self.width; baseline: (root.two ? 93.6 : 104) * Lco.px; text: Profile.name; width: Math.min(self.text-width, 400 * Lco.px); }
+    line := TextCornerLine { visible: root.two; cap: 10.4 * Lco.px; opacity: root.turn; x: root.right - self.width; baseline: 116.1 * Lco.px; text: Profile.fact-line; width: Math.min(self.text-width, 380 * Lco.px); }
+    if root.two : FactSign { width: 16 * Lco.px; height: 16 * Lco.px; opacity: root.turn; x: line.x - 22 * Lco.px; y: 102.9 * Lco.px; key: Profile.fact.key; }
+    Portrait { x: root.dx + 1124 * Lco.px; y: 69 * Lco.px; width: 54 * Lco.px; height: 54 * Lco.px; radius: self.width / 2; }
+}
+/// a green tile, and the head rises out of it
+component Tile inherits Rectangle {
+    in property <length> dx;
+    in property <float> turn: 1;
+    Lines { right: root.dx + 1096 * Lco.px; middle: 102 * Lco.px; turn: root.turn; }
+    Rectangle {
+        x: root.dx + 1109 * Lco.px; y: 65 * Lco.px; width: 74 * Lco.px; height: 74 * Lco.px; border-radius: 8 * Lco.px;
+        border-width: 1 * Lco.px; border-color: #ffffff66;
+        background: @linear-gradient(180deg, #dcea78 0%, #b4d52e 30%, #8fc60f 58%, #5a9a08 100%);
+        drop-shadow-blur: 11 * Lco.px; drop-shadow-offset-y: 5 * Lco.px; drop-shadow-color: #00000059;
+    }
+    // open at the top, the tile's round corners below
+    Rectangle {
+        x: root.dx + 1109 * Lco.px; y: 39 * Lco.px; width: 74 * Lco.px; height: 100 * Lco.px; clip: true;
+        border-bottom-left-radius: 8 * Lco.px; border-bottom-right-radius: 8 * Lco.px;
+        if Profile.has-picture : Head { y: 4.5 * Lco.px; width: 74 * Lco.px; height: 100 * Lco.px; size: 1.305; top: 0; }
+        if !Profile.has-picture : Head { y: 26 * Lco.px; width: 74 * Lco.px; height: 74 * Lco.px; letter: #ffffff; }
+    }
+}
+/// a small card: the name on green, the picture and three facts under it
+component Card inherits Rectangle {
+    in property <length> dx;
+    property <length> left: root.dx + 953 * Lco.px;
+    Glass { x: root.left; y: 48 * Lco.px; width: 230 * Lco.px; height: 122 * Lco.px; border-radius: 7 * Lco.px; }
+    Rectangle {
+        x: root.left; y: 48 * Lco.px; width: 230 * Lco.px; height: 32 * Lco.px; border-top-left-radius: 7 * Lco.px; border-top-right-radius: 7 * Lco.px;
+        background: @linear-gradient(180deg, #a5cf1c 0%, #78b010 50%, #659c0a 51%, #6fa60e 100%);
+        TextCornerName { cap: 13.1 * Lco.px; x: 11 * Lco.px; baseline: 22.8 * Lco.px; text: Profile.name; width: Math.min(self.text-width, 208 * Lco.px); }
+    }
+    Portrait { x: root.left + 11 * Lco.px; y: 92 * Lco.px; width: 66 * Lco.px; height: 66 * Lco.px; radius: 5 * Lco.px; size: 0.976; top: 0.038; }
+    for f[i] in Profile.card : Rectangle {
+        // the lines stand around the middle of the picture, however many there are
+        x: root.left + 89 * Lco.px; y: (116 + (i - (Profile.card.length - 1) / 2) * 26) * Lco.px; width: 130 * Lco.px; height: 18 * Lco.px;
+        FactSign { x: 0px; y: 0px; width: 18 * Lco.px; height: 18 * Lco.px; key: f.key; }
+        value := TextCornerValue { cap: 10.4 * Lco.px; x: 25 * Lco.px; baseline: 14.2 * Lco.px; text: f.text; width: Math.min(self.text-width, 105 * Lco.px); }
+        TextCornerLine { cap: 10.4 * Lco.px; opacity: 0.84; shadow: transparent; x: value.x + value.width + 5 * Lco.px; baseline: 14.2 * Lco.px; text: f.secondary; width: Math.min(self.text-width, Math.max(0px, parent.width - self.x)); }
+    }
+}
+/// one line on a dark band that comes in from the edge of the screen
+component Ribbon inherits Rectangle {
+    in property <length> dx;
+    in property <float> turn: 1;
+    property <bool> two: Profile.fact-line != "";
+    Rectangle {
+        // it fades out left of the longest name too
+        width: Math.max(430 * Lco.px, root.dx + 1280 * Lco.px - (root.two ? line.x : name.x) + 150 * Lco.px); height: 48 * Lco.px; x: root.dx + 1280 * Lco.px - self.width; y: 72 * Lco.px;
+        background: @linear-gradient(270deg, #080c12b8 0%, #080c1299 55%, #080c1200 100%);
+    }
+    name := TextCornerName { cap: 15.2 * Lco.px; x: root.dx + 1133 * Lco.px - self.width; baseline: 103.6 * Lco.px; text: Profile.name; width: Math.min(self.text-width, 400 * Lco.px); }
+    if root.two : Rectangle { x: name.x - 13 * Lco.px; y: 86 * Lco.px; width: 1 * Lco.px; height: 20 * Lco.px; background: #ffffff66; }
+    line := TextCornerLine { visible: root.two; cap: 11.8 * Lco.px; opacity: root.turn; x: name.x - 25 * Lco.px - self.width; baseline: 101.9 * Lco.px; text: Profile.fact-line; width: Math.min(self.text-width, 300 * Lco.px); }
+    Portrait { x: root.dx + 1145 * Lco.px; y: 77 * Lco.px; width: 38 * Lco.px; height: 38 * Lco.px; radius: self.width / 2; }
+}
+/// the whole figure stands beside the name (it moves like every figure)
+component Standing inherits Rectangle {
+    in property <length> dx;
+    in property <float> turn: 1;
+    in property <string> place;
+    Lines { right: root.dx + 1104 * Lco.px; middle: 101.5 * Lco.px; turn: root.turn; }
+    Figure { place: root.place; center-x: root.dx + 1150.7 * Lco.px; feet-y: 189.6 * Lco.px; body: 150 * Lco.px; outline: #1c2329; }
+}
+
+export component Corner inherits Rectangle {
+    /// "classic" | "round" | "capsule" | "tile" | "card" | "ribbon" | "standing"; a word that is not one of them is the first
+    in property <string> look: "classic";
+    in property <length> dx;
+    /// how much of the fact can be seen while it turns
+    in property <float> turn: 1;
+    /// the figure's own name, where there may be two of these
+    in property <string> place: "corner";
+    // with the avatars off nobody can stand there
+    property <string> now: root.look == "standing" && !Look.figures ? "round" : root.look;
+    if root.now == "round" : Round { dx: root.dx; turn: root.turn; }
+    if root.now == "capsule" : Capsule { dx: root.dx; turn: root.turn; }
+    if root.now == "tile" : Tile { dx: root.dx; turn: root.turn; }
+    if root.now == "card" : Card { dx: root.dx; }
+    if root.now == "ribbon" : Ribbon { dx: root.dx; turn: root.turn; }
+    if root.now == "standing" : Standing { dx: root.dx; turn: root.turn; place: root.place; }
+    if root.now != "round" && root.now != "capsule" && root.now != "tile" && root.now != "card" && root.now != "ribbon" && root.now != "standing" : Classic { dx: root.dx; turn: root.turn; }
+}

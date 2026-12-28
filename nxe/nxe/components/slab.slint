@@ -1,0 +1,120 @@
+// Part "primitives": the flat panel of overlays (memo 3.6): its sides curve in by 2 to 3 px in the middle, top and bottom bulge out by about
+// 1 px. Along the top and the bottom lies a light rim, a lens: nothing at the corners, 6 px in the middle, lighter outside; the sides have
+// none (measured on dialog, keyboard and tall page). The same outline with the fill of a slate is the dashboard's panel.
+import { Lco } from "@lco/api.slint";
+import { TextDialog } from "text.slint";
+import { Look } from "look.slint";
+
+/// one outline of the slab, `inset` inside the outermost one; `dip`: how far the middle of the top and the bottom lies inside the line
+/// between the corners (negative = it bulges out)
+component Outline inherits Path {
+    in property <length> inset;
+    in property <length> side: 2.3 * Lco.px;
+    in property <length> dip;
+    in property <length> r: 5 * Lco.px;
+    in property <length> w;
+    in property <length> h;
+    // the element is larger than the outline by mx and my: a kept picture ends at the boxes of its elements, and the top and bottom bulge out of the slab's
+    in property <length> mx;
+    in property <length> my;
+    // the part of that box which is made, in the slab's coordinates: all of it, or a strip of it (the picture of the path is the same, only the box is smaller)
+    in property <length> cx: -root.mx;
+    in property <length> cy: -root.my;
+    in property <length> cw: root.w + 2 * root.mx;
+    in property <length> ch: root.h + 2 * root.my;
+    property <float> l: root.inset / 1px;
+    property <float> t: root.inset / 1px;
+    property <float> rr: (root.w - root.inset) / 1px;
+    property <float> b: (root.h - root.inset) / 1px;
+    property <float> c: Math.max(0.5, (root.r - root.inset * 0.7) / 1px);
+    viewbox-x: root.cx / 1px;
+    viewbox-y: root.cy / 1px;
+    viewbox-width: root.width / 1px;
+    viewbox-height: root.height / 1px;
+    x: root.cx;
+    y: root.cy;
+    width: root.cw;
+    height: root.ch;
+    MoveTo { x: root.l + root.c; y: root.t; }
+    QuadraticTo { x: root.rr - root.c; y: root.t; control-x: (root.l + root.rr) / 2; control-y: root.t + 2 * root.dip / 1px; }
+    QuadraticTo { x: root.rr; y: root.t + root.c; control-x: root.rr; control-y: root.t; }
+    QuadraticTo { x: root.rr; y: root.b - root.c; control-x: root.rr - 2 * root.side / 1px; control-y: (root.t + root.b) / 2; }
+    QuadraticTo { x: root.rr - root.c; y: root.b; control-x: root.rr; control-y: root.b; }
+    QuadraticTo { x: root.l + root.c; y: root.b; control-x: (root.l + root.rr) / 2; control-y: root.b - 2 * root.dip / 1px; }
+    QuadraticTo { x: root.l; y: root.b - root.c; control-x: root.l; control-y: root.b; }
+    QuadraticTo { x: root.l; y: root.t + root.c; control-x: root.l + 2 * root.side / 1px; control-y: (root.t + root.b) / 2; }
+    QuadraticTo { x: root.l + root.c; y: root.t; control-x: root.l; control-y: root.t; }
+    Close { }
+}
+
+/// A slab lies at x, y, width, height = its outermost corners. What you put into it lies in its own coordinates.
+export component Slab inherits Rectangle {
+    in property <color> fill: #34414f;
+    in property <color> edge-top: #525967;
+    in property <color> edge-bottom: #4e5b64;
+    /// the rim's thickness in the middle
+    in property <length> rim: 5.8 * Lco.px;
+    /// how far the sides curve in and the top and bottom bulge out, at the middle
+    in property <length> side: 2.3 * Lco.px;
+    in property <length> cap: 0.7 * Lco.px;
+    // a kept picture is drawn at whole pixels: it begins at a multiple of 2 px, so that nothing is moved by that at 720, 1080, 1440 and 2160
+    property <length> mx: root.x - 2 * Math.floor(root.x / Lco.px / 2 - 1) * Lco.px;
+    property <length> my: root.y - 2 * Math.floor(root.y / Lco.px / 2 - 1) * Lco.px;
+    property <length> corner: 5 * Lco.px;
+    // the four outlines over the first one: how far the middle of their top and bottom lies inside, and how much of the fill they have
+    pure function layer-dip(k: int) -> length { return -root.cap + root.rim * (k == 0 ? 0.38 : k == 1 ? 0.72 : k == 2 ? 0.86 : 1); }
+    pure function layer-alpha(k: int) -> float { return k == 0 ? 0.28 : k == 1 ? 0.34 : k == 2 ? 0.55 : 1; }
+    // Over a game (the software renderer) every path is made over the whole of its box on every frame, and the box of each of the five outlines is the whole
+    // panel, but they differ only near the edge: farther in, the last one, opaque, is all there is. So there the panel is a rectangle of its fill, and the
+    // outlines are made in four strips along the edges (they do not overlap), each with the same picture as before: only the boxes are smaller. The console
+    // (a renderer that keeps the picture) makes the whole outlines as it did.
+    // How far the outlines reach out of the slab's own box: the top and bottom bulge out by `cap`, and an edge is a pixel soft.
+    property <length> bleed-x: 2px;
+    property <length> bleed-y: (Math.ceil(root.cap / 1px) + 2) * 1px;
+    // How deep the strips go: as far as the last outline is not whole (at the sides it curves in by `side`, at the top and bottom by its rim, and the corner
+    // is round) and 3 px more.
+    property <length> strip-x: (Math.ceil((0.3 * Lco.px + root.side) / 1px) + 3) * 1px;
+    property <length> strip-y: (Math.ceil(Math.max(root.corner, 0.3 * Lco.px + root.rim - root.cap) / 1px) + 3) * 1px;
+    property <[{ x: length, y: length, w: length, h: length }]> strips: !Lco.overlay ? [] : [
+        { x: -root.bleed-x, y: -root.bleed-y, w: root.width + 2 * root.bleed-x, h: root.bleed-y + root.strip-y },
+        { x: -root.bleed-x, y: root.height - root.strip-y, w: root.width + 2 * root.bleed-x, h: root.strip-y + root.bleed-y },
+        { x: -root.bleed-x, y: root.strip-y, w: root.bleed-x + root.strip-x, h: root.height - 2 * root.strip-y },
+        { x: root.width - root.strip-x, y: root.strip-y, w: root.strip-x + root.bleed-x, h: root.height - 2 * root.strip-y },
+    ];
+    Rectangle {
+        cache-rendering-hint: true;
+        if Lco.overlay : Rectangle { x: root.strip-x; y: root.strip-y; width: root.width - 2 * root.strip-x; height: root.height - 2 * root.strip-y; background: root.fill.with-alpha(1); }
+        // the first outline: its gradient goes over the whole box, so a strip has the part of it that lies there
+        for p in root.strips : Outline {
+            w: root.width; h: root.height; r: root.corner; side: root.side; dip: -root.cap;
+            cx: p.x; cy: p.y; cw: p.w; ch: p.h;
+            fill: @linear-gradient(180deg, root.edge-bottom.mix(root.edge-top, (p.y + root.my) / (root.height + 2 * root.my)) 0%,
+                root.edge-bottom.mix(root.edge-top, (p.y + p.h + root.my) / (root.height + 2 * root.my)) 100%);
+        }
+        // the four layers, one after the other, each in its four strips
+        for n in root.strips.length * 4 : Outline {
+            property <int> k: Math.floor(n / 4);
+            property <int> s: n - 4 * k;
+            w: root.width; h: root.height; r: root.corner; inset: 0.3 * Lco.px; side: root.side;
+            dip: root.layer-dip(self.k);
+            cx: root.strips[self.s].x; cy: root.strips[self.s].y; cw: root.strips[self.s].w; ch: root.strips[self.s].h;
+            fill: root.fill.with-alpha(root.layer-alpha(self.k));
+        }
+        if !Lco.overlay : Outline { w: root.width; h: root.height; mx: root.mx; my: root.my; r: root.corner; side: root.side; dip: -root.cap; fill: @linear-gradient(180deg, root.edge-top, root.edge-bottom); }
+        for k in Lco.overlay ? 0 : 4 : Outline {
+            w: root.width; h: root.height; mx: root.mx; my: root.my; r: root.corner; inset: 0.3 * Lco.px; side: root.side;
+            dip: root.layer-dip(k);
+            fill: root.fill.with-alpha(root.layer-alpha(k));
+        }
+    }
+    @children
+}
+
+/// The words of a slab, as large as the slab at rest: `title` stands above it (baseline 14.6 px over the top), `body` inside. Text in overlays
+/// has no shadow.
+export component SlabTexts inherits Rectangle {
+    in property <string> title;
+    in property <string> body;
+    if root.title != "" : TextDialog { x: 39.6 * Lco.px; baseline: -14.6 * Lco.px; spacing: 0.059; text: root.title; color: Look.over-title; width: Math.min(self.text-width, root.width - 60 * Lco.px); }
+    if root.body != "" : TextDialog { x: 43.3 * Lco.px; baseline: 44 * Lco.px; pitch: 30 * Lco.px; wrap: word-wrap; width: root.width - 78 * Lco.px; text: root.body; }
+}

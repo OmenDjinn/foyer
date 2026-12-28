@@ -1,0 +1,67 @@
+// Golden theme for the members theme API 1.30 added (the struct `DownloadItem` and the global `Downloads`: the console's download queue).
+// Like _golden-api127 it is not a design: the part below the marker is generated and reads every member added after 1.27
+// (1.28 and 1.29 are another tree's and add nothing here).
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { DownloadItem as T_DownloadItem, Blanks as G_Blanks, Downloads as G_Downloads } from "@lco/api.slint";
+component GoldenMembers130 inherits Rectangle {
+    property <T_DownloadItem> s-DownloadItem;
+    property <string> f0: s-DownloadItem.id;
+    property <string> f1: s-DownloadItem.state;
+    property <string> f2: s-DownloadItem.name;
+    property <string> f3: s-DownloadItem.detail;
+    property <float> f4: s-DownloadItem.progress;
+    property <string> f5: s-DownloadItem.percent-text;
+    property <string> f6: s-DownloadItem.size-text;
+    property <string> f7: s-DownloadItem.speed-text;
+    property <string> f8: s-DownloadItem.left-text;
+    property <string> f9: s-DownloadItem.side-text;
+    property <string> f10: s-DownloadItem.error;
+    property <string> f11: s-DownloadItem.number-text;
+    property <image> f12: s-DownloadItem.art;
+    property <bool> f13: s-DownloadItem.has-art;
+    property <string> f14: s-DownloadItem.initial;
+    property <bool> f15: s-DownloadItem.tile-generated;
+    property <T_DownloadItem> p16: G_Blanks.download-item;
+    property <bool> p17: G_Downloads.available;
+    property <string> p18: G_Downloads.state;
+    property <string> p19: G_Downloads.state-text;
+    property <string> p20: G_Downloads.engine-line;
+    property <[T_DownloadItem]> p21: G_Downloads.items;
+    property <int> p22: G_Downloads.cursor;
+    property <string> p23: G_Downloads.position-text;
+    property <string> p24: G_Downloads.empty-text;
+    property <string> p25: G_Downloads.summary-line;
+    property <float> p26: G_Downloads.total-progress;
+    property <string> p27: G_Downloads.act-text;
+    property <string> p28: G_Downloads.pause-text;
+    property <string> p29: G_Downloads.remove-text;
+    property <bool> p30: G_Downloads.paused-all;
+    property <string> p31: G_Downloads.all-text;
+    property <int> p32: G_Downloads.simultaneous;
+    property <string> p33: G_Downloads.simultaneous-text;
+    property <int> p34: G_Downloads.speed-limit;
+    property <string> p35: G_Downloads.speed-limit-text;
+    property <string> p36: G_Downloads.folder-text;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Downloads.refresh();
+        G_Downloads.select(0);
+        G_Downloads.act("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api130";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers130 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

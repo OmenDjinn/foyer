@@ -1,0 +1,19 @@
+// Widget library, part 6 (theme API 1.2, phase 4): the organizing screens. This file only gathers
+// the six parts: widgets-organize-marks (row control, tab strip, runner mark, badge slot),
+// -lists (the Categories and organizer lists, the choice index), -rules (the rule editor),
+// -props (the Properties form), -filter (the filter panel) and -grouped (a grouped library view).
+//
+// The rules of widgets-core.slint hold: style in as `st`, data in as API structs, intent out as
+// callbacks; no widget reads or writes a contract global. A screen wires the callbacks to the API
+// (`Manage.edit`, `Rules.pick-field`, ...) and copies `zone` into `Nav.zone` (the one channel for
+// the hint bar, spec 7.1). Every list scrolls and keeps the focused row in view (spec 6, "every
+// list that can pass about 10 rows"), takes the pointer (a click acts like A, a right-click like
+// Menu where Menu opens a menu, spec 6 and D43), and gives each row the accessible label tests
+// read: "Row: <id>", "Tab: <name>", "Runner: <id>" (spec 7.3).
+
+export { RowControl, TabStrip, RunnerMark, BadgeSlot } from "widgets-organize-marks.slint";
+export { ManageList, CollectionList, ChoiceIndex } from "widgets-organize-lists.slint";
+export { RuleList } from "widgets-organize-rules.slint";
+export { PropsList } from "widgets-organize-props.slint";
+export { FilterPanes } from "widgets-organize-filter.slint";
+export { GroupedRows } from "widgets-organize-grouped.slint";

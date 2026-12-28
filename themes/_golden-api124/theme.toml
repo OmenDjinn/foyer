@@ -1,0 +1,11 @@
+id = "golden-api124"
+name = "Golden (API 1.24)"
+version = "1.0.0"
+api = "1.24"
+entry = "theme.slint"
+summary = "Reads every member theme API 1.24 added (none: it adds words to Avatar.react); a contract check, not a design."
+authors = ["Lutris Console"]
+license = "GPL-3.0-only"
+
+[screens]
+implemented = []

@@ -1,0 +1,184 @@
+// The search: a field over the column and the games it finds as a wall of squares. While the keyboard hangs under the field, the wall gives
+// way to one line of small squares under the keyboard, so that what is being found stays in sight.
+import { Game, Lco, Library, Nav, Search, TextEntry } from "@lco/api.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Look } from "../components/look.slint";
+import { Here } from "../components/state.slint";
+import { Lines, T } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Touch } from "../components/parts.slint";
+import { Cells } from "../components/cells.slint";
+import { GameCell } from "../components/games.slint";
+
+// where the cursor stood: the page is built anew when the player comes back to it
+global Found {
+    in-out property <int> at;
+    in-out property <string> words;
+}
+
+export component Screen inherits Sheet {
+    route: "search";
+    title: "";
+    zone: root.on-field ? (root.count > 0 ? "field" : "empty") : "grid";
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+
+    property <[Game]> games: Search.results;
+    // spaces alone ask for nothing (the host's words still count it as a question)
+    property <bool> blank: Search.query == "" || Search.query == " " || Search.query == "  " || Search.query == "   " || Search.query == "    " || Search.query == "     ";
+    property <int> count: root.blank ? 0 : root.games.length;
+    property <bool> typing: Nav.layer == "osk" || Nav.layer == "text-entry";
+    property <bool> up-there: false;
+    property <bool> on-field: root.up-there || root.count == 0;
+
+    function took() { if (root.count > 0) { Found.at = cells.current; Found.words = Search.query; Library.select-key(root.games[cells.current].key); } }
+    property <string> query: Search.query;
+    changed query => { cells.jump(0); root.up-there = false; root.took(); }
+    // back from a game: the cursor stands on it again
+    // (the host's focus may come before init, so both put the cursor back)
+    function return-to-place() { cells.jump(Nav.action == "pop" && Found.words == Search.query ? Found.at : 0); }
+    init => { root.return-to-place(); }
+    function bump() { if (!root.repeating) { Lco.sound("bump"); } }
+    function type() { Search.begin(""); }
+    function open() { if (root.on-field) { root.type(); } else { Nav.go("game", root.games[cells.current].key); } }
+    function menu() {
+        if (root.on-field) { root.bump(); return; }
+        let x = (cells.left-of(cells.current) - Look.ox) / Look.u;
+        Here.ask(x, x + 296, 228 + cells.top-of(cells.current) / Look.u);
+        Nav.open-layer("context-menu", root.games[cells.current].key);
+    }
+
+    focused => { if (Nav.action == "pop") { root.return-to-place(); } root.took(); }
+    up => {
+        if (root.on-field) { root.bump(); }
+        else if (!cells.step(0, -1)) { if (!root.repeating) { root.up-there = true; Lco.sound("move"); } }
+    }
+    down => {
+        if (root.on-field) { if (root.count > 0) { root.up-there = false; root.took(); Lco.sound("move"); } else { root.bump(); } }
+        else if (!cells.step(0, 1)) { root.bump(); }
+    }
+    left => { if (root.on-field || !cells.step(-1, 0)) { root.bump(); } }
+    right => { if (root.on-field || !cells.step(1, 0)) { root.bump(); } }
+    // on the field there is nothing above: LB stays there
+    shoulder(d) => { if (root.count > 0 && !(root.on-field && d < 0)) { root.up-there = false; cells.page(d); } else { root.bump(); } }
+    trigger(d) => {
+        if (root.count > 0) {
+            let to = d < 0 ? 0 : root.count - 1;
+            if (!root.on-field && to == cells.current) { root.bump(); }
+            else { root.up-there = false; cells.jump(to); root.took(); Lco.sound("move"); }
+        }
+        else { root.bump(); }
+    }
+    wheel(d) => { if (d > 0) { root.down(); } else { root.up(); } }
+    activate => { root.open(); }
+    tertiary => { root.type(); }
+    options => { root.menu(); }
+    back => { Search.cancel(); }
+
+    // ---- the field
+    field := Rectangle {
+        x: Look.ox + 172 * Look.u;
+        y: Look.oy + 120 * Look.u;
+        width: 1576 * Look.u;
+        height: 84 * Look.u;
+        border-radius: 16 * Look.u;
+        background: Look.glass;
+        accessible-role: button;
+        accessible-label: Lco.tr("Search");
+        accessible-action-default => { root.type(); }
+        property <bool> caret: root.typing && TextEntry.owner == "search";
+        Icon { x: 28 * Look.u; y: (parent.height - self.height) / 2; name: "search"; size: 36; ink: Look.ink-2; }
+        Rectangle {
+            x: 88 * Look.u;
+            width: 1180 * Look.u;
+            height: parent.height;
+            clip: true;
+            measure := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 36; text: TextEntry.before-cursor + "|"; }
+            bar := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; size: 36; text: "|"; }
+            property <length> at: !field.caret || TextEntry.before-cursor == "" || Search.query == "" ? 0px : Math.max(0px, measure.preferred-width - bar.preferred-width);
+            property <length> gone: field.caret ? Math.max(0px, self.at - self.width + 8 * Look.u) : 0px;
+            if Search.query == "" : T { x: (field.caret ? 8 : 0) * Look.u; width: parent.width - self.x; height: parent.height; size: 36; color: Look.ink-4; text: Lco.tr("Search"); }
+            if Search.query != "" : T {
+                x: -parent.gone;
+                width: field.caret ? self.preferred-width : parent.width;
+                height: parent.height;
+                size: 36;
+                text: Search.query;
+            }
+            if field.caret : Rectangle { x: parent.at - parent.gone; y: (parent.height - self.height) / 2; width: Math.max(1px, 2 * Look.u); height: 40 * Look.u; background: Look.accent; }
+        }
+        // how many, as a quiet line
+        T { x: parent.width - 292 * Look.u; width: 260 * Look.u; height: parent.height; size: 26; color: Look.ink-3; horizontal-alignment: right; text: root.blank ? "" : Search.count-text; }
+        Ring { on: root.on-field && !root.typing && root.on-top; corner: 16; }
+        Touch {
+            came => { root.up-there = true; }
+            clicked => { root.up-there = true; root.type(); }
+        }
+    }
+
+    // ---- the wall: every square with its name under it
+    cells := Cells {
+        visible: !root.typing;
+        y: Look.oy + 228 * Look.u;
+        width: root.width;
+        height: root.height - self.y;
+        count: root.count;
+        cell-h: 386;
+        gap-y: 16;
+        quiet: root.repeating;
+        foot: 90;
+        page-lines: 2;
+        moved => { root.took(); }
+        for k in cells.slots : GameCell {
+            property <int> i: cells.base + k;
+            x: cells.left-of(self.i);
+            y: cells.top-of(self.i);
+            width: 296 * Look.u;
+            height: 386 * Look.u;
+            visible: self.i < root.count;
+            below: true;
+            game: root.games[self.i];
+            on: !root.on-field && self.i == cells.current;
+            came => { if (cells.current != self.i || root.up-there) { root.up-there = false; cells.current = self.i; root.took(); } }
+            pressed => { root.up-there = false; cells.current = self.i; root.took(); root.open(); }
+            options => { root.up-there = false; cells.current = self.i; root.took(); root.menu(); }
+        }
+    }
+    // while the keyboard is up: the first six, as they come
+    if root.typing : Rectangle {
+        for k in Math.min(6, root.count) : GameCell {
+            x: Look.ox + (172 + 269.6 * k) * Look.u;
+            y: Look.oy + 704 * Look.u;
+            width: 228 * Look.u;
+            height: 320 * Look.u;
+            below: true;
+            game: root.games[k];
+        }
+        if root.count == 0 : Lines {
+            x: Look.ox + 172 * Look.u;
+            y: Look.oy + 760 * Look.u;
+            width: 1576 * Look.u;
+            height: 62 * Look.u;
+            horizontal-alignment: center;
+            size: 36;
+            text: root.blank ? Lco.tr("Search your games by name.") : Search.empty-text;
+        }
+        if root.count == 0 : Lines {
+            x: Look.ox + 172 * Look.u;
+            y: Look.oy + 824 * Look.u;
+            width: 1576 * Look.u;
+            height: 80 * Look.u;
+            horizontal-alignment: center;
+            size: 26;
+            color: Look.ink-2;
+            text: root.blank ? Lco.tr("A part of the name is enough.") : Lco.tr("Try a shorter part of the name, or another word.");
+        }
+    }
+    // nothing found, or nothing asked yet
+    nothing: !root.typing && root.count == 0 ? (root.blank ? Lco.tr("Search your games by name.") : Search.empty-text) : "";
+    nothing-line: root.blank ? Lco.tr("A part of the name is enough.") : Lco.tr("Try a shorter part of the name, or another word.");
+    nothing-sign: "search";
+    foot-shade: !root.typing;
+}

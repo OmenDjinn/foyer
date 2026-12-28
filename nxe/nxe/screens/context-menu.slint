@@ -1,0 +1,40 @@
+// The menu of a game, a category, a preset ...: a message box with its name in the title line and its rows at the bottom. "More options" of a
+// game's menu (1.39, `GuideMenu.menu-id`) opens as a small menu at its row; B closes that one first (the host sees to it).
+import { Actions, ActionItem, GuideMenu, Lco, Library, Nav } from "@lco/api.slint";
+import { MenuLayer } from "../components/overlay.slint";
+import { SmallMenu } from "../guide/small-menu.slint";
+
+export component Screen inherits MenuLayer {
+    layer: "context-menu";
+    title: Actions.menu-title;
+    body: Actions.menu-subtitle;
+    items: Actions.menu;
+    small-id: root.on-top ? GuideMenu.menu-id : "";
+    small-part: more.part;
+    small-step(d) => { more.step(d); }
+    small-take => { root.pick(more.at); }
+    invoked(id) => {
+        Actions.invoke-menu(id);
+    }
+    // the row of the small menu that opened a menu of its own (Save backups ...): B there comes back to it
+    property <int> from: 0;
+    property <string> top-layer: Nav.layer;
+    changed top-layer => { if (root.top-layer != "context-menu" && root.top-layer != "submenu") { root.from = 0; } }
+    changed small-id => { if (root.small-id != "") { more.start(root.from); root.from = 0; } }
+    function pick(i: int) {
+        if (i >= GuideMenu.menu-items.length || !GuideMenu.menu-items[i].enabled) { return; }
+        root.from = i;
+        root.choose();
+        Actions.invoke-menu(GuideMenu.menu-items[i].id);
+    }
+    more := SmallMenu {
+        x: 0px; y: 0px;
+        open: root.small-shown;
+        items: GuideMenu.menu-items;
+        row-y: root.small-y;
+        right: 878.7 * Lco.px; floor: 606 * Lco.px; ceiling: 102 * Lco.px;
+        moved => { Lco.sound("list-click"); }
+        chosen(i) => { root.pick(i); }
+        pressed-outside => { GuideMenu.menu-close(); }
+    }
+}

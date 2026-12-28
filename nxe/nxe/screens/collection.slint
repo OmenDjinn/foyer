@@ -1,0 +1,154 @@
+// Part "pages": a list of games with the detail of the chosen one (memo 1.2, 3.5 "List with detail", W 194, W 258): the sort orders as words inside the
+// panel's top, two-line rows, the groups' names as rows that cannot be chosen, the cover and the facts at the right, counter, what an empty list says.
+// Shared with the hidden games and the search: GamesPage, GameColumn, InnerTabs, Choice1 (the one choice of an empty page).
+import { Library, LibraryRow, Game, Nav, Lco, Actions, Input } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { BigPanel } from "../components/big.slint";
+import { RowList, ListRow } from "../components/list.slint";
+import { PageHeader, TextTitle, TextHead, TextBody, TextPage } from "../components/text.slint";
+import { Doors } from "../components/doors.slint";
+import { Look } from "../components/look.slint";
+import { PageName, Working, GameFacts } from "library.slint";
+
+/// Words inside the top of the big panel, the chosen one white; with more than fit they go on by one word.
+export component InnerTabs inherits Rectangle {
+    in property <int> count;
+    pure callback label(int) -> string;
+    in property <int> current;
+    in property <length> room: 545 * Lco.px;
+    callback picked(int);
+    property <int> first: Math.max(0, Math.min(root.current - 1, root.count - 3));
+    x: 219 * Lco.px; y: 118 * Lco.px; width: root.room; height: 44 * Lco.px;
+    HorizontalLayout {
+        alignment: start; spacing: 52 * Lco.px;
+        for k in Math.min(5, root.count - root.first) : it := Rectangle {
+            property <bool> on: root.first + k == root.current;
+            width: t.width; opacity: it.x + it.width > root.room ? 0 : 1;
+            t := TextTitle {
+                cap: 18.6 * Lco.px; baseline: 31.5 * Lco.px; text: root.label(root.first + k); width: Math.min(self.text-width, root.room);
+                cast: false; color: it.on ? white : #1f2835; shadow: it.on ? #0000004d : transparent;
+            }
+            TouchArea { clicked => { root.picked(root.first + k); } }
+        }
+    }
+}
+
+/// The right column of a list of games. It changes by a cut in the frame of the key: all of it comes from the row itself but the description.
+export component GameColumn inherits Rectangle {
+    in property <Game> game;
+    /// what it says in place of a game (the name of a closed group)
+    in property <string> title;
+    in property <string> text;
+    property <string> about: Library.selected.game.key == root.game.key ? Library.selected.about : "";
+    property <bool> has-text: !root.game.has-cover && root.about != "";
+    /// what starts it, and its size when that is known ("Wine, 12.4 GB")
+    property <string> side: Library.selected.game.key == root.game.key ? Library.selected.side-lines : root.game.side-lines;
+    x: 787 * Lco.px; y: 0px; width: 285 * Lco.px; height: 590 * Lco.px; clip: true;
+    TextHead { x: 1 * Lco.px; baseline: 158.3 * Lco.px; cap: 16.3 * Lco.px; spacing: 0.045; color: Look.body; shadow: #00000059; text: root.title != "" ? root.title : root.has-text ? Library.selected.about-label : root.game.has-cover ? "" : root.game.name; width: Math.min(self.text-width, 280 * Lco.px); }
+    if root.text != "" : TextBody { x: 1.7 * Lco.px; baseline: 200.6 * Lco.px; shadow: #00000059; text: root.text; width: 265 * Lco.px; }
+    if root.game.has-cover : Image { x: 2 * Lco.px; y: 168 * Lco.px; width: 221 * Lco.px; height: 301 * Lco.px; image-fit: contain; horizontal-alignment: left; source: root.game.cover; }
+    if root.has-text : TextBody { x: 1.7 * Lco.px; baseline: 200.6 * Lco.px; shadow: #00000059; text: root.about; width: 265 * Lco.px; height: 270 * Lco.px; }
+    if root.game.key != "" : TextBody { x: 1.7 * Lco.px; baseline: 500 * Lco.px; cap: 15 * Lco.px; shadow: #00000059; wrap: no-wrap; width: 283 * Lco.px; text: root.side; visible: !root.has-text || root.game.runner-label != ""; }
+}
+
+/// What an empty page says, and its one choice at the bottom, if the app has one (the form of the message page, D 678).
+export component Choice1 inherits Rectangle {
+    in property <string> text;
+    in property <string> choice;
+    in property <float> bar-strength: 1;
+    callback chosen();
+    width: 1280 * Lco.px; height: 720 * Lco.px;
+    TextPage { text: root.text; }
+    if root.choice != "" : RowList {
+        count: 1; row-of => { return { text: root.choice }; }
+        bar-x: 209.3 * Lco.px; bar-w: 858.3 * Lco.px; first-y: 531.3 * Lco.px; ink-x: 220.8 * Lco.px; cap: 16.3 * Lco.px; bar-strength: root.bar-strength; down: Input.down == "a";
+        chosen => { root.chosen(); }
+    }
+}
+
+export component GamesPage inherits Page {
+    /// the filter's page belongs to it
+    in property <bool> filters: true;
+    zone: list.count > 0 ? "list" : "empty";
+    own-shoulder: true;
+    own-search: root.zone != "list";
+    // ---- the rows are the host's: `Library.rows` lists them (a group's name row, then its games), `Library.selected-row` says where its selection stands
+    property <bool> grouped: Library.group-by != "none" && Library.group-by != "" && Library.groups.length > 0;
+    property <int> rows: Library.rows.length;
+    property <LibraryRow> at: Library.rows[list.current];
+    property <bool> on-name: root.at.heading;
+    property <Game> now: root.on-name || root.rows == 0 ? Library.games[-1] : root.at.group >= 0 ? Library.groups[root.at.group].games[root.at.at] : Library.games[root.at.at];
+    pure function game-row(g: Game) -> ListRow { return { text: g.name, second: g.second-line, second-value: g.hours-text, picture: g.tile, has-picture: true }; }
+    pure function row-at(i: int) -> ListRow {
+        let r = Library.rows[i];
+        if (r.group < 0) { return root.game-row(Library.games[r.at]); }
+        let c = Library.groups[r.group];
+        if (r.heading) { return { text: c.title, second: c.count-text, heading: !c.collapsed }; }
+        return root.game-row(c.games[r.at]);
+    }
+    property <int> sel-row: Library.selected-row;
+    changed sel-row => { root.follow(); }
+    changed grouped => { root.follow(); }
+    function follow() {
+        if (Library.selected-row == list.current || root.rows == 0) { return; }
+        list.jump(Library.selected-row);
+    }
+    function took(i: int) {
+        Lco.sound("list-click");
+        Library.select-row(i);
+    }
+    doors := Doors { leaving: root.leaving; fades: true; }
+    PageName { text: Library.view-title; room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; }
+    header := PageHeader {
+        opacity: doors.fade;
+        text: Library.view-subtitle + (root.filters ? Library.filter-summary : "");
+    }
+    property <bool> tabs: Library.sorts.length > 1;
+    property <int> sort-at: Math.max(0, Library.sort-index);
+    BigPanel {
+        strength: doors.fade;
+        if root.tabs && root.rows > 0 : InnerTabs { count: Library.sorts.length; label(i) => { return Library.sorts[i].label; } current: root.sort-at; picked(i) => { Library.set-sort(Library.sorts[i].id); } }
+        list := RowList {
+            count: root.rows;
+            row-of(i) => { return root.row-at(i); }
+            two: true; bar-x: 210.2 * Lco.px; bar-w: 552.8 * Lco.px; first-y: (root.tabs ? 169.6 : 124.8) * Lco.px; ink-x: 304.2 * Lco.px; picture-x: 226 * Lco.px; fit: root.tabs ? 5 : 6; cap: 16.6 * Lco.px; spacing: 0.032;
+            bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 742.4 * Lco.px; arrow-y: 569 * Lco.px; counter-right: 698.5 * Lco.px;
+            counter: root.on-name ? (root.at.group + 1) + " " + Lco.tr("of") + " " + Library.groups.length : root.grouped ? (list.current - root.at.group) + " " + Lco.tr("of") + " " + (root.rows - Library.groups.length) : (list.current + 1) + " " + Lco.tr("of") + " " + root.rows;
+            moved(i) => { root.took(i); }
+            chosen => { root.act(); }
+            options => { root.options(); }
+        }
+        if root.rows > 0 : GameColumn { game: root.now; title: root.on-name ? Library.groups[root.at.group].title : ""; text: root.on-name ? root.row-at(list.current).second : ""; }
+        if root.rows == 0 && Library.loading : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
+        if root.rows == 0 && !Library.loading : Choice1 {
+            text: Library.empty-text;
+            choice: Library.empty-action-label;
+            bar-strength: doors.bar;
+            chosen => { root.act(); }
+        }
+    }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function act() {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (root.rows == 0) { if (Library.empty-action != "") { Actions.invoke(Library.empty-action, ""); } }
+        else if (root.on-name) { Library.toggle-group(Library.groups[root.at.group].id); }
+        else { Nav.go("game", root.now.key); }
+    }
+    function sort(d: int) { root.wake(); if (root.tabs && root.sort-at + d >= 0 && root.sort-at + d < Library.sorts.length) { Lco.sound("list-click"); Library.set-sort(Library.sorts[root.sort-at + d].id); } }
+    focused => { root.follow(); }
+    left => { root.sort(-1); }
+    right => { root.sort(1); }
+    up => { root.wake(); list.step(-1, root.repeating); }
+    down => { root.wake(); list.step(1, root.repeating); }
+    wheel(d) => { root.wake(); list.step(d, true); }
+    shoulder(d) => { root.wake(); list.page(d); }
+    trigger(d) => { root.wake(); list.end(d > 0); }
+    activate => { root.act(); }
+    secondary => { if (root.rows > 0) { Library.cycle-sort(); } }
+    options => { if (root.rows > 0 && !root.on-name) { Nav.open-layer("context-menu", root.now.key); } else { Nav.open-layer("context-menu", ""); } }
+    view => { if (root.filters) { Nav.open-layer("filter", ""); } }
+}
+
+export component Screen inherits GamesPage { route: "collection"; }

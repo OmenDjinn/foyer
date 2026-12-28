@@ -1,0 +1,39 @@
+# Maintainer: OmenDjinn
+# The big pictures of Foyer: wide art, logos and large covers from SteamGridDB, and the picture chooser. Foyer runs
+# lutris-steamgrid-heroes for them. Needs the user's own free SteamGridDB key.
+# The same program is a mod for Lutris (a SteamGrid menu, Steam's non-Steam games in the library). A package does not touch a
+# home folder, so each user turns that part on: /usr/lib/lutris-steamgrid/install.sh (and uninstall.sh)
+pkgname=foyer-steamgrid
+pkgver=0.3.0
+pkgrel=3
+_commit=f3b8660
+pkgdesc='Wide art, logos, large covers and the picture chooser of Foyer (lutris-steamgrid)'
+arch=(any)
+url='https://github.com/OmenDjinn/foyer' # its source is in the release of Foyer
+license=(GPL-3.0-only)
+depends=(foyer-lutris python python-gobject python-pillow python-requests)
+makedepends=(git)
+# FOYER_STEAMGRID_GIT: a clone on this PC to build from (build.sh). It is needed: the address after it is not public
+# LICENSE: the text of the GPL, which the source does not bring along
+source=("steamgrid::git+${FOYER_STEAMGRID_GIT:-https://github.com/OmenDjinn/lutris-steamgrid.git}#commit=$_commit"
+        system-folder.patch LICENSE)
+sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+prepare() {
+  cd steamgrid
+  patch -Np1 -i ../system-folder.patch
+}
+
+package() {
+  cd steamgrid
+  local lib="$pkgdir/usr/lib/lutris-steamgrid"
+  install -Dm755 -t "$lib/bin" bin/lutris-steamgrid bin/lutris-steamgrid-heroes
+  install -Dm755 -t "$lib" install.sh uninstall.sh
+  install -Dm644 -t "$lib/lutris_steamgrid" lutris_steamgrid/*.py
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" "$srcdir/LICENSE"
+  # both find their folder through the link
+  install -d "$pkgdir/usr/bin"
+  ln -s ../lib/lutris-steamgrid/bin/lutris-steamgrid-heroes "$pkgdir/usr/bin/lutris-steamgrid-heroes"
+  python -m compileall -q -s "$pkgdir" -p / "$lib/lutris_steamgrid"
+}

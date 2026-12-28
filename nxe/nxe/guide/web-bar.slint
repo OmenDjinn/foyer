@@ -1,0 +1,249 @@
+// The web browser's bar (API 1.18, the global `Browser`), over the browser in the overlay process: Back, Forward, Reload or Stop, Home
+// and the address in the top line, the tabs under it. The browser's state comes from `Browser`; the bar keeps its own cursor (the guide
+// view passes it the keys: Up, Down, Left, Right, A, B and X), tells the host where it is by `Nav.zone` and asks for what was taken by
+// `Browser`'s callbacks. The host keeps Y, Home, LB and RB (back, forward), LT and RT (tabs), and the keyboard; 1.19: L3 and R3 (zoom) and
+// Start (the keyboard on the page's field). 1.20: Start opens the bar, and closes it again when no field of the page has the focus; LB and
+// RB turn the tabs, LT and RT do nothing on the bar (back and forward are its own buttons). The page's zoom, when it is not 100 %, shows at the right of the address: a click puts it back.
+import { Lco, Nav, Browser, BrowserTab } from "@lco/api.slint";
+import { Overlay, OverBar, OverPrompts } from "../components/overlay.slint";
+import { Icons } from "../components/icons.slint";
+import { TextDialog, TextKey, Type } from "../components/text.slint";
+
+/// A button of the top line: a sign on a dark cap.
+component Cap inherits Rectangle {
+    in property <bool> lit;
+    in property <bool> works: true;
+    in property <bool> off;
+    border-radius: 4.4 * Lco.px;
+    background: root.lit ? transparent : #2b2e39;
+    border-width: root.lit ? 0px : 1.3 * Lco.px;
+    border-color: #46515f;
+    opacity: root.works ? 1 : 0.42;
+}
+
+/// Back or Forward: a chevron.
+component Chevron inherits Path {
+    in property <bool> right;
+    viewbox-width: 24; viewbox-height: 24;
+    stroke: #e3e7ee; stroke-width: 2.6 * Lco.px; fill: transparent;
+    commands: root.right ? "M9 5 L16 12 L9 19" : "M15 5 L8 12 L15 19";
+}
+
+export component WebBar inherits Overlay {
+    /// the bar: row 0 = Back, Forward, Reload, Home, address (col 0 to 4); row 1 = the tabs, then New tab (col = the number of tabs)
+    out property <int> bar-row: 0;
+    out property <int> bar-col: 4;
+    /// the first tab in view (five are)
+    out property <int> first: 0;
+    /// where the bar is, for `Nav.zone`
+    out property <string> zone: root.bar-row == 0 ? (root.bar-col < 4 ? "browser-buttons" : "browser-address")
+        : root.bar-col < root.n ? "browser-tab" : "browser-new-tab";
+    property <[BrowserTab]> list: Browser.tabs;
+    property <int> n: root.list.length;
+    property <int> in-view: 5;
+    property <int> shown: Math.max(0, Math.min(root.in-view, root.n - root.first));
+    property <bool> more-left: root.first > 0;
+    property <bool> more-right: root.first + root.shown < root.n;
+    property <int> front: Browser.active-index;
+    property <bool> up: Browser.open;
+    property <bool> secure: Browser.secure == "https";
+    // 1.19: the page is drawn bigger or smaller than 100 %
+    property <bool> zoomed: Browser.zoom-text != "";
+    property <length> zoom-w: root.zoomed ? 66 * Lco.px : 0px;
+    // the id of the tab that has the bar ("" on the top line and on New tab), so the bar stays on it when the tabs change
+    property <string> on-id;
+    slab-x: 150 * Lco.px; slab-y: 70 * Lco.px; slab-w: 980 * Lco.px; slab-h: 146 * Lco.px;
+    dims: false;
+    game: true;
+    property <length> top: 92 * Lco.px;
+    property <length> high: 44 * Lco.px;
+    property <length> chip-y: 158 * Lco.px;
+    property <length> chip-h: 40 * Lco.px;
+    property <length> chip-w: 150 * Lco.px;
+    property <length> chip-step: 158 * Lco.px;
+    property <length> field-x: 384 * Lco.px;
+    property <length> field-w: 724 * Lco.px;
+    property <length> left: 172 * Lco.px;
+    // where the bar stands
+    property <length> bx: root.bar-row == 0 ? (root.bar-col < 4 ? root.left + root.bar-col * 52 * Lco.px : root.field-x) : root.left + (root.bar-col - root.first) * root.chip-step;
+    property <length> by: root.bar-row == 0 ? root.top : root.chip-y;
+    property <length> bw: root.bar-row == 0 ? (root.bar-col < 4 ? root.high : root.field-w) : (root.bar-col < root.n ? root.chip-w : 1108 * Lco.px - root.bx);
+    property <length> bh: root.bar-row == 0 ? root.high : root.chip-h;
+    /// the bar opens on the address, the tab in front in view
+    public function start() {
+        root.bar-row = 0;
+        root.bar-col = 4;
+        root.first = 0;
+        root.show-col();
+        root.moved(false);
+    }
+    public function key-up() {
+        if (root.bar-row == 1) { root.bar-col = root.across(); root.bar-row = 0; root.show-col(); root.moved(true); }
+    }
+    public function key-down() {
+        if (root.bar-row == 0 && Browser.connected) { root.bar-col = root.across(); root.bar-row = 1; root.show-col(); root.moved(true); }
+    }
+    public function key-left() {
+        if (root.bar-col > 0) { root.bar-col -= 1; root.show-col(); root.moved(true); }
+    }
+    public function key-right() {
+        if ((root.bar-row == 0 && root.bar-col < 4) || (root.bar-row == 1 && root.bar-col < root.n)) { root.bar-col += 1; root.show-col(); root.moved(true); }
+    }
+    /// A: what has the bar
+    public function key-activate() {
+        if (root.bar-row == 0) {
+            if (root.bar-col == 0) { Browser.back(); }
+            else if (root.bar-col == 1) { Browser.forward(); }
+            else if (root.bar-col == 2) { if (Browser.loading) { Browser.stop(); } else { Browser.reload(); } }
+            else if (root.bar-col == 3) { Browser.home(); }
+            else { Browser.edit-url(); }
+        } else if (root.bar-col < root.n) {
+            Browser.tab-select(root.list[root.bar-col].id);
+        } else {
+            Browser.tab-new();
+        }
+    }
+    /// X: the tab that has the bar closes
+    public function key-close-tab() {
+        if (root.bar-row == 1 && root.bar-col < root.n) { Browser.tab-close(root.list[root.bar-col].id); }
+    }
+    /// a click: the bar goes there and takes it (`col` from the first tab in view on the tabs' row)
+    function pick(r: int, c: int) {
+        root.bar-row = r;
+        root.bar-col = r == 0 ? c : root.first + c;
+        root.moved(false);
+        root.key-activate();
+    }
+    function moved(sound: bool) {
+        root.on-id = root.bar-row == 1 && root.bar-col < root.n ? root.list[root.bar-col].id : "";
+        if (Browser.open) { Nav.zone = root.zone; }
+        bar.land();
+        if (sound) { Lco.sound("list-click"); }
+    }
+    // the tab that has the bar, or (on the top line) the tab in front, in view; no room kept empty after New tab
+    function show-col() {
+        let at = root.bar-row == 1 ? Math.min(root.bar-col, root.n) : Math.max(0, root.front);
+        if (at < root.first) { root.first = at; }
+        else if (at >= root.first + root.in-view) { root.first = at + 1 - root.in-view; }
+        root.first = Math.max(0, Math.min(root.first, root.n - root.in-view));
+    }
+    // the item under the bar on the other line: the nearest by its middle (the buttons stand at 194 + 52 k, the address at 746, the tabs at 247 + 158 i)
+    function across() -> int {
+        if (root.bar-row == 0) {
+            let x = root.bar-col < 4 ? 194 + 52 * root.bar-col : 746;
+            return root.first + Math.clamp(Math.round((x - 247) / 158), 0, root.shown);
+        }
+        let x = 247 + 158 * (root.bar-col - root.first);
+        return x >= 548 ? 4 : Math.clamp(Math.round((x - 194) / 52), 0, 3);
+    }
+    changed up => { if (root.up) { root.start(); } }
+    // LT and RT brought another tab to the front: on the tabs' row the bar goes with it
+    changed front => {
+        if (root.bar-row == 1 && root.front >= 0) { root.bar-col = root.front; root.moved(false); }
+        root.show-col();
+    }
+    // the tabs changed (one closed, one opened, a title): the bar stays on its tab, New tab stays New tab
+    changed list => {
+        if (!Browser.connected) { root.bar-row = 0; }
+        if (root.bar-row == 1) {
+            if (root.on-id == "") { root.bar-col = root.n; }
+            else if (root.bar-col < root.n && root.list[root.bar-col].id == root.on-id) { }
+            else if (root.bar-col > 0 && root.bar-col - 1 < root.n && root.list[root.bar-col - 1].id == root.on-id) { root.bar-col -= 1; }
+            else if (root.bar-col + 1 < root.n && root.list[root.bar-col + 1].id == root.on-id) { root.bar-col += 1; }
+            else { root.bar-col = Math.min(root.bar-col, root.n); }
+        }
+        root.show-col();
+        root.moved(false);
+    }
+    pressed-outside => { Browser.close(); }
+    TextDialog { x: root.left; baseline: 57 * Lco.px; spacing: 0.037; text: Browser.title; color: #eaeae7; width: Math.min(self.text-width, 900 * Lco.px); }
+    bar := OverBar {
+        x: root.bx - 3 * Lco.px; y: root.by - 3 * Lco.px; width: root.bw + 6 * Lco.px; height: root.bh + 6 * Lco.px;
+        strength: root.bar-strength;
+        off: root.bar-row == 0 && ((root.bar-col == 0 && !Browser.can-back) || (root.bar-col == 1 && !Browser.can-forward));
+    }
+    // ---- the top line
+    for k in 4 : Cap {
+        x: root.left + k * 52 * Lco.px; y: root.top; width: root.high; height: root.high;
+        lit: root.bar-row == 0 && root.bar-col == k;
+        works: k == 0 ? Browser.can-back : k == 1 ? Browser.can-forward : Browser.connected;
+        accessible-role: button;
+        accessible-label: k == 0 ? Lco.tr("Back") : k == 1 ? Lco.tr("Forward") : k == 2 ? (Browser.loading ? Lco.tr("Stop") : Lco.tr("Reload")) : Lco.tr("Home");
+        accessible-action-default => { root.pick(0, k); }
+        if k < 2 : Chevron { x: 10 * Lco.px; y: 10 * Lco.px; width: 24 * Lco.px; height: 24 * Lco.px; right: k == 1; }
+        if k >= 2 : Image {
+            x: 9 * Lco.px; y: 9 * Lco.px; width: 26 * Lco.px; height: 26 * Lco.px;
+            source: k == 3 ? Icons.flat("home") : Browser.loading ? Icons.flat("stop") : Icons.flat("restart");
+            colorize: #e3e7ee;
+        }
+        TouchArea { clicked => { root.pick(0, k); } }
+    }
+    // the address: light, as the keyboard's field
+    Rectangle {
+        x: root.field-x + 2.6 * Lco.px; y: root.top + 2.8 * Lco.px; width: root.field-w - 5.2 * Lco.px; height: root.high - 5.6 * Lco.px;
+        border-radius: 3 * Lco.px; clip: true;
+        background: #dad9e0;
+        accessible-role: text-input;
+        accessible-label: Lco.tr("Address");
+        accessible-value: Browser.url;
+        accessible-action-default => { root.pick(0, 4); }
+        Rectangle { y: 0px; height: 10 * Lco.px; background: @linear-gradient(180deg, #00000048 0%, #00000030 35%, #00000010 78%, #00000000 100%); }
+        if root.secure : Image { x: 9 * Lco.px; y: (parent.height - self.height) / 2; width: 20 * Lco.px; height: 20 * Lco.px; source: Icons.flat("lock"); colorize: #3f6a33; }
+        TextDialog {
+            x: (root.secure ? 35 : 10) * Lco.px; baseline: 26.5 * Lco.px; cap: 16 * Lco.px; spacing: 0.02; embolden: Type.own ? 0 : 0.03; color: #17161b;
+            text: Browser.url; width: parent.width - self.x - 10 * Lco.px - root.zoom-w;
+        }
+        if Browser.loading : Rectangle { x: 0px; y: parent.height - self.height; height: 3 * Lco.px; width: parent.width * Math.clamp(Browser.progress, 0.04, 1); background: #5fae3c; }
+        TouchArea { clicked => { root.pick(0, 4); } }
+        // 1.19: the zoom, over the address's own click
+        if root.zoomed : Rectangle {
+            x: parent.width - self.width - 6 * Lco.px; y: 6 * Lco.px; width: root.zoom-w - 10 * Lco.px; height: parent.height - 12 * Lco.px;
+            border-radius: 3 * Lco.px;
+            background: zoom-touch.has-hover ? #b5b4be : #c6c5cd;
+            accessible-role: button;
+            accessible-label: Lco.tr("Zoom");
+            accessible-value: "\{Math.round(Browser.zoom * 100)} %";
+            accessible-action-default => { Browser.zoom-step(0); }
+            TextDialog {
+                x: (parent.width - self.width) / 2; baseline: 18.6 * Lco.px; cap: 13 * Lco.px; spacing: 0.02; embolden: 0; color: #3a3942;
+                text: Browser.zoom-text; width: Math.min(self.text-width, parent.width - 6 * Lco.px);
+            }
+            zoom-touch := TouchArea { clicked => { Browser.zoom-step(0); } }
+        }
+    }
+    // ---- the tabs
+    if Browser.note != "" : TextDialog { x: root.left; baseline: root.chip-y + 26 * Lco.px; cap: 15.5 * Lco.px; color: #ffd6c8; text: Browser.note; width: Math.min(self.text-width, 930 * Lco.px); }
+    if Browser.note == "" && root.more-left : Chevron { x: 154 * Lco.px; y: root.chip-y + 12 * Lco.px; width: 16 * Lco.px; height: 16 * Lco.px; stroke-width: 2 * Lco.px; }
+    if Browser.note == "" && root.more-right : Chevron { x: 1110 * Lco.px; y: root.chip-y + 12 * Lco.px; width: 16 * Lco.px; height: 16 * Lco.px; stroke-width: 2 * Lco.px; right: true; }
+    if Browser.note == "" : Rectangle {
+        // every tab, the five from `first` seen
+        for t[i] in root.list : Cap {
+            x: root.left + (i - root.first) * root.chip-step; y: root.chip-y; width: root.chip-w; height: root.chip-h;
+            visible: i >= root.first && i < root.first + root.in-view;
+            lit: root.bar-row == 1 && root.bar-col == i;
+            background: self.lit ? transparent : t.active ? #3d4859 : #2b2e39;
+            border-color: t.active ? #7c8a9c : #46515f;
+            accessible-role: tab;
+            accessible-label: t.title;
+            accessible-action-default => { root.pick(1, i - root.first); }
+            TextKey {
+                x: 12 * Lco.px; baseline: 26.5 * Lco.px; cap: 15 * Lco.px; spacing: 0.02; text: t.title;
+                color: t.loading ? #aab3c0 : #e7ebf2; width: Math.min(self.text-width, parent.width - (t.audible ? 44 : 22) * Lco.px);
+            }
+            if t.audible : Image { x: parent.width - 30 * Lco.px; y: 11 * Lco.px; width: 18 * Lco.px; height: 18 * Lco.px; source: Icons.flat("sound"); colorize: #d6dae2; }
+            if t.active : Rectangle { x: 10 * Lco.px; y: parent.height - 5 * Lco.px; width: parent.width - 20 * Lco.px; height: 2 * Lco.px; background: #8fd16a; }
+            TouchArea { clicked => { root.pick(1, i - root.first); } }
+        }
+        Cap {
+            x: root.left + root.shown * root.chip-step; y: root.chip-y; width: 1108 * Lco.px - self.x; height: root.chip-h;
+            lit: root.bar-row == 1 && root.bar-col == root.n;
+            accessible-role: button;
+            accessible-label: Lco.tr("New tab");
+            accessible-action-default => { root.pick(1, root.shown); }
+            Image { x: 10 * Lco.px; y: 10 * Lco.px; width: 20 * Lco.px; height: 20 * Lco.px; source: Icons.flat("add"); colorize: #e3e7ee; }
+            TextKey { x: 38 * Lco.px; baseline: 26.5 * Lco.px; cap: 15 * Lco.px; spacing: 0.02; text: Lco.tr("New tab"); color: #e7ebf2; width: Math.min(self.text-width, parent.width - 46 * Lco.px); }
+            TouchArea { clicked => { root.pick(1, root.shown); } }
+        }
+    }
+    OverPrompts { live: root.open; first-x: 182 * Lco.px; center-y: 244 * Lco.px; r: 9.7 * Lco.px; heavier: 0.012; }
+}

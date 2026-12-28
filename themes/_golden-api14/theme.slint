@@ -1,0 +1,28 @@
+// Golden theme for the members theme API 1.4 added (phase 6a: Motion.idle, Params.aspect). Like
+// _golden-api13 it is not a design: the part below the marker is generated and reads every member added
+// after 1.3, so a later 1.x edit that drops or retypes one of them stops this theme from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Motion as G_Motion, Params as G_Params } from "@lco/api.slint";
+component GoldenMembers14 inherits Rectangle {
+    property <bool> p0: G_Motion.idle;
+    property <float> p1: G_Params.aspect;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api14";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers14 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

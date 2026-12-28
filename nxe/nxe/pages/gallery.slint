@@ -1,0 +1,245 @@
+// Captures: every video and screenshot of every game. A big panel with the kinds as tabs, a wall of 16:9 cards (the host says which
+// are in front), A grows one and plays it where it grows, Start has its menu, X steps through the games. It only draws `Gallery`.
+import { ActionItem, CaptureItem, Gallery, Input, Lco, Nav } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { BigPanel } from "../components/big.slint";
+import { PageHeader, TextGuide, TextPage, TextTitle, TextCounter } from "../components/text.slint";
+import { Look, Faces } from "../components/look.slint";
+import { Doors } from "../components/doors.slint";
+import { PageName } from "../screens/library.slint";
+import { CaptureMenu, CapturePreview, Length } from "../guide/captures.slint";
+
+/// Where things stand, in units of 1280x720.
+global Wall {
+    // the panel
+    out property <float> panel-x: 96;
+    out property <float> panel-y: 104;
+    out property <float> panel-w: 1088;
+    out property <float> panel-h: 508;
+    // a card's picture, and from one card to the next
+    out property <float> left: 120;
+    out property <float> top: 168;
+    out property <float> picture-w: 242;
+    out property <float> picture-h: 136;
+    out property <float> step-x: 266;
+    out property <float> step-y: 222;
+}
+
+component Card inherits Rectangle {
+    in property <CaptureItem> what;
+    in property <bool> front;
+    in property <float> bar: 1;
+    in property <bool> down;
+    callback clicked();
+    callback pointed();
+    width: (Wall.picture-w + 16) * Lco.px;
+    height: (Wall.picture-h + 76) * Lco.px;
+    accessible-role: list-item;
+    accessible-label: root.what.title + " " + root.what.line;
+    accessible-item-selected: root.front;
+    accessible-action-default => { root.clicked(); }
+    if root.front : Rectangle {
+        border-radius: 3 * Lco.px; border-width: 1 * Lco.px; border-color: #ffffff40;
+        background: root.down ? Faces.bar-down : Faces.bar; opacity: root.bar;
+    }
+    Rectangle {
+        x: 8 * Lco.px; y: 8 * Lco.px; width: Wall.picture-w * Lco.px; height: Wall.picture-h * Lco.px; background: #000000; clip: true;
+        if root.what.has-thumb : Image { width: 100%; height: 100%; source: root.what.thumb; image-fit: contain; }
+        if root.what.length-text != "" : Length { x: parent.width - self.width - 5 * Lco.px; y: parent.height - self.height - 5 * Lco.px; text: root.what.length-text; }
+    }
+    TextGuide {
+        x: 8 * Lco.px; baseline: (Wall.picture-h + 35) * Lco.px; cap: 13.6 * Lco.px; spacing: 0.02; color: root.front ? #ffffff : #e8edf2;
+        text: root.what.title; width: Math.min(self.text-width, Wall.picture-w * Lco.px);
+    }
+    TextGuide {
+        x: 8 * Lco.px; baseline: (Wall.picture-h + 57) * Lco.px; cap: 10.8 * Lco.px; spacing: 0.02; color: root.front ? #eef8e0 : #a7b2bd;
+        text: root.what.when-text != "" ? root.what.when-text : root.what.line; width: Math.min(self.text-width, Wall.picture-w * Lco.px);
+    }
+    TouchArea {
+        clicked => { root.clicked(); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.move) { root.pointed(); } }
+    }
+}
+
+component Tab inherits TouchArea {
+    in property <string> name;
+    in property <bool> front;
+    in property <bool> lit;
+    y: 111 * Lco.px; height: 42 * Lco.px;
+    width: word.text-width;
+    accessible-role: tab;
+    accessible-label: root.name;
+    accessible-item-selected: root.front;
+    word := TextTitle {
+        cap: 15 * Lco.px; baseline: 27 * Lco.px; text: root.name; width: self.text-width;
+        color: root.front ? #ffffff : Look.name; shadow: root.front ? #0000004d : transparent; opacity: root.front ? 1 : 0.72;
+    }
+    // the keys are on the tabs
+    if root.lit : Rectangle { x: 0px; y: 35 * Lco.px; width: parent.width; height: 3 * Lco.px; border-radius: 1.5 * Lco.px; background: #8fc645; }
+}
+
+export component Screen inherits Page {
+    route: "home";
+    page: "gallery";
+    zone: root.on-tabs ? "tabs" : "grid";
+    own-search: true;
+    own-shoulder: true;
+    own-back: true;
+    property <bool> tabs-wanted;
+    // an empty wall has nothing to stand on: the keys are on the tabs
+    property <bool> on-tabs: root.tabs-wanted || Gallery.items.length == 0;
+    property <int> cols: Math.max(1, Gallery.columns);
+    property <int> cursor: Gallery.cursor;
+    property <bool> grown: Gallery.preview-id != "";
+    // the grown clip is being trimmed: X and Y are the host's too
+    property <bool> trims: root.grown && Gallery.trim-state != "";
+    property <int> menu-at;
+    property <bool> menu-open: Gallery.menu-open;
+    changed menu-open => { root.menu-at = 0; }
+    pure function card-x(i: int) -> length { return (Wall.left + Math.mod(i, root.cols) * Wall.step-x) * Lco.px; }
+    pure function card-y(i: int) -> length { return (Wall.top + Math.floor(i / root.cols) * Wall.step-y) * Lco.px; }
+    doors := Doors { leaving: root.leaving; fades: true; }
+    PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: Lco.tr("Captures"); }
+    header := PageHeader { opacity: doors.fade; text: Gallery.count-text; width: Math.min(self.text-width, 500 * Lco.px); }
+    BigPanel {
+        strength: doors.fade;
+        x: Look.ox + Wall.panel-x * Lco.px; y: Wall.panel-y * Lco.px; width: Wall.panel-w * Lco.px; height: Wall.panel-h * Lco.px;
+    }
+    Rectangle {
+        x: Look.ox; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+        opacity: doors.fade * (root.grown ? 1 - 0.65 * preview.part : 1);
+        videos := Tab {
+            x: Wall.left * Lco.px; name: Gallery.kinds.length > 0 ? Gallery.kinds[0] : ""; front: Gallery.kind == 0; lit: root.on-tabs && self.front;
+            clicked => { root.kind-to(0); }
+        }
+        shots := Tab {
+            x: videos.x + videos.width + 34 * Lco.px; name: Gallery.kinds.length > 1 ? Gallery.kinds[1] : ""; front: Gallery.kind == 1; lit: root.on-tabs && self.front;
+            clicked => { root.kind-to(1); }
+        }
+        every := Tab {
+            x: shots.x + shots.width + 34 * Lco.px; name: Gallery.kinds.length > 2 ? Gallery.kinds[2] : ""; front: Gallery.kind == 2; lit: root.on-tabs && self.front;
+            clicked => { root.kind-to(2); }
+        }
+        TextGuide {
+            x: 1158 * Lco.px - self.width; baseline: 136 * Lco.px; cap: 12 * Lco.px; spacing: 0.02; color: #b7c1cb;
+            text: Gallery.game-text; width: Math.min(self.text-width, 500 * Lco.px);
+        }
+        for item[i] in Gallery.items : Card {
+            x: root.card-x(i) - 8 * Lco.px; y: root.card-y(i) - 8 * Lco.px;
+            what: item; front: i == root.cursor && !root.on-tabs; bar: doors.bar; down: i == root.cursor && Input.down == "a";
+            pointed => { if (!root.grown && !Gallery.menu-open) { root.tabs-wanted = false; if (i != root.cursor) { Gallery.select(i); } } }
+            clicked => { root.wake(); if (root.grown || Gallery.menu-open) { return; } root.tabs-wanted = false; Gallery.select(i); root.play(); }
+        }
+        if Gallery.items.length == 0 && Gallery.empty-text != "" : TextPage { x: Wall.left * Lco.px; baseline: 206 * Lco.px; width: 826 * Lco.px; text: Gallery.empty-text; }
+        if Gallery.page-text != "" : TextCounter {
+            x: 1160 * Lco.px - self.width; baseline: 601 * Lco.px; cap: 11.6 * Lco.px; spacing: 0.015; color: Look.counter-in; shadow: #00000059; width: self.text-width;
+            text: Gallery.page-text;
+        }
+    }
+    preview := CapturePreview {
+        x: Look.ox; y: 0px;
+        visible: !root.leaving;
+        preview-id: Gallery.preview-id;
+        preview-image: Gallery.preview-image;
+        preview-has-image: Gallery.preview-has-image;
+        preview-progress: Gallery.preview-progress;
+        preview-time-text: Gallery.preview-time-text;
+        preview-note: Gallery.preview-note;
+        menu-open: Gallery.menu-open;
+        menu-title: Gallery.menu-title;
+        menu: Gallery.menu;
+        trim-state: Gallery.trim-state;
+        trim-strip: Gallery.trim-strip;
+        trim-has-strip: Gallery.trim-has-strip;
+        trim-from: Gallery.trim-from;
+        trim-to: Gallery.trim-to;
+        trim-start-text: Gallery.trim-start-text;
+        trim-title: Gallery.trim-title;
+        trim-end-text: Gallery.trim-end-text;
+        menu-at: root.menu-at;
+        card-w: Wall.picture-w;
+        card-h: Wall.picture-h;
+        // grown it stays inside the panel: the page's name and count over it stay whole
+        to-w: 880 * Lco.px;
+        to-h: 495 * Lco.px;
+        to-x: Math.round(200 * Lco.px / 1px) * 1px;
+        to-y: Math.round(111 * Lco.px / 1px) * 1px;
+        from-x: root.card-x(root.cursor);
+        from-y: root.card-y(root.cursor);
+        pressed => { Gallery.act(Gallery.menu-open ? "menu-close" : root.trims ? "play" : "toggle"); }
+        closed => { Gallery.act("close"); }
+        menu-pointed(i) => { root.menu-at = i; }
+        menu-pressed(i) => { root.menu-take(i); }
+    }
+    // the menu of a card, over the wall
+    if Gallery.menu-open && !root.grown : Rectangle {
+        TouchArea { clicked => { Gallery.act("menu-close"); } }
+        CaptureMenu {
+            x: Look.ox + Math.min(root.card-x(root.cursor) + 40 * Lco.px, (1160 - 240) * Lco.px);
+            y: root.card-y(root.cursor) + 30 * Lco.px;
+            title: Gallery.menu-title; rows: Gallery.menu; menu-at: root.menu-at;
+            pointed(i) => { root.menu-at = i; }
+            chosen(i) => { root.menu-take(i); }
+        }
+    }
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function menu-step(d: int) {
+        let to = root.menu-at + d;
+        if (to >= 0 && to < Gallery.menu.length) { root.menu-at = to; Lco.sound("list-click"); }
+    }
+    function menu-take(i: int) {
+        if (i >= 0 && i < Gallery.menu.length && Gallery.menu[i].enabled) { Gallery.act("menu:" + Gallery.menu[i].id); }
+    }
+    function play() { if (!doors.deaf && Gallery.items.length > 0) { Gallery.act("open"); } }
+    function kind-to(i: int) {
+        root.wake();
+        if (!root.grown && !Gallery.menu-open && i >= 0 && i < Gallery.kinds.length && i != Gallery.kind) { Lco.sound("list-click"); Gallery.set-kind(i); }
+    }
+    function sideways(d: int) {
+        root.wake();
+        if (Gallery.menu-open) { return; }
+        // back and on in the clip (the host knows how far, and what there is to skip in)
+        if (root.grown) { Lco.sound("list-click"); Gallery.act(d < 0 ? "rewind" : "forward"); return; }
+        if (root.on-tabs) { root.kind-to(Gallery.kind + d); return; }
+        Lco.sound("list-click"); Gallery.move-by(d, 0);
+    }
+    left => { root.sideways(-1); }
+    right => { root.sideways(1); }
+    up => {
+        root.wake();
+        if (Gallery.menu-open) { root.menu-step(-1); return; }
+        if (root.grown || root.on-tabs) { return; }
+        Lco.sound("list-click");
+        if (root.cursor < root.cols) { root.tabs-wanted = true; } else { Gallery.move-by(0, -1); }
+    }
+    down => {
+        root.wake();
+        if (Gallery.menu-open) { root.menu-step(1); return; }
+        if (root.grown) { return; }
+        if (root.on-tabs) { if (Gallery.items.length > 0) { root.tabs-wanted = false; Lco.sound("list-click"); } return; }
+        Lco.sound("list-click"); Gallery.move-by(0, 1);
+    }
+    wheel(d) => { if (!root.grown && !Gallery.menu-open && !doors.deaf) { Gallery.turn(d); } }
+    // the page before or after; over a grown capture the capture before or after
+    shoulder(d) => { root.wake(); if (!Gallery.menu-open) { Lco.sound("list-click"); if (root.grown) { Gallery.nudge(d); } else { Gallery.turn(d); } } }
+    trigger(d) => { root.kind-to(Gallery.kind + d); }
+    activate => {
+        root.wake();
+        if (Gallery.menu-open) { root.menu-take(root.menu-at); return; }
+        if (root.grown) { Gallery.act("toggle"); return; }
+        if (root.on-tabs) { if (Gallery.items.length > 0) { root.tabs-wanted = false; Lco.sound("list-click"); } return; }
+        root.play();
+    }
+    tertiary => { root.wake(); if (root.trims) { Gallery.act("play"); } }
+    secondary => { root.wake(); if (root.trims) { Gallery.act("edge"); return; } if (!root.grown && !Gallery.menu-open) { Lco.sound("list-click"); Gallery.next-game(); } }
+    options => {
+        root.wake();
+        if (Gallery.menu-open) { Gallery.act("menu-close"); } else if (root.grown || (!root.on-tabs && Gallery.items.length > 0)) { Gallery.act("menu"); }
+    }
+    back => {
+        if (Gallery.menu-open) { Gallery.act("menu-close"); }
+        else if (root.grown) { Gallery.act("close"); }
+        else if (Nav.can-back) { Nav.back(); }
+        else { Nav.go("home", ""); }
+    }
+}

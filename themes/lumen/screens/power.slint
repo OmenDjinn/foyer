@@ -1,0 +1,12 @@
+// The power menu.
+import { Actions, Lco } from "@lco/api.slint";
+import { MenuLayer } from "../components/menu.slint";
+
+export component Screen inherits MenuLayer {
+    layer: "power";
+    title: Lco.tr("Power");
+    items: Actions.power;
+    signs: true;
+    middle: true;
+    invoked(id) => { Actions.invoke(id, ""); }
+}

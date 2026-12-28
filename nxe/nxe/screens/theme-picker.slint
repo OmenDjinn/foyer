@@ -1,0 +1,133 @@
+// Part "pages": the themes tile (memo 1.2, W 114 to 124). Its first slate picks the backdrop, the sky behind the floor: the real Home
+// stands live behind the page (theme.slint keeps it built), the cursor shows each backdrop on it, A keeps one (the parameter "backdrop"), B puts the saved
+// one back. Beside the list what the active theme can be set to, a row for each other theme that is installed (A changes to it: the app starts again with it),
+// and what the app has to say about it.
+import { Nav, Lco, Params, Themes, Input, Tokens, Choice } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { NavMath } from "@lco/nav.slint";
+import { Slate } from "../components/slate.slint";
+import { RowList, ListRow } from "../components/list.slint";
+import { TextHead, TextSlateBody } from "../components/text.slint";
+import { Counter } from "../components/counter.slint";
+import { Doors } from "../components/doors.slint";
+import { PageSlates } from "library.slint";
+
+export component Screen inherits Page {
+    route: "theme-picker";
+    zone: slates.current == 0 ? "list" : slates.current == 1 ? "rows" : "messages";
+    own-search: true;
+    own-shoulder: true;
+    // the place of the active theme and the messages about it (not "info") are the host's: Themes.active-index, Themes.active-messages
+    property <bool> chosen: false;
+    // ---- the backdrops: the cursor shows one on the real Home behind the page, leaving puts the saved one back
+    // the skies are what theme.toml's select parameter "backdrop" offers (`checked` = the saved one)
+    property <[Choice]> opts: Params.options("backdrop");
+    pure function thumb(id: string) -> image {
+        return id == "blades" ? @image-url("../assets/skies/thumb-blades.png") : id == "spectrum" ? @image-url("../assets/skies/thumb-spectrum.png")
+            : id == "day" ? @image-url("../assets/skies/thumb-day.png") : id == "night" ? @image-url("../assets/skies/thumb-night.png")
+            : id == "violet" ? @image-url("../assets/skies/thumb-violet.png") : id == "carbon" ? @image-url("../assets/skies/thumb-carbon.png")
+            : id == "aurora" ? @image-url("../assets/skies/thumb-aurora.png") : @image-url("../assets/skies/thumb-classic.png");
+    }
+    // the place of the saved one among them, worked out as `active` above does
+    saved-in := VerticalLayout { width: 0px; height: 0px; for o[i] in root.opts : Rectangle { height: o.checked ? (i + 1) * 1px : 0px; } }
+    property <int> saved-at: Math.max(0, Math.round(saved-in.preferred-height / 1px) - 1);
+    /// the saved one ("" = the first, Classic green)
+    property <string> saved: root.opts[root.saved-at].id == "" ? "classic" : root.opts[root.saved-at].id;
+    property <string> under: root.opts[Math.clamp(list.current, 0, Math.max(0, root.opts.length - 1))].id;
+    property <bool> showing: !root.leaving && slates.current == 0 && Nav.route == "theme-picker";
+    // the host shows the sky under the cursor on the real Home behind the page; "" puts the saved one back
+    function tell() { Params.preview("backdrop", root.showing ? root.under : ""); }
+    changed under => { root.tell(); }
+    changed showing => { root.tell(); }
+    changed saved-at => { if (!root.chosen) { list.jump(root.saved-at); } }
+    doors := Doors { leaving: root.leaving; }
+    slates := PageSlates { count: Themes.active-messages.length > 0 ? 3 : 2; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; leaving: root.leaving; }
+    // ---- what the active theme can be set to
+    property <int> own: Themes.installed[Themes.active-index].has-params ? 1 : 0;
+    /// the other themes of the console, each with a row of its own under these
+    property <int> others: Math.max(0, Themes.installed.length - 1);
+    pure function kind(i: int) -> string { return i == 0 ? "text" : i == 1 ? "motion" : i < 2 + root.own ? "own" : i == 2 + root.own ? "files" : "theme"; }
+    /// where the theme of row `i` stands in Themes.installed: past the active one
+    pure function place(i: int) -> int { return i - 3 - root.own < Themes.active-index ? i - 3 - root.own : i - 2 - root.own; }
+    pure function row-at(i: int) -> ListRow {
+        let k = root.kind(i);
+        return k == "text" ? { text: Lco.tr("Text size"), value: Themes.font-scale-text }
+            : k == "motion" ? { text: Lco.tr("Movement"), value: Themes.motion-scale-text }
+            : k == "own" ? { text: Lco.tr("Settings of this theme") } : k == "files" ? { text: Lco.tr("Folder of your own files") }
+            : { text: Lco.tr("Change to") + " " + Themes.installed[root.place(i)].name };
+    }
+    /// the next value (A goes round, LB and RB stop at the ends)
+    function change(d: int, round: bool) {
+        let k = root.kind(rows.current);
+        if (k == "text") { Themes.step-font-scale(d, round); }
+        else if (k == "motion") { Themes.step-motion-scale(d, round); }
+        else if (!round) { }
+        else if (k == "own") { Themes.open-params(Themes.active-id); } else if (k == "files") { Themes.open-user-folder(); }
+        else { Themes.apply(Themes.installed[root.place(rows.current)].id); }
+    }
+    Slate {
+        index: 2; n: slates.n-of(2); strength: slates.strength-of(2); dim: slates.dim-of(slates.n-of(2)); shown: slates.shown(2);
+        door: slates.current == 2 ? doors.door : 0deg;
+        wanted => { slates.go(2); }
+        TextHead { x: 128.7 * Lco.px; baseline: 154.5 * Lco.px; text: Lco.tr("Messages"); shadow: #00000059; width: Math.min(self.text-width, 400 * Lco.px); }
+        VerticalLayout {
+            x: 132 * Lco.px; y: 176 * Lco.px; width: 390 * Lco.px; height: 400 * Lco.px; alignment: start;
+            for d in Themes.active-messages : Rectangle {
+                height: 84 * Lco.px;
+                TextSlateBody { baseline: 20 * Lco.px; width: 390 * Lco.px; height: 78 * Lco.px; text: d.line-text; color: d.level == "error" ? Tokens.danger : #cad5dc; shadow: #00000059; }
+            }
+        }
+    }
+    Slate {
+        index: 1; n: slates.n-of(1); strength: slates.strength-of(1); dim: slates.dim-of(slates.n-of(1)); shown: slates.shown(1);
+        door: slates.current == 1 ? doors.door : 0deg;
+        wanted => { slates.go(1); }
+        TextHead { x: 128.7 * Lco.px; baseline: 154.5 * Lco.px; text: Themes.installed[Themes.active-index].name; shadow: #00000059; width: Math.min(self.text-width, 400 * Lco.px); }
+        rows := RowList {
+            active: slates.current == 1; count: 3 + root.own + root.others;
+            row-of(i) => { return root.row-at(i); }
+            first-y: 175 * Lco.px; cap: 16.3 * Lco.px; bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 514.3 * Lco.px;
+            moved => { Lco.sound("list-click"); }
+            chosen => { root.act(); }
+        }
+    }
+    Slate {
+        n: slates.n-of(0); strength: slates.strength-of(0); dim: slates.dim-of(slates.n-of(0)); shown: slates.shown(0);
+        door: slates.current == 0 ? doors.door : 0deg;
+        wanted => { slates.go(0); }
+        TextHead { x: 127.3 * Lco.px; baseline: 154.5 * Lco.px; text: Lco.tr("Choose a backdrop"); shadow: #00000059; width: Math.min(self.text-width, 400 * Lco.px); }
+        list := RowList {
+            active: slates.current == 0; count: root.opts.length;
+            row-of(i) => { let d = root.opts[i].id; return { text: root.opts[i].label, icon: d == root.saved ? "check" : "", picture: root.thumb(d), has-picture: true }; }
+            first-y: 175 * Lco.px; pitch: 66 * Lco.px; cap: 16.3 * Lco.px; icon-x: 498 * Lco.px; fit: 5; bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 514.3 * Lco.px;
+            ink-x: 252 * Lco.px; picture-x: 121 * Lco.px; picture-w: 114 * Lco.px; bar-h: 64 * Lco.px; base: 40 * Lco.px;
+            moved => { root.chosen = true; Lco.sound("list-click"); }
+            chosen => { root.act(); }
+        }
+        TextSlateBody {
+            x: 133 * Lco.px; baseline: 548 * Lco.px; cap: 14.4 * Lco.px; width: 375 * Lco.px; height: 44 * Lco.px; shadow: #00000059;
+            color: #a4b0bb;
+            text: Lco.revision >= 0 && Lco.asset-source("background") == "user" ? Lco.tr("Your own picture stays over every backdrop.")
+                : root.under == root.saved ? Lco.tr("This is the backdrop now.") : Lco.tr("A keeps it. B goes back.");
+        }
+    }
+    Counter { at: Math.round(slates.position); count: slates.count; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : doors.in-at(68, 70); }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } slates.deal(); }
+    function act() {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (slates.current == 0) { Params.set("backdrop", root.under); } else if (slates.current == 1) { root.change(1, true); }
+    }
+    focused => { slates.begin(); if (!root.chosen) { list.jump(root.saved-at); } root.tell(); }
+    function step(d: int, held: bool) { root.wake(); if (slates.current == 0) { list.step(d, held); } else if (slates.current == 1) { rows.step(d, held); } }
+    left => { root.wake(); slates.turn(-1); }
+    right => { root.wake(); slates.turn(1); }
+    up => { root.step(-1, root.repeating); }
+    down => { root.step(1, root.repeating); }
+    wheel(d) => { root.step(d, true); }
+    shoulder(d) => { root.wake(); if (slates.current == 0) { list.page(d); } else if (slates.current == 1) { root.change(d, false); } }
+    trigger(d) => { root.wake(); if (slates.current == 0) { list.end(d > 0); } else if (slates.current == 1) { rows.end(d > 0); } }
+    activate => { root.act(); }
+    secondary => { if (slates.current == 0 && Themes.installed[Themes.active-index].has-params) { Themes.open-params(Themes.installed[Themes.active-index].id); } }
+}

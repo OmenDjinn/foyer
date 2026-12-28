@@ -1,0 +1,192 @@
+// The row of Home. The tile in front keeps its place and is the large one; the row slides under it.
+import { Channel, ChannelItem, Lco, Motion } from "@lco/api.slint";
+import { Ease, Timeline } from "@lco/motion.slint";
+import { Look, Test } from "look.slint";
+import { T } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Chip, Touch } from "parts.slint";
+import { GameCover } from "cover.slint";
+import { Here } from "state.slint";
+import { DoorArt } from "door-art.slint";
+
+/// `d`: how many tiles something is to the right of the front (it need not be a whole number while the row moves).
+export global RowMath {
+    /// 168 in front, 105 elsewhere
+    public pure function size(d: float) -> float { return 105 + 63 * Math.max(0, 1 - Math.abs(d)); }
+    /// the left edge: 172 in front, a gap of 16 on both sides of it and of 8 between the others
+    public pure function left(d: float) -> float {
+        return 172 + (d > 0 ? Math.min(d, 1) * 184 + Math.max(0, d - 1) * 113 : Math.max(d, -1) * 121 + Math.min(0, d + 1) * 113);
+    }
+}
+
+/// The square picture of what an item stands for: the upper part of a game's cover, a program's own icon or a sign on the colours of its
+/// door, or a sign on dark glass.
+export component Cover inherits Rectangle {
+    in property <ChannelItem> item;
+    /// large enough for the cover itself; the app's small square does for the rest
+    in property <bool> sharp: false;
+    in property <float> corner: 10;
+    in property <float> sign: 55;
+    /// a program's own icon: drawn whole on its plate, never cut and never tinted
+    property <bool> icon: !root.item.has-game && root.item.has-art && root.item.face == "icon";
+    property <bool> pictured: !root.item.has-game && root.item.has-art && !root.icon && root.item.kind != "page" && root.item.kind != "tip";
+    border-radius: root.corner * Look.u;
+    clip: true;
+    background: @linear-gradient(135deg, #3a3d41 0%, #14171c 100%);
+    if root.item.has-game : GameCover { width: 100%; height: 100%; game: root.item.game; sharp: root.sharp; corner: root.corner; }
+    if !root.item.has-game && !root.pictured && DoorArt.has(root.item.id) : Image { width: 100%; height: 100%; source: DoorArt.tile(root.item.id); image-fit: cover; }
+    if root.pictured : Image { width: 100%; height: 100%; source: root.item.art; image-fit: cover; }
+    if root.icon : Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: parent.width * 0.58; height: self.width; source: root.item.art; image-fit: contain; }
+    if !root.item.has-game && !root.pictured && !root.icon : Icon {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        name: root.item.id == "tip:welcome" ? "sparkles" : root.item.id == "page:library" ? "library" : root.item.id == "page:gallery" ? "images" : root.item.id == "page:downloads" ? "download" : root.item.icon != "" ? root.item.icon : root.item.sign;
+        size: root.sign;
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <ChannelItem> item;
+    in property <float> d;
+    in property <bool> keys;
+    /// 0 to 1: the user goes down into the page of the tile in front (see Row)
+    in property <float> sunk;
+    in property <float> pushed;
+    callback pressed();
+    property <float> f: Math.max(0, 1 - Math.abs(root.d));
+    // the tile in front shrinks to the top left; the others go up with the page and are gone at once
+    property <float> small: root.f * root.sunk;
+    property <float> signs: Math.clamp(1 - 3.4 * root.sunk, 0, 1);
+    x: Look.ox + (RowMath.left(root.d) * (1 - root.small) + 48 * root.small) * Look.u;
+    y: Look.oy + (126 * (1 - root.small) + 48 * root.small - (1 - root.f) * root.pushed) * Look.u;
+    width: (RowMath.size(root.d) * (1 - root.small) + 80 * root.small) * Look.u;
+    height: self.width;
+    opacity: root.f >= 0.999 ? 1 : Math.max(root.f, root.signs);
+    visible: self.opacity > 0.01 && self.x < Look.w && self.x + self.width > 0px;
+    Cover { width: 100%; height: 100%; item: root.item; sharp: root.f > 0.02; corner: 10 + 4 * root.f - 6 * root.small; sign: 52 + 31 * root.f - 43 * root.small; }
+    // signs: only what is so about this one game
+    property <bool> game: root.item.has-game;
+    property <bool> runs: root.game ? root.item.game.running : root.item.state == "running";
+    property <bool> fresh: root.game && root.item.game.is-new && !root.runs;
+    property <bool> coming: root.game && root.item.game.state == "installing" && root.item.game.progress >= 0;
+    if root.fresh : Rectangle {
+        opacity: root.signs;
+        x: 6 * Look.u;
+        y: parent.height - self.height - 6 * Look.u;
+        width: word.preferred-width + 18 * Look.u;
+        height: word.preferred-height + 2 * Look.u;
+        border-radius: self.height / 2;
+        background: #ffffff;
+        word := T { text: Lco.tr("New"); size: 17; bold: 600; color: #04060c; horizontal-alignment: center; }
+    }
+    if root.runs : Rectangle {
+        opacity: root.signs;
+        x: parent.width - self.width - 7 * Look.u;
+        y: parent.height - self.height - 7 * Look.u;
+        width: 24 * Look.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #04060ccc;
+        Rectangle { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 14 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.good; }
+    }
+    if root.coming : Rectangle {
+        opacity: root.signs;
+        x: 8 * Look.u;
+        y: parent.height - 14 * Look.u;
+        width: parent.width - 16 * Look.u;
+        height: 6 * Look.u;
+        border-radius: self.height / 2;
+        background: #04060ccc;
+        Rectangle { x: 0px; width: parent.width * Math.clamp(root.item.game.progress, 0, 1); height: 100%; border-radius: self.height / 2; background: #ffffff; }
+    }
+    // (measured) the light is gone with the first frame of a step and comes back only where a tile stands
+    Ring { on: root.keys && root.f > 0.985; come: Motion.dur(60); leave: Motion.dur(30); corner: 10 + 4 * root.f; }
+    Touch { clicked => { root.pressed(); } }
+}
+
+/// One name beside the large tile. The row has two of them: the old name goes at once, the new one comes when its tile stands; while the
+/// row runs none is there. (measured)
+component Name inherits Rectangle {
+    in property <string> name;
+    in property <bool> runs;
+    in property <bool> shown;
+    /// how long after its tile has begun to come
+    in property <duration> wait;
+    /// 0 to 1: on its way to the top left, beside the small picture
+    in property <float> sunk;
+    x: Look.ox + (356 - 184 * root.sunk) * Look.u;
+    y: Look.oy + (263 - 24 - 175 * root.sunk) * Look.u;
+    width: Math.min(line.preferred-width, 1390 * Look.u);
+    height: 48 * Look.u;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Motion.dur(root.shown ? 200 : 40); delay: root.shown ? root.wait : 0ms; easing: ease-out; }
+    line := HorizontalLayout {
+        spacing: 16 * Look.u;
+        if root.runs : VerticalLayout { alignment: center; Chip { text: Lco.tr("Running"); size: 22; } }
+        T { text: root.name; size: 30; horizontal-stretch: 1; }
+    }
+}
+
+export component Row inherits Rectangle {
+    in property <Channel> channel;
+    /// how far the page is pushed up, in design pixels. The first step down (Here.lift) takes the row away: the tile in front becomes the
+    /// small picture at the top left with its name beside it, and both stay there however far down the user goes
+    in property <float> pushed: 0;
+    property <float> sunk: Math.clamp(root.pushed / Here.lift, 0, 1);
+    in property <bool> keys: Here.place == "row";
+    /// a tile was pressed with the mouse
+    callback pressed(int);
+    out property <int> at: root.channel.at;
+    out property <ChannelItem> front: root.channel.items[root.at];
+    // the other row (LB, RB) stands where it was left from its first moment and comes in from its side; only a step within a row slides it
+    property <string> half: root.channel.id;
+    property <string> half-of;
+    property <float> p: root.at;
+    // (measured) one step takes 160 ms. While the row runs, a longer way that never comes to its end joins the steps into one
+    animate p { duration: root.half != root.half-of ? 0ms : Motion.dur(Here.rest ? 160 : 280); easing: Here.rest ? cubic-bezier(0.27, 0.8, 0.3, 1) : cubic-bezier(0.22, 0.8, 0.24, 1); }
+    changed p => { Test.row = root.p; }
+    arrive := Timeline { length: 240ms; scale: Motion.scale; }
+    property <float> there: arrive.running ? Ease.out-quad(Math.min(1, arrive.t / 240ms)) : 1;
+    changed half => {
+        root.half-of = root.half;
+        if (Motion.scale > 0) { arrive.play(); }
+        root.put();
+        // the last name of the row that has gone is not read beside the first of the new one
+        if (root.second) { root.name-a = ""; root.runs-a = false; } else { root.name-b = ""; root.runs-b = false; }
+    }
+    Rectangle {
+        x: (1 - root.there) * root.dir * 72 * Look.u;
+        width: root.width;
+        height: root.height;
+        opacity: root.there;
+        for it[i] in root.channel.items : Tile { item: it; d: i - root.p; keys: root.keys; sunk: root.sunk; pushed: root.pushed; pressed => { root.pressed(i); } }
+    }
+
+    // ---- the name stands where the small tiles leave room: right of the large one, under them. While the row runs (a held key, quick taps)
+    // the tiles it passes are not named: a name that changes in one place under tiles that slide belongs to none of them
+    in property <int> dir: 1;
+    property <string> name-a;
+    property <string> name-b;
+    property <bool> runs-a;
+    property <bool> runs-b;
+    property <string> of-a;
+    property <string> of-b;
+    property <bool> second: false;
+    property <string> now: root.front.id + "|" + root.front.label;
+    property <bool> now-runs: root.front.has-game ? root.front.game.running : root.front.state == "running";
+    // the row has run: by the time it rests a part of the wait is over
+    property <bool> ran: false;
+    function put() {
+        if (!Here.rest) { root.ran = true; return; }
+        if ((root.second ? root.of-b : root.of-a) != root.front.id) { root.second = !root.second; }
+        if (root.second) { root.of-b = root.front.id; root.name-b = root.front.label; root.runs-b = root.now-runs; }
+        else { root.of-a = root.front.id; root.name-a = root.front.label; root.runs-a = root.now-runs; }
+    }
+    changed now => { root.ran = false; root.put(); }
+    changed now-runs => { root.put(); }
+    property <bool> rest: Here.rest;
+    changed rest => { root.put(); }
+    init => { root.half-of = root.half; root.of-a = root.front.id; root.name-a = root.front.label; root.runs-a = root.now-runs; }
+    Name { name: root.name-a; runs: root.runs-a; shown: !root.second && Here.rest; wait: Motion.dur(root.ran ? 60 : 150); sunk: root.sunk; }
+    Name { name: root.name-b; runs: root.runs-b; shown: root.second && Here.rest; wait: Motion.dur(root.ran ? 60 : 150); sunk: root.sunk; }
+}

@@ -1,0 +1,245 @@
+// The filters of the library, a panel beside the round buttons. First level: what can be filtered with what is set, Reset, the
+// saved filters and the order; A opens a field's values or its range in place. B goes one level up, then closes; Select closes.
+import { Lco, Nav, Motion, Library, Presets, Facet, FacetValue } from "@lco/api.slint";
+import { Over, Panel } from "../components/sheet.slint";
+import { WallPlace } from "../components/games.slint";
+import { RowList, Line } from "../components/list.slint";
+import { Look } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Touch } from "../components/parts.slint";
+import { Icon } from "../components/icon.slint";
+
+export component Screen inherits Over {
+    layer: "filter";
+    own-back: true;
+    own-shoulder: true;
+    shade: 0.25;
+    /// 0 the panel's rows, 1 a field's values, 2 its range, 3 the sorts, 4 the groupings
+    property <int> level: 0;
+    property <int> field: 0;
+    property <Facet> f: Library.facets[root.field];
+
+    // ---- the rows of the first level: fields, Reset, "Saved filters", (save the changes), save, the filters, playlist, "Order", sort, group
+    property <int> nf: Library.facets.length;
+    property <int> changed-one: Presets.dirty && Presets.active-id != "" ? 1 : 0;
+    property <int> p0: root.nf + 3 + root.changed-one;
+    property <int> np: Presets.items.length;
+    property <int> top-n: root.p0 + root.np + 4;
+    // the facets come a moment after the layer, and with them all the sorts there are (until then it is the few of a library without
+    // filters, which must do when none ever come): no rows until then, rather than some that turn into others
+    property <bool> loading: root.level == 0 ? root.nf == 0 : root.level == 3 && (Library.sorts.length == 0 || (root.nf == 0 && !root.waited));
+    property <int> n: root.loading ? 0 : root.level == 0 ? root.top-n : root.level == 1 ? root.f.values.length : root.level == 2 ? 2 : root.level == 3 ? Library.sorts.length + 1 : Library.group-modes.length;
+    property <int> at: list.current;
+    property <bool> on-preset: root.level == 0 && root.at >= root.p0 && root.at < root.p0 + root.np;
+    zone: root.level == 1 ? (root.f.searchable ? "values" : "few") : root.level == 2 ? "range" : root.level > 2 ? "oneof"
+        : root.at < root.nf ? "fields" : root.on-preset ? "presets" : "plain";
+
+    pure function state(v: FacetValue) -> string { return v.state != "" ? v.state : v.active ? "include" : "off"; }
+    pure function top-line(i: int) -> Line {
+        return i < root.nf ? { text: Library.facets[i].label, value: Library.facets[i].chosen-text, mark: Library.facets[i].chosen-text != "" }
+            : i == root.nf ? { text: Lco.tr("Reset"), icon: "undo", off: Library.filter-summary == "" }
+            : i == root.nf + 1 ? { text: Lco.tr("Saved filters"), kind: "head" }
+            : i == root.nf + 2 && root.changed-one == 1 ? { text: Presets.overwrite-text, icon: "refresh" }
+            : i == root.p0 - 1 ? { text: Lco.tr("Save these filters"), icon: "plus" }
+            : i < root.p0 + root.np ? { text: Presets.items[i - root.p0].name, under: Presets.items[i - root.p0].summary, value: Presets.items[i - root.p0].count-text,
+                icon: "bookmark", mark: Presets.items[i - root.p0].active }
+            : i == root.p0 + root.np ? { text: Lco.tr("Save as playlist"), icon: "collection" }
+            : i == root.p0 + root.np + 1 ? { text: Lco.tr("Order"), kind: "head" }
+            : i == root.p0 + root.np + 2 ? { text: Lco.tr("Sort by"), value: Library.sort-label }
+            : { text: Lco.tr("Group by"), value: Library.group-modes[Library.group-index].label };
+    }
+    pure function line-of(i: int) -> Line {
+        if (root.level == 0) { return root.top-line(i); }
+        if (root.level == 1) {
+            return { text: root.f.values[i].shown-label, kind: "check", on: root.state(root.f.values[i]) == "include", danger: root.state(root.f.values[i]) == "exclude",
+                value: root.state(root.f.values[i]) == "exclude" ? Lco.tr("Excluded") : root.f.values[i].count-text };
+        }
+        if (root.level == 2) { return { text: i == 0 ? Lco.tr("From") : Lco.tr("To"), value: "\u{2039}   " + (i == 0 ? root.f.from-text : root.f.to-text) + "   \u{203a}" }; }
+        if (root.level == 3) {
+            return i < Library.sorts.length ? { text: Library.sorts[i].label, kind: "check", on: Library.sorts[i].id == Library.sort }
+                : { text: Lco.tr("Direction"), value: Library.sort-dir-text, kind: "check" };
+        }
+        return { text: Library.group-modes[i].label, value: Library.group-modes[i].detail, kind: "check", on: i == Library.group-index };
+    }
+
+    // ---- moves between the levels. The new rows come 60 px from the side they stand on.
+    property <float> dx: 0;
+    property <duration> glide: 0ms;
+    animate dx { duration: root.glide; easing: ease-out; }
+    function show(l: int, i: int, from: float) {
+        root.level = l;
+        list.jump(i);
+        root.glide = 0ms;
+        root.dx = from;
+        root.glide = Motion.dur(180);
+        root.dx = 0;
+    }
+    // opened by the library's sort button: a choice closes the whole panel, there is no level above to go to
+    property <bool> direct: Nav.layer-params == "sort";
+    // the row of the sort in use (the program's sort-index stays 0 without its organiser)
+    pure function sort-at() -> int {
+        return Library.sorts[0].id == Library.sort ? 0 : Library.sorts[1].id == Library.sort ? 1 : Library.sorts[2].id == Library.sort ? 2
+            : Library.sorts[3].id == Library.sort ? 3 : Library.sorts[4].id == Library.sort ? 4 : Library.sorts[5].id == Library.sort ? 5
+            : Library.sorts[6].id == Library.sort ? 6 : Library.sorts[7].id == Library.sort ? 7 : Library.sorts[8].id == Library.sort ? 8
+            : Library.sorts[9].id == Library.sort ? 9 : Library.sorts[10].id == Library.sort ? 10 : Library.sorts[11].id == Library.sort ? 11 : Math.max(0, Library.sort-index);
+    }
+    // the sorts can arrive a moment after the layer: the bar then goes to the one in use, unless it has been moved
+    property <bool> moved: false;
+    property <int> in-use: root.sort-at();
+    changed in-use => { if (root.direct && root.level == 3 && !root.moved) { list.jump(root.in-use); } }
+    // until it is there no row is lit
+    property <bool> stands: !root.loading && (!root.direct || root.level != 3 || root.moved || list.current == root.in-use);
+    function up-level() {
+        if (root.direct && root.level == 3) { root.close(); return; }
+        Lco.sound("back");
+        root.show(0, root.level == 3 ? root.p0 + root.np + 2 : root.level == 4 ? root.p0 + root.np + 3 : root.field, -60);
+    }
+    // a key or a menu may lay another layer over this one, which takes the panel away: it comes back where it was
+    function keep() {
+        Nav.remember("filter-keep", 1);
+        Nav.remember("filter-level", root.level);
+        Nav.remember("filter-field", root.field);
+        Nav.remember("filter-row", list.current);
+    }
+    function close() { Nav.remember("filter-keep", 0); Nav.close-layer(); }
+    beside => { if (root.on-top) { root.close(); } }
+
+    /// what is chosen now makes another list of the wall behind it
+    function anew() { WallPlace.anew = true; }
+    function take(i: int) {
+        if (i < 0 || i >= root.n) { return; }
+        if (root.level == 1) { root.anew(); Library.cycle-facet(root.f.field, root.f.values[i].value); Lco.sound("accept"); }
+        else if (root.level == 2) { list.step(i == 0 ? 1 : -1, false); }
+        else if (root.level == 3) {
+            Lco.sound("accept");
+            if (i >= Library.sorts.length) { root.anew(); Library.toggle-sort-dir(); }
+            else { if (Library.sorts[i].id != Library.sort) { root.anew(); } Library.set-sort(Library.sorts[i].id); if (root.direct) { root.close(); } }
+        }
+        else if (root.level == 4) { Library.set-group(Library.group-modes[i].id); Lco.sound("accept"); }
+        else if (i < root.nf) { root.field = i; root.show(Library.facets[i].ranged ? 2 : 1, 0, 60); Lco.sound("tab"); }
+        else if (i == root.nf) { if (Library.filter-summary != "") { root.anew(); Library.clear-filters(); Lco.sound("accept"); } else { Lco.sound("bump"); } }
+        else if (i == root.nf + 2 && root.changed-one == 1) { root.keep(); Presets.overwrite(Presets.active-id); }
+        else if (i == root.p0 - 1) { root.keep(); Presets.save-new(); }
+        else if (i < root.p0 + root.np) { if (!Presets.items[i - root.p0].active) { root.anew(); } Presets.apply(Presets.items[i - root.p0].id); Lco.sound("accept"); }
+        else if (i == root.p0 + root.np) { root.keep(); Presets.save-as-playlist(); }
+        else if (i == root.p0 + root.np + 2) { root.show(3, root.sort-at(), 60); Lco.sound("tab"); }
+        else if (i == root.p0 + root.np + 3) { root.show(4, Math.max(0, Library.group-index), 60); Lco.sound("tab"); }
+    }
+    // X: take back what a row has set; on a saved filter it renames it
+    function bump() { if (!root.repeating) { Lco.sound("bump"); } }
+    function clear() {
+        if (root.level == 1 || root.level == 2) { if (root.f.chosen-text != "") { Lco.sound("accept"); root.anew(); Library.clear-facet(root.f.field); } else { root.bump(); } }
+        else if (root.level == 3) { if (Library.sorts.length > 0 && Library.sorts[0].id != Library.sort) { Lco.sound("accept"); root.anew(); Library.set-sort(Library.sorts[0].id); } else { root.bump(); } }
+        else if (root.level == 4) { if (Library.group-index > 0) { Lco.sound("accept"); Library.set-group("none"); } else { root.bump(); } }
+        else if (list.current < root.nf) { if (Library.facets[list.current].chosen-text != "") { Lco.sound("accept"); root.anew(); Library.clear-facet(Library.facets[list.current].field); } else { root.bump(); } }
+        else if (root.on-preset) { root.keep(); Presets.rename(Presets.items[list.current - root.p0].id); }
+        else { root.bump(); }
+    }
+    function sideways(d: int) {
+        if (root.level == 2) {
+            root.anew();
+            if (list.current == 0) { Library.set-range(root.f.field, d < 0 ? root.f.min-down : root.f.min-up, root.f.cur-max); }
+            else { Library.set-range(root.f.field, root.f.cur-min, d < 0 ? root.f.max-down : root.f.max-up); }
+            Lco.sound("key");
+        } else if (root.level == 3 && !root.repeating) { root.anew(); Library.toggle-sort-dir(); Lco.sound("key"); }
+        else if (root.level == 0 && d > 0 && list.current < root.nf) { root.take(list.current); }
+        else if (root.level != 0 && d < 0 && !root.repeating) { root.up-level(); }
+        else { root.bump(); }
+    }
+    // the row to save the changes comes and goes above the saved filters: the bar stays on its row
+    property <int> had: 0;
+    changed changed-one => { if (root.on-top && root.level == 0 && list.current >= root.nf + 2) { list.jump(list.current + root.changed-one - root.had); } root.had = root.changed-one; }
+
+    property <bool> built: false;
+    init => {
+        if (Nav.recall("filter-keep") != 1) { root.level = Nav.layer-params == "sort" ? 3 : Nav.layer-params == "group" ? 4 : 0; }
+    }
+    focused => {
+        if (root.built) { return; }
+        root.built = true;
+        root.had = root.changed-one;
+        if (Nav.recall("filter-keep") == 1) {
+            Nav.remember("filter-keep", 0);
+            root.field = Math.clamp(Nav.recall("filter-field"), 0, Math.max(0, root.nf - 1));
+            root.level = Nav.recall("filter-level");
+            list.jump(Nav.recall("filter-row"));
+        } else if (Nav.layer-params == "sort") { root.level = 3; list.jump(root.sort-at()); }
+        else if (Nav.layer-params == "group") { root.level = 4; list.jump(Math.max(0, Library.group-index)); }
+        else { list.jump(Nav.layer-params == "presets" ? root.p0 - 1 : 0); }
+    }
+    up => { root.moved = true; list.step(-1, root.repeating); }
+    down => { root.moved = true; list.step(1, root.repeating); }
+    left => { root.sideways(-1); }
+    right => { root.sideways(1); }
+    shoulder(d) => { list.page(d); }
+    trigger(d) => { list.end(d > 0); }
+    wheel(d) => { list.step(d, true); }
+    activate => { root.take(list.current); }
+    secondary => { root.clear(); }
+    tertiary => {
+        if (root.level == 1 && root.f.searchable) { root.keep(); Library.search-facet(root.f.field); }
+        else if (root.on-preset) { root.keep(); Presets.delete(Presets.items[list.current - root.p0].id); }
+        else { root.bump(); }
+    }
+    view => { root.close(); }
+    back => { if (root.level != 0) { root.up-level(); } else { root.close(); } }
+
+    // one height for the whole visit: the first list's eight rows, which hold every list behind it. Only the sorts alone have their own
+    property <int> rows: root.loading || !root.direct ? 8 : Math.clamp(root.n, 1, 8);
+    changed loading => { if (!root.loading && Nav.layer-params == "presets") { list.jump(root.p0 - 1); } }
+    // the panel comes with its rows, not before them; should they never come, it comes without
+    property <bool> waited: false;
+    Timer { interval: 500ms; running: !root.waited; triggered => { root.waited = true; } }
+    property <float> ready: root.loading && !root.waited ? 0 : 1;
+    animate ready { duration: Motion.dur(120); easing: ease-out; }
+    Panel {
+        x: Look.ox + (172 - 40 * (1 - root.in-front)) * Look.u;
+        y: Look.oy + 186 * Look.u;
+        width: 620 * Look.u;
+        height: (176 + root.rows * 80) * Look.u;
+        opacity: root.in-front * root.ready;
+        clip: true;
+        // the head: the level's name; in a level a press on it goes up
+        if root.level != 0 && !(root.direct && root.level == 3) : Icon { x: 30 * Look.u; y: 34 * Look.u; name: "chevron-left"; size: 32; ink: Look.ink-2; }
+        T {
+            x: (root.level != 0 && !(root.direct && root.level == 3) ? 76 : 36) * Look.u; y: 24 * Look.u; width: parent.width - self.x - 36 * Look.u; height: 52 * Look.u;
+            size: 36;
+            text: root.level == 0 ? Lco.tr("Filters") : root.level == 3 ? Lco.tr("Sort by") : root.level == 4 ? Lco.tr("Group by") : root.f.label;
+        }
+        if root.level != 0 : Touch { y: 0px; height: 96 * Look.u; clicked => { root.up-level(); } }
+        Rectangle {
+            x: 0px; y: 96 * Look.u; width: parent.width; height: parent.height - 176 * Look.u;
+            clip: true;
+            list := RowList {
+                x: (12 + root.dx) * Look.u;
+                y: 0px;
+                width: 596 * Look.u;
+                height: root.rows * 80 * Look.u;
+                opacity: 1 - Math.abs(root.dx) / 70;
+                pitch: 80;
+                count: root.n;
+                line(i) => { return root.line-of(i); }
+                on: root.on-top && root.stands;
+                chosen => { root.take(self.current); }
+            }
+            // a range has arrows: a press by the right one raises that row's end, left of it lowers
+            if root.level == 2 : Rectangle {
+                x: list.x; y: 0px; width: list.width; height: 160 * Look.u;
+                for i in 2 : Touch {
+                    x: 0; y: i * 80 * Look.u; width: parent.width; height: 80 * Look.u;
+                    came => { list.jump(i); }
+                    clicked => { list.jump(i); root.sideways(self.mouse-x > 486 * Look.u ? 1 : -1); }
+                }
+            }
+        }
+        if root.n == 0 && !root.loading : T { x: 36 * Look.u; y: 96 * Look.u; width: 548 * Look.u; height: 80 * Look.u; text: Lco.tr("Nothing here yet"); color: Look.ink-3; }
+        // the foot: how many games are left
+        Rectangle { x: 36 * Look.u; y: parent.height - 68 * Look.u; width: parent.width - 72 * Look.u; height: 2 * Look.u; background: Look.line; }
+        T {
+            x: 36 * Look.u; y: parent.height - 56 * Look.u; width: parent.width - 72 * Look.u; height: 42 * Look.u;
+            text: Library.view-subtitle;
+            size: 26;
+            color: Look.ink-2;
+        }
+    }
+}

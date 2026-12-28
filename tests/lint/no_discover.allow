@@ -1,0 +1,3 @@
+# lint_no_discover_in_tests baseline (spec 4.9; tests/lint/no_discover_in_tests.sh): `LutrisPaths::discover()` in
+# test code. Not one of the five baselines the spec names (decision G-7 in docs/phase4/gate.md: the tree at af53271
+# already has this hit). Format: path | what | reason | removed by.

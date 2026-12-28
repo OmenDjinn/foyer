@@ -1,0 +1,43 @@
+[package]
+name = "lco-themes"
+description = "Theme engine: manifests, validation, extends overlay, the lco-theme CLI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "lco-theme"
+path = "src/bin/lco-theme.rs"
+
+[dependencies]
+slint.workspace = true
+slint-interpreter.workspace = true
+i-slint-backend-testing.workspace = true
+i-slint-renderer-skia.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+jsonschema.workspace = true
+sha2.workspace = true
+zip.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+image.workspace = true
+libc.workspace = true
+# probe() for the [sounds] and [audio] checks (phase 6a)
+lco-audio.workspace = true
+lco-base.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+# tests/nxe1_vendor.rs builds the figure crates of vendor/ and reads a figure with them
+gltf.workspace = true
+glam.workspace = true

@@ -1,0 +1,126 @@
+// Golden theme for the members theme API 1.12 added (the global Frames and FrameSession, FrameTile, FrameTick and FrameCompareRow: PresentMon). Like _golden-api110 it is not a design:
+// the part below the marker is generated and reads every member added after 1.11, so a later 1.x edit that drops or
+// retypes one of them stops this theme from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { FrameSession as T_FrameSession, FrameGame as T_FrameGame, FrameTile as T_FrameTile, FrameTick as T_FrameTick, FrameCompareRow as T_FrameCompareRow, Frames as G_Frames } from "@lco/api.slint";
+component GoldenMembers112 inherits Rectangle {
+    property <T_FrameSession> s-FrameSession;
+    property <string> f0: s-FrameSession.title;
+    property <string> f1: s-FrameSession.when;
+    property <string> f2: s-FrameSession.length;
+    property <string> f3: s-FrameSession.fps;
+    property <string> f4: s-FrameSession.limit;
+    property <string> f5: s-FrameSession.size;
+    property <bool> f6: s-FrameSession.picked;
+    property <bool> f7: s-FrameSession.live;
+    property <image> f8: s-FrameSession.art;
+    property <bool> f9: s-FrameSession.has-art;
+    property <string> f10: s-FrameSession.initial;
+    property <int> f11: s-FrameSession.level;
+    property <string> f12: s-FrameSession.key;
+    property <int> f13: s-FrameSession.game;
+    property <T_FrameGame> s-FrameGame;
+    property <string> f14: s-FrameGame.title;
+    property <string> f15: s-FrameGame.key;
+    property <image> f16: s-FrameGame.art;
+    property <bool> f17: s-FrameGame.has-art;
+    property <string> f18: s-FrameGame.initial;
+    property <int> f19: s-FrameGame.count;
+    property <int> f20: s-FrameGame.first;
+    property <int> f21: s-FrameGame.front;
+    property <string> f22: s-FrameGame.when;
+    property <string> f23: s-FrameGame.fps;
+    property <int> f24: s-FrameGame.level;
+    property <bool> f25: s-FrameGame.live;
+    property <int> f26: s-FrameGame.picked;
+    property <T_FrameTile> s-FrameTile;
+    property <string> f27: s-FrameTile.id;
+    property <string> f28: s-FrameTile.label;
+    property <string> f29: s-FrameTile.value;
+    property <string> f30: s-FrameTile.unit;
+    property <string> f31: s-FrameTile.sub;
+    property <int> f32: s-FrameTile.level;
+    property <float> f33: s-FrameTile.meter;
+    property <T_FrameTick> s-FrameTick;
+    property <float> f34: s-FrameTick.at;
+    property <string> f35: s-FrameTick.text;
+    property <T_FrameCompareRow> s-FrameCompareRow;
+    property <string> f36: s-FrameCompareRow.id;
+    property <string> f37: s-FrameCompareRow.label;
+    property <[string]> f38: s-FrameCompareRow.values;
+    property <[string]> f39: s-FrameCompareRow.deltas;
+    property <[int]> f40: s-FrameCompareRow.better;
+    property <[float]> f41: s-FrameCompareRow.bars;
+    property <bool> p42: G_Frames.available;
+    property <string> p43: G_Frames.title;
+    property <string> p44: G_Frames.subtitle;
+    property <[T_FrameSession]> p45: G_Frames.sessions;
+    property <[T_FrameGame]> p46: G_Frames.games;
+    property <int> p47: G_Frames.selected;
+    property <bool> p48: G_Frames.loading;
+    property <string> p49: G_Frames.note;
+    property <string> p50: G_Frames.heading;
+    property <string> p51: G_Frames.detail;
+    property <[T_FrameTile]> p52: G_Frames.tiles;
+    property <bool> p53: G_Frames.vrr-shown;
+    property <string> p54: G_Frames.vrr-label;
+    property <string> p55: G_Frames.vrr-rate;
+    property <string> p56: G_Frames.vrr-unit;
+    property <string> p57: G_Frames.vrr-swing;
+    property <string> p58: G_Frames.vrr-verdict;
+    property <int> p59: G_Frames.vrr-level;
+    property <bool> p60: G_Frames.vrr-scale-shown;
+    property <float> p61: G_Frames.vrr-low;
+    property <float> p62: G_Frames.vrr-high;
+    property <float> p63: G_Frames.vrr-at;
+    property <string> p64: G_Frames.vrr-scale-low;
+    property <string> p65: G_Frames.vrr-scale-high;
+    property <string> p66: G_Frames.vrr-headline;
+    property <string> p67: G_Frames.vrr-explanation;
+    property <string> p68: G_Frames.vrr-detail;
+    property <string> p69: G_Frames.vrr-source;
+    property <string> p70: G_Frames.chart-title;
+    property <string> p71: G_Frames.chart-frames;
+    property <string> p72: G_Frames.chart-area;
+    property <string> p73: G_Frames.chart-display;
+    property <[string]> p74: G_Frames.chart-legend;
+    property <[T_FrameTick]> p75: G_Frames.chart-y;
+    property <[T_FrameTick]> p76: G_Frames.chart-x;
+    property <string> p77: G_Frames.histogram-title;
+    property <[float]> p78: G_Frames.histogram;
+    property <[T_FrameTick]> p79: G_Frames.histogram-x;
+    property <[string]> p80: G_Frames.warnings;
+    property <bool> p81: G_Frames.comparing;
+    property <string> p82: G_Frames.compare-title;
+    property <[string]> p83: G_Frames.compare-heads;
+    property <[T_FrameCompareRow]> p84: G_Frames.compare;
+    property <[string]> p85: G_Frames.compare-paths;
+    property <image> p86: G_Frames.hero;
+    property <bool> p87: G_Frames.has-hero;
+    property <string> p88: G_Frames.verdict;
+    property <int> p89: G_Frames.verdict-level;
+    property <[string]> p90: G_Frames.meta;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Frames.select(0);
+        G_Frames.pick(0);
+        G_Frames.remove(0);
+        G_Frames.clear-picks();
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api112";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers112 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

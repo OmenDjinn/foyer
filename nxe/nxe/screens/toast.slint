@@ -1,0 +1,14 @@
+// The notifications. The app has one at a time and, in a place of its own, a notice that stays until it is dealt with:
+// then the other one stands above it. They take no key and make no sound.
+import { Toasts } from "@lco/api.slint";
+import { Lco } from "@lco/api.slint";
+import { Toast } from "../components/toast.slint";
+
+export component Screen inherits Rectangle {
+    public function lco-focus() { }
+    property <int> n: Toasts.items.length;
+    property <int> notice: root.n > 0 && Toasts.items[0].pinned ? 0 : root.n > 1 && Toasts.items[1].pinned ? 1 : -1;
+    property <int> main: root.n > 0 && root.notice != 0 ? 0 : root.n > 1 && root.notice != 1 ? 1 : -1;
+    below := Toast { has: root.notice >= 0; new: Toasts.items[Math.max(0, root.notice)]; }
+    Toast { has: root.main >= 0; new: Toasts.items[Math.max(0, root.main)]; lift: below.up ? 76 * Lco.px : 0px; }
+}

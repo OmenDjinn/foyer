@@ -1,0 +1,355 @@
+//! Running commands: one at a time, judged by looking at the PC again, not by the exit code alone.
+//!
+//! SPDX-License-Identifier: GPL-3.0-only
+
+use super::Wizard;
+use crate::model::*;
+use crate::pages::{self, Cmd, Page, Step};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Debug, Clone)]
+pub(super) struct Job {
+    pub page: PageId,
+    pub cmd: Cmd,
+    /// The rows it is for, each with its own command as it was.
+    pub rows: Vec<(&'static str, String)>,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Run {
+    pub job: Option<Job>,
+    /// The command ended with this code; the PC is being looked at.
+    pub code: Option<i32>,
+    /// "Install all missing" goes on on this page.
+    all: Option<PageId>,
+    tried: BTreeSet<String>,
+    stop_after: bool,
+    /// Something was run since the window opened.
+    pub ran: bool,
+    pub password: bool,
+    /// Rows whose last try did not work: the word they show.
+    pub failed: BTreeMap<&'static str, String>,
+    /// Head and text under the terminal about the last command.
+    pub result: Option<(String, String)>,
+}
+
+impl Run {
+    pub fn on(&self, page: PageId) -> bool {
+        self.job.as_ref().is_some_and(|j| j.page == page)
+    }
+    pub fn has(&self, id: &str) -> bool {
+        self.job
+            .as_ref()
+            .is_some_and(|j| j.rows.iter().any(|r| r.0 == id))
+    }
+    pub fn forget_result(&mut self) {
+        if self.job.is_none() {
+            self.result = None;
+        }
+    }
+}
+
+fn own_line(step: &Step) -> String {
+    step.cmd.as_ref().map(Cmd::line).unwrap_or_default()
+}
+
+fn packaged(cmd: &Cmd) -> bool {
+    !matches!(cmd, Cmd::Line { .. })
+}
+
+impl Wizard {
+    fn find(&self, page: &Page, id: &str) -> Option<Step> {
+        page.steps().into_iter().find(|s| s.id == id).cloned()
+    }
+
+    /// Our packages are copied out of the image right before their command can be run.
+    fn lay_out(&self, cmd: &Cmd) -> Result<(), String> {
+        let (Cmd::Ours(files), Some(facts)) = (cmd, &self.facts) else {
+            return Ok(());
+        };
+        let cache = self.host.home().join(".cache/foyer-setup");
+        for file in files {
+            let package = facts
+                .bundle
+                .values()
+                .find(|p| &p.file == file)
+                .ok_or("That package is not in this version.")?;
+            let to = cache.join(file);
+            self.host
+                .copy(&package.path, &to)
+                .map_err(|e| format!("Could not copy the package: {e}"))?;
+            if self.host.size(&to) != self.host.size(&package.path) {
+                return Err("The copy of the package is not whole. Check the free space.".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// Keeps a copy of the Lutris library before our Lutris replaces the one there.
+    fn back_up(&self, rows: &[&str]) -> Result<(), String> {
+        if !rows.contains(&"lutris.ours") {
+            return Ok(());
+        }
+        let data = crate::settings::Paths::of(self.host.as_ref()).data;
+        let library = data.join("lutris/pga.db");
+        let to = data.join("lutris-console/backups/pga.db.before-setup");
+        // the first copy is the one from before the wizard: never written over
+        if !self.host.exists(&library) || self.host.exists(&to) {
+            return Ok(());
+        }
+        let failed = |e: std::io::Error| format!("Could not save a copy of your library: {e}");
+        self.host.copy(&library, &to).map_err(failed)?;
+        let wal = data.join("lutris/pga.db-wal");
+        if self.host.exists(&wal) {
+            let to = data.join("lutris-console/backups/pga.db.before-setup-wal");
+            self.host.copy(&wal, &to).map_err(failed)?;
+        }
+        Ok(())
+    }
+
+    /// Restarting Steam or the controller service under a game would take the game with it.
+    fn under_a_game(&self, rows: &[&str]) -> bool {
+        rows.iter()
+            .any(|r| matches!(*r, "addon.plugin" | "pads.inputplumber"))
+            // looked at now: the last facts may be minutes old
+            && crate::facts::game_running(&crate::facts::processes(self.host.as_ref()))
+    }
+
+    fn start(&mut self, job: Job) -> Vec<Effect> {
+        if packaged(&job.cmd) && self.facts.as_ref().is_some_and(|f| f.system.pacman_busy) {
+            self.run.all = None;
+            return vec![
+                Effect::Toast(
+                    "Another package tool is open. Close it, then press Run again.".into(),
+                ),
+                Effect::Look,
+            ];
+        }
+        let rows: Vec<&str> = job.rows.iter().map(|r| r.0).collect();
+        if self.under_a_game(&rows) {
+            self.run.all = None;
+            return vec![
+                Effect::Toast("A game is running. Close it, then press Run again.".into()),
+                Effect::Look,
+            ];
+        }
+        if let Err(why) = self.back_up(&rows).and_then(|()| self.lay_out(&job.cmd)) {
+            self.run.all = None;
+            return vec![Effect::Toast(why)];
+        }
+        let line = job.cmd.line();
+        for (id, _) in &job.rows {
+            self.run.failed.remove(id);
+        }
+        self.run.tried.insert(line.clone());
+        self.run.result = None;
+        self.run.code = None;
+        self.run.stop_after = false;
+        self.run.ran = true;
+        self.run.job = Some(job);
+        vec![Effect::Feed(line)]
+    }
+
+    pub(super) fn run_row(&mut self, id: &str) -> Vec<Effect> {
+        if self.run.job.is_some() {
+            return vec![Effect::Toast(
+                "One command at a time. Wait for this one to end.".into(),
+            )];
+        }
+        let Some(step) = self.built(self.page).and_then(|p| self.find(&p, id)) else {
+            return Vec::new();
+        };
+        if !step.runnable() || self.notes.skips(self.page) {
+            return Vec::new();
+        }
+        let Some(cmd) = step.cmd.clone() else {
+            return Vec::new();
+        };
+        self.run.all = None;
+        self.run.tried.clear();
+        self.start(Job {
+            page: self.page,
+            rows: vec![(step.id, own_line(&step))],
+            cmd,
+        })
+    }
+
+    fn next_job(&self, id: PageId) -> Option<Job> {
+        if self.notes.skips(id) {
+            return None;
+        }
+        let page = self.built(id)?;
+        let (cmd, ids) = pages::batch(&page)?;
+        let rows = ids
+            .iter()
+            .filter_map(|id| self.find(&page, id))
+            .map(|s| (s.id, own_line(&s)))
+            .collect();
+        Some(Job {
+            page: id,
+            cmd,
+            rows,
+        })
+    }
+
+    pub(super) fn run_all(&mut self) -> Vec<Effect> {
+        if self.run.job.is_some() {
+            return Vec::new();
+        }
+        let Some(job) = self.next_job(self.page) else {
+            return Vec::new();
+        };
+        self.run.all = Some(self.page);
+        self.run.tried.clear();
+        self.start(job)
+    }
+
+    pub(super) fn stop(&mut self) -> Vec<Effect> {
+        self.run.all = None;
+        match &self.run.job {
+            Some(job) if job.cmd.stoppable() && self.run.code.is_none() => vec![Effect::Interrupt],
+            Some(_) => {
+                self.run.stop_after = true;
+                vec![Effect::Toast(
+                    "A package is being installed and must not be cut off. It stops after this step.".into(),
+                )]
+            }
+            None => Vec::new(),
+        }
+    }
+
+    pub(super) fn copy_command(&mut self, id: &str) -> Vec<Effect> {
+        let Some(cmd) = self
+            .built(self.page)
+            .and_then(|p| self.find(&p, id))
+            .and_then(|s| s.cmd)
+        else {
+            return Vec::new();
+        };
+        // run by hand, it needs the package in place and the library copied just the same
+        if let Err(why) = self.back_up(&[id]).and_then(|()| self.lay_out(&cmd)) {
+            return vec![Effect::Toast(why)];
+        }
+        vec![Effect::Copy(cmd.line())]
+    }
+
+    /// The line that was fed last is done: its exit code (130 after Ctrl+C). Also called when the user ran something of
+    /// their own in the terminal, with nothing of the wizard's under way.
+    pub fn ended(&mut self, code: i32) -> Vec<Effect> {
+        self.run.password = false;
+        if self.run.job.is_some() && self.run.code.is_none() {
+            self.run.code = Some(code);
+        }
+        vec![Effect::Look]
+    }
+
+    /// The program in the terminal waits for a password (the terminal's echo is off) or no longer does.
+    pub fn asking(&mut self, password: bool) {
+        self.run.password = password;
+    }
+
+    /// New facts are here: judge the command that ended, and go on with the next when all went well.
+    pub(super) fn looked(&mut self) -> Vec<Effect> {
+        let Some(code) = self.run.code else {
+            return Vec::new();
+        };
+        let Some(job) = self.run.job.take() else {
+            return Vec::new();
+        };
+        self.run.code = None;
+        let updated = code == 0 && job.rows.iter().any(|r| r.0 == "pc.updates");
+        if updated {
+            self.notes.updated = true;
+        }
+        let page = self.built(job.page);
+        let mut failed = false;
+        for (id, line) in &job.rows {
+            let step = page.as_ref().and_then(|p| self.find(p, id));
+            // some rows leave the page once their work is done
+            let ready = step.as_ref().map_or(code == 0, |s| s.ready);
+            // a row that now asks for its next command has come one step further
+            let further = code == 0 && step.as_ref().is_some_and(|s| own_line(s) != *line);
+            if ready || further {
+                if let Cmd::Ours(files) = &job.cmd {
+                    let bundle = self.facts.as_ref().map(|f| &f.bundle);
+                    let names = bundle.into_iter().flatten();
+                    self.notes.installed.extend(
+                        names
+                            .filter(|(_, p)| files.contains(&p.file))
+                            .map(|(n, _)| n.clone()),
+                    );
+                }
+                if [
+                    "pads.xpadneo",
+                    "pads.xone",
+                    "pc.nvidia",
+                    "pc.amd",
+                    "pc.intel",
+                ]
+                .contains(id)
+                    && let Some(f) = &self.facts
+                {
+                    self.notes.restart_boot = f.system.boot_id.clone();
+                }
+            } else {
+                failed = true;
+                let word = match code {
+                    0 => "Not ready",
+                    130 => "Stopped",
+                    _ => "Did not work",
+                };
+                self.run.failed.insert(id, word.into());
+            }
+        }
+        let _ = self.notes.save(self.host.as_ref());
+        self.run.result = Some(self.outcome(code, failed, &job));
+        let go_on = !failed && code == 0 && !self.run.stop_after && self.run.all == Some(job.page);
+        if go_on && let Some(next) = self.next_job(job.page) {
+            // never the same line twice in one go
+            if !self.run.tried.contains(&next.cmd.line()) {
+                return self.start(next);
+            }
+        }
+        self.run.all = None;
+        Vec::new()
+    }
+
+    fn outcome(&self, code: i32, failed: bool, job: &Job) -> (String, String) {
+        let updates = self
+            .facts
+            .as_ref()
+            .is_some_and(|f| matches!(f.system.updates, crate::facts::Updates::Waiting(_)));
+        if !failed {
+            return (
+                "Finished".into(),
+                "The command ran. The row on the left now shows where it stands.".into(),
+            );
+        }
+        let (head, text) = match code {
+            130 => ("Stopped".to_owned(), "Press Run to start again."),
+            0 => (
+                "It ran, and the test still fails".to_owned(),
+                "Read the last lines above, fix what they say, then press Run again.",
+            ),
+            n if updates && packaged(&job.cmd) && job.page != PageId::YourPc => (
+                format!("It did not finish (code {n})"),
+                "Install System updates on page 1 first, then press Run again.",
+            ),
+            n => (
+                format!("It did not finish (code {n})"),
+                "Read the last lines above, fix what they say, then press Run again.",
+            ),
+        };
+        (head, text.into())
+    }
+
+    /// The window is about to close: `Some` = the question to ask first (something is being installed).
+    pub fn closing(&self) -> Option<String> {
+        let job = self.run.job.as_ref().filter(|_| self.run.code.is_none())?;
+        Some(if packaged(&job.cmd) {
+            "Something is still being installed. Closing now can leave it half done.".into()
+        } else {
+            "A command is still running. Closing now stops it.".into()
+        })
+    }
+}

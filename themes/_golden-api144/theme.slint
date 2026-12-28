@@ -1,0 +1,34 @@
+// Golden theme for the members theme API 1.44 added (the pictures of the controllers: `Input`, `GuideRow`, `FormRow` and `Form`).
+// Like _golden-api143 it is not a design: the part below the marker is generated and reads every member added after 1.43.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { FormRow as T_FormRow, Form as T_Form, GuideRow as T_GuideRow, Input as G_Input } from "@lco/api.slint";
+component GoldenMembers144 inherits Rectangle {
+    property <T_FormRow> s-FormRow;
+    property <string> f0: s-FormRow.pad-model;
+    property <int> f1: s-FormRow.pad-lit;
+    property <T_Form> s-Form;
+    property <string> f2: s-Form.pad-model;
+    property <T_GuideRow> s-GuideRow;
+    property <string> f3: s-GuideRow.model;
+    property <string> f4: s-GuideRow.link;
+    property <string> p5: G_Input.pad-model;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api144";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers144 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

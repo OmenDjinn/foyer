@@ -1,0 +1,77 @@
+/* Dracula tokens for the Lutris console UI.
+   Values: Dracula palette (MIT) + sizes measured from OpenGamepadUI's Dracula theme.
+   Sizes are in rem. 1rem = 16 OGUI logical px, and the root font size is 1/50 of the
+   viewport height (50rem = 800 logical px, OGUI's design height), so the whole UI
+   scales with the window like Godot's canvas_items stretch (factor 1.8 at 2560x1440). */
+:root {
+  /* colour */
+  --bg: #282a36;               /* floating bars, side panels, screen base */
+  --surface: #343646;          /* card strip, library background, game page lower half */
+  --surface-2: #1b1d25;        /* unfocused buttons, collapsed cards, search field */
+  --surface-3: #15161b;        /* deepest panels */
+  --surface-raised: #444759;   /* button pill on the game page, current-line */
+  --text: #f8f8f2;
+  --text-dim: #6272a4;          /* decoration, dividers, disabled only (3.0:1 on --bg) */
+  --text-dim-on-surface: #98a6d8; /* secondary TEXT: 5.0:1 on --surface, 6.0:1 on --bg, 7.0:1 on --surface-2 */
+  --text-on-accent: #15161b;   /* label on the focus gradient: 7.5:1 (white is 2.2:1) */
+  --accent: #bd93f9;
+  --accent-2: #ff79c6;
+  --focus-gradient-from: #bd93f9;
+  --focus-gradient-to: #ff79c6;
+  --focus-gradient: linear-gradient(135deg, var(--focus-gradient-from), var(--focus-gradient-to));
+  --danger: #ff5555;
+  --success: #50fa7b;
+  --warning: #ffb86c;
+  --scrim: rgba(21, 22, 27, 0.3);
+  --rays: rgba(245, 239, 255, 0.2);
+  /* controller glyph colours (own drawings) */
+  --glyph-a: #87d638;
+  --glyph-x: #4aa3e8;
+  --glyph-y: #f0c040;
+  --glyph-b: #e65050;
+  --glyph-guide: #626262;
+
+  /* shape */
+  --radius-card: 1.625rem;     /* 26 */
+  --radius-panel: 0.625rem;    /* 10 */
+  --radius-bar: 0.75rem;       /* 12, context bar */
+  --radius-button: 0.625rem;
+  --radius-pill: 62.5rem;
+
+  /* size */
+  --card-w: 12.5rem;           /* 200 */
+  --card-h: 18.75rem;          /* 300 */
+  --card-gap: 1.875rem;        /* 30 */
+  --side-panel-w: 17.5rem;     /* 280 */
+  --quick-panel-w: 18.75rem;   /* 300 */
+  --context-bar-h: 2.8125rem;  /* 45 */
+  --panel-inset-bottom: 4.375rem; /* 70, side panels sit above the context bar */
+  --screen-margin: 0.9375rem;  /* 15 */
+  --context-bar-bottom: 1.2rem;
+
+  /* shadow */
+  --shadow-card: 0 0.3125rem 1.25rem rgba(0, 0, 0, 0.49);
+  --shadow-card-focus: 0 0.5rem 1.625rem rgba(16, 16, 16, 0.5), 0 0 2rem rgba(189, 147, 249, 0.12);
+  --shadow-panel: 0.1875rem 0.1875rem 0.3125rem rgba(0, 0, 0, 0.4);
+
+  /* motion */
+  --card-raise-y: -2.5rem;     /* 40 */
+  --card-raise-scale: 1.02;
+  --card-raise-ms: 200ms;
+  --highlight-ms: 100ms;
+  --panel-ms: 150ms;
+  --hero-fade-ms: 500ms;
+  --easing-out: cubic-bezier(0.22, 1, 0.36, 1);   /* ease-out quint */
+
+  /* fake hero art (real SteamGridDB art will not need blur) */
+  --hero-blur: 1.2rem;
+  --hero-blur-game: 1.6rem;
+  --hero-blur-backdrop: 0.5rem;
+
+  /* type */
+  --font-family: "Open Sans", system-ui, sans-serif;
+  --font-size-base: 1rem;       /* 28.8px at 2560x1440: floor for anything read from the couch */
+  --font-size-hint: 1rem;
+  --font-weight-bold: 700;
+  --button-text-transform: uppercase;
+}

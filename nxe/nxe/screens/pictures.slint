@@ -1,0 +1,157 @@
+// The pictures SteamGridDB has for a game, in four sections to choose from: the big panel, its sections along the top as the tabs of a page,
+// and the pictures as tiles with the green bar behind the one in front. "Icon" is the game's name as a picture, which lies over its hero.
+import { Artwork, ArtItem, Lco, Input, Motion, Nav } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { BigPanel } from "../components/big.slint";
+import { PageHeader, TextPage, TextTitle, TextSecond, TextCounter } from "../components/text.slint";
+import { Triangle } from "../components/list.slint";
+import { Look, Faces } from "../components/look.slint";
+import { Doors } from "../components/doors.slint";
+import { PageName, Working } from "library.slint";
+
+component Cell inherits Rectangle {
+    in property <ArtItem> what;
+    in property <bool> front;
+    in property <float> bar: 1;
+    in property <bool> down;
+    /// nothing around the picture: the ground shows
+    in property <bool> bare;
+    callback clicked();
+    accessible-role: list-item;
+    accessible-label: root.what.by;
+    accessible-item-selected: root.front;
+    accessible-action-default => { root.clicked(); }
+    if root.front : Rectangle {
+        x: -5 * Lco.px; y: -5 * Lco.px; width: parent.width + 10 * Lco.px; height: parent.height + 10 * Lco.px;
+        border-radius: 3 * Lco.px; background: root.down ? Faces.bar-down : Faces.bar; opacity: root.bar;
+    }
+    Rectangle {
+        clip: true;
+        background: root.bare || !root.what.has-image ? @linear-gradient(180deg, #4a5866 0%, #36424e 100%) : #11171d;
+        Image {
+            x: root.bare ? 10 * Lco.px : 0px; y: root.bare ? 7 * Lco.px : 0px;
+            width: parent.width - 2 * self.x; height: parent.height - 2 * self.y;
+            source: root.what.image; image-fit: contain; visible: root.what.has-image;
+        }
+    }
+    if root.what.current : Rectangle {
+        x: parent.width - 29 * Lco.px; y: 4 * Lco.px; width: 25 * Lco.px; height: 25 * Lco.px; border-radius: 12.5 * Lco.px;
+        background: #5fab0b; border-width: 1.5 * Lco.px; border-color: #ffffff;
+        Image { x: 5 * Lco.px; y: 5 * Lco.px; width: 15 * Lco.px; height: 15 * Lco.px; source: Lco.icon("check"); colorize: white; }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+component Tab inherits TouchArea {
+    in property <string> name;
+    in property <bool> front;
+    y: 121 * Lco.px; height: 42 * Lco.px;
+    width: word.text-width;
+    accessible-role: tab;
+    accessible-label: root.name;
+    accessible-item-selected: root.front;
+    word := TextTitle {
+        cap: 18.6 * Lco.px; baseline: 31 * Lco.px; text: root.name; width: self.text-width;
+        color: root.front ? #ffffff : Look.name; shadow: root.front ? #0000004d : transparent; opacity: root.front ? 1 : 0.72;
+    }
+}
+
+export component Screen inherits Page {
+    route: "pictures";
+    zone: root.count == 0 ? "note" : root.section == 2 ? "icon" : "list";
+    own-search: true;
+    own-shoulder: true;
+    property <int> section: Artwork.kind == "wide" ? 1 : Artwork.kind == "logo" ? 2 : Artwork.kind == "cover" ? 3 : 0;
+    property <int> count: Artwork.items.length;
+    property <bool> saving: Artwork.state == "saving";
+    property <bool> loading: Artwork.state == "loading";
+    pure function kind-at(i: int) -> string { return i == 1 ? "wide" : i == 2 ? "logo" : i == 3 ? "cover" : "hero"; }
+    property <bool> tall: root.section == 3;
+    property <int> cols: root.section == 0 ? 3 : root.tall ? 7 : 4;
+    property <int> fit: root.tall ? 2 : 3;
+    property <int> lines: Math.ceil(root.count / root.cols);
+    property <length> gap: 16 * Lco.px;
+    property <length> cw: (837 * Lco.px - (root.cols - 1) * root.gap) / root.cols;
+    property <length> ch: root.section == 0 ? root.cw * 0.323 : root.tall ? root.cw * 1.5 : root.cw * 0.467;
+    property <length> pitch: root.tall ? 181 * Lco.px : 126 * Lco.px;
+    property <int> current;
+    property <int> top;
+    /// the rows follow the stick; a new section has its own at once
+    property <bool> still: true;
+    doors := Doors { leaving: root.leaving; fades: true; }
+    PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: Lco.tr("SteamGrid"); }
+    header := PageHeader { opacity: doors.fade; text: Artwork.title; width: Math.min(self.text-width, 500 * Lco.px); }
+    BigPanel {
+        strength: doors.fade;
+        hero := Tab { x: 221 * Lco.px; name: Lco.tr("Hero"); front: root.section == 0; clicked => { root.turn(0); } }
+        wide := Tab { x: hero.x + hero.width + 42 * Lco.px; name: Lco.tr("Wide cover"); front: root.section == 1; clicked => { root.turn(1); } }
+        sign := Tab { x: wide.x + wide.width + 42 * Lco.px; name: Lco.tr("Icon"); front: root.section == 2; clicked => { root.turn(2); } }
+        cover := Tab { x: sign.x + sign.width + 42 * Lco.px; name: Lco.tr("Cover"); front: root.section == 3; clicked => { root.turn(3); } }
+        Rectangle { x: 213 * Lco.px; y: 165.5 * Lco.px; width: 853 * Lco.px; height: 1.3 * Lco.px; background: #1f283540; }
+        Rectangle {
+            x: 209 * Lco.px; y: 168 * Lco.px; width: 861 * Lco.px; height: (root.tall ? 372 : 390) * Lco.px; clip: true;
+            Rectangle {
+                x: 12 * Lco.px; width: 837 * Lco.px; height: 0px;
+                y: 13 * Lco.px - root.top * root.pitch;
+                animate y { duration: root.still ? 0ms : 130ms * Motion.scale; easing: ease-out; }
+                for p[i] in Artwork.items : Cell {
+                    x: Math.mod(i, root.cols) * (root.cw + root.gap); y: Math.floor(i / root.cols) * root.pitch; width: root.cw; height: root.ch;
+                    visible: Math.abs(Math.floor(i / root.cols) - root.top - 1) < 4;
+                    what: p; front: i == root.current; bar: doors.bar; down: i == root.current && Input.down == "a"; bare: root.section == 2;
+                    clicked => { root.wake(); if (i == root.current) { root.choose(); } else { root.go(i); } }
+                }
+            }
+        }
+        if root.count == 0 && !root.loading : TextPage { x: 221 * Lco.px; baseline: 206 * Lco.px; width: 826 * Lco.px; text: Artwork.message; }
+        if root.saving || root.loading : Working { x: 962 * Lco.px; y: 126 * Lco.px; }
+        if root.count > 0 && root.current < root.count : TextSecond {
+            property <ArtItem> it: Artwork.items[root.current];
+            x: 221 * Lco.px; baseline: 581 * Lco.px; color: Look.counter-in; width: Math.min(self.text-width, 640 * Lco.px);
+            text: it.byline;
+        }
+        if root.count > 0 : TextCounter {
+            x: 1000 * Lco.px - self.width; baseline: 580.5 * Lco.px; cap: 14.4 * Lco.px; spacing: 0.015; color: Look.counter-in; shadow: #00000059; width: self.text-width;
+            text: (root.current + 1) + " " + Lco.tr("of") + " " + root.count + (Artwork.more ? "+" : "");
+        }
+        if root.top + root.fit < root.lines : Triangle { x: 1038 * Lco.px; y: 570 * Lco.px; }
+        if root.top > 0 : Triangle { up: true; x: 1011 * Lco.px; y: 570 * Lco.px; }
+    }
+    changed section => { root.still = true; root.current = 0; root.top = 0; }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function go(i: int) {
+        root.still = false;
+        if (i != root.current) { root.current = i; Lco.sound("list-click"); }
+        let row = Math.floor(i / root.cols);
+        root.top = row < root.top ? row : row >= root.top + root.fit ? row - root.fit + 1 : root.top;
+        if (Artwork.more && !root.loading && i + 2 * root.cols >= root.count) { Artwork.load-more(); }
+    }
+    function across(d: int) {
+        let i = root.current + d;
+        if (i >= 0 && i < root.count) { root.go(i); }
+    }
+    function along(d: int) {
+        let row = Math.floor(root.current / root.cols) + d;
+        if (row >= 0 && row < root.lines) { root.go(Math.min(row * root.cols + Math.mod(root.current, root.cols), root.count - 1)); }
+    }
+    function turn(i: int) {
+        root.wake();
+        if (i != root.section) { Lco.sound("list-click"); Artwork.set-kind(root.kind-at(i)); }
+    }
+    function choose() {
+        if (doors.deaf || root.saving || root.count == 0 || root.current >= root.count) { return; }
+        root.wake();
+        Artwork.choose(Artwork.items[root.current].id);
+    }
+    left => { root.wake(); root.across(-1); }
+    right => { root.wake(); root.across(1); }
+    up => { root.wake(); root.along(-1); }
+    down => { root.wake(); root.along(1); }
+    wheel(d) => { root.wake(); root.along(d); }
+    shoulder(d) => { root.turn(Math.mod(root.section + d + 4, 4)); }
+    trigger(d) => { root.wake(); if (root.count > 0) { root.go(d > 0 ? root.count - 1 : 0); } }
+    activate => { root.choose(); }
+    secondary => { if (doors.deaf || root.saving) { return; } root.wake(); Artwork.reset(Artwork.kind); }
+    // where the icon lies on the hero
+    tertiary => { if (doors.deaf || root.saving || root.count == 0 || root.section != 2 || Artwork.game-key == "") { return; } root.wake(); Nav.open-layer("logo", Artwork.game-key); }
+}

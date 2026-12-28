@@ -1,0 +1,86 @@
+Application,ProcessID,SwapChainAddress,PresentRuntime,PresentMode,TimeInSeconds,MsBetweenPresents,MsBetweenDisplayChange
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.017152,17.1517,"17.1517"
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.029794,12.6423,12.6423
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.042132,12.3384,
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.056439,,14.3061
+short,row
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.071986,15.5471,15.5471
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",NA,15.3680,15.3680
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.103741,16.3872,16.3872
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.115820,12.0795,na
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.129235,13.4150,13.4150
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.142147,12.9117,12.9117
+
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.156280,n/a,14.1335
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.170873,14.5924,"14.5924"
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.185907,15.0343,N/A
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.196451,10.5436, +10.5436
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.209420,12.9697,12.9697
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.225089,15.6685,15.6685
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.235372,10.2826,10.2826
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.251341,Na,NA
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.266829,15.4872,15.4872
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.280043,13.2143,13.2143
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.293636,13.5934,13.5934
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.305751,12.1147,12.1147
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",NA,15.8978,Na
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.335492,13.8432,13.8432
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.347613,NA,12.1210
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.357848,10.2348,10.2348
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.370609,12.7606, +12.7606
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.387976,17.3679,n/a
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.403386,15.4092,15.4092
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.418390,15.0048,15.0048
+
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.435861,17.4710,17.4710
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.446106,N/A,10.2448
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.460926,14.8197,
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.472430,11.5036,"11.5036"
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.485605,13.1756,13.1756
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.497060,11.4547,11.4547
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.509853,12.7930,12.7930
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.527064,17.2110,na
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.542867,na,15.8031
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",NA,16.7703, +16.7703
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.570241,10.6039,10.6039
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.582648,12.4067,12.4067
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.598921,16.2733,N/A
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.609245,10.3236,10.3236
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.620763,11.5178,"11.5178"
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.631418,,10.6549
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.647958,16.5404,16.5404
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.659816,11.8580,NA
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.673210,13.3943,13.3943
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.683321,10.1108,10.1108
+
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.694230,10.9093,10.9093
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.708342,14.1120,14.1120
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.724673,n/a,Na
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.737401,12.7282,12.7282
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.749956,12.5548,12.5548
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.760282,10.3265,"10.3265"
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",NA,10.7969,10.7969
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.782267,11.1881,n/a
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.793918,11.6501,11.6501
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.808476,Na,14.5588
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.821347,12.8711,12.8711
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.839169,17.8218,17.8218
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.851442,12.2729,
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.868292,16.8502,16.8502
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.879027,10.7342,10.7342
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.893247,14.2208, +14.2208
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.907643,NA,"14.3958"
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.922902,15.2584,na
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.936183,13.2811,13.2811
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.950375,14.1919,14.1919
+
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.966597,16.2225,16.2225
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.977810,11.2128,11.2128
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",0.992063,14.2530,N/A
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",NA,N/A,14.7047
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",1.023021,16.2536,16.2536
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",1.034331,11.3097,11.3097
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",1.047647,13.3167,13.3167
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",1.057844,10.1966,NA
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",1.073144,15.3004, +15.3004
+game.exe,100,0xAAA,DXGI,"Hardware: Independent Flip",1.090089,16.9442,16.9442

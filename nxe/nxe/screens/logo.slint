@@ -1,0 +1,93 @@
+// Where a game's logo lies on its picture, and how big it is: anywhere, for this game or for all games. The dashboard is the preview;
+// from elsewhere the layer draws the picture itself.
+import { Lco, Input, Scenery, LogoEditor, LogoFrame } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { OverPrompts } from "../components/overlay.slint";
+import { Hero } from "../components/hero.slint";
+import { TextTitle, TextSecond } from "../components/text.slint";
+import { Behind, Look, NxeLogoSpot, NxeLogoGeometry, Spot } from "../components/look.slint";
+
+export component Screen inherits Page {
+    layer: "logo";
+    own-shoulder: true;
+    zone: LogoEditor.all ? "all" : "game";
+    out property <bool> there: root.shown > 0;
+    property <bool> ready: root.on-top && Scenery.has-art && Scenery.has-logo;
+    /// the theme's layout, told to the host (it works out where the logo lies and what a key does to it)
+    property <LogoFrame> frame: { w: Look.w / 1px, h: Look.h / 1px, room: NxeLogoGeometry.room / 1px, left: NxeLogoGeometry.left / 1px, low: NxeLogoGeometry.low / 1px, unit: NxeLogoGeometry.unit / 1px, px: Lco.px / 1px };
+    init => { LogoEditor.frame(root.frame); }
+    changed frame => { LogoEditor.frame(root.frame); }
+    property <NxeLogoSpot> now: { pin: LogoEditor.draft.pin, x: LogoEditor.draft.x, y: LogoEditor.draft.y, ax: LogoEditor.draft.ax, ay: LogoEditor.draft.ay, size: LogoEditor.draft.size };
+    property <Spot> spot: NxeLogoGeometry.spot(root.now, Scenery.logo.width, Scenery.logo.height);
+    property <bool> editing: LogoEditor.open;
+    changed editing => {
+        if (!root.editing) { Behind.editing = false; }
+    }
+    changed now => { if (root.on-top) { root.show(); } }
+    opacity: root.shown;
+    function show() { Behind.edit = root.now; }
+    changed there => { if (root.there) { root.show(); } Behind.editing = root.there; }
+    Timer {
+        interval: 16ms;
+        running: root.ready && (Input.right-stick-x != 0 || Input.right-stick-y != 0);
+        triggered => { LogoEditor.stick(Input.right-stick-x, Input.right-stick-y); }
+    }
+    Timer {
+        interval: 16ms;
+        running: root.ready && LogoEditor.gliding;
+        triggered => { LogoEditor.glide(); }
+    }
+    if LogoEditor.alone && root.there : Rectangle {
+        background: @linear-gradient(180deg, #22303c 0%, #5d6d7a 58%, #c9d1d8 58.6%, #8e9aa5 100%);
+        Hero { }
+        // where the game in front will be
+        Rectangle {
+            x: 104 * Lco.px; y: Look.oy + 248 * Lco.px; width: 685 * Lco.px; height: 320 * Lco.px;
+            border-radius: 4 * Lco.px; background: #1b232b59; border-width: 1.3 * Lco.px; border-color: #ffffff66;
+        }
+    }
+    // nothing behind it is clicked
+    TouchArea { scroll-event(e) => { if (e.delta-y != 0 && root.ready && LogoEditor.grow(e.delta-y > 0 ? 0.02 : -0.02) && !root.repeating) { Lco.sound("list-click"); } return accept; } }
+    if root.ready : Rectangle {
+        x: root.spot.x - 7 * Lco.px; y: root.spot.y - 7 * Lco.px;
+        width: root.spot.width + 14 * Lco.px; height: root.spot.height + 14 * Lco.px;
+        border-radius: 3 * Lco.px; border-width: 2 * Lco.px; border-color: #8fc645;
+        Rectangle { x: 2 * Lco.px; y: 2 * Lco.px; width: parent.width - 4 * Lco.px; height: parent.height - 4 * Lco.px; border-radius: 2 * Lco.px; border-width: 1 * Lco.px; border-color: #00000080; }
+        grip := TouchArea {
+            mouse-cursor: move;
+            moved => { LogoEditor.drag((self.mouse-x - self.pressed-x) / 1px, (self.mouse-y - self.pressed-y) / 1px); }
+            scroll-event(e) => { if (e.delta-y != 0 && root.ready && LogoEditor.grow(e.delta-y > 0 ? 0.02 : -0.02) && !root.repeating) { Lco.sound("list-click"); } return accept; }
+        }
+        if LogoEditor.all : Rectangle {
+            // a logo at the edge of the screen: not outside it
+            x: Math.clamp(1 * Lco.px + (parent.width - 2 * Lco.px) * LogoEditor.line-x - self.width / 2, 3 * Lco.px - parent.x, Look.w - 3 * Lco.px - self.width - parent.x);
+            y: Math.clamp(1 * Lco.px + (parent.height - 2 * Lco.px) * LogoEditor.line-y - self.height / 2, 3 * Lco.px - parent.y, Look.h - 3 * Lco.px - self.height - parent.y);
+            width: 14 * Lco.px; height: 14 * Lco.px; border-radius: self.width / 2;
+            background: #8fc645; border-width: 2 * Lco.px; border-color: #ffffff;
+        }
+    }
+    Rectangle {
+        y: Look.oy + 560 * Lco.px; height: root.height - self.y;
+        background: @linear-gradient(180deg, #2b3540f5 0%, #161c23fa 100%);
+        Rectangle { y: 0px; height: 1.3 * Lco.px; background: #ffffff40; }
+    }
+    Rectangle {
+        y: Look.oy; height: 720 * Lco.px;
+        TextTitle { x: 97 * Lco.px; baseline: 601 * Lco.px; color: #ffffff; width: Math.min(self.text-width, 620 * Lco.px); text: LogoEditor.heading; }
+        TextSecond {
+            x: 97 * Lco.px; baseline: 631 * Lco.px; color: #c9d2da; width: Math.min(self.text-width, 700 * Lco.px);
+            text: LogoEditor.note;
+        }
+        size := TextTitle { x: 1183 * Lco.px - self.width; baseline: 616 * Lco.px; color: #ffffff; width: self.text-width; text: LogoEditor.size-text; visible: root.ready; }
+        OverPrompts { live: root.on-top; first-x: 107 * Lco.px; center-y: 676 * Lco.px; }
+    }
+    left => { if (root.ready) { LogoEditor.nudge(-1, 0, root.repeating); } }
+    right => { if (root.ready) { LogoEditor.nudge(1, 0, root.repeating); } }
+    up => { if (root.ready) { LogoEditor.nudge(0, -1, root.repeating); } }
+    down => { if (root.ready) { LogoEditor.nudge(0, 1, root.repeating); } }
+    shoulder(d) => { if (root.ready && LogoEditor.grow(d * 0.1) && !root.repeating) { Lco.sound("list-click"); } }
+    trigger(d) => { if (root.ready && LogoEditor.grow(d * 0.02) && !root.repeating) { Lco.sound("list-click"); } }
+    secondary => { if (root.ready) { Lco.sound("list-click"); LogoEditor.reset-place(); } }
+    tertiary => { if (root.ready) { Lco.sound("list-click"); LogoEditor.toggle-all(); } }
+    activate => { if (root.ready) { LogoEditor.save(); } }
+}

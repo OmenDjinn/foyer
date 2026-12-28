@@ -1,0 +1,18 @@
+{
+ "https://www.protondb.com/api/v1/reports/summaries/1245620.json": {
+  "status": 200,
+  "body": "{\"tier\": \"gold\"}"
+ },
+ "https://www.protondb.com/api/v1/reports/summaries/2.json": {
+  "status": 429,
+  "body": "{}"
+ },
+ "https://www.protondb.com/api/v1/reports/summaries/3.json": {
+  "status": 503,
+  "body": "{}"
+ },
+ "https://www.protondb.com/api/v1/reports/summaries/4.json": {
+  "status": 404,
+  "body": "{}"
+ }
+}

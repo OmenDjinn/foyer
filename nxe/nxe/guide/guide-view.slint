@@ -1,0 +1,460 @@
+// The guide, as a view that both hosts draw: the console wraps it in a Page (screens/main-menu.slint), the overlay process draws it over a
+// running game (`Lco.overlay`) and drives it through the public functions below, as no Page and no focus are there. Its tabs from left to
+// right: favourites, games (the last played), the player's own (Home, "Quick launch", the profile, Controllers, the running game's rows),
+// Share (only over a running game that has Share rows), system (Settings, then the power rows). The host says which tab is which
+// (1.27, `GuideMenu.tab-kinds`), so no index is counted here. Left and right change
+// the tab, X opens Search, Y goes home; B, Start and Guide close it. Quick launch is a tall page of all games: B goes back to the guide.
+// A hot row (1.35, `ActionItem.group` "hot": the volume, the brightness, the running game's volume) has a meter: left and right on it step the
+// value (`GuideMenu.nudge`) instead of changing the tab, and the shoulders change the tab from any row.
+//
+// Over a game (`Lco.overlay`): the names of the tabs stand in a line under the panel, it moves as the user's motion setting says (the panel grows by its box, the names are pictures the host turned), no dim of the window,
+// no "Quit the console", no Quick launch. The game that runs is named beside the controller sign at the top, in both. A page of the panel (`sub`) can take the place of the rows.
+//
+// Two rows open a small menu under themselves (1.39, `GuideMenu.menu-id` and `menu-items`, small-menu.slint): "Volume and brightness" (two meters:
+// left and right step them, A mutes) and "Save gameplay" in the Share tab (its lengths). The host opens and closes it; its cursor is here.
+//
+// The Share tab (1.34): "Recent captures" stands under the rows (captures.slint) and a capture grows into a preview with a Start menu
+// (`Captures`). In every key function the preview's menu, the preview, the small menu and the strip are asked first.
+//
+// The web browser's bar (1.18, `Browser.open`, only the overlay host opens it) takes the place of the panel: the keys then go to the bar.
+// Its tab strip (1.20, `Browser.strip`) stands at the top while the bar is closed and the overlay waits; it takes no key.
+import { Actions, ActionItem, GuideMenu, Nav, Lco, Library, Session, Game, Browser, TextEntry, Captures } from "@lco/api.slint";
+import { Guide, GuideRows } from "../components/guide.slint";
+import { Tall } from "../components/tall.slint";
+import { TextGuide } from "../components/text.slint";
+import { Look } from "../components/look.slint";
+import { GuidePage, PageRow } from "pages.slint";
+import { WebBar } from "web-bar.slint";
+import { TabStrip } from "tab-strip.slint";
+import { CaptureStrip, CapturePreview } from "captures.slint";
+import { SmallMenu } from "small-menu.slint";
+
+export { PageRow }
+
+export component GuideView inherits Rectangle {
+    /// the guide has the keys (the console: its layer is on top; the overlay: it is open)
+    in property <bool> on-top: true;
+    /// the key that came now is a repeat of the one held down
+    in property <bool> repeating: false;
+    /// the console's zone for the prompts: "guide", "quick" or "quick-none"
+    /// 1.35: "guide-level" on a hot row (left and right step it), "guide-switch" on one that A switches as well
+    /// 1.39: in a small menu "guide-menu", on a hot row of it "guide-menu-level", "guide-menu-switch" or "guide-menu-unmute"; "guide-opens" on
+    /// the row that opens the meters
+    out property <string> zone-name: Browser.open ? web.zone : root.quick ? (root.quick-count(root.shelf) > 0 ? "quick" : "quick-none")
+        : root.small-here ? (!root.small-hot ? "guide-menu" : root.small-item.glyph != "a" ? "guide-menu-level" : root.small-item.checked ? "guide-menu-unmute" : "guide-menu-switch")
+        : !root.is-game(guide.front) && root.cur-row < root.count(guide.front) && root.action(guide.front, root.cur-row).group == "menu" ? "guide-opens"
+        : !root.on-hot ? "guide" : root.action(guide.front, root.cursor-of(guide.front)).glyph == "a" ? "guide-switch" : "guide-level";
+    /// the keys of B belong to the view (it goes back from Quick launch, it closes the browser's bar)
+    out property <bool> own-back: root.quick || Browser.open || root.grown || root.small-here;
+    out property <bool> there: guide.there || tall.there;
+    /// the tab in front (a place in `names`; `GuideMenu.tab-kinds` says what it is)
+    out property <int> tab: guide.front;
+    /// over a game: a page of the panel in place of the rows, "" = the rows. "controllers" or "layout": the rows come from `page-items`
+    in property <string> sub: "";
+    in property <[PageRow]> page-items;
+    in property <int> page-current: 0;
+    in property <int> page-cell: 0;
+    in property <string> page-family: "xbox";
+    in property <int> page-pressed: -1;
+    /// the heading of the page and its note or status, for the line under the panel
+    in property <string> page-heading;
+    in property <string> page-note;
+    in property <[image]> word-images;
+    in property <[image]> side-words;
+    property <image> no-word;
+    callback page-activate(int);
+    callback page-activate-cell(int, int);
+    callback page-pointed(int);
+
+
+    // ---- the tabs and their rows
+    /// over a game the host draws each name turned and hands the pictures back in `word-images`
+    // 1.27: `tab-list` is the names of the tabs in the order they are drawn (Share before System when the host has Share rows)
+    out property <[string]> names: GuideMenu.tab-list;
+    // the app's main rows are sorted into the tabs by the host (1.21, `GuideMenu`: the player's, system with the power rows, Share); the theme draws the lists
+    /// what a tab is: "favourites", "games", "player", "share" or "system" ("" past the last tab)
+    pure function kind(tab: int) -> string { return tab >= 0 && tab < GuideMenu.tab-kinds.length ? GuideMenu.tab-kinds[tab] : ""; }
+    pure function is-game(tab: int) -> bool { return root.kind(tab) == "favourites" || root.kind(tab) == "games"; }
+    property <[string]> kinds: GuideMenu.tab-kinds;
+    changed kinds => { root.remap(); }
+    // the rows can change while the guide is open (a game starts or stops, a controller comes, the last played change their order): `remap`
+    // sorts them again and puts each tab's cursor back on its row. A model that is replaced and one that gets rows or loses them are seen
+    property <[ActionItem]> player-rows: GuideMenu.player;
+    changed player-rows => { root.remap(); }
+    property <int> n-player: GuideMenu.player.length;
+    changed n-player => { root.remap(); }
+    property <[ActionItem]> system-rows: GuideMenu.system;
+    changed system-rows => { root.remap(); }
+    property <int> n-system-rows: GuideMenu.system.length;
+    changed n-system-rows => { root.remap(); }
+    property <[ActionItem]> share-rows: GuideMenu.share;
+    changed share-rows => { root.remap(); }
+    property <int> n-share-rows: GuideMenu.share.length;
+    changed n-share-rows => { root.remap(); }
+    property <[Game]> favourite-rows: Library.favourites;
+    changed favourite-rows => { root.remap(); }
+    property <[Game]> recent-rows: Library.recent;
+    changed recent-rows => { root.remap(); }
+    pure function count(tab: int) -> int {
+        return root.kind(tab) == "favourites" ? Library.favourites.length : root.kind(tab) == "games" ? Library.recent.length : root.kind(tab) == "player" ? GuideMenu.player.length
+            : root.kind(tab) == "system" ? GuideMenu.system.length : root.kind(tab) == "share" ? GuideMenu.share.length : 0;
+    }
+    // the row each tab was left on. While the old tab's rows fade out, the keys already belong to the new tab: they move its place
+    property <[int]> places: [0, 0, 0, 0, 0, 0];
+    property <bool> between: guide.showing != guide.front;
+    property <int> now-showing: guide.showing;
+    changed now-showing => { l.place(root.places[root.now-showing]); }
+    function step(d: int) {
+        if (!root.between) { l.step(d, root.repeating); return; }
+        let to = root.places[guide.front] + d;
+        if (to >= 0 && to < root.count(guide.front)) { root.places[guide.front] = to; root.anchors[guide.front] = root.id-at(guide.front, to); Lco.sound("list-click"); }
+    }
+    pure function action(tab: int, i: int) -> ActionItem {
+        return root.kind(tab) == "player" ? GuideMenu.player[i] : root.kind(tab) == "system" ? GuideMenu.system[i] : GuideMenu.share[i];
+    }
+    // ---- the small menu of a row (1.39): the host says which row has it open and what is in it
+    property <string> small-id: GuideMenu.menu-id;
+    /// the kind of the tab it was opened in
+    property <string> small-kind;
+    property <bool> small-here: root.small-id != "" && root.small-kind == root.kind(guide.front) && root.sub == "" && !root.quick && !Browser.open;
+    property <ActionItem> small-item: GuideMenu.menu-items[small.at];
+    property <bool> small-hot: root.small-item.group == "hot";
+    pure function can(i: int) -> bool { return i < GuideMenu.menu-items.length && GuideMenu.menu-items[i].enabled; }
+    pure function first-small() -> int {
+        return root.can(0) ? 0 : root.can(1) ? 1 : root.can(2) ? 2 : root.can(3) ? 3 : root.can(4) ? 4 : root.can(5) ? 5 : root.can(6) ? 6 : 0;
+    }
+    changed small-id => {
+        // under another layer it is not the guide's: "More options" of a game's menu, opened from Quick launch
+        if (root.small-id == "" || !root.on-top) { root.small-kind = ""; return; }
+        let at = root.is-game(guide.front) ? -1 : root.find(guide.front, root.small-id);
+        // not a row of the tab in front (it was left before the menu came)
+        if (at < 0) { GuideMenu.menu-close(); return; }
+        root.small-kind = root.kind(guide.front);
+        root.on-strip = false;
+        root.put-cursor(guide.front, at);
+        root.anchors[guide.front] = root.small-id;
+        small.start(root.first-small());
+    }
+    // another tab in front, however it got there (a key, a click, the host): it is told to close
+    property <bool> small-left: root.small-id != "" && root.small-kind != "" && root.small-kind != root.kind(guide.front);
+    changed small-left => { if (root.small-left) { GuideMenu.menu-close(); } }
+    /// A on a row of it: a value is only switched, and only when its glyph says so
+    function small-take(i: int) {
+        let row = GuideMenu.menu-items[i];
+        if (i >= GuideMenu.menu-items.length || !row.enabled || (row.group == "hot" && row.glyph != "a")) { return; }
+        if (Lco.overlay) { Lco.sound("accept-layer"); }
+        Actions.invoke(row.id, "");
+    }
+    /// left and right in it: they step a value and are nothing on the other rows
+    function small-side(d: int) {
+        if (!root.small-hot || !root.small-item.enabled || (root.repeating && !root.hold-steps)) { return; }
+        root.hold-steps = true; GuideMenu.nudge(root.small-item.id, d); Lco.sound("list-click");
+    }
+    // ---- the strip "Recent captures" and the preview (1.34)
+    property <bool> on-strip;
+    property <bool> strip-ok: root.kind(guide.front) == "share" && root.sub == "" && !root.quick && !Browser.open && Captures.count > 0;
+    property <bool> in-strip: root.on-strip && root.strip-ok;
+    property <int> n-captures: Captures.count;
+    changed n-captures => { if (root.n-captures == 0) { root.on-strip = false; } }
+    property <bool> grown: Captures.preview-id != "";
+    // the preview belongs to the Share tab: with another tab in front, however it got there (a key, a click, the host), it is told to close
+    // (also one the host grows after the tab was left)
+    property <bool> preview-left: root.grown && root.kind(guide.front) != "share";
+    // ("away" closes it with all that is open in it, 1.46: "close" would only shut its menu, or go one step back in the trimming)
+    changed preview-left => { if (root.preview-left) { Captures.act("away"); } }
+    // the grown clip is being trimmed: X and Y are the host's too
+    property <bool> trims: root.grown && Captures.trim-state != "";
+    property <int> menu-at;
+    property <bool> menu-open: Captures.menu-open;
+    changed menu-open => { root.menu-at = 0; }
+    function menu-step(d: int) {
+        let to = root.menu-at + d;
+        if (to >= 0 && to < Captures.menu.length) { root.menu-at = to; Lco.sound("list-click"); }
+    }
+    function menu-take(i: int) {
+        if (i >= 0 && i < Captures.menu.length && Captures.menu[i].enabled) {
+            if (Lco.overlay) { Lco.sound("accept-layer"); }
+            Captures.act("menu:" + Captures.menu[i].id);
+        }
+    }
+    function open-capture() { if (Lco.overlay) { Lco.sound("accept-layer"); } Captures.act("open"); }
+    // left on the strip is newer, right is older
+    function to-capture(d: int) { Lco.sound("list-click"); Captures.nudge(d); }
+    // left and right while a capture is grown: back and on in the clip (the host knows how far, and what there is to skip in)
+    function skip(d: int) { if (!Captures.menu-open) { Lco.sound("list-click"); Captures.act(d < 0 ? "rewind" : "forward"); } }
+    // ---- the cursor stays on its row
+    /// what the cursor of each tab stands on: an action's id, a game's key ("" = nothing). It is written at every move of the cursor, so
+    /// that when the rows change under it the old row is still known
+    property <[string]> anchors: ["", "", "", "", "", ""];
+    /// the id of the row i of a tab: an action's id (the player's, Share, system), a game's key (favourites and games); "" without such a row
+    public pure function id-at(tab: int, i: int) -> string {
+        return i < 0 || i >= root.count(tab) ? "" : root.kind(tab) == "favourites" ? Library.favourites[i].key : root.kind(tab) == "games" ? Library.recent[i].key
+            : root.action(tab, i).id;
+    }
+    // where the cursor of a tab is: the bar's row for the tab in front, else the place the tab was left on
+    pure function cursor-of(tab: int) -> int { return tab == guide.front && !root.between ? l.current : root.places[tab]; }
+    pure function is-at(tab: int, id: string, i: int) -> bool { return root.id-at(tab, i) == id; }
+    pure function find8(tab: int, id: string, b: int) -> int {
+        return root.is-at(tab, id, b) ? b : root.is-at(tab, id, b + 1) ? b + 1 : root.is-at(tab, id, b + 2) ? b + 2 : root.is-at(tab, id, b + 3) ? b + 3
+            : root.is-at(tab, id, b + 4) ? b + 4 : root.is-at(tab, id, b + 5) ? b + 5 : root.is-at(tab, id, b + 6) ? b + 6 : root.is-at(tab, id, b + 7) ? b + 7 : -1;
+    }
+    /// where the row with this id is in a tab, -1 when it is not there. Slint has no loop: 16 blocks of 8 rows (the favourites past the 128th
+    /// are not found, the cursor then keeps its number)
+    function find(tab: int, id: string) -> int {
+        let n = root.count(tab);
+        let r0 = root.find8(tab, id, 0);
+        let r1 = r0 >= 0 || n <= 8 ? r0 : root.find8(tab, id, 8);
+        let r2 = r1 >= 0 || n <= 16 ? r1 : root.find8(tab, id, 16);
+        let r3 = r2 >= 0 || n <= 24 ? r2 : root.find8(tab, id, 24);
+        let r4 = r3 >= 0 || n <= 32 ? r3 : root.find8(tab, id, 32);
+        let r5 = r4 >= 0 || n <= 40 ? r4 : root.find8(tab, id, 40);
+        let r6 = r5 >= 0 || n <= 48 ? r5 : root.find8(tab, id, 48);
+        let r7 = r6 >= 0 || n <= 56 ? r6 : root.find8(tab, id, 56);
+        let r8 = r7 >= 0 || n <= 64 ? r7 : root.find8(tab, id, 64);
+        let r9 = r8 >= 0 || n <= 72 ? r8 : root.find8(tab, id, 72);
+        let r10 = r9 >= 0 || n <= 80 ? r9 : root.find8(tab, id, 80);
+        let r11 = r10 >= 0 || n <= 88 ? r10 : root.find8(tab, id, 88);
+        let r12 = r11 >= 0 || n <= 96 ? r11 : root.find8(tab, id, 96);
+        let r13 = r12 >= 0 || n <= 104 ? r12 : root.find8(tab, id, 104);
+        let r14 = r13 >= 0 || n <= 112 ? r13 : root.find8(tab, id, 112);
+        let r15 = r14 >= 0 || n <= 120 ? r14 : root.find8(tab, id, 120);
+        return r15;
+    }
+    /// the cursor of a tab goes to a row, without a sound and without the bar's landing (the rows below it are not another page)
+    function put-cursor(tab: int, to: int) {
+        root.places[tab] = to;
+        if (tab == guide.showing) { l.place(to); }
+    }
+    /// the cursor of a tab stays on its row: the one with the same id when it is still there, else the old number, in range (as
+    /// `lco_core::guide::cursor_after`). A tab without rows keeps its row for when they come back
+    function keep(tab: int) {
+        let n = root.count(tab);
+        if (n <= 0) { return; }
+        let at = root.cursor-of(tab);
+        let found = root.anchors[tab] == "" ? -1 : root.find(tab, root.anchors[tab]);
+        let to = found >= 0 ? found : Math.max(0, Math.min(at, n - 1));
+        if (to != at) { root.put-cursor(tab, to); }
+        let id = root.id-at(tab, to);
+        if (root.anchors[tab] != id) { root.anchors[tab] = id; }
+    }
+    function remap() { root.keep(0); root.keep(1); root.keep(2); root.keep(3); root.keep(4); root.keep(5); }
+    // the cursors are where the screen put them: note their rows
+    function note-all() {
+        root.anchors = [root.id-at(0, root.cursor-of(0)), root.id-at(1, root.cursor-of(1)), root.id-at(2, root.cursor-of(2)), root.id-at(3, root.cursor-of(3)), root.id-at(4, root.cursor-of(4)), root.id-at(5, root.cursor-of(5))];
+    }
+    pure function game(tab: int, i: int) -> Game { return root.kind(tab) == "favourites" ? Library.favourites[i] : Library.recent[i]; }
+    // ---- hot rows (1.35): a value that is changed where the row stands. The host has the value and its steps; the view sends the step
+    pure function hot(tab: int, i: int) -> bool { return !root.is-game(tab) && i >= 0 && i < root.count(tab) && root.action(tab, i).group == "hot"; }
+    /// the bar is on a hot row that can be stepped now (one that cannot, a game with no sound yet, is a plain dim row)
+    property <bool> on-hot: !root.quick && root.hot(guide.front, root.cursor-of(guide.front)) && root.action(guide.front, root.cursor-of(guide.front)).enabled;
+    function nudge(d: int) {
+        let i = root.cursor-of(guide.front);
+        if (root.action(guide.front, i).enabled) { GuideMenu.nudge(root.action(guide.front, i).id, d); Lco.sound("list-click"); }
+    }
+    /// a held left or right steps a hot row only when the hold began on it: one that turned the tabs stops at the row (it never runs a volume up)
+    property <bool> hold-steps: false;
+    function side(d: int) {
+        if (!root.on-hot) { root.hold-steps = false; root.turn(guide.front + d); }
+        else if (!root.repeating || root.hold-steps) { root.hold-steps = true; root.nudge(d); }
+    }
+    // over a game a key while the panel opens stands it at once (what the key did is not hidden under the opening)
+    function hurry() { if (Lco.overlay) { guide.hurry(); } }
+    function turn(i: int) {
+        if (!root.between) { root.places[guide.front] = l.current; }
+        if (guide.go(i)) { root.on-strip = false; Lco.sound("tab"); }
+    }
+    function take(i: int) {
+        if (i >= root.count(guide.front)) { return; }
+        // a hot row: A switches the one whose glyph says so (the volume is muted), and is nothing on the others
+        if (root.hot(guide.front, i) && (root.action(guide.front, i).glyph != "a" || !root.action(guide.front, i).enabled)) { return; }
+        // the overlay's A sound is played here, so a greyed row stays quiet
+        if (Lco.overlay && (root.is-game(guide.front) || root.action(guide.front, i).enabled)) { Lco.sound("accept-layer"); }
+        // a game row opens the game's page (Quick launch is what starts a game)
+        if (root.is-game(guide.front)) { Nav.close-layer(); Nav.go("game", root.game(guide.front, i).key); }
+        else if (root.action(guide.front, i).group == "quick") { tall.jump(root.quick-places[root.shelf]); root.quick = true; }
+        else if (root.action(guide.front, i).enabled) { Actions.invoke(root.action(guide.front, i).id, ""); }
+    }
+
+    // ---- quick launch: the last played, the favourites, what the library shows now
+    property <bool> quick: false;
+    property <int> shelf: 2;
+    property <[int]> quick-places: [0, 0, 0];
+    pure function quick-count(t: int) -> int { return t == 0 ? Library.recent.length : t == 1 ? Library.favourites.length : Library.games.length; }
+    pure function quick-game(t: int, i: int) -> Game { return t == 0 ? Library.recent[i] : t == 1 ? Library.favourites[i] : Library.games[i]; }
+    function to-shelf(t: int) {
+        if (t < 0 || t > 2 || t == root.shelf) { return; }
+        root.quick-places[root.shelf] = tall.current; root.shelf = t; Lco.sound("tab"); tall.jump(root.quick-places[t]);
+    }
+    function launch(i: int) { if (i < root.quick-count(root.shelf)) { tall.choose(); Nav.close-layer(); Session.launch(root.quick-game(root.shelf, i).key, ""); } }
+
+    guide := Guide {
+        open: root.on-top && !root.quick && !Browser.open;
+        names: root.names;
+        // the game that runs is named beside the controller sign at the top
+        playing: Session.has-running ? Session.primary.name : "";
+        heading: root.sub != "" ? root.page-heading : "";
+        note: root.sub != "" ? root.page-note : "";
+        side-words: root.side-words;
+        word-image: root.word-images.length > self.showing ? root.word-images[self.showing] : root.no-word;
+        pressed-outside => { Nav.close-layer(); }
+        tab-pressed(i) => { root.turn(i); }
+        own-hints: root.grown ? Captures.preview-hints : [];
+        prompts-low: preview.visible ? preview.part : 0;
+        l := GuideRows {
+            visible: root.sub == "";
+            shown: guide.there && root.sub == "";
+            opacity: guide.strength * (1 - 0.65 * preview.part);
+            bar-strength: guide.bar-part;
+            active: !root.in-strip && !root.small-here;
+            others: 1 - 0.65 * small.part;
+            count: root.count(guide.showing);
+            row-of(i) => {
+                return root.is-game(guide.showing) ? { text: root.game(guide.showing, i).name, picture: root.game(guide.showing, i).tile, has-picture: true }
+                    : { text: root.action(guide.showing, i).label, value: root.action(guide.showing, i).hint, icon: root.action(guide.showing, i).icon, off: !root.action(guide.showing, i).enabled,
+                        meter: root.action(guide.showing, i).group == "hot", level: root.action(guide.showing, i).level,
+                        opens: !root.action(guide.showing, i).has-submenu ? 0 : root.action(guide.showing, i).id == root.small-id ? 2 : 1 };
+            }
+            fit: 7;
+            moved(i) => { root.anchors[guide.showing] = root.id-at(guide.showing, i); Lco.sound("list-click"); }
+            pointed(i) => { root.on-strip = false; }
+            chosen(i) => { if (!root.between) { root.on-strip = false; root.take(i); } }
+        }
+        strip := CaptureStrip {
+            x: 0px; y: 0px;
+            visible: root.sub == "" && root.kind(guide.showing) == "share";
+            base: 364 * Lco.px;
+            lit: root.in-strip;
+            opacity: guide.strength * (1 - 0.65 * preview.part) * (1 - 0.65 * small.part);
+            pointed(i) => { if (root.strip-ok && i == Captures.cursor) { root.on-strip = true; } }
+            pressed(i) => {
+                if (!root.strip-ok) { return; }
+                root.on-strip = true;
+                if (i == Captures.cursor) { root.open-capture(); } else { root.to-capture(i - Captures.cursor); }
+            }
+        }
+        if root.sub != "" : GuidePage {
+            items: root.page-items; current: root.page-current; cell: root.page-cell; pressed: root.page-pressed;
+            activate(i) => { root.page-activate(i); }
+            activate-cell(i, c) => { root.page-activate-cell(i, c); }
+            pointed(i) => { root.page-pointed(i); }
+        }
+        preview := CapturePreview {
+            x: 0px; y: 0px;
+            visible: root.sub == "" && root.kind(guide.showing) == "share";
+            from-x: strip.lit-x; from-y: strip.lit-y;
+            menu-at: root.menu-at;
+            pressed => { Captures.act(Captures.menu-open ? "menu-close" : root.trims ? "play" : "toggle"); }
+            closed => { Captures.act("close"); }
+            menu-pointed(i) => { root.menu-at = i; }
+            menu-pressed(i) => { root.menu-take(i); }
+        }
+        small := SmallMenu {
+            x: 0px; y: 0px;
+            open: root.small-here && !root.between;
+            items: GuideMenu.menu-items;
+            row-y: l.bar-y;
+            strength: guide.strength;
+            moved => { Lco.sound("list-click"); }
+            chosen(i) => { root.small-take(i); }
+            pressed-outside => { GuideMenu.menu-close(); }
+        }
+        if root.sub == "" && guide.showing < GuideMenu.tab-empty.length && GuideMenu.tab-empty[guide.showing] != "" && root.count(guide.showing) == 0 : TextGuide { x: 431.1 * Lco.px; baseline: 243.7 * Lco.px; opacity: guide.strength; color: Look.over-row; text: GuideMenu.tab-empty[guide.showing]; }
+    }
+    tall := Tall {
+        open: root.on-top && root.quick && !Browser.open;
+        head: GuideMenu.quick-head;
+        pages: GuideMenu.shelves;
+        front: root.shelf;
+        page-pressed(t) => { root.to-shelf(t); }
+        count: root.quick-count(root.shelf);
+        row-of(i) => { return { text: root.quick-game(root.shelf, i).name, picture: root.quick-game(root.shelf, i).tile, has-picture: true }; }
+        moved => { Lco.sound("list-click"); }
+        chosen(i) => { root.launch(i); }
+        pressed-outside => { Nav.close-layer(); }
+        if root.quick-count(root.shelf) == 0 : TextGuide { x: 279.9 * Lco.px; baseline: 183.8 * Lco.px; color: #a8b2bf; text: GuideMenu.shelf-empty[root.shelf]; }
+    }
+    // the browser's bar; the keyboard over it is the host's
+    web := WebBar { x: 0px; y: 0px; width: parent.width; height: parent.height; open: root.on-top && Browser.open && !TextEntry.active; }
+    // 1.20: the tab strip, while the bar is closed (Y shows and hides it, Y held with LB or RB turns the tabs)
+    TabStrip { x: 0px; y: 0px; width: parent.width; height: parent.height; shown: Browser.strip && !Browser.open; held: Browser.strip-held; }
+
+    // ---- what the host calls (the console's Page forwards its keys to these)
+    /// the keys came here: the screen starts where it starts, the first time
+    public function enter() {
+        if (guide.fresh()) { root.on-strip = false; root.places = [0, 0, 0, 0, 0, 0]; root.quick-places = [0, 0, 0]; root.quick = false; root.shelf = 2; guide.jump(GuideMenu.tab-start /* the host chose it: the index of the player's tab */); l.jump(0); root.note-all(); }
+    }
+    /// start on a tab and a row (over a game: "Return to game" first)
+    public function open-on(tab: int, row: int) {
+        root.on-strip = false;
+        root.places = [0, 0, 0, 0, 0, 0]; root.places[Math.max(0, Math.min(5, tab))] = row; root.quick-places = [0, 0, 0]; root.quick = false; root.shelf = 2;
+        guide.jump(Math.max(0, Math.min(5, tab))); l.jump(row); root.note-all();
+    }
+    /// the row with the bar now, and its id (`Actions` ids; "" for a game's row)
+    out property <int> cur-row: guide.showing == guide.front && !root.between ? l.current : root.places[guide.front];
+    /// what the bar is on: the row of the small menu while one is open, else the row of the tab ("" for no row; a game's row says its key)
+    out property <string> cur-id: root.small-here ? root.small-item.id : root.id-at(guide.front, root.cur-row);
+    public pure function row-id(tab: int, i: int) -> string { return root.is-game(tab) || i < 0 || i >= root.count(tab) ? "" : root.action(tab, i).id; }
+    public function key-up() {
+        if (root.grown) { if (Captures.menu-open) { root.menu-step(-1); } return; }
+        if (root.small-here) { small.step(-1); return; }
+        if (root.in-strip) { root.on-strip = false; Lco.sound("list-click"); return; }
+        if (Browser.open) { web.key-up(); return; } root.hurry(); if (root.quick) { tall.step(-1, root.repeating); } else { root.step(-1); }
+    }
+    public function key-down() {
+        if (root.grown) { if (Captures.menu-open) { root.menu-step(1); } return; }
+        if (root.small-here) { small.step(1); return; }
+        if (root.in-strip) { return; }
+        if (root.strip-ok && root.cur-row >= root.count(guide.front) - 1) { root.hurry(); root.on-strip = true; Lco.sound("list-click"); return; }
+        if (Browser.open) { web.key-down(); return; } root.hurry(); if (root.quick) { tall.step(1, root.repeating); } else { root.step(1); }
+    }
+    public function key-left() {
+        if (root.grown) { root.skip(-1); return; }
+        if (root.small-here) { root.small-side(-1); return; }
+        if (root.in-strip && Captures.cursor > 0) { root.to-capture(-1); return; }
+        if (Browser.open) { web.key-left(); return; } root.hurry(); if (root.quick) { root.to-shelf(root.shelf - 1); } else { root.side(-1); }
+    }
+    public function key-right() {
+        if (root.grown) { root.skip(1); return; }
+        if (root.small-here) { root.small-side(1); return; }
+        if (root.in-strip) { if (Captures.cursor < Captures.count - 1) { root.to-capture(1); } return; }
+        if (Browser.open) { web.key-right(); return; } root.hurry(); if (root.quick) { root.to-shelf(root.shelf + 1); } else { root.side(1); }
+    }
+    // 1.35: the shoulders change the tab from any row (left and right step the value of a hot row); over a grown capture they go to the one
+    // before and after it (left and right skip in the clip, 1.45)
+    public function key-shoulder(d: int) {
+        if (root.grown) { if (!Captures.menu-open) { root.to-capture(d); } return; }
+        if (root.small-here || Browser.open) { return; } if (root.quick) { root.to-shelf(root.shelf + d); } else { root.hurry(); root.turn(guide.front + d); }
+    }
+    public function key-trigger(d: int) { if (root.grown || root.small-here) { return; } if (root.quick && !Browser.open) { tall.page(d); } }
+    public function key-wheel(d: int) {
+        if (root.grown) { return; }
+        if (root.small-here) { small.step(d); return; }
+        root.on-strip = false;
+        if (Browser.open) { return; } root.hurry(); if (root.quick) { tall.step(d, true); } else if (!root.between) { l.step(d, true); }
+    }
+    public function key-activate() {
+        if (root.grown) { if (Captures.menu-open) { root.menu-take(root.menu-at); } else { Captures.act("toggle"); } return; }
+        if (root.small-here) { root.small-take(small.at); return; }
+        if (root.in-strip) { root.open-capture(); return; }
+        if (Browser.open) { web.key-activate(); return; } root.hurry(); if (root.quick) { root.launch(tall.current); } else { root.take(root.between ? root.places[guide.front] : l.current); }
+    }
+    public function key-tertiary() { if (root.trims) { Captures.act("play"); } if (root.grown || root.small-here) { return; } if (!root.quick && !Browser.open) { Actions.invoke("nav.home", ""); } }
+    public function key-secondary() {
+        if (root.trims) { Captures.act("edge"); }
+        if (root.grown || root.small-here) { return; }
+        if (Browser.open) { web.key-close-tab(); }
+        else if (!root.quick) { Actions.invoke("nav.search", ""); }
+        else if (tall.current < root.quick-count(root.shelf)) { Nav.open-layer("context-menu", root.quick-game(root.shelf, tall.current).key); }
+    }
+    public function key-back() {
+        if (root.grown) { Captures.act(Captures.menu-open ? "menu-close" : "close"); return; }
+        if (root.small-here) { GuideMenu.menu-close(); return; }
+        if (Browser.open) { Browser.close(); } else { root.quick = false; }
+    }
+    public function key-options() {
+        if (root.grown) { Captures.act(Captures.menu-open ? "menu-close" : "menu"); return; }
+        if (Browser.open) { Browser.close(); } else { Nav.close-layer(); }
+    }
+    /// Select (1.49): this guide has nothing on it
+    public function key-view() { }
+}

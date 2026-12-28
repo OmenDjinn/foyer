@@ -1,0 +1,19 @@
+// The second level of channels: one channel for each category or each source, its games as boxes. The title and
+// one or two lines about it stand where the dashboard has the profile.
+import { Channels, Lco } from "@lco/api.slint";
+import { TitleBlock } from "../components/title-block.slint";
+import { Board } from "../screens/home.slint";
+
+export component Screen inherits Board {
+    page: "group";
+    list: Channels.sub;
+    chosen: Channels.sub-current;
+    start: 0;
+    second: true;
+    zone: root.item.kind == "game" ? "box" : "panel";
+    TitleBlock {
+        title: Channels.group-label;
+        detail: Channels.group-detail;
+        strength: root.corner;
+    }
+}

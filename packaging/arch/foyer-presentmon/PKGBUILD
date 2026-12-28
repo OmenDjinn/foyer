@@ -1,0 +1,43 @@
+# Maintainer: OmenDjinn
+# presentmon-linux in the version Foyer works with: the Vulkan layer (frame records, frame caps, the readout over a game), the
+# recorder and its window. Optional: Foyer hides its frame pages without it. The layer sleeps in every program until a game is
+# started with PRESENTMON_LAYER=1, which Foyer does only for games that ask for it.
+pkgname=foyer-presentmon
+pkgver=0.1.0
+pkgrel=2
+pkgdesc='Frame limits, frame time recordings and the readout over games for Foyer (presentmon-linux)'
+arch=(x86_64)
+url='https://github.com/OmenDjinn/presentmon-linux' # this version of it is in the release of Foyer
+license=(MIT)
+provides=("presentmon-linux=$pkgver")
+conflicts=(presentmon-linux)
+depends=(glibc hicolor-icon-theme kglobalaccel kirigami kirigami-addons libgcc libstdc++ qqc2-desktop-style qt6-base qt6-declarative)
+makedepends=(cmake extra-cmake-modules glslang libdrm lld ninja)
+# !lto: the layer hides everything but its entry point through its own link options
+options=(!lto !debug)
+# The working tree of a clone on this PC, packed by build.sh (FOYER_PRESENTMON_CLONE): this version is commit cbc241e, not public yet.
+# A release names its tag here.
+# Cousine-OFL.txt: the licence of the font Dear ImGui carries in the layer, which its source only names
+source=("$pkgname-$pkgver.tar.gz" Cousine-OFL.txt)
+sha256sums=('SKIP' 'SKIP')
+
+build() {
+  export CXXFLAGS+=" -ffile-prefix-map=$srcdir=/build" CFLAGS+=" -ffile-prefix-map=$srcdir=/build"
+  cmake -S "$pkgname-$pkgver" -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DPML_BUILD_TESTS=OFF -DPML_BUILD_TEST_APPS=OFF -DPML_BUILD_E2E=OFF
+  cmake --build build -j "${FOYER_JOBS:-4}"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  local lic="$pkgdir/usr/share/licenses/$pkgname" from="$pkgname-$pkgver/third_party"
+  install -Dm644 -t "$lic" "$pkgname-$pkgver"/{LICENSE,THIRD_PARTY_NOTICES.md}
+  # the full texts of what is compiled in: THIRD_PARTY_NOTICES.md only names them
+  install -Dm644 "$from/PresentMon/LICENSE.txt" "$lic/Intel-PresentMon.txt"
+  install -Dm644 "$from/PresentMon/THIRD_PARTY.txt" "$lic/Intel-PresentMon-third-party.txt"
+  install -Dm644 "$from/imgui/LICENSE.txt" "$lic/Dear-ImGui.txt"
+  install -Dm644 "$from/pyrofling/LICENSE" "$lic/PyroFling.txt"
+  install -Dm644 "$srcdir/Cousine-OFL.txt" "$lic/Cousine-font-OFL.txt"
+  install -Dm644 "$from/pyrofling/Granite/third_party/stb/stb/LICENSE" "$lic/stb.txt"
+  install -Dm644 -t "$lic/Vulkan-headers" "$from/pyrofling/Granite/third_party/khronos/vulkan-headers"/{LICENSE.md,LICENSES/*}
+}

@@ -1,0 +1,17 @@
+// "Past creations": the avatars the user made, newest first (at most ten), standing on the floor in a row that goes back
+// into the room, as the dashboard's channel "Avatars" had them. Opened from the card "Past creations" in "Your avatars".
+// A takes one, X removes one (the host asks first), B goes back.
+import { Avatar, Creations, Nav } from "@lco/api.slint";
+import { Board } from "../screens/home.slint";
+import { ProfileBlock } from "../components/profile-block.slint";
+
+export component Screen inherits Board {
+    page: "creations";
+    list: [Creations.shelf];
+    chosen: 0;
+    own-keys: true;
+    zone: "figure";
+    chose(it) => { Avatar.choose(it.id); Nav.back(); }
+    removing(it) => { Creations.forget(it.id); }
+    ProfileBlock { strength: root.corner; }
+}

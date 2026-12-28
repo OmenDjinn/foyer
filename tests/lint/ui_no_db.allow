@@ -1,0 +1,13 @@
+# lint_ui_no_db baseline (spec 10.1 "Lints" and "Baselines"; tests/lint/ui_no_db.sh). In crates/lco-ui/src: no
+# `rusqlite::`, `StateDb`, `with_state` or `categories::<fn>` outside a closure passed to `bg` or a fn named here.
+# Test code is skipped by the lint (decision G-5 in docs/phase4/gate.md). Format: path | what | reason | removed by.
+# Seeded by the gate branch from the tree at af53271; the baseline lines go in the ui agent's M2 commits that move
+# these calls onto jobs.rs, and the list holds only permanent lines when `make check-all` runs (12.1).
+# added at the lutris merge (lutris.md notes s3-2 and v2-5, one line per function): the command-line entries run
+# before the app, with no UI thread
+crates/lco-ui/src/cli_cats.rs | (top level) | cats restore's imports (restore_plan, Writer, open_read_only_quiet), used before the app starts | permanent
+crates/lco-ui/src/cli_cats.rs | read_state_identities | cats restore reads state.db read-only before the app starts (4.8, 4.9) | permanent
+crates/lco-ui/src/cli_cats.rs | identity_probe | --identity-probe (test mode only) opens the --state-db file under a .lco-fixture marker, or an in-memory one, before the app starts (4.9) | permanent
+
+# added 2026-12-19
+crates/lco-ui/src/main.rs | nxe_launch | nxe_launch runs before the app starts, no UI thread (listed 2026-12-19) | permanent

@@ -1,0 +1,162 @@
+// The notification. The ball of its sign fades in half as big again, a capsule grows out of it to the right, 15 % too far and back, the text
+// comes, the ball falls to its size out of a green light, then the thin ring around it lights up; the ball and the user's picture change places every second. At
+// the end the text goes, the ring goes out, the capsule shrinks into the sign. 6.13 s in all; one that the app keeps (ms 0) stays. It takes no key.
+import { ToastItem, Lco, Music, Toasts, Profile, Motion } from "@lco/api.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Ambient } from "@lco/page.slint";
+import { TextToast, TextGuide, Type } from "text.slint";
+import { Look, Test } from "look.slint";
+
+/// The round sign at the left end, 64 x 64, its middle at (32, 32).
+component Badge inherits Rectangle {
+    in property <string> kind;
+    /// the user's picture (or the sign of what happened) instead of our own sign
+    in property <bool> second;
+    in property <float> lit;
+    in property <bool> on;
+    /// while it comes: the ball's size and strength, its green light, the strength of the disc and the ring around it (hidden behind the ball until it shrinks)
+    in property <float> size: 1;
+    in property <float> ball: 1;
+    in property <float> glow: 0;
+    in property <float> disc: 1;
+    property <bool> own: Lco.revision >= 0 && Lco.asset-source("orb") == "user";
+    width: 64 * Lco.px;
+    height: 64 * Lco.px;
+    if root.disc > 0 : Rectangle { opacity: root.disc; x: 4.5 * Lco.px; y: 4.5 * Lco.px; width: 55 * Lco.px; height: 55 * Lco.px; border-radius: self.width / 2; background: #0b0c0d; }
+    if root.disc > 0 : Rectangle { opacity: root.disc; x: 5.2 * Lco.px; y: 5.2 * Lco.px; width: 53.6 * Lco.px; height: 53.6 * Lco.px; border-radius: self.width / 2; border-width: 2 * Lco.px; border-color: #5d6165; }
+    // the thin ring lit all round, with its bright dot
+    if root.lit > 0 : Image { opacity: root.lit; width: 100%; height: 100%; image-fit: fill; source: @image-url("../assets/orb/toast-lit.svg"); }
+    // the green light around the ball: brightest at its rim, gone at 1.4 of its radius (read in rings around it, D 40455 to 40459)
+    if root.glow > 0 : Rectangle {
+        property <length> r: 26.7 * root.size * Lco.px;
+        opacity: root.glow;
+        x: 32 * Lco.px - self.r; y: self.x; width: 2 * self.r; height: self.width; border-radius: self.r;
+        background: @radial-gradient(ellipse self.r self.r at self.r self.r, #3caa2866 0%, #3caa2866 71%, #3caa2873 78.6%, #3caa285c 82.4%, #3caa283d 86%, #3caa2824 90%, #3caa280f 93.6%, #3caa2806 97%, #3caa2800 100%);
+    }
+    if !root.second : Image {
+        x: 32 * Lco.px - self.width / 2; y: self.x; width: 49.7 * Lco.px; height: 49.7 * Lco.px; image-fit: contain; source: root.own ? Lco.asset("orb") : @image-url("../assets/orb/orb.png");
+        opacity: root.ball; transform-scale: root.size;
+    }
+    if root.second && root.kind == "busy" : Image {
+        x: 14 * Lco.px; y: 14 * Lco.px; width: 36 * Lco.px; height: 36 * Lco.px; colorize: #c4cad2; source: @image-url("../assets/working/dots.svg");
+        turn := Ambient { on: root.on; fps: 12; }
+        transform-rotation: Math.floor(turn.t * 12) * 30deg;
+    }
+    if root.second && (root.kind == "error" || root.kind == "warn" || root.kind == "ok") : Image {
+        x: 14 * Lco.px; y: 14 * Lco.px; width: 36 * Lco.px; height: 36 * Lco.px;
+        source: root.kind == "error" ? @image-url("../assets/signs/dialog-error.svg") : root.kind == "warn" ? @image-url("../assets/signs/dialog-warning.svg") : @image-url("../assets/signs/dialog-ok.svg");
+    }
+    if root.second && root.kind == "pad" : Image {
+        x: 14 * Lco.px; y: 14 * Lco.px; width: 36 * Lco.px; height: 36 * Lco.px; colorize: #c4cad2; source: @image-url("../assets/signs/guide-pad.svg");
+    }
+    if root.second && root.kind == "music" : Rectangle {
+        x: 12.5 * Lco.px; y: 12.5 * Lco.px; width: 39 * Lco.px; height: 39 * Lco.px; border-radius: self.width / 2; clip: true; background: #2b3642;
+        if Music.has-cover : Image { width: 100%; height: 100%; image-fit: cover; source: Music.cover; }
+        if !Music.has-cover : Path {
+            x: 11 * Lco.px; y: 10 * Lco.px; width: 17 * Lco.px; height: 19 * Lco.px; viewbox-width: 100; viewbox-height: 100; fill: #c4cad2;
+            commands: "M30 10 L90 0 L90 72 A17 14 0 1 1 78 59 L78 24 L42 30 L42 86 A17 14 0 1 1 30 73 Z";
+        }
+    }
+    if root.second && root.kind != "busy" && root.kind != "error" && root.kind != "warn" && root.kind != "ok" && root.kind != "music" && root.kind != "pad" : Rectangle {
+        x: 12.5 * Lco.px; y: 12.5 * Lco.px; width: 39 * Lco.px; height: 39 * Lco.px; border-radius: self.width / 2; clip: true; background: #2b3642;
+        if Profile.has-picture : Image { width: 100%; height: 100%; image-fit: cover; source: Profile.picture; }
+        if !Profile.has-picture : TextGuide { x: (parent.width - self.width) / 2; baseline: 27 * Lco.px; cap: 15 * Lco.px; text: Profile.initial; }
+    }
+}
+
+/// One notification and its life. `has`: the app has one; the last one is drawn until it has gone.
+export component Toast inherits Rectangle {
+    in property <bool> has;
+    in property <ToastItem> new;
+    /// so much higher than usual (another one stands there)
+    in property <length> lift: 0px;
+    /// it is on the screen
+    out property <bool> up: false;
+
+    property <ToastItem> item;
+    property <bool> leaving: false;
+    property <string> which: root.has ? root.new.id + "|" + root.new.kind + "|" + root.new.text + "|" + root.new.action-label + "|" + root.new.serial : "";
+    property <string> shown;
+    property <int> seconds: 0;
+    // a second text while it stands is cut in place; the capsule takes the new width in ten frames
+    changed which => {
+        if (root.which == "") { if (root.up && !root.leaving) { root.go(); } }
+        else if (!root.up) { root.take(); come.play(); }
+        else if (!root.leaving) { root.take(); }
+    }
+    property <float> progress: root.has ? root.new.progress : -1;
+    changed progress => { if (root.has && root.up && !root.leaving) { root.item = root.new; } }
+    init => { if (root.has) { root.take(); come.play(); } }
+    function take() { root.item = root.new; root.shown = root.which; root.up = true; root.leaving = false; root.seconds = 0; life.restart(); }
+    function go() { root.leaving = true; root.seconds = 0; leave.play(); }
+    come := Timeline { length: 650ms; scale: Motion.scale; }
+    leave := Timeline {
+        length: 800ms; scale: Motion.scale;
+        done => { root.up = false; root.leaving = false; if (root.which != "" && root.which != root.shown) { root.take(); come.play(); } }
+    }
+    // it goes by itself so early that it has gone when the app takes it away
+    life := Timer { interval: Math.max(1, root.item.ms - 800 * Motion.scale) * 1ms; running: root.up && !root.leaving && root.item.ms > 0; triggered => { if (root.up && !root.leaving) { root.go(); } } }
+    // (one that stays stops after a while: nothing runs at rest)
+    flip := Timer { interval: 1s; running: root.up && !root.leaving && !Motion.reduced && !Motion.idle && root.seconds < 12; triggered => { root.seconds += 1; } }
+
+    // ---- the frame of its life: 0 to 39 it comes, 321 to 369 it goes
+    property <float> f: !root.up ? 0 : root.leaving ? 321 + leave.t / 1000ms * 60 : come.running ? come.t / 1000ms * 60 : 100;
+    /// the width as a part of the way from the round sign alone to all of it
+    property <float> part: root.f < 17 ? Math.max(0, 0.0705 * (root.f - 0.4)) : root.f < 25 ? 1.2 - 0.025 * (root.f - 17) : root.f < 355.8 ? 1 : Math.max(0, 1 - 0.085 * (root.f - 355.8));
+    property <float> solid: root.f < 13 ? Math.clamp((root.f - 1) / 12, 0, 1) : root.f > 357 ? Math.clamp((369 - root.f) / 11, 0, 1) : 1;
+    property <float> sign: root.f > 357 ? Math.clamp((369 - root.f) / 11, 0, 1) : 1;
+    // the ball: its size (1.42 1.48 1.50 1.52 1.40 1.28 1.20 1.10 1.02 1 at +4 +6 +8 +10 +12 to +17), strength, and the light around it
+    property <float> size: root.f < 9.5 ? 1.52 - 0.0033 * (9.5 - root.f) * (9.5 - root.f) : root.f < 17.1 ? 1.26 + 0.26 * Math.cos(180deg * (root.f - 9.5) / 7.6) : 1;
+    property <float> ball: root.f < 12.5 ? root.f * root.f / 156.25 : 1;
+    property <float> glow: root.f < 12 ? 0.5 * root.ball : root.f < 13 ? 0.46 + 0.54 * (root.f - 12) : root.f < 18.4 ? Math.min(1, (18.4 - root.f) / 4.7) : 0;
+    property <float> disc: root.f < 13 ? Math.clamp((root.f - 10) / 3, 0, 1) : 1;
+    property <float> words: root.f < 16 ? Math.clamp((root.f - 12) / 4, 0, 1) : root.f > 321 ? Math.clamp((338 - root.f) / 17, 0, 1) : 1;
+    property <float> lit: root.f < 17.5 ? 0 : root.f > 344 ? Math.clamp((351 - root.f) / 7, 0, 1) : 1;
+
+    // ---- places
+    property <string> said: root.item.shown;
+    property <length> most: 640 * Lco.px;
+    property <length> tw: Math.min(root.most, probe.text-width);
+    property <length> aw: root.item.action-label == "" ? 0px : probe-2.text-width + 30 * Lco.px;
+    property <length> whole: root.tw + root.aw + 96 * Lco.px;
+    animate whole { duration: root.up && !come.running && !root.leaving ? 166ms * Motion.scale : 0ms; easing: ease-out-quad; }
+    property <length> w: 66 * Lco.px + (root.whole - 66 * Lco.px) * root.part;
+    changed w => { Test.toast = (root.left + root.w) / Lco.px; }
+    property <length> left: 644.6 * Lco.px - root.whole / 2;
+    probe := TextToast { visible: false; width: 0px; text: root.said; }
+    probe-2 := TextToast { visible: false; width: 0px; text: root.item.action-label; }
+    // there is room for two lines
+    lines := TextToast { visible: false; wrap: word-wrap; pitch: 26.7 * Lco.px; width: root.tw + 1 * Lco.px; text: root.said; }
+    property <bool> too-long: lines.height > 64 * Lco.px;
+    visible: root.up;
+    x: 0px;
+    y: 0px;
+    width: Look.w;
+    height: Look.h;
+    if root.up : Rectangle {
+        x: Look.ox + root.left; y: Look.oy + 588.3 * Lco.px - root.lift; width: root.w; height: 66 * Lco.px;
+        animate y { duration: 166ms * Motion.scale; easing: ease-out-quad; }
+        accessible-role: text;
+        accessible-label: root.item.text;
+        // a soft dark edge outside, the fill, a fine dark line inside
+        Rectangle { opacity: root.solid; x: -2.6 * Lco.px; y: -2.6 * Lco.px; width: parent.width + 5.2 * Lco.px; height: parent.height + 5.2 * Lco.px; border-radius: self.height / 2; border-width: 2.6 * Lco.px; border-color: #00000012; }
+        Rectangle { opacity: root.solid; x: -1.2 * Lco.px; y: -1.2 * Lco.px; width: parent.width + 2.4 * Lco.px; height: parent.height + 2.4 * Lco.px; border-radius: self.height / 2; border-width: 1.2 * Lco.px; border-color: #00000026; }
+        Rectangle {
+            opacity: root.solid; border-radius: self.height / 2; background: #2d2d2de0; border-width: 1.5 * Lco.px; border-color: #00000030;
+        }
+        Badge { x: 34 * Lco.px - 32 * Lco.px; y: 33 * Lco.px - 32 * Lco.px; opacity: root.sign; kind: root.item.kind; lit: root.lit; size: root.size; ball: root.ball; glow: root.glow; disc: root.disc; on: root.up; second: root.f > 38 && (root.item.kind == "busy" || Math.mod(root.seconds, 2) == 0); }
+        // (a long text is a little ahead of the capsule in its first frame)
+        Rectangle {
+            clip: root.f < 17;
+            line := TextToast {
+                visible: self.opacity > 0; opacity: root.words; text: root.said; color: #f5f5f7; embolden: Type.own ? 0 : 0.014; pitch: 26.7 * Lco.px; wrap: word-wrap;
+                overflow: root.too-long ? elide : clip;
+                x: 72.8 * Lco.px; width: root.tw + 1 * Lco.px; height: root.too-long ? 54 * Lco.px : lines.height;
+                // one line stands in the middle, two above and below it
+                baseline: (self.height > 40 * Lco.px ? 23.4 : 36.7) * Lco.px;
+            }
+            TextToast { visible: root.item.action-label != "" && line.opacity > 0; opacity: root.words; x: 72.8 * Lco.px + root.tw + 20 * Lco.px; baseline: 36.7 * Lco.px; color: #c1ff4e; text: root.item.action-label; width: self.text-width; }
+        }
+        if root.f > 16 && root.f < 321 : TouchArea { clicked => { Toasts.press(root.item.id); } }
+    }
+}

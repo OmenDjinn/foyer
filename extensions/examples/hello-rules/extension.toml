@@ -1,0 +1,88 @@
+# Hello Rules: the example of protocol 1.1 (docs/extensions/protocol.md sections 2.1 to 2.4).
+# Its fields can be used in filters, groups and smart playlists, and it adds badges by a rule,
+# with no code for the badges. It needs no network and no permission.
+id = "dev.example.hello-rules"
+name = "Hello Rules"
+version = "0.1.0"
+api = "1"
+# Protocol 1.1 keys need a 1.1 host. Set BOTH: this app reads protocol_min; an older app
+# ignores it and enforces only min_host (the first app version with protocol 1.1).
+protocol_min = "1.1"
+min_host = "0.1.0"
+summary = "Example of protocol 1.1: fields you can filter and group by, and badges from a rule."
+author = "Foyer"
+license = "GPL-3.0-only"
+kinds = ["metadata"]
+
+[run]
+command = ["python3", "main.py"]
+idle_exit_s = 60
+
+[metadata]
+fields = [
+  "x.dev.example.hello-rules.letters",
+  "x.dev.example.hello-rules.size_class",
+  "x.dev.example.hello-rules.short_name",
+  "x.dev.example.hello-rules.words",
+]
+match = ["name"]
+priority = 10
+ttl_s = 3600
+
+# A number: filterable ("letters > 10"), sortable, and groupable (as automatic ranges).
+[[field]]
+id = "letters"
+label = "Letters in the name"
+kind = "number"
+group = "details"
+filterable = true
+sortable = true
+groupable = true
+
+# A chip: an enum for rules (the options are the stored values), one group per value.
+[[field]]
+id = "size_class"
+label = "Name size"
+kind = "chip"
+group = "details"
+filterable = true
+groupable = true
+
+# A bool: "is true", "is false", and "is unknown" for games it was not asked about yet.
+[[field]]
+id = "short_name"
+label = "Short name"
+kind = "bool"
+group = "details"
+filterable = true
+
+# A list is shown on the game page only: in 1.1 it cannot be filterable or groupable.
+[[field]]
+id = "words"
+label = "Words"
+kind = "list"
+group = "details"
+
+# Shown on the games whose rule is a known true (a game with no value yet has no badge).
+# The rule as a TOML inline table:
+[[badge]]
+key = "short-name"
+label = "Short name"
+tone = "accent"
+importance = 60
+scope = "tile"
+description = "The name has at most 8 letters."
+rule = { all = [ { field = "x.dev.example.hello-rules.short_name", op = "eq", value = true } ] }
+
+# The rule as a JSON string; it may also name core, play, state and lutris fields.
+[[badge]]
+key = "long-name"
+label = "Long name"
+tone = "neutral"
+scope = "page"
+rule = '{"all":[{"field":"x.dev.example.hello-rules.letters","op":"gt","value":20}]}'
+
+# No rule: a definition only, never shown.
+[[badge]]
+key = "spare"
+label = "Spare"

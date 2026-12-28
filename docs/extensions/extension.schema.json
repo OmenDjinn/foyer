@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lutris-console.invalid/schema/extension-1.json",
+  "title": "Foyer extension manifest (extension.toml), extension API 1",
+  "description": "Validate the TOML file converted to JSON. Unknown top-level keys are ignored with an info message; an unknown permission key or a command that is not an array of strings is an error. Rules and defaults: docs/extensions/protocol.md.",
+  "type": "object",
+  "required": ["id", "name", "version", "api", "kinds"],
+  "additionalProperties": true,
+  "$defs": {
+    "relPath": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^/\\\\~$]", "not": { "pattern": "(^|/)\\.\\.(/|$)" }, "description": "relative to the extension folder: no leading / ~ or $, no .." },
+    "reservedId": { "enum": ["user", "lutris", "core", "disk-size", "app", "host", "lco"] },
+    "idName": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$", "not": { "enum": ["name", "slug", "exe", "lutris_id"] } },
+    "fieldId": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" },
+    "scalar": { "type": ["string", "number", "boolean"] },
+    "choice": {
+      "type": "object", "required": ["value", "label"],
+      "properties": { "value": { "type": "string", "maxLength": 60 }, "label": { "type": "string", "maxLength": 60 } }
+    }
+  },
+  "properties": {
+    "id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-z][a-z0-9]*([.-][a-z0-9]+)*$", "not": { "$ref": "#/$defs/reservedId" }, "description": "ids that name the app itself (user, lutris, core ...) are reserved; ids starting with lco. are for extensions shipped with the app" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "version": { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" },
+    "api": { "type": "string", "pattern": "^[0-9]+$", "description": "the extension API major version (protocol 1.x)" },
+    "min_host": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "the oldest app version this needs; the only guard an older host enforces. Set it together with protocol_min." },
+    "protocol_min": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$", "description": "protocol 1.1: the oldest protocol minor this needs. Read only by a host that implements 1.1 (phase 4); an older host ignores it, so also set min_host (protocol.md section 2.4)." },
+    "summary": { "type": "string", "maxLength": 140 },
+    "description": { "type": "string", "maxLength": 4000 },
+    "author": { "type": "string", "maxLength": 80 },
+    "license": { "type": "string", "maxLength": 80 },
+    "homepage": { "type": "string", "format": "uri" },
+    "icon": { "$ref": "#/$defs/relPath" },
+    "kinds": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "enum": ["library", "metadata", "actions", "achievements", "panels", "events", "mods"] }
+    },
+    "run": {
+      "type": "object", "required": ["command"],
+      "properties": {
+        "runtime": { "enum": ["process"], "default": "process", "description": "'wasm' is reserved, not implemented" },
+        "command": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "type": "string", "minLength": 1, "maxLength": 400 }, "description": "argv, never a shell string; element 0 is a file inside the extension folder (./main.py) or a program name found on PATH" },
+        "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "static environment; never put secrets here" },
+        "idle_exit_s": { "type": "integer", "minimum": 0, "maximum": 86400, "default": 120, "description": "stop the process after this many idle seconds; 0 = never (needed for watchers)" },
+        "max_concurrency": { "type": "integer", "minimum": 1, "maximum": 16, "default": 4 },
+        "start": { "enum": ["lazy", "app-start"], "default": "lazy" }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "init_timeout_s": { "type": "integer", "minimum": 1, "maximum": 30, "default": 5 },
+        "request_timeout_s": { "type": "integer", "minimum": 1, "maximum": 120, "default": 10 },
+        "library_timeout_s": { "type": "integer", "minimum": 1, "maximum": 600, "default": 60 },
+        "event_timeout_s": { "type": "integer", "minimum": 1, "maximum": 30, "default": 2 },
+        "job_timeout_s": { "type": "integer", "minimum": 10, "maximum": 14400, "default": 3600 }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "network": { "type": "array", "items": { "type": "string", "pattern": "^(\\*\\.)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", "not": { "anyOf": [ { "pattern": "^(\\*\\.)?[a-z0-9-]+$" }, { "pattern": "^(\\*\\.)?[0-9.]+$" } ] } }, "maxItems": 20, "description": "host names (or *.suffix) with at least two labels, for host.http and media downloads; no IP addresses, no localhost, no *.com; empty = none" },
+        "fs_read": { "type": "array", "items": { "type": "string" }, "maxItems": 20, "description": "folders the extension reads; may use $HOME $XDG_DATA_HOME $XDG_CACHE_HOME $STEAM_ROOT $LUTRIS_DATA" },
+        "fs_write": { "type": "array", "items": { "type": "string" }, "maxItems": 20 },
+        "spawn": { "type": "array", "items": { "type": "string" }, "maxItems": 20, "description": "programs the extension may run (host.exec allowlist, or direct spawn when hardening is off)" },
+        "launch": { "type": "boolean", "default": false, "description": "may start games or commands through the host" },
+        "lutris_write": { "type": "boolean", "default": false, "description": "may ask the host to write Lutris categories and per-game config (phase 4 helper)" },
+        "game_paths": { "type": "boolean", "default": false, "description": "game objects include install dir and prefix" },
+        "downloads": { "type": "boolean", "default": false, "description": "1.2: may put files in the console's download queue and see its own (host.downloads.*)" },
+        "nexus": { "type": "boolean", "default": false, "description": "1.2: may ask Nexus Mods through the console's own key (host.nexus.*)" },
+        "game_files": { "type": "array", "items": { "type": "string", "pattern": "^steam:[1-9][0-9]{0,9}$" }, "maxItems": 8, "uniqueItems": true, "description": "1.3: the Steam games whose own folder this mod manager may change, as steam:<appid>" },
+        "events": { "type": "array", "items": { "enum": ["app.started", "app.stopping", "game.starting", "game.started", "game.stopped", "game.start_failed", "game.selected", "library.changed", "settings.changed", "downloads.done"] }, "uniqueItems": true }
+      }
+    },
+    "setting": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["key", "type", "label"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" },
+          "type": { "enum": ["toggle", "text", "number", "select", "multiselect", "secret", "path", "button", "section", "info"] },
+          "label": { "type": "string", "maxLength": 80 },
+          "help": { "type": "string", "maxLength": 300 },
+          "default": { "$ref": "#/$defs/scalar" },
+          "options": { "type": "array", "items": { "$ref": "#/$defs/choice" } },
+          "min": { "type": "number" }, "max": { "type": "number" }, "step": { "type": "number" }, "unit": { "type": "string", "maxLength": 12 },
+          "placeholder": { "type": "string", "maxLength": 80 },
+          "required": { "type": "boolean", "description": "the extension is shown as 'needs setup' until this has a value" },
+          "visible_if": { "type": "string", "maxLength": 100, "description": "key | !key | key == value | key != value, over other setting keys" },
+          "restart": { "type": "boolean" }
+        }
+      }
+    },
+    "library": {
+      "type": "object", "required": ["source_id"],
+      "properties": {
+        "source_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,30}$", "not": { "$ref": "#/$defs/reservedId" } },
+        "label": { "type": "string", "maxLength": 40 },
+        "icon": { "$ref": "#/$defs/relPath" },
+        "id_namespaces": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,30}$" }, "description": "external id kinds the records carry (steam_appid, gog_id, ...), used to merge duplicates" },
+        "watch": { "type": "array", "items": { "type": "string" }, "description": "folders (path variables allowed) whose changes trigger library.list; needs fs_read" },
+        "refresh_s": { "type": "integer", "minimum": 60, "default": 3600 }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "fields": { "type": "array", "items": { "type": "string" }, "description": "field ids this source can return (core ids or x.<id>.<name>)" },
+        "media": { "type": "array", "items": { "enum": ["cover", "logo", "hero", "banner", "icon", "screenshot", "trailer", "snap", "manual"] } },
+        "match": { "type": "array", "items": { "anyOf": [ { "enum": ["name", "slug", "exe"] }, { "$ref": "#/$defs/idName" } ] }, "description": "ids the extension needs in the game object; the host only asks when one exists" },
+        "ids": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/idName" }, "description": "id names this source publishes in its answers (steam_appid, hltb_id ...); other ids it returns are dropped" },
+        "priority": { "type": "integer", "minimum": 0, "maximum": 100, "default": 50, "description": "higher wins a field; the user can reorder sources" },
+        "ttl_s": { "type": "integer", "minimum": 60, "default": 604800 },
+        "negative_ttl_s": { "type": "integer", "minimum": 60, "default": 86400 },
+        "rate_per_s": { "type": "number", "minimum": 0.05, "maximum": 20, "default": 1 }
+      }
+    },
+    "field": {
+      "type": "array",
+      "description": "[[field]] tables: field definitions this extension adds to the registry (at most 40; a `list` field cannot be filterable or groupable)",
+      "maxItems": 40,
+      "items": {
+        "type": "object", "required": ["id", "label", "kind"],
+        "properties": {
+          "id": { "$ref": "#/$defs/fieldId" },
+          "label": { "type": "string", "maxLength": 60 },
+          "kind": { "enum": ["text", "number", "duration", "date", "tier", "list", "rating", "url", "progress", "chip", "bool"] },
+          "group": { "type": "string", "maxLength": 20 },
+          "icon": { "type": "string", "maxLength": 40 },
+          "filterable": { "type": "boolean", "default": false },
+          "sortable": { "type": "boolean", "default": false },
+          "groupable": { "type": "boolean", "default": false, "description": "protocol 1.1: the field appears in the library's Group menu" }
+        },
+        "if": { "properties": { "kind": { "const": "list" } }, "required": ["kind"] },
+        "then": { "properties": { "filterable": { "const": false }, "groupable": { "const": false } } }
+      }
+    },
+    "action": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["id", "label"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$" },
+          "label": { "type": "string", "maxLength": 60 },
+          "icon": { "type": "string", "maxLength": 40 },
+          "group": { "enum": ["game", "library", "category", "main", "power", "pause"], "default": "game" },
+          "order": { "type": "integer", "default": 100 },
+          "confirm": { "type": ["boolean", "string"], "description": "true or the question to ask before running" },
+          "long_running": { "type": "boolean", "default": false },
+          "when": {
+            "type": "object",
+            "properties": {
+              "runner": { "type": "array", "items": { "type": "string" } },
+              "platform": { "type": "array", "items": { "type": "string" } },
+              "store": { "type": "array", "items": { "type": "string" } },
+              "installed": { "type": "boolean" },
+              "running": { "type": "boolean" },
+              "has_field": { "type": "string" },
+              "has_id": { "type": "string" }
+            }
+          },
+          "open_url": { "type": "string", "maxLength": 400, "description": "https URL template; values are percent-encoded; needs no permission" },
+          "command": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "argv template run through the host (needs permissions.spawn); no shell" },
+          "rpc": { "type": "boolean", "description": "call actions.invoke on the extension process" }
+        },
+        "oneOf": [ { "required": ["open_url"] }, { "required": ["command"] }, { "required": ["rpc"] } ]
+      }
+    },
+    "badge": {
+      "type": "array",
+      "description": "[[badge]] tables: badges this extension can attach (look decided by the theme; at most 20). Protocol 1.1: a badge with a `rule` is shown on the games the rule matches; without one it is a definition only.",
+      "maxItems": 20,
+      "items": {
+        "type": "object", "required": ["key", "label"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$" },
+          "label": { "type": "string", "maxLength": 40 },
+          "icon": { "type": "string", "maxLength": 40 },
+          "kind": { "type": "string", "maxLength": 20 },
+          "tone": { "enum": ["neutral", "good", "warn", "bad", "accent"], "default": "neutral" },
+          "importance": { "type": "integer", "minimum": 0, "maximum": 100, "default": 50 },
+          "scope": { "enum": ["tile", "page", "both"], "default": "both" },
+          "description": { "type": "string", "maxLength": 200 },
+          "rule": { "type": ["object", "string"], "description": "a rule of the filter language (TOML inline table or JSON string); only x.<this extension>.*, core.*, play.*, state.* and lutris.* fields are allowed (the host checks that at load)" }
+        }
+      }
+    },
+    "panel": {
+      "type": "array",
+      "items": { "type": "object", "required": ["id", "title"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$" }, "title": { "type": "string", "maxLength": 60 }, "scope": { "enum": ["game", "page"], "default": "game" } } }
+    },
+    "achievements": {
+      "type": "object",
+      "properties": { "source_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,30}$", "not": { "$ref": "#/$defs/reservedId" } }, "label": { "type": "string" }, "match": { "type": "array", "items": { "type": "string" } } }
+    }
+  },
+  "allOf": [
+    { "if": { "properties": { "kinds": { "contains": { "enum": ["library", "metadata", "achievements", "panels", "events", "mods"] } } }, "required": ["kinds"] }, "then": { "required": ["run"] } },
+    { "if": { "properties": { "kinds": { "contains": { "const": "library" } } }, "required": ["kinds"] }, "then": { "required": ["library"] } },
+    { "if": { "properties": { "kinds": { "contains": { "const": "metadata" } } }, "required": ["kinds"] }, "then": { "required": ["metadata"] } }
+  ]
+}

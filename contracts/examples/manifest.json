@@ -1,0 +1,30 @@
+{
+  "id": "dracula",
+  "name": "Dracula",
+  "version": "0.1.0",
+  "api_version": 1,
+  "type": "preset",
+  "description": "Purple-on-dark hero-over-cards look, inspired by OpenGamepadUI's Dracula theme.",
+  "permissions": [],
+  "entry": {
+    "tokens": "tokens.json",
+    "css": ["layout.css"],
+    "layout": "hero-shelf",
+    "fonts": ["fonts/OpenSans-Regular.woff2"],
+    "sounds": {"focus": "sounds/focus.ogg", "select": "sounds/select.ogg"},
+    "glyphs": "xbox-color",
+    "backgrounds": {"home": "bg/home.png"}
+  },
+  "license": "GPL-3.0-or-later",
+  "authors": ["Lutris Console contributors"],
+  "credits": [
+    {"what": "Colour palette", "author": "Dracula Theme", "license": "MIT", "url": "https://draculatheme.com"},
+    {"what": "Layout and motion values", "author": "OpenGamepadUI", "license": "GPL-3.0-or-later", "url": "https://github.com/ShadowBlip/OpenGamepadUI"},
+    {"what": "Open Sans", "author": "Steve Matteson", "license": "OFL-1.1"}
+  ],
+  "options": [
+    {"id": "uppercase-buttons", "label": "Uppercase buttons", "type": "toggle", "token": "button-text-transform", "on": "uppercase", "off": "none", "default": true},
+    {"id": "raise-height", "label": "Card lift", "type": "slider", "token": "card-raise-y", "min": -80, "max": 0, "step": 4, "unit": "px", "default": -40},
+    {"id": "card-speed", "label": "Card animation time", "type": "slider", "token": "card-raise-ms", "min": 0, "max": 600, "step": 20, "unit": "ms", "default": 200}
+  ]
+}

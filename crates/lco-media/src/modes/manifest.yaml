@@ -1,0 +1,307 @@
+# Graphics settings of games: where each game keeps its graphics / display
+# options. The console's Graphics modes read it (crates/lco-media/src/modes.rs).
+#
+# Same format as Ludusavi's manifest, so Ludusavi can read it as a secondary
+# manifest. Unlike Ludusavi's own manifest, an entry names only the file (or
+# registry key) that holds the options: no saves, no whole folders.
+#
+# id.lutris is the game's Lutris slug; the console finds an entry by it, then
+# by the Steam id, then by the name. More games can be added in a file of the
+# same form, modes.yaml, beside the console's settings.
+#
+# registry: only keys of HKEY_CURRENT_USER. The console writes single keys of
+# <prefix>/user.reg itself, and only while no Wine server has the prefix.
+# ---------------------------------------------------------------- Steam
+
+"Batman: Arkham Knight":
+  steam: { id: 208650 }
+  installDir: { "Batman Arkham Knight": {} }
+  id: { lutris: batman-arkham-knight }
+  files:
+    # Launcher options: resolution, window mode, quality levels, GameWorks.
+    "<winDocuments>/WB Games/Batman Arkham Knight/GFXSettings.BatmanArkhamKnight.xml": { tags: [config] }
+    # Engine side of the same options (frame cap, texture pool, detail).
+    "<base>/BmGame/Config/BmSystemSettings.ini": { tags: [config] }
+
+"Broforce":
+  steam: { id: 274190 }
+  installDir: { "Broforce": {} }
+  id: { lutris: broforce }
+  files:
+    "<base>/Saves/Options.xml": { tags: [config] }
+
+"Counter-Strike":
+  # Shares its folder with
+  # Half-Life. config.cfg holds brightness, gamma, fps_max and the gl_ values.
+  # registry: resolution, colour depth and window mode.
+  steam: { id: 10 }
+  installDir: { "Half-Life": {} }
+  id: { lutris: counter-strike }
+  files:
+    "<base>/cstrike/config.cfg": { tags: [config] }
+  registry:
+    "HKEY_CURRENT_USER/Software/Valve/Half-Life/Settings": { tags: [config] }
+
+"Half-Life":
+  # The registry part counts only when the game runs under Proton.
+  steam: { id: 70 }
+  installDir: { "Half-Life": {} }
+  id: { lutris: half-life }
+  files:
+    "<base>/valve/config.cfg": { tags: [config] }
+  registry:
+    "HKEY_CURRENT_USER/Software/Valve/Half-Life/Settings": { tags: [config] }
+
+"Counter-Strike 2":
+  # The game writes the file when its video options are first changed.
+  steam: { id: 730 }
+  installDir: { "Counter-Strike Global Offensive": {} }
+  id: { lutris: counter-strike-2 }
+  files:
+    "<root>/userdata/<storeUserId>/730/local/cfg/cs2_video.txt": { tags: [config] }
+
+"Cyberpunk 2077":
+  steam: { id: 1091500 }
+  installDir: { "Cyberpunk 2077": {} }
+  id: { lutris: cyberpunk-2077 }
+  files:
+    # One file for all options (graphics, sound, controls, gameplay).
+    "<winLocalAppData>/CD Projekt Red/Cyberpunk 2077/UserSettings.json": { tags: [config] }
+
+"Doom Eternal":
+  steam: { id: 782330 }
+  installDir: { "DOOMEternal": {} }
+  id: { lutris: doom-eternal }
+  files:
+    "<home>/Saved Games/id Software/DOOMEternal/base/DOOMEternalConfig.cfg": { tags: [config] }
+    "<home>/Saved Games/id Software/DOOMEternal/base/DOOMEternalConfig.local": { tags: [config] }
+
+"Dragon Ball: Sparking! Zero":
+  # Often a non-Steam game of Steam: its prefix is compatdata/<upper half of
+  # the shortcut id>, which the console works out itself.
+  id: { lutris: dragon-ball-sparking-zero }
+  files:
+    "<winLocalAppData>/SparkingZERO/Saved/Config/Windows/GameUserSettings.ini": { tags: [config] }
+
+"Dragon's Dogma 2":
+  steam: { id: 2054970 }
+  installDir: { "Dragons Dogma 2": {} }
+  id: { lutris: dragons-dogma-2 }
+  files:
+    "<base>/config.ini": { tags: [config] }
+
+"Gang Beasts":
+  # Native Linux, Unity. The prefs file holds resolution and window mode, and
+  # also the Unity sign-in session, so a copy of it must stay on this PC.
+  steam: { id: 285900 }
+  installDir: { "Gang Beasts": {} }
+  id: { lutris: gang-beasts }
+  files:
+    "<xdgConfig>/unity3d/Boneloaf/Gang Beasts/prefs": { tags: [config] }
+
+"Lies of P":
+  steam: { id: 1627720 }
+  installDir: { "Lies of P": {} }
+  id: { lutris: lies-of-p }
+  files:
+    "<base>/LiesofP/Saved/Config/WindowsNoEditor/GameUserSettings.ini": { tags: [config] }
+
+"Lossless Scaling":
+  # tool
+  steam: { id: 993090 }
+  installDir: { "Lossless Scaling": {} }
+  id: { lutris: lossless-scaling }
+  files:
+    "<base>/config.ini": { tags: [config] }
+
+"Metal Gear Solid Δ: Snake Eater":
+  steam: { id: 2417610 }
+  installDir: { "MGSDelta": {} }
+  id: { lutris: metal-gear-solid-snake-eater }
+  files:
+    "<winLocalAppData>/MGSDelta/Saved/Config/Windows/GameUserSettings.ini": { tags: [config] }
+
+"Marvel's Spider-Man 2":
+  # registry only: the game has no settings file.
+  steam: { id: 2651280 }
+  installDir: { "Marvel's Spider-Man 2": {} }
+  id: { lutris: marvels-spider-man-2 }
+  registry:
+    "HKEY_CURRENT_USER/Software/Insomniac Games/Marvel's Spider-Man 2/Graphics": { tags: [config] }
+
+"Monster Hunter Wilds":
+  steam: { id: 2246340 }
+  installDir: { "MonsterHunterWilds": {} }
+  id: { lutris: monster-hunter-wilds }
+  files:
+    "<base>/config.ini": { tags: [config] }
+
+"No Man's Sky":
+  steam: { id: 275850 }
+  installDir: { "No Man's Sky": {} }
+  id: { lutris: no-mans-sky }
+  files:
+    "<base>/Binaries/SETTINGS/TKGRAPHICSSETTINGS.MXML": { tags: [config] }
+
+"Party Animals":
+  # registry only: Unity keeps the options in this key, once they are changed.
+  steam: { id: 1260320 }
+  installDir: { "Party Animals": {} }
+  id: { lutris: party-animals }
+  registry:
+    "HKEY_CURRENT_USER/Software/RecreateGames/PartyAnimals": { tags: [config] }
+
+"Ready or Not":
+  steam: { id: 1144200 }
+  installDir: { "Ready Or Not": {} }
+  id: { lutris: ready-or-not }
+  files:
+    "<winLocalAppData>/ReadyOrNot/Saved/Config/Windows/GameUserSettings.ini": { tags: [config] }
+
+"Resident Evil 5":
+  steam: { id: 21690 }
+  installDir: { "Resident Evil 5": {} }
+  id: { lutris: resident-evil-5 }
+  files:
+    "<winDocuments>/CAPCOM/RESIDENT EVIL 5/config.ini": { tags: [config] }
+
+"Resident Evil Requiem":
+  steam: { id: 3764200 }
+  installDir: { "RESIDENT EVIL requiem BIOHAZARD requiem": {} }
+  id: { lutris: resident-evil-requiem }
+  files:
+    "<base>/config.ini": { tags: [config] }
+
+"Squad":
+  # Ludusavi's manifest says WindowsNoEditor; the game writes to Windows.
+  steam: { id: 393380 }
+  installDir: { "Squad": {} }
+  id: { lutris: squad }
+  files:
+    "<winLocalAppData>/SquadGame/Saved/Config/Windows/GameUserSettings.ini": { tags: [config] }
+
+"State of Decay 2":
+  # The usual Unreal path for this game.
+  steam: { id: 495420 }
+  installDir: { "StateOfDecay2": {} }
+  id: { lutris: state-of-decay-2 }
+  files:
+    "<winLocalAppData>/StateOfDecay2/Saved/Config/WindowsNoEditor/GameUserSettings.ini": { tags: [config] }
+
+"Tekken 7":
+  steam: { id: 389730 }
+  installDir: { "TEKKEN 7": {} }
+  id: { lutris: tekken-7 }
+  files:
+    "<winLocalAppData>/TekkenGame/Saved/Config/WindowsNoEditor/GameUserSettings.ini": { tags: [config] }
+
+"The Witcher 3: Wild Hunt":
+  steam: { id: 292030 }
+  installDir: { "The Witcher 3": {} }
+  id: { lutris: the-witcher-3-wild-hunt-remastered }
+  files:
+    # DX12 build (the one in use). user.settings is the DX11 build's file.
+    "<winDocuments>/The Witcher 3/dx12user.settings": { tags: [config] }
+    "<winDocuments>/The Witcher 3/user.settings": { tags: [config] }
+
+"Total War: Warhammer III":
+  steam: { id: 1142710 }
+  installDir: { "Total War WARHAMMER III": {} }
+  id: { lutris: total-war-warhammer-iii }
+  files:
+    "<winAppData>/The Creative Assembly/Warhammer3/scripts/preferences.script.txt": { tags: [config] }
+
+"Uncharted: Legacy of Thieves Collection":
+  steam: { id: 1659420 }
+  installDir: { "Uncharted Legacy of Thieves Collection": {} }
+  id: { lutris: uncharted-legacy-of-thieves-collection }
+  files:
+    # Resolution, DLSS / FSR, HDR, frame limit and every quality level.
+    "<base>/Uncharted4_data/screeninfo.cfg": { tags: [config] }
+
+"Wallpaper Engine":
+  # tool
+  steam: { id: 431960 }
+  installDir: { "wallpaper_engine": {} }
+  id: { lutris: wallpaper-engine }
+  files:
+    "<base>/config.json": { tags: [config] }
+
+# ------------------------------------------------- Lutris (Wine, Linux)
+
+"Army of Two":
+  # Recompiled build. The file is rewritten by the in-game Settings overlay.
+  id: { lutris: army-of-two }
+  files:
+    "<base>/settings/hardware.toml": { tags: [config] }
+
+"Bloodborne":
+  # Lantern Engine, native Linux.
+  id: { lutris: bloodborne }
+  files:
+    "<base>/lantern.ini": { tags: [config] }
+
+"Counter Strike Warzone":
+  # registry: resolution, colour depth and window mode.
+  id: { lutris: counter-strike-warzone }
+  files:
+    "<base>/cstrike/config.cfg": { tags: [config] }
+  registry:
+    "HKEY_CURRENT_USER/Software/Valve/Half-Life/Settings": { tags: [config] }
+
+"Gears 5":
+  id: { lutris: gears-5 }
+  files:
+    "<winLocalAppData>/Gears5/Saved/Config/PC/GameUserSettings.ini": { tags: [config] }
+
+"NecroVisioN: Lost Company":
+  id: { lutris: necrovision-lost-company }
+  files:
+    "<base>/config.ini": { tags: [config] }
+
+"EFootball PES 2021 Season Update":
+  id: { lutris: efootball-pes-2021-season-update }
+  files:
+    "<winDocuments>/KONAMI/eFootball PES 2021 SEASON UPDATE/settings.dat": { tags: [config] }
+
+"PES 2021 SETTINGS":
+  # The game's own settings program; same prefix and same file.
+  id: { lutris: pes-2021-settings }
+  files:
+    "<winDocuments>/KONAMI/eFootball PES 2021 SEASON UPDATE/settings.dat": { tags: [config] }
+
+"Split Fiction":
+  # HDR, VSync, frame rate, resolution scale, anisotropy. Nothing else is
+  # stored outside the save.
+  id: { lutris: split-fiction }
+  files:
+    "<winLocalAppData>/SplitFiction/LocalSettings.Split": { tags: [config] }
+
+"Super Smash Bros. Ultimate":
+  # OpenSmash, native Linux.
+  id: { lutris: super-smash-bros-ultimate }
+  files:
+    "<base>/config/display.ini": { tags: [config] }
+
+"The Last of Us Part II Remastered":
+  id: { lutris: the-last-of-ustm-part-ii-remastered }
+  files:
+    "<winDocuments>/The Last of Us Part II/graphics-settings.txt": { tags: [config] }
+
+"Tropico 6":
+  id: { lutris: tropico-6 }
+  files:
+    "<winDocuments>/My Games/Tropico6/Saved/Config/WindowsNoEditor/GameUserSettings.ini": { tags: [config] }
+
+"Vampire: The Masquerade - Bloodlines":
+  # registry: resolution, colour depth and window mode.
+  id: { lutris: vampire-the-masquerade-bloodlines }
+  files:
+    "<base>/Vampire/cfg/config.cfg": { tags: [config] }
+  registry:
+    "HKEY_CURRENT_USER/Software/Troika/Vampire/Settings": { tags: [config] }
+
+"WWE 2K25":
+  id: { lutris: wwe-2k25 }
+  files:
+    "<winDocuments>/WWE2K25/config.ini": { tags: [config] }

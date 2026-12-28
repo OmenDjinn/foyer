@@ -1,0 +1,43 @@
+// The guide over a running game: the guide's panel without tabs, the game's name on its strip. It
+// dims the game and draws no background of its own. B and Start go back to the game.
+import { Actions, ActionItem, Nav, Lco, Session } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Guide, GuideRows } from "../components/guide.slint";
+import { Words } from "../components/text.slint";
+
+export component Screen inherits Page {
+    layer: "pause";
+    zone: "menu";
+    out property <bool> there: guide.there;
+    // what is drawn while it closes: the app may already have other rows
+    property <[ActionItem]> rows;
+    property <string> name;
+    property <[ActionItem]> new-rows: Actions.pause;
+    changed new-rows => { if (root.on-top) { root.rows = Actions.pause; } }
+    function take() { if (l.current < root.rows.length && root.rows[l.current].enabled) { guide.choose(); Actions.invoke(root.rows[l.current].id, ""); } }
+    guide := Guide {
+        open: root.on-top;
+        game: true;
+        names: [root.name];
+        pressed-outside => { Nav.close-layer(); }
+        l := GuideRows {
+            shown: guide.there;
+            bar-strength: guide.bar-strength;
+            count: root.rows.length;
+            row-of(i) => { return { text: root.rows[i].label, value: root.rows[i].hint, icon: root.rows[i].icon, off: !root.rows[i].enabled }; }
+            moved => { Lco.sound("list-click"); }
+            chosen => { root.take(); }
+        }
+    }
+    focused => {
+        root.rows = Actions.pause; root.name = Words.or(Session.primary.name, Lco.tr("Game"));
+        if (guide.fresh()) { l.jump(0); }
+        guide.stay();
+    }
+    up => { l.step(-1, root.repeating); }
+    down => { l.step(1, root.repeating); }
+    own-shoulder: true;
+    wheel(d) => { l.step(d, true); }
+    activate => { root.take(); }
+    options => { Nav.close-layer(); }
+}

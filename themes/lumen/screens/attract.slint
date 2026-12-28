@@ -1,0 +1,243 @@
+// Nobody is there: the screen dims, goes black, or shows the user's own games, one after another. The host picks the mode,
+// the game and the time, and any key leaves; this only draws, and only while Attract.active.
+import { Attract, Gallery, GameDetail, Motion, Video, Lco } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { Prompts } from "../components/parts.slint";
+import { T } from "../components/type.slint";
+
+/// One game's wide picture, drifting slowly to one side as it draws nearer; a game without one has its cover, whole, right of
+/// the middle.
+component Scene inherits Rectangle {
+    in property <GameDetail> item;
+    in property <bool> on;
+    in property <float> near;
+    in property <float> way;
+    opacity: root.on ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: Motion.reduced ? 0ms : 1200ms; easing: ease-in-out; }
+    background: #04060c;
+    clip: true;
+    if root.item.media.has-hero : Image {
+        width: root.width * (1.1 + 0.06 * root.near);
+        height: root.height * (1.1 + 0.06 * root.near);
+        x: (root.width - self.width) / 2 + root.way * (root.near - 0.5) * 0.08 * root.width;
+        y: (root.height - self.height) / 2;
+        source: root.item.media.hero;
+        image-fit: cover;
+    }
+    if !root.item.media.has-hero && root.item.media.has-cover : Image {
+        width: root.width; height: root.height; source: root.item.media.cover; image-fit: cover; opacity: 0.18;
+    }
+    if !root.item.media.has-hero && root.item.media.has-cover : Image {
+        height: root.height * (0.64 + 0.03 * root.near);
+        width: root.width * 0.4;
+        x: (root.width - self.width) / 2 + root.width * 0.18;
+        y: (root.height - self.height) / 2;
+        source: root.item.media.cover;
+        image-fit: contain;
+    }
+}
+
+export component Screen inherits Rectangle {
+    property <bool> on: Attract.active;
+    property <bool> games: Attract.mode == "slideshow" || Attract.mode == "video";
+    property <GameDetail> a;
+    property <GameDetail> b;
+    property <bool> first: true;
+    property <bool> slow-a: false;
+    property <bool> slow-b: false;
+    property <string> key: Attract.item.game.key;
+    property <bool> wide: Attract.item.media.has-hero;
+    property <length> u: Look.u;
+    property <GameDetail> shown: root.first ? root.a : root.b;
+
+    // burn-in: nothing bright keeps its place. The clock and the name move a little with every game, and every 20 s besides.
+    property <int> walk: 0;
+    property <int> beat: 0;
+    property <int> spot: Math.mod(root.walk + root.beat, 4);
+    property <length> dx: (root.spot == 0 ? 0 : root.spot == 1 ? 36 : root.spot == 2 ? 12 : 48) * root.u;
+    property <length> dy: (root.spot == 0 ? 0 : root.spot == 1 ? 24 : root.spot == 2 ? 44 : 12) * root.u;
+    Timer {
+        interval: 20s;
+        running: root.on;
+        triggered => { root.beat += 1; }
+    }
+    // every third game, one of the newest captures is laid beside it
+    property <int> captures: Gallery.latest.length;
+    property <int> which: root.captures > 0 ? Math.mod(Math.floor(root.walk / 3), root.captures) : 0;
+    property <bool> capture: root.captures > 0 && Math.mod(root.walk, 3) == 2 && root.shown.media.has-hero
+        && Gallery.latest[root.which].has-thumb;
+    property <image> logo: root.shown.media.logo;
+    property <float> aspect: root.shown.media.has-logo && root.logo.height > 0 ? root.logo.width / root.logo.height : 3;
+    property <length> logo-width: Math.min(380 * root.u, 140 * root.u * root.aspect);
+    property <length> logo-height: root.logo-width / root.aspect;
+
+    function take() {
+        if (!root.games || root.key == "") { return; }
+        let shown = root.first ? root.a.game.key : root.b.game.key;
+        if (shown == root.key) {
+            if (root.first) { root.a = Attract.item; } else { root.b = Attract.item; }
+            return;
+        }
+        if (root.first) { root.b = Attract.item; root.slow-b = false; } else { root.a = Attract.item; root.slow-a = false; }
+        root.first = !root.first;
+        root.walk += 1;
+        push.start();
+        push.restart();
+    }
+    changed key => { root.take(); }
+    changed wide => { root.take(); }
+    changed games => { root.take(); }
+    changed on => { if (root.on) { root.take(); } }
+    init => { root.take(); }
+    push := Timer {
+        interval: 30ms;
+        running: false;
+        triggered => { self.stop(); if (root.first) { root.slow-a = true; } else { root.slow-b = true; } }
+    }
+
+    // in 600 ms, out 220
+    opacity: root.on ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: Motion.reduced ? 0ms : root.on ? 600ms : 220ms; easing: ease-out; }
+
+    Rectangle { background: Attract.mode == "dim" ? #000000b8 : #000000; }
+    if root.games : Rectangle {
+        sa := Scene {
+            item: root.a;
+            on: root.first;
+            way: 1;
+            near: root.slow-a && !Motion.reduced ? 1 : 0;
+            animate near { duration: root.slow-a ? 22s : 0ms; easing: linear; }
+        }
+        sb := Scene {
+            item: root.b;
+            on: !root.first;
+            way: -1;
+            near: root.slow-b && !Motion.reduced ? 1 : 0;
+            animate near { duration: root.slow-b ? 22s : 0ms; easing: linear; }
+        }
+        if Attract.mode == "video" && Video.active && Video.ready && Video.slot == "attract" && Video.game-key == root.key : Image {
+            width: parent.width;
+            height: parent.height;
+            source: Video.frame;
+            image-fit: cover;
+            opacity: Video.fade;
+        }
+        Rectangle {
+            y: parent.height - self.height;
+            height: parent.height * 0.4;
+            background: @linear-gradient(0deg, #04060cd9 0%, #04060c73 45%, #04060c00 100%);
+        }
+        Rectangle {
+            x: 0; y: 0;
+            height: parent.height * 0.24;
+            background: @linear-gradient(180deg, #04060c8c 0%, #04060c00 100%);
+        }
+        T {
+            x: root.width - Look.ox - 144 * root.u - self.width + root.dx;
+            y: Look.oy + 64 * root.u + root.dy;
+            width: self.preferred-width;
+            height: 72 * root.u;
+            text: Attract.clock-text;
+            size: 54;
+            bold: 200;
+            color: Look.ink-2;
+            animate x, y { duration: Motion.dur(2000); easing: ease-in-out; }
+        }
+        // a soft shade of their own under the name and the facts: the picture may be busy or light just there
+        Image {
+            x: Look.ox - 420 * root.u;
+            y: Look.oy + 790 * root.u - root.dy;
+            width: 1900 * root.u;
+            height: 340 * root.u;
+            source: @image-url("../assets/art/mote.png");
+            colorize: #04060c;
+            image-fit: fill;
+            opacity: 0.85;
+        }
+        // the game at the lower left: its logo, or its name, and under it what is known of it
+        if root.shown.media.has-logo : Image {
+            x: Look.ox + 148 * root.u + root.dx;
+            y: Look.oy + 924 * root.u - root.dy - self.height;
+            width: root.logo-width;
+            height: root.logo-height;
+            source: root.logo;
+            image-fit: contain;
+            opacity: 0.86;
+            animate x, y { duration: Motion.dur(2000); easing: ease-in-out; }
+        }
+        if !root.shown.media.has-logo : T {
+            x: Look.ox + 148 * root.u + root.dx;
+            y: Look.oy + 864 * root.u - root.dy;
+            width: Math.min(self.preferred-width, root.width * 0.55);
+            height: 60 * root.u;
+            text: root.shown.game.name;
+            size: 40;
+            color: Look.ink-2;
+            animate x, y { duration: Motion.dur(2000); easing: ease-in-out; }
+        }
+        HorizontalLayout {
+            x: Look.ox + 148 * root.u + root.dx;
+            y: Look.oy + 940 * root.u - root.dy;
+            width: Math.min(self.preferred-width, root.width * 0.55);
+            height: 34 * root.u;
+            spacing: 36 * root.u;
+            alignment: start;
+            animate x, y { duration: Motion.dur(2000); easing: ease-in-out; }
+            for f in root.shown.fields : HorizontalLayout {
+                spacing: 10 * root.u;
+                T { text: f.label; size: 24; color: Look.ink-2; height: 34 * root.u; }
+                T { text: f.text; size: 24; height: 34 * root.u; }
+            }
+        }
+        // now and then, a capture of the user's own
+        Rectangle {
+            x: root.width - Look.ox - 144 * root.u - self.width + root.dx;
+            y: Look.oy + 640 * root.u - root.dy;
+            width: 440 * root.u;
+            height: 288 * root.u;
+            opacity: root.capture ? 1 : 0;
+            visible: self.opacity > 0;
+            animate opacity { duration: Motion.dur(900); easing: ease-in-out; }
+            Rectangle {
+                x: 0; y: 0;
+                width: parent.width;
+                height: 248 * root.u;
+                border-radius: 12 * root.u;
+                clip: true;
+                if root.captures > 0 : Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: Gallery.latest[root.which].thumb;
+                    image-fit: cover;
+                    opacity: 0.9;
+                }
+            }
+            T {
+                x: 0; y: 256 * root.u;
+                width: parent.width;
+                height: 32 * root.u;
+                text: Lco.tr("From your captures");
+                size: 22;
+                color: Look.ink-3;
+            }
+        }
+        // the host takes these keys itself; they are shown for the first seconds only
+        Prompts {
+            width: root.width;
+            height: root.height;
+            strength: Attract.elapsed-s < 8 ? 1 : 0;
+            animate strength { duration: Motion.reduced ? 0ms : 600ms; }
+            hints: [
+                { glyph: "a", label: Lco.tr("Open game"), enabled: true },
+                { glyph: "dpad-h", label: Lco.tr("Another game"), enabled: true },
+            ];
+        }
+    }
+    TouchArea {
+        enabled: Attract.active;
+        mouse-cursor: Attract.active ? MouseCursor.none : MouseCursor.default;
+        clicked => { Attract.exit(); }
+    }
+}

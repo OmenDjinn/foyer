@@ -1,0 +1,95 @@
+# The picture net's second walk (run.sh --shaders): the Shaders page of SCSKiller, against tests/nxe-net/fake-scskiller (LCO_SCSKILLER).
+# The first walk (steps) has no SCSKiller, so none of its pictures show this feature.
+# t03b: SCSKiller was asked for a game and has not answered yet.
+# 1.28: A on a game opens its own page (t04b: Blue Harbor while the fake queue compiles it; t08-t10: the Witcher 3, warmed and played,
+# on its three tabs); B closes it (t11). Stage 2: its chart, sessions and settings come from `game <id> --json`: Right on Last play shows the
+# session before it (t09b; Left on the newest stays put), A on a setting changes it through `game <id> set` (t10b).
+# Then the queue: Y pauses it (t12 on its tab, t13 on the page of the game it compiles) and lets it go on (t14); that game's page stops
+# its compile (t15), and the queue goes on with the next one (t16). Echo Valley fails: t17 its row, t18 why (its notice has gone by then).
+12000 shot t00-driver-ask
+1000 B
+1500 shot t00b-after-later
+1500 Up
+800 Up
+800 Up
+800 Up
+1500 shot t01-system
+800 Right
+800 Right
+800 Right
+800 Right
+1500 shot t02-system-shaders
+1000 A
+3000 shot t03-games
+800 Y
+1200 shot t03b-getting-ready
+2500 shot t04-compiling
+1200 LB
+1000 A
+2500 shot t04b-game-busy
+1000 B
+1200 RB
+1200 RB
+1500 shot t05-settings
+1500 LB
+1500 LB
+600 Down
+600 Down
+600 Down
+600 Down
+600 Down
+600 Down
+600 Down
+600 Down
+600 Down
+600 Down
+1500 shot t07-games-cursor
+600 Up
+1000 A
+2500 shot t08-game-overview
+1200 RB
+1500 shot t09-game-last-play
+1000 Right
+1500 shot t09b-game-session-2
+1200 RB
+1500 shot t10-game-settings
+600 Down
+600 Down
+600 Down
+1000 A
+1500 shot t10b-game-setting-changed
+1200 LB
+1200 LB
+1000 B
+1500 shot t11-games-closed
+600 Up
+600 Up
+600 Up
+600 Up
+600 Up
+1000 RB
+1200 Y
+1500 shot t12-queue-paused
+1000 LB
+1000 A
+2500 shot t13-game-paused
+1000 B
+1000 RB
+1200 Y
+1500 shot t14-queue-resumed
+1000 LB
+1000 A
+2500 A
+1500 shot t15-game-stopped
+1000 B
+1000 RB
+1500 shot t16-queue-next
+1000 LB
+600 Up
+600 Up
+800 Y
+8000 shot t17-queue-failed
+1000 LB
+1000 A
+2500 shot t18-game-failed
+1500 quit

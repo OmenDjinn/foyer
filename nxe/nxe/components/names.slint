@@ -1,0 +1,110 @@
+// The channel names, a ring: the big one is chosen, up to four smaller ones stand above it. Each is laid out once at its largest size and only moved,
+// made smaller, turned and faded. The turn has an element of its own, because it has another axis than the size.
+import { Channel, Lco, Motion } from "@lco/api.slint";
+import { Ladder, RowSlot } from "@lco/shelf.slint";
+import { Table } from "@lco/motion.slint";
+import { TextName, Type } from "text.slint";
+import { Look, Test } from "look.slint";
+
+export component Names inherits Rectangle {
+    in property <[Channel]> list;
+    in-out property <int> current: 0;
+    /// the channel with the start mark; -1 = none
+    in property <int> start: -1;
+    /// Doors of the page: t-out / t-in (frames) and how it came
+    in property <float> t-out: 0;
+    in property <float> t-in: 9999;
+    in property <string> how: "none";
+    /// the page was turned round while it went: the frame of its going (Doors.broke)
+    in property <float> broke: 0;
+    out property <float> position: ladder.position;
+    out property <bool> moving: ladder.moving;
+    /// how far the names still have to go
+    out property <float> left: Math.abs(root.at - ladder.position);
+    property <int> at: 0;
+    callback moved(int);
+    public function step(d: int) -> bool { if (ladder.step(d)) { root.at += d; return true; } return false; }
+    public function jump(i: int) { ladder.jump(i); root.at = i; }
+    changed position => { Test.names = root.position; }
+    property <float> angle: root.turn(0) / 1deg;
+    property <float> angle-far: root.turn(3) / 1deg;
+    changed angle => { Test.name = root.angle; }
+    changed angle-far => { Test.name-far = root.angle-far; }
+    property <float> mark: root.t-out > 0 ? root.left-of(root.t-out) : root.how == "pop" ? Math.max(root.broke > 0 ? root.left-of(root.broke) : 0, Math.clamp((root.t-in - 40) / 28, 0, 1))
+        : root.how == "start" ? Math.clamp((root.t-in - 30) / 28, 0, 1) : root.how == "return" ? Math.clamp((root.t-in - 45) / 4, 0, 1) : 1;
+    pure function left-of(t: float) -> float { return 1 - Math.clamp((t - 11) / 28, 0, 1); }
+    changed mark => { Test.mark = root.mark; }
+    ladder := Ladder {
+        count: root.list.length;
+        current <=> root.current;
+        wrap: root.list.length > 1;
+        ahead: 4;
+        behind: 1;
+        accel: Look.names-accel;  brake: Look.names-brake;  end-speed: Look.names-end;  lead: Look.names-lead;
+        scale: Motion.scale;
+        moved(i) => { root.moved(i); }
+    }
+    // from the place that has just been left (d -1) to the fourth name above and the one that is not there yet
+    property <[float]> baselines: [248, 216.7, 169.8, 134.0, 106.1, 80.05, 56];
+    property <[float]> sizes: [0.73, 1, 0.741, 0.540, 0.439, 0.393, 0.36];
+    property <[float]> strengths: [0, 1, 0.45, 0.315, 0.18, 0.09, 0];
+    // ---- the turn: a straight line when they go (the farthest first), tables when they come
+    property <[float]> in-0: [60.9, 50.6, 40.1, 29.5, 19.4, 8.9, 0];
+    property <[float]> in-1: [57.6, 47.5, 37.3, 26.9, 16.9, 6.8, 0];
+    property <[float]> in-2: [54.8, 44.9, 34.9, 24.8, 15.2, 5.5, 0];
+    property <[float]> in-3: [52.3, 42.7, 33.1, 23.5, 14.5, 5.6, 0];
+    pure function come(d: int, t: float) -> float { return t < 0 ? 90 : d == 0 ? Table.at(root.in-0, t) : d == 1 ? Table.at(root.in-1, t) : d == 2 ? Table.at(root.in-2, t) : Table.at(root.in-3, t); }
+    pure function go(k: int, t: float) -> float { return Math.clamp((t - (k == 0 ? 22.9 : k == 1 ? 20.9 : k == 2 ? 18.9 : 16)) * 7.77, 0, 90); }
+    /// the angle of the name at distance d. A dashboard that is opened (the second level) comes like the first one at the start
+    pure function turn(d: float) -> angle {
+        let k = Math.round(Math.clamp(d, 0, 4));
+        return root.t-out > 0 ? root.go(k, root.t-out) * 1deg
+            : root.how == "pop" ? Math.min(root.broke > 0 ? root.go(k, root.broke) : 90, root.come(Math.min(3, k), root.t-in - 46 - 2 * Math.min(3, k))) * 1deg
+            : root.how == "start" || root.how == "push" ? root.come(Math.min(3, k), root.t-in - 46 + Math.min(3, k)) * 1deg
+            : root.how == "return" ? (root.t-in < 44 ? 90 : Table.at(root.in-0, (root.t-in - 44) * 1.2)) * 1deg : 0deg;
+    }
+    for r in ladder.slots : s := RowSlot {
+        r: r;
+        first: ladder.first;
+        slots: ladder.slots;
+        count: root.list.length;
+        property <int> item: ladder.index-of(self.i);
+        property <float> d: ladder.d-of(self.i);
+        property <angle> a: root.turn(self.d);
+        property <float> k: ladder.entry(root.sizes, self.d + 1);
+        label: root.list[self.item].label;
+        chosen: self.item == root.current;
+        visible: self.d > -1 && self.d < 4.9;
+        // as large as its name, so that a press beside it hits nothing
+        x: 98 * Lco.px;
+        y: (ladder.entry(root.baselines, self.d + 1) - 44 * self.k) * Lco.px;
+        width: what.width * self.k;
+        height: 56 * self.k * Lco.px;
+        clicked => { let to = s.i; if (to != root.at && ladder.go(to)) { root.at = to; } }
+        Rectangle {
+            x: 0px; y: 44 * (s.k - 1) * Lco.px;
+            width: 900 * Lco.px; height: 56 * Lco.px;
+            visible: s.a < 72deg;
+            opacity: ladder.entry(root.strengths, s.d + 1) * (s.a <= 48deg ? 1 - 0.0085 * (s.a / 1deg) : Math.max(0, 0.592 * (1 - (s.a / 1deg - 48) / 22)));
+            transform-origin: { x: -130.5 * Lco.px, y: 44 * Lco.px };
+            transform-rotation-y: -s.a;
+            transform-perspective: 1003 * Lco.px;
+            transform-perspective-origin: { x: 542 * Lco.px, y: 360 * Lco.px - s.y - self.y };
+            Rectangle {
+                transform-origin: { x: 0px, y: 44 * Lco.px };
+                transform-scale: s.k;
+                Rectangle { cache-rendering-hint: true; what := TextName { x: -1.7 * Lco.px; baseline: 44 * Lco.px; cap: 28.3 * Lco.px; spacing: 0.0225; embolden: Type.own-title ? 0 : 0.005; text: s.label; width: Math.min(self.text-width, 860 * Lco.px); } }
+            }
+        }
+        // the start mark goes and comes with its name, but it does not turn
+        if s.item == root.start : Rectangle {
+            x: 0px; y: 44 * (s.k - 1) * Lco.px;
+            visible: root.mark > 0;
+            opacity: ladder.entry(root.strengths, s.d + 1) * root.mark;
+            transform-origin: { x: 0px, y: 44 * Lco.px };
+            transform-scale: s.k;
+            Rectangle { x: -16 * Lco.px; y: 22.9 * Lco.px; width: 12.4 * Lco.px; height: 12.6 * Lco.px; border-radius: 2.8 * Lco.px; background: #ffffff38; }
+            Rectangle { x: -14.9 * Lco.px; y: 24 * Lco.px; width: 10.2 * Lco.px; height: 10.4 * Lco.px; border-radius: 1.7 * Lco.px; background: #dde1da; }
+        }
+    }
+}

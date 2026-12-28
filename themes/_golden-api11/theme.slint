@@ -1,0 +1,79 @@
+// Golden theme for the members theme API 1.1 added. Like _golden-api1 it is not a design: the part
+// below the marker is generated and reads every member added since 1.0, so a later 1.x edit that
+// drops or retypes one of them stops this theme from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Choice as T_Choice, Field as T_Field, MediaItem as T_MediaItem, MediaSet as T_MediaSet, Game as T_Game, GameDetail as T_GameDetail, Facet as T_Facet, AchievementItem as T_AchievementItem, SessionRow as T_SessionRow, StatRank as T_StatRank, Lco as G_Lco, Library as G_Library, TextEntry as G_TextEntry, Actions as G_Actions, Achievements as G_Achievements, Stats as G_Stats } from "@lco/api.slint";
+component GoldenMembers11 inherits Rectangle {
+    property <T_Field> s-Field;
+    property <[string]> f0: s-Field.items;
+    property <string> f1: s-Field.raw;
+    property <int> f2: s-Field.as-of-s;
+    property <T_MediaItem> s-MediaItem;
+    property <string> f3: s-MediaItem.role;
+    property <image> f4: s-MediaItem.image;
+    property <float> f5: s-MediaItem.aspect;
+    property <string> f6: s-MediaItem.credit;
+    property <bool> f7: s-MediaItem.has;
+    property <T_MediaSet> s-MediaSet;
+    property <[T_MediaItem]> f8: s-MediaSet.extra;
+    property <bool> f9: s-MediaSet.has-hero-blur;
+    property <bool> f10: s-MediaSet.tile-generated;
+    property <T_Game> s-Game;
+    property <bool> f11: s-Game.tile-generated;
+    property <T_GameDetail> s-GameDetail;
+    property <[T_MediaItem]> f12: s-GameDetail.shots;
+    property <T_Facet> s-Facet;
+    property <bool> f13: s-Facet.ranged;
+    property <float> f14: s-Facet.min;
+    property <float> f15: s-Facet.max;
+    property <float> f16: s-Facet.step;
+    property <float> f17: s-Facet.cur-min;
+    property <float> f18: s-Facet.cur-max;
+    property <T_AchievementItem> s-AchievementItem;
+    property <int> f19: s-AchievementItem.points;
+    property <image> f20: s-AchievementItem.icon-locked;
+    property <bool> f21: s-AchievementItem.has-icon-locked;
+    property <string> f22: s-AchievementItem.group;
+    property <T_SessionRow> s-SessionRow;
+    property <image> f23: s-SessionRow.tile;
+    property <T_StatRank> s-StatRank;
+    property <T_Game> f24: s-StatRank.game;
+    property <float> f25: s-StatRank.value;
+    property <string> f26: s-StatRank.text;
+    property <length> n27: G_Lco.min-text();
+    property <int> p28: G_Lco.revision;
+    property <bool> p29: G_Lco.preview;
+    property <[T_Choice]> p30: G_Library.group-modes;
+    property <string> p31: G_Library.group-by;
+    property <bool> p32: G_Library.sort-desc;
+    property <string> p36: G_TextEntry.before-cursor;
+    property <string> p37: G_Actions.menu-target-kind;
+    property <string> p38: G_Actions.menu-target-id;
+    property <[T_Choice]> p40: G_Achievements.source-list;
+    property <[T_StatRank]> p42: G_Stats.ranking;
+    property <[T_Field]> p43: G_Stats.summary;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Library.set-group("");
+        G_Library.toggle-sort-dir();
+        G_Library.set-range("", 0.0, 0.0);
+        G_Actions.invoke-on("", "", "");
+        G_Achievements.sign-in-source("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api11";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers11 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

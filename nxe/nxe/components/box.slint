@@ -1,0 +1,63 @@
+// An upright game box, 2 to 3 like the covers themselves (213.3 x 320): the whole cover and nothing over it. A game without one, and what is no game: a green face
+// with its sign (the row draws it) and its words at the bottom, in two lines at most.
+import { ChannelItem, Lco } from "@lco/api.slint";
+import { Ease } from "@lco/motion.slint";
+import { Faces, Test } from "look.slint";
+import { FaceArt } from "face.slint";
+import { TextLabel } from "text.slint";
+
+/// How wide a box is (the row stands them by it): a cover of 600 x 900 fills one of 320 to its edges, with nothing cut off
+export global BoxSize { out property <float> w: 213.333; }
+
+/// What a cover of another shape leaves free of its box at one edge: its outermost lines go on, and get darker on the way out.
+component Edge inherits Image {
+    in property <angle> out;
+    image-fit: fill;
+    Rectangle { background: @linear-gradient(root.out, #00000000 0%, #00000080 100%); }
+}
+
+/// A cover, never cut. One of another shape than the box (Lutris' own are 3 to 4) stands whole in the middle, and its edges go on
+/// to the box's. It grows with a box that opens for its wide cover.
+component Cover inherits Rectangle {
+    in property <image> source;
+    property <float> shape: root.source.height > 0 ? root.source.width / root.source.height : 0;
+    // how much too wide it is for the box (1 = as the box). A hundredth more or less is only rounding
+    property <float> odd: root.shape <= 0 ? 1 : root.shape * 320 / BoxSize.w;
+    property <bool> wide: root.odd > 1.01;
+    property <bool> slim: root.odd < 0.99;
+    property <length> w: root.width * (root.slim ? root.odd : 1);
+    property <length> h: root.width * 320 / BoxSize.w / (root.wide ? root.odd : 1);
+    property <length> over-x: (root.width - root.w) / 2;
+    property <length> over-y: (root.height - root.h) / 2;
+    if root.wide && root.over-y > 0px : Edge { x: 0px; y: 0px; width: 100%; height: root.over-y + 1px; out: 0deg; source: root.source; source-clip-height: 2; }
+    if root.wide && root.over-y > 0px : Edge { x: 0px; y: parent.height - self.height; width: 100%; height: root.over-y + 1px; out: 180deg; source: root.source; source-clip-y: root.source.height - 2; source-clip-height: 2; }
+    if root.slim : Edge { x: 0px; y: 0px; width: root.over-x + 1px; height: 100%; out: 270deg; source: root.source; source-clip-width: 2; }
+    if root.slim : Edge { x: parent.width - self.width; y: 0px; width: root.over-x + 1px; height: 100%; out: 90deg; source: root.source; source-clip-x: root.source.width - 2; source-clip-width: 2; }
+    Image { x: root.over-x; y: root.over-y; width: root.w; height: root.h; image-fit: fill; source: root.source; }
+}
+
+export component BoxFace inherits Rectangle {
+    in property <ChannelItem> item;
+    in property <int> index;
+    /// its wide cover, and how far it is open for that (0 to 1): the row makes it wider
+    in property <image> wide;
+    in property <float> open: 0;
+    property <bool> has-cover: root.item.has-game && root.item.game.has-cover;
+    height: 320 * Lco.px;
+    border-radius: 6 * Lco.px;
+    clip: true;
+    // a picture over all of it: nothing under it, or the green would show as a thin line where the edge is soft
+    property <bool> covered: root.has-cover || root.open >= 1;
+    background: Test.faces ? #ff00ff : root.covered ? transparent : Faces.plain;
+    if !Test.faces && root.has-cover : Cover { width: 100%; height: 100%; source: root.item.game.cover; }
+    if !Test.faces && !root.covered : FaceArt { width: 100%; height: 100%; tint: 2; rings: Math.mod(root.index, 4); }
+    // it leads to rows of its own
+    if !Test.faces && !root.has-cover && (root.item.kind == "category" || root.item.kind == "source" || root.item.kind == "group") : Image { x: (BoxSize.w - 39.3) * Lco.px; y: 5.7 * Lco.px; width: 33 * Lco.px; height: 33 * Lco.px; image-fit: fill; source: @image-url("../assets/icons/corner-mark.svg"); }
+    if !Test.faces && !root.has-cover : TextLabel {
+        property <bool> one: self.text-width <= (BoxSize.w - 29) * Lco.px;
+        x: 14.4 * Lco.px; baseline: (self.one ? 285 : 257) * Lco.px; pitch: 28 * Lco.px; wrap: word-wrap; width: (BoxSize.w - 28) * Lco.px; height: self.one ? 30 * Lco.px : 58 * Lco.px;
+        color: #f7ffe6; shadow: #00000058; embolden: 0; opacity: root.item.enabled ? 0.935 : 0.45; text: root.item.label;
+    }
+    // its wide cover comes over all of it
+    if !Test.faces && root.open > 0 : Image { width: 100%; height: 100%; image-fit: cover; source: root.wide; opacity: Ease.smooth(root.open); }
+}

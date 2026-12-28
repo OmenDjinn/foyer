@@ -1,0 +1,80 @@
+// The numbers and colours of the look, and its one clock. Every length is `n * Look.u`: n pixels of a 1920 x 1080 window.
+import { Lco, Params } from "@lco/api.slint";
+
+export global Look {
+    // ---- the window, and the stage of 1920 x 1080 in the middle of it. Pictures and rows run to the window's edge, words stay on the stage
+    out property <length> w: Lco.screen-w > 100px ? Lco.screen-w : 1920px;
+    out property <length> h: Lco.screen-h > 100px ? Lco.screen-h : 1080px;
+    out property <length> u: Math.min(self.w / 1920, self.h / 1080);
+    out property <length> ox: (self.w - 1920 * self.u) / 2;
+    out property <length> oy: (self.h - 1080 * self.u) / 2;
+
+    // ---- the column every page keeps to: 172 to 1748
+    out property <float> left: 172;
+    out property <float> wide: 1576;
+
+    // ---- colours
+    out property <bool> contrast: Params.flag("contrast");
+    out property <color> ink: #ffffff;
+    /// second lines, words that are there but not chosen, words that cannot be chosen
+    out property <color> ink-2: self.contrast ? #ffffffeb : #ffffffb8;
+    out property <color> ink-3: self.contrast ? #ffffffd0 : #ffffff8c;
+    out property <color> ink-4: self.contrast ? #ffffff94 : #ffffff4d;
+    /// a tab that is not the one in front; what a setting stands at
+    out property <color> ink-tab: self.contrast ? #fffffff2 : #ffffffcc;
+    out property <color> ink-value: self.contrast ? #ffffffe0 : #ffffff99;
+    out property <color> dark: #0a0d13;
+    out property <color> night: #04060c;
+    out property <color> line: self.contrast ? #ffffff59 : #ffffff14;
+    /// the empty part of a bar, a switch that is off
+    out property <color> track: self.contrast ? #ffffff73 : #ffffff33;
+    /// what something is filled with that can be chosen: a button, a pill, a card on a page
+    out property <color> glass: self.contrast ? #ffffff4d : #ffffff29;
+    out property <color> card: self.contrast ? #0e1218 : #0e1218e6;
+    out property <brush> panel: self.contrast ? #15191f : @linear-gradient(45deg, #24282c 0%, #171b21 55%, #15191f 100%);
+    out property <color> panel-flat: #171b21;
+    /// high contrast: the line round whatever can be chosen, and round a panel. There is none otherwise
+    out property <length> edge-w: self.contrast ? Math.max(1px, 2 * self.u) : 0px;
+    out property <color> edge: #ffffff99;
+    out property <color> danger: #ff7d90;
+    out property <color> good: #3be795;
+    out property <color> warn: #f5c451;
+    /// four marks of worth, from the most common to the rarest
+    out property <color> ember: #d9805f;
+    out property <color> moon: #c9d1de;
+    out property <color> sun: #f5c451;
+    out property <color> prism: #b79cff;
+    out property <string> accent-id: Params.text("accent");
+    out property <color> accent: self.accent-id == "violet" ? #8f86f2 : self.accent-id == "rose" ? #e5709b : self.accent-id == "amber" ? #e0a03c
+        : self.accent-id == "mint" ? #35c79d : self.accent-id == "white" ? #ffffff : #22a6d8;
+    /// thicker letters: Light becomes Medium, and what was Medium becomes Bold
+    out property <bool> heavy: Params.flag("bold-text");
+    /// how much is laid over a picture so that words on it can be read
+    out property <float> veil: self.contrast ? 1 : 0;
+
+    /// the size of the words, as set in Accessibility (1, 1.1 or 1.2): T multiplies by it, and what keeps room for words does too
+    out property <float> fs: Params.font-scale > 0 ? Params.font-scale : 1;
+
+    // ---- shapes, in design pixels
+    out property <float> corner: 12;
+}
+
+/// The one clock of what moves by itself. The root feeds it; in the overlay process the app does.
+export global Clock {
+    /// seconds
+    in-out property <float> t: 0;
+    /// 0 to 1: how much of the movement there is (it comes to rest when nobody is there)
+    in-out property <float> strength: 0;
+}
+
+/// Read by tests, never by what is drawn.
+export global Test {
+    in-out property <float> row;
+    in-out property <float> scroll;
+    in-out property <float> toast;
+    in-out property <float> tabs;
+    in-out property <float> tab;
+    in-out property <bool> faces: false;
+    in-out property <bool> figure: false;
+    in-out property <bool> bare: false;
+}

@@ -1,0 +1,79 @@
+// The small menu of a row (1.39, `GuideMenu.menu-items`): the volume and the brightness, the lengths of "Save gameplay" in the guide, "More
+// options" of a game's menu. A box that hangs under its row, at the right end of it, over the rows after it; where they leave it no room it
+// stands over the rows before it (`ceiling`). The host has its rows and says when it is open; the view gives it the keys. It is made of the rows every overlay has (`OverRows`), so it scrolls, with their arrows, when the panel has no room for them all.
+import { ActionItem, Lco } from "@lco/api.slint";
+import { OverRows } from "../components/overlay.slint";
+import { Look } from "../components/look.slint";
+import { Calm } from "../components/calm.slint";
+
+export component SmallMenu inherits Rectangle {
+    in property <bool> open;
+    in property <[ActionItem]> items;
+    /// the top of the row it hangs under
+    in property <length> row-y;
+    in property <float> strength: 1;
+    /// the right end of the rows it belongs to, and how far down it may reach (the guide's panel ends at 517.8)
+    in property <length> right: 898.5 * Lco.px;
+    in property <length> floor: 514 * Lco.px;
+    /// how far up it may reach when it does not fit under its row: the row itself = it always hangs down
+    in property <length> ceiling: root.row-y;
+    /// the row with the bar
+    out property <int> at: l.current;
+    callback moved();
+    callback chosen(int);
+    callback pressed-outside();
+    /// it opens: the bar stands on this row, without a move
+    public function start(i: int) { l.jump(i); }
+    /// one row up or down; it stops at both ends
+    public function step(d: int) { if (l.current + d >= 0 && l.current + d < root.items.length) { l.go(l.current + d); } }
+
+    // a value has a short name and a meter, a length is words
+    property <bool> meters: root.items.length > 0 && root.items[0].group == "hot";
+    property <length> box-w: (root.meters ? 358.5 : 398.5) * Lco.px;
+    property <length> box-x: root.right - root.box-w;
+    property <length> under: root.floor - root.row-y - 54.2 * Lco.px;
+    property <length> over: root.row-y - root.ceiling - 11.2 * Lco.px;
+    property <bool> up: root.under < 37 * Lco.px * root.items.length && root.over > root.under;
+    // it stays inside the panel: a long list stands a little closer, a longer one scrolls
+    property <length> free: root.up ? root.over : root.under;
+    property <length> pitch: Math.clamp(root.free / Math.max(1, root.items.length), 29.4 * Lco.px, 37 * Lco.px);
+    property <int> fit: Math.max(2, Math.floor(root.free / root.pitch + 0.01));
+    property <length> box-h: root.pitch * Math.min(root.fit, root.items.length) + 10 * Lco.px;
+    property <length> box-y: root.up ? root.row-y - 1.2 * Lco.px - root.box-h : root.row-y + 44.2 * Lco.px;
+    // it comes out of its row in 120 ms, and is gone at once
+    out property <float> part: root.open ? 1 : 0;
+    animate part { duration: 120ms * Calm.scale; easing: ease-out; }
+    property <length> now-h: root.box-h * (0.6 + 0.4 * root.part);
+    property <length> now-y: root.up ? root.box-y + root.box-h - root.now-h : root.box-y;
+
+    width: 1280 * Lco.px;
+    height: 720 * Lco.px;
+    visible: root.open;
+    opacity: root.strength * root.part;
+    // a click beside it closes it, and is no click on what lies under it
+    if root.open : TouchArea { x: -2000 * Lco.px; y: -2000 * Lco.px; width: 5280 * Lco.px; height: 4720 * Lco.px; clicked => { root.pressed-outside(); } }
+    Rectangle { x: root.box-x + 1 * Lco.px; y: root.now-y + 3 * Lco.px; width: root.box-w; height: root.now-h; border-radius: 6 * Lco.px; background: #00000047; }
+    Rectangle {
+        x: root.box-x; y: root.now-y; width: root.box-w; height: root.now-h;
+        border-radius: 5 * Lco.px; border-width: 1 * Lco.px; border-color: #5d6a78; background: #232d39;
+        clip: true;
+        TouchArea { }
+        l := OverRows {
+            x: -root.box-x; y: -root.now-y;
+            shown: root.open;
+            active: root.open;
+            count: root.items.length;
+            row-of(i) => {
+                return { text: root.items[i].label, value: root.items[i].hint, off: !root.items[i].enabled, meter: root.items[i].group == "hot", level: root.items[i].level };
+            }
+            fit: root.fit;
+            bar-x: root.box-x + 5 * Lco.px; bar-w: root.box-w - 10 * Lco.px; bar-h: root.pitch; first-y: root.box-y + 5 * Lco.px; pitch: root.pitch;
+            ink-x: root.box-x + 16 * Lco.px; base: root.pitch / 2 + 7.5 * Lco.px; cap: 15 * Lco.px; spacing: 0.04;
+            value-right: root.right - 14 * Lco.px; meter-gap: 78.5 * Lco.px;
+            ink: Look.over-guide; ink-on: #f4faec;
+            arrow-x: root.right - 24.5 * Lco.px; arrow-y: root.box-y + root.box-h - 14 * Lco.px;
+            moved => { root.moved(); }
+            chosen(i) => { root.chosen(i); }
+        }
+    }
+}

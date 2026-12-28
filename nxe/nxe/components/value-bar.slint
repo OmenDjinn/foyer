@@ -1,0 +1,23 @@
+// Part "primitives": a value as a capsule (memo 3.5, look 5.10): 155 x 19, 1.2 times that on a page of its own.
+import { Lco } from "@lco/api.slint";
+import { TextBarValue } from "text.slint";
+
+/// `value` 0 to 1; below 0 = not known: an empty capsule. `text` stands a little left of the capsule's middle.
+/// Measured on five capsules (look-08, look-09): at 0 the light is a disc as high as the capsule, from there it grows to the whole width
+/// (0.083: 26.3 of 155.3, 0.123: 33.0); the text's middle is 0.28 of the height left of the capsule's.
+export component ValueBar inherits Rectangle {
+    in property <float> value: -1;
+    in property <string> text;
+    width: 154.6 * Lco.px;
+    height: 19 * Lco.px;
+    border-radius: root.height / 2;
+    background: #040607;
+    clip: true;
+    if root.value >= 0 : Rectangle {
+        x: 0.6 * Lco.px; y: 0.7 * Lco.px; height: root.height - 1.4 * Lco.px;
+        width: root.height * 0.9 + (root.width - 1.2 * Lco.px - root.height * 0.9) * Math.min(1, root.value);
+        border-radius: self.height / 2;
+        background: @linear-gradient(180deg, #4e7423 0%, #70a028 18%, #85bd29 34%, #9fd531 52%, #a6d543 100%);
+    }
+    TextBarValue { x: (root.width - self.width) / 2 - 0.28 * root.height; cap: 10.3 * Lco.px * (root.height / (19 * Lco.px)); baseline: root.height / 2 + self.cap / 2; text: root.text; width: Math.min(self.text-width, root.width - 0.8 * root.height); }
+}

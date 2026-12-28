@@ -1,0 +1,10 @@
+// A launch: the whole picture, prompts and orb too, goes to black as it stands. The root has the clock.
+import { Test } from "look.slint";
+
+export component Fade inherits Rectangle {
+    /// 1 = as it was, 0 = black
+    in property <float> light: 1;
+    background: black.with-alpha(1 - root.light);
+    visible: root.light < 1;
+    changed light => { Test.fade = root.light; }
+}

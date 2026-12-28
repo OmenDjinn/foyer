@@ -1,0 +1,52 @@
+[package]
+name = "lco-ui"
+description = "The lutris-console app: the start-up, the CLI, and the NXE host."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "lutris-console"
+path = "src/main.rs"
+
+[features]
+default = ["jemalloc"]
+# jemalloc as the allocator (src/alloc.rs). A build for heaptrack leaves it out (`--no-default-features`): heaptrack
+# follows glibc's malloc.
+jemalloc = ["dep:tikv-jemallocator", "dep:tikv-jemalloc-sys"]
+
+[dependencies]
+tikv-jemallocator = { workspace = true, optional = true }
+tikv-jemalloc-sys = { workspace = true, optional = true }
+lco-base.workspace = true
+lco-core.workspace = true
+lco-desktop.workspace = true
+lco-audio.workspace = true
+lco-media.workspace = true
+lco-nxe.workspace = true
+lco-overlay.workspace = true
+lco-fpv.workspace = true
+lco-avatar.workspace = true
+lco-input.workspace = true
+libc.workspace = true
+slint.workspace = true
+lco-themes.workspace = true
+lco-state.workspace = true
+lco-ext.workspace = true
+lco-rules.workspace = true
+lco-org.workspace = true
+lco-update.workspace = true
+toml.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+# the Lutris fixtures of the unit tests; already in the build through lco-state
+rusqlite.workspace = true
+
+[dev-dependencies]
+lco-org = { workspace = true, features = ["test-util"] }
+tempfile.workspace = true

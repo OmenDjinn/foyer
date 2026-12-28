@@ -1,0 +1,319 @@
+// The NXE style of the in-game overlay (docs/overlay-api.md): the guide's slab with its strip, rows and green bar, drawn on a dim layer.
+// Standalone: no @lco imports. Design canvas 1280 x 720, px = window height / 720 (width / 640 when narrower), centred.
+import "../fonts/TitilliumWeb-Regular.ttf";
+import "../fonts/TitilliumWeb-SemiBold.ttf";
+
+component Halo inherits Rectangle {
+    in property <length> px;
+    for a[k] in [0.77, 0.73, 0.67, 0.56, 0.42, 0.34, 0.26, 0.175, 0.115, 0.065, 0.02] : Rectangle {
+        property <length> more: (2 * k - 6) * root.px;
+        x: -self.more; y: -self.more;
+        width: root.width + 2 * self.more; height: root.height + 3 * root.px + 2 * self.more;
+        border-radius: Math.max(2, 2 * k) * root.px;
+        border-width: 2 * root.px;
+        border-color: black.with-alpha(a);
+    }
+}
+
+// a legend glyph: a box as tall as the footer with the button centred in it (layouts ignore y).
+// `shape` draws a sign instead of the letter: a PlayStation face button ("cross", "circle", "square", "triangle";
+// Titillium Web has none of them) or "start", the guide's arrow
+component Glyph inherits Rectangle {
+    in property <length> px;
+    in property <string> letter;
+    in property <color> tint;
+    in property <bool> wide: false;
+    in property <string> shape;
+    in property <color> ink: #f4f6f0;
+    width: root.wide ? 31 * root.px : 21 * root.px; height: 36 * root.px;
+    Rectangle {
+        y: (parent.height - self.height) / 2; width: parent.width; height: 21 * root.px; border-radius: root.wide ? 6 * root.px : 11 * root.px;
+        background: root.shape != "" ? @linear-gradient(180deg, #555a63, #2c3037, #1d2025) : @linear-gradient(180deg, root.tint.brighter(0.35), root.tint, root.tint.darker(0.3));
+        border-width: 1 * root.px; border-color: #00000055;
+        if root.shape == "" : Text { text: root.letter; font-family: "Titillium Web"; font-weight: 600; font-size: (root.wide ? 12 : 14) * root.px; color: #f4f6f0; horizontal-alignment: center; vertical-alignment: center; }
+        if root.shape == "cross" : Path { viewbox-width: 20; viewbox-height: 20; stroke: root.ink; stroke-width: 1.8 * root.px; commands: "M 6 6 L 14 14 M 14 6 L 6 14"; }
+        if root.shape == "circle" : Path { viewbox-width: 20; viewbox-height: 20; stroke: root.ink; stroke-width: 1.8 * root.px; commands: "M 10 5 A 5 5 0 1 1 9.99 5 Z"; }
+        if root.shape == "square" : Path { viewbox-width: 20; viewbox-height: 20; stroke: root.ink; stroke-width: 1.8 * root.px; commands: "M 5.6 5.6 L 14.4 5.6 L 14.4 14.4 L 5.6 14.4 Z"; }
+        if root.shape == "triangle" : Path { viewbox-width: 20; viewbox-height: 20; stroke: root.ink; stroke-width: 1.8 * root.px; commands: "M 10 4.8 L 15.4 14 L 4.6 14 Z"; }
+        if root.shape == "start" : Path { viewbox-width: 20; viewbox-height: 20; fill: root.ink; commands: "M 7 5 L 15 10 L 7 15 Z"; }
+    }
+}
+
+// a footer key: the button that does `face` ("a", "b", "x" or "y"), with what the pad has printed on it: an Xbox letter or, on
+// a `sony` pad, a PlayStation sign. On a `swapped` pad (the Nintendo layout) a is the button marked b, x the one marked y
+component Face inherits Glyph {
+    in property <string> face;
+    in property <bool> sony;
+    in property <bool> swapped;
+    property <string> mark: !root.swapped ? root.face : root.face == "a" ? "b" : root.face == "b" ? "a" : root.face == "x" ? "y" : "x";
+    letter: root.mark == "a" ? "A" : root.mark == "b" ? "B" : root.mark == "x" ? "X" : "Y";
+    tint: root.mark == "a" ? #5aa02c : root.mark == "b" ? #c0432f : root.mark == "x" ? #3b7bd4 : #d39d1e;
+    shape: !root.sony ? "" : root.mark == "a" ? "cross" : root.mark == "b" ? "circle" : root.mark == "x" ? "square" : "triangle";
+    ink: root.mark == "a" ? #9db8f0 : root.mark == "b" ? #f0707a : root.mark == "x" ? #e494d4 : #4fd0ae;
+}
+
+// the player light of a slot, like the pads' own: Xbox pads light one quarter of the ring round their
+// button, PlayStation pads light dots under the touchpad. `lit` 0 lights none; past 4 the slot's number shows.
+component Badge inherits Rectangle {
+    in property <length> px;
+    in property <int> lit;
+    in property <string> family;
+    in property <bool> dim;
+    property <brush> on: @radial-gradient(circle, #f0ffe0 0%, #e2ffc4 50%, #8cf04a 70%, #3fae12 92%, #2c8a08 100%);
+    property <brush> off: @linear-gradient(180deg, #6a6f77, #2c2f34);
+    width: 30 * root.px; height: 30 * root.px;
+    opacity: root.dim ? 0.5 : 1;
+    if root.lit <= 4 && root.family != "playstation" : Rectangle {
+        Path { viewbox-width: 100; viewbox-height: 100; stroke: #101214; stroke-width: 1 * root.px; fill: root.lit == 1 ? root.on : root.off;
+            commands: "M 4 50 A 46 46 0 0 1 50 4 L 50 22 A 28 28 0 0 0 22 50 Z"; }
+        Path { viewbox-width: 100; viewbox-height: 100; stroke: #101214; stroke-width: 1 * root.px; fill: root.lit == 2 ? root.on : root.off;
+            commands: "M 50 4 A 46 46 0 0 1 96 50 L 78 50 A 28 28 0 0 0 50 22 Z"; }
+        Path { viewbox-width: 100; viewbox-height: 100; stroke: #101214; stroke-width: 1 * root.px; fill: root.lit == 3 ? root.on : root.off;
+            commands: "M 4 50 A 46 46 0 0 0 50 96 L 50 78 A 28 28 0 0 1 22 50 Z"; }
+        Path { viewbox-width: 100; viewbox-height: 100; stroke: #101214; stroke-width: 1 * root.px; fill: root.lit == 4 ? root.on : root.off;
+            commands: "M 96 50 A 46 46 0 0 1 50 96 L 50 78 A 28 28 0 0 0 78 50 Z"; }
+        // the button inside the ring
+        Rectangle {
+            x: parent.width * 0.27; y: parent.height * 0.27; width: parent.width * 0.46; height: parent.height * 0.46;
+            border-radius: self.width / 2; border-width: 1 * root.px; border-color: #101214;
+            background: @linear-gradient(180deg, #5d636c, #33373d 55%, #23262a);
+        }
+    }
+    if root.lit <= 4 && root.family == "playstation" : Rectangle {
+        y: (parent.height - self.height) / 2; height: 12 * root.px; border-radius: 6 * root.px;
+        background: @linear-gradient(180deg, #2c3036, #15181b); border-width: 1 * root.px; border-color: #0a0b0d;
+        for k in 4 : Rectangle {
+            x: (4.4 + 5.6 * k) * root.px; y: (parent.height - self.height) / 2; width: 4 * root.px; height: 4 * root.px; border-radius: 2 * root.px;
+            background: k < root.lit ? #dff0ff : #3d434b;
+            drop-shadow-blur: k < root.lit ? 4 * root.px : 0; drop-shadow-color: #6fb2ff;
+        }
+    }
+    if root.lit > 4 : Rectangle {
+        border-radius: self.width / 2; border-width: 1 * root.px; border-color: #101214;
+        background: @linear-gradient(180deg, #5d636c, #2c2f34);
+        Text { text: root.lit; color: #e8f6dc; font-size: 15 * root.px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+    }
+}
+
+// a small glossy button on a controller row: move down, move up, identify. Grey when it cannot act,
+// green when the focus is on it.
+component Chip inherits Rectangle {
+    in property <length> px;
+    in property <string> kind; // "down", "up", "ident"
+    in property <bool> live;
+    in property <bool> lit;
+    callback clicked();
+    width: 34 * root.px; height: 30 * root.px;
+    border-radius: 6 * root.px;
+    border-width: (root.lit ? 1.4 : 1) * root.px;
+    border-color: root.lit ? #e4ffc0 : #15171a;
+    background: root.lit ? @linear-gradient(180deg, #a6e05a 0%, #7cc22a 50%, #5aa60a 51%, #6fb81c 100%)
+        : root.live ? @linear-gradient(180deg, #8a8f98 0%, #4c5058 50%, #33363c 51%, #50545c 100%)
+        : @linear-gradient(180deg, #4d5158, #3a3d43);
+    opacity: root.live || root.lit ? 1 : 0.55;
+    drop-shadow-blur: (root.lit ? 9 : 5) * root.px; drop-shadow-offset-y: (root.lit ? 0 : 2) * root.px;
+    drop-shadow-color: root.lit ? #b6ff6aa0 : #00000090;
+    // the gloss over the top half
+    Rectangle {
+        x: 1 * root.px; y: 1 * root.px; width: parent.width - 2 * root.px; height: parent.height / 2 - 1 * root.px;
+        border-top-left-radius: 5 * root.px; border-top-right-radius: 5 * root.px;
+        background: root.live || root.lit ? @linear-gradient(180deg, #ffffff60, #ffffff10) : @linear-gradient(180deg, #ffffff20, #ffffff05);
+    }
+    property <color> ink: root.lit ? #ffffff : root.live ? #f2f4f6 : #8a8e95;
+    if root.kind == "down" : Path { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + 0.5 * root.px; width: 14 * root.px; height: 10 * root.px;
+        viewbox-width: 14; viewbox-height: 10; fill: root.ink; stroke: #00000060; stroke-width: 0.8 * root.px; commands: "M 0 0 L 14 0 L 7 10 Z"; }
+    if root.kind == "up" : Path { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 - 0.5 * root.px; width: 14 * root.px; height: 10 * root.px;
+        viewbox-width: 14; viewbox-height: 10; fill: root.ink; stroke: #00000060; stroke-width: 0.8 * root.px; commands: "M 7 0 L 14 10 L 0 10 Z"; }
+    // a target: the pad answers with a short rumble
+    if root.kind == "ident" : Path { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 18 * root.px; height: 18 * root.px;
+        viewbox-width: 18; viewbox-height: 18; fill: root.ink; fill-rule: evenodd; stroke: #00000060; stroke-width: 0.8 * root.px;
+        commands: "M 9 1 A 8 8 0 1 1 8.99 1 Z M 9 4.6 A 4.4 4.4 0 1 0 9.01 4.6 Z M 9 6.9 A 2.1 2.1 0 1 1 8.99 6.9 Z"; }
+    // always enabled: a greyed button eats the click instead of passing it to the row under it
+    TouchArea { clicked => { if (root.live) { root.clicked(); } } }
+}
+
+export component NxeOverlay inherits Window {
+    // `title` is a built-in of Window and cannot be redeclared nor set from the interpreter: the name arrives as `game-title`
+    in property <string> game-title;
+    in property <[{id: string, label: string, enabled: bool, detail: string, off: bool, pad: bool, wireless: bool,
+        slot: int, up: bool, down: bool, ident: bool, family: string}]> items;
+    // the page the menu shows ("" = main, "controllers"), a heading for the strip (else the game's name), a hint
+    in property <string> page;
+    in property <string> heading;
+    in property <string> hint;
+    // the keys of the focused row, drawn with the pad family's glyphs: key is "a", "b", "x", "y", "start" or "pages" (LB / RB);
+    // the host words them for every page (stage 3: the footer no longer makes any up). `note` is a line under it
+    in property <[{key: string, text: string}]> legend;
+    in property <string> note;
+    in-out property <int> current: 0;
+    // v3: the part of the current row the focus is on: 0 the row, 1 its ▼, 2 its ▲, 3 its identify button
+    in-out property <int> cell: 0;
+    // v3: the look of the pad last used, whose buttons the legend shows: "xbox", "playstation", "playstation-swapped",
+    // "nintendo" or "universal" (four dots: this style has no art for them and shows the Xbox letters)
+    in property <string> glyphs: "xbox";
+    property <bool> sony: root.glyphs == "playstation" || root.glyphs == "playstation-swapped";
+    property <bool> swapped: root.glyphs == "playstation-swapped" || root.glyphs == "nintendo";
+    in property <bool> open: true;
+    in property <int> pressed: -1;
+    in property <string> status;
+    in property <string> clock;
+    out property <duration> close-time: 270ms;
+    callback activate(int);
+    callback activate-cell(int, int);
+    callback dismiss();
+
+    title: root.game-title;
+    background: transparent;
+    default-font-family: "Titillium Web";
+
+    // the slab is ~560 design px wide: a portrait output scales by its width
+    property <length> px: Math.min(root.height / 720, root.width / 640);
+    property <float> prog: root.open ? 1 : 0;
+    animate prog { duration: root.open ? 340ms : 270ms; easing: root.open ? ease-out : ease-in; }
+    property <float> rows: Math.max(1, root.items.length);
+    // the slab: the guide's width, the height of its rows and the footer
+    property <length> sw: 551.4 * root.px;
+    property <bool> has-note: root.note != "" && root.legend.length > 0 && root.status == "";
+    property <length> sh: (9.8 + 40.65 * (root.rows - 1) + 43.9 + 9.8 + 44 + (root.has-note ? 21 : 0)) * root.px;
+    property <length> sx: (root.width - root.sw) / 2;
+    property <length> sy: (root.height - root.sh) / 2;
+    property <bool> has-status: root.status != "";
+    property <bool> has-cur: root.current >= 0 && root.current < root.items.length;
+    property <bool> cur-pad: root.page == "controllers" && root.has-cur && root.items[root.current].pad;
+    // the focus sits on one of the row's buttons, not on the row
+    property <int> chip: root.cur-pad ? root.cell : 0;
+    property <string> strip-text: root.heading != "" ? root.heading : root.game-title;
+
+    // the dim layer, and a click on it leaves
+    Rectangle {
+        background: black.with-alpha(0.30 * root.prog);
+        TouchArea { clicked => { root.dismiss(); } }
+    }
+
+    // everything of the slab lies in one group that grows from 95 %
+    group := Rectangle {
+        x: root.sx; y: root.sy; width: root.sw; height: root.sh;
+        opacity: root.prog;
+        transform-scale-x: 0.95 + 0.05 * root.prog;
+        transform-scale-y: 0.95 + 0.05 * root.prog;
+
+        Halo { px: root.px; width: parent.width; height: parent.height; }
+        // the slab: edge, then the fill with its rims
+        Rectangle { border-radius: 5 * root.px; background: @linear-gradient(180deg, #525967, #4e5b64); }
+        Rectangle { x: 0.3 * root.px; y: 0.3 * root.px; width: parent.width - 0.6 * root.px; height: parent.height - 0.6 * root.px; border-radius: 5 * root.px; background: #34414f.with-alpha(0.28); }
+        Rectangle { x: 0.3 * root.px; y: 1.6 * root.px; width: parent.width - 0.6 * root.px; height: parent.height - 3.2 * root.px; border-radius: 5 * root.px; background: #34414f.with-alpha(0.34); }
+        Rectangle { x: 0.3 * root.px; y: 2.6 * root.px; width: parent.width - 0.6 * root.px; height: parent.height - 5.2 * root.px; border-radius: 5 * root.px; background: #34414f.with-alpha(0.55); }
+        Rectangle { x: 0.3 * root.px; y: 3.6 * root.px; width: parent.width - 0.6 * root.px; height: parent.height - 7.2 * root.px; border-radius: 5 * root.px; background: #34414f; }
+
+        // the strip (its name sits above the slab: the software renderer cannot turn text)
+        Rectangle {
+            x: 0px; y: 0px; width: 52.6 * root.px; height: parent.height; border-radius: 5 * root.px;
+            background: @linear-gradient(90deg, #0000002c 0%, #0000002c 88%, #00000016 94%, #00000000 100%);
+        }
+        // the bar slides between the rows
+        bar := Rectangle {
+            x: 60.2 * root.px; width: 474.5 * root.px; height: 43.9 * root.px;
+            y: (9.8 + 40.65 * Math.max(0, root.current)) * root.px;
+            visible: root.current >= 0 && root.current < root.items.length;
+            border-radius: 4 * root.px;
+            opacity: root.pressed >= 0 ? 0.8 : root.chip > 0 ? 0.45 : 1;
+            animate y { duration: 110ms; easing: ease-out; }
+            background: @linear-gradient(180deg, #5f7d51 0%, #85bf37 6%, #8fc645 12%, #8fc645 30%, #85c035 38%, #7dbc27 45%, #6bb413 49%, #61ae07 53%, #5fac07 58%, #5fac07 92%, #609b21 96%, #445558 100%);
+            Rectangle { border-radius: 4 * root.px; border-width: 0.8 * root.px; border-color: #5c7a54; }
+        }
+
+        for it[i] in root.items : Rectangle {
+            x: 60.2 * root.px; y: (9.8 + 40.65 * i) * root.px; width: 474.5 * root.px; height: 43.9 * root.px;
+            property <bool> focused: i == root.current;
+            // a player slot (a pad or "None") and an ignored pad have the slot's number and light first
+            property <bool> slotted: it.slot > 0;
+            property <bool> lights: self.slotted || it.pad;
+            property <bool> arrows: it.pad && it.slot > 0;
+            property <length> lead: self.lights ? 66 * root.px : 7.2 * root.px;
+            property <length> chips: it.pad ? (self.arrows ? 3 * 34 + 2 * 5 : 34) * root.px + 14 * root.px : 0px;
+            property <bool> row-focus: self.focused && root.chip == 0;
+            Rectangle {
+                background: black.with-alpha(0.12);
+                visible: root.pressed == i; border-radius: 4 * root.px;
+            }
+            row := TouchArea { enabled: it.enabled; clicked => { root.activate(i); } }
+            if it.slot > 0 : Text {
+                x: 7.2 * root.px; width: 18 * root.px; height: parent.height;
+                text: it.slot; vertical-alignment: center; horizontal-alignment: center;
+                font-size: 24 * root.px; font-weight: 600;
+                color: parent.row-focus ? #e0f2cd : it.pad ? #cccfd7 : #6e7480;
+            }
+            if it.slot > 0 || it.pad : Badge {
+                x: 30 * root.px; y: (parent.height - self.height) / 2; px: root.px;
+                lit: it.pad && !it.off ? it.slot : 0;
+                family: it.family != "" ? it.family : root.sony ? "playstation" : "xbox";
+                dim: !it.pad || it.off;
+            }
+            Text {
+                x: parent.lead; height: parent.height;
+                width: parent.width - parent.lead - 7.2 * root.px - parent.chips - (it.detail != "" && !parent.slotted ? Math.min(det.preferred-width, parent.width * 0.5) + 10 * root.px : 0px);
+                text: it.label; vertical-alignment: center; overflow: elide;
+                font-size: 26 * root.px; font-weight: 400;
+                color: !it.enabled ? #545965 : it.off ? (parent.row-focus ? #c9d9bd : #6e7480) : parent.row-focus ? #e0f2cd : #a9b2be;
+            }
+            det := Text {
+                x: parent.width - parent.chips - self.width - 7.2 * root.px; width: Math.min(self.preferred-width, parent.width * 0.5); height: parent.height;
+                visible: !parent.slotted;
+                text: it.detail; vertical-alignment: center; horizontal-alignment: right; overflow: elide;
+                font-size: 21 * root.px; font-weight: 400;
+                color: parent.row-focus ? (it.off ? #c9d9bd : #e0f2cd) : it.off ? #6e7480 : #cccfd7;
+            }
+            if it.pad && it.slot > 0 : Chip {
+                x: parent.width - 7.2 * root.px - 3 * 34 * root.px - 2 * 5 * root.px; y: (parent.height - self.height) / 2;
+                px: root.px; kind: "down"; live: it.down; lit: parent.focused && root.chip == 1;
+                clicked => { root.activate-cell(i, 1); }
+            }
+            if it.pad && it.slot > 0 : Chip {
+                x: parent.width - 7.2 * root.px - 2 * 34 * root.px - 5 * root.px; y: (parent.height - self.height) / 2;
+                px: root.px; kind: "up"; live: it.up; lit: parent.focused && root.chip == 2;
+                clicked => { root.activate-cell(i, 2); }
+            }
+            if it.pad : Chip {
+                x: parent.width - 7.2 * root.px - 34 * root.px; y: (parent.height - self.height) / 2;
+                px: root.px; kind: "ident"; live: it.ident; lit: parent.focused && root.chip == 3;
+                clicked => { root.activate-cell(i, 3); }
+            }
+        }
+
+        // the footer: a status line, else the legend
+        Rectangle {
+            x: 60.2 * root.px; y: (9.8 + 40.65 * (root.rows - 1) + 43.9 + 8) * root.px; width: 474.5 * root.px; height: 36 * root.px;
+            if root.has-status : Text {
+                x: 7.2 * root.px; width: parent.width - 14 * root.px; height: parent.height;
+                text: root.status; color: #a9b2be; font-size: 21 * root.px; vertical-alignment: center; overflow: elide;
+            }
+            if !root.has-status && root.legend.length > 0 : HorizontalLayout {
+                x: 7.2 * root.px; width: parent.width - 14 * root.px; height: parent.height; spacing: 13 * root.px; alignment: start;
+                for e in root.legend : HorizontalLayout {
+                    spacing: 4 * root.px;
+                    if e.key == "start" : Glyph { px: root.px; shape: "start"; }
+                    if e.key != "pages" && e.key != "start" : Face { px: root.px; face: e.key; sony: root.sony; swapped: root.swapped; }
+                    if e.key == "pages" : Glyph { px: root.px; wide: true; width: 27 * root.px; letter: root.sony ? "L1" : "LB"; tint: #5b6068; }
+                    if e.key == "pages" : Glyph { px: root.px; wide: true; width: 27 * root.px; letter: root.sony ? "R1" : "RB"; tint: #5b6068; }
+                    Text { text: e.text; color: #cccfd7; font-size: 17 * root.px; vertical-alignment: center; }
+                }
+            }
+            if root.has-note : Text {
+                x: 7.2 * root.px; y: 33 * root.px; width: parent.width - 14 * root.px; height: 18 * root.px;
+                text: root.note; color: #8f99a8; font-size: 15 * root.px; vertical-alignment: center; overflow: elide;
+            }
+        }
+
+        // the game's name (or the page's heading), top left above the slab, level with the clock
+        Text {
+            x: 0px; y: -30 * root.px; width: parent.width - 130 * root.px; height: 24 * root.px;
+            text: root.strip-text; color: #e7eaf4; font-size: 23 * root.px; font-weight: 600;
+            overflow: elide; horizontal-alignment: left; vertical-alignment: bottom;
+        }
+        // the clock, top right above the slab like the guide's
+        Text {
+            x: parent.width - self.width; y: -30 * root.px; width: 120 * root.px; height: 24 * root.px;
+            text: root.clock; color: #e7eaf4; font-size: 23 * root.px; font-weight: 600; horizontal-alignment: right; vertical-alignment: bottom;
+        }
+    }
+}

@@ -1,0 +1,303 @@
+// Widget library, part 6 (theme API 1.2, phase 4), organizing screens: the grouped library view.
+// The rules of widgets-core.slint hold: style in as `st`, data in as API structs, intent out as
+// callbacks; no widget reads or writes a contract global.
+
+import { Section, Game } from "api.slint";
+import { NavMath } from "nav.slint";
+import { WStyle, WDefaults, Focusable } from "widgets-core.slint";
+import { Tile } from "widgets-media.slint";
+import { RunnerMark, BadgeSlot } from "widgets-organize-marks.slint";
+
+/// A grouped library view (spec 6.8): one header per section (`Library.groups`), then that
+/// section's games in a row. The focus is a header (zone `group-header`: A collapses or expands it,
+/// `toggled(id)`) or a game (zone `grid`: Left and Right move, A opens it, Menu opens its menu, the
+/// pointer's hover selects it through `selected(section id, key)`). Down goes from a header to its
+/// games and from the games to the next section's games (its header when it is collapsed); Up goes
+/// from the games to their header and from a header to the previous section's games; Up on the first
+/// header is `up-edge`. LT and RT (Home, End) jump to the previous or next group header. A collapsed
+/// section shows its header with its count and no games. The focused game's name is drawn elided
+/// under its tile (never a scrolling marquee: a long name stays inside the tile's room).
+/// Badges are the look's slot (7.5), not the tile's own stack: a `BadgeSlot` of scope tile with
+/// `badge-slots` slots and a "+n" pill, on every tile or on the focused one (`badge-every-tile`).
+/// The runner mark of the focused game sits under the tile next to its name (`mark-at: "under"`)
+/// or inset on the tile ("top-right", "bottom-right", "bottom-left"), as the look draws it (7.4).
+/// The focus comes back to (`want-section`, `want-key`) whenever the theme binds them to
+/// `Library.selected-section` and `Library.selected.game.key` (6.8): after a return from the game
+/// page or a reload, and when the app moves the selection; with no section id the first game of
+/// that key is taken.
+/// perf (guide "Long lists"): a section far from the view keeps only an empty rectangle of its
+/// height in the layout; its header and tiles are built while it is within one viewport of the
+/// visible area, and its tiles are a slot window over the games that can be in view plus two on
+/// each side. Bound to `Library.selected-section-index` and `selected-in-section` (API 1.3),
+/// `want-section-index` and `want-in-section` find the selected game wherever it is; without them
+/// the view finds the section, and the game only when its tile is built.
+export component GroupedRows inherits Rectangle {
+    in property <[Section]> sections;
+    in property <length> tile-w: root.st.font * 9;
+    in property <length> tile-h: root.st.font * 12;
+    in property <length> header-h: root.st.font * 2.4;
+    in property <bool> caps: false;
+    in property <WStyle> st: WDefaults.dracula;
+    in-out property <int> sec: 0;
+    in-out property <int> idx: 0;
+    in-out property <bool> on-header: false;
+    out property <bool> has-focus: fs.has-focus;
+    out property <string> zone: root.on-header ? "group-header" : "grid";
+    property <int> cs: NavMath.clamp-index(root.sec, root.sections.length);
+    property <Section> s: root.sections[root.cs];
+    property <bool> games-open: !root.s.collapsed && root.s.games.length > 0;
+    out property <int> ci: NavMath.clamp-index(root.idx, root.s.games.length);
+    /// the selected game's key ("" on a header)
+    out property <string> cur-key: root.on-header || !root.games-open ? "" : root.s.games[root.ci].key;
+    /// draw the runner mark of the focused game (6.5): under the tile, or inset on it
+    in property <bool> runner-mark: true;
+    /// "under" | "top-right" | "bottom-right" | "bottom-left"
+    in property <string> mark-at: "under";
+    /// the badge slot of each tile (7.5): how many badges, round icons or pills, on every tile or
+    /// only on the focused one; 0 slots draws no badges
+    in property <int> badge-slots: 2;
+    in property <bool> badge-round: false;
+    in property <bool> badge-every-tile: false;
+    /// draw only the badges that carry the 1.2 `source` (a 1.1 app's badges have none; base's
+    /// decision TB-14)
+    in property <bool> badges-need-source: false;
+    pure callback token-color(string) -> color;
+    /// where the app's selection is (Library.selected-section, Library.selected.game.key)
+    in property <string> want-section;
+    in property <string> want-key;
+    /// perf: where the app's selection is, as indices into `sections` and into that section's
+    /// `games` (Library.selected-section-index and Library.selected-in-section); -1 = not known.
+    /// The focus moves there when the game at those indices has `want-key` (stale indices are
+    /// ignored); with -1 it goes to the section named `want-section`, onto `want-key` when that
+    /// tile is built, else onto the section's first game
+    in property <int> want-section-index: -1;
+    in property <int> want-in-section: -1;
+    /// the runner glyph of a runner id, from the theme's icon table; an empty image (the default)
+    /// draws the text chip alone
+    pure callback runner-glyph(string) -> image;
+    callback toggled(string);
+    callback selected(string, string);
+    callback activated(string, string);
+    callback menu(string);
+    callback option();
+    callback search();
+    callback view();
+    callback tab(int);
+    callback cancelled();
+    callback guide();
+    callback up-edge();
+    /// the focus really moved by a key (a theme plays `Lco.sound` from it): "move" for a step,
+    /// "scroll" for a jump to the previous or next section (Home, End); nothing when it stayed
+    callback stepped(string);
+    public function take-focus() { fs.focus(); }
+    /// put the focus on game `game-index` of section `section-index` (the app's selection)
+    public function restore(section-index: int, game-index: int) {
+        // perf: a jump of more than one section lands at once, as the grids jump more than a row
+        if (section-index - root.cs > 1 || root.cs - section-index > 1) { root.snapping = true; }
+        root.sec = section-index; root.idx = game-index; root.on-header = false;
+    }
+    function report() { if (!root.on-header && root.games-open) { root.selected(root.s.id, root.s.games[root.ci].key); } }
+    function go-sec(i: int, header: bool) {
+        root.sec = NavMath.clamp-index(i, root.sections.length);
+        root.on-header = header || root.sections[root.sec].collapsed || root.sections[root.sec].games.length == 0;
+        root.idx = 0;
+        root.report();
+    }
+    // the top of the focused section, reported by the section (collapsed ones are shorter)
+    property <length> focus-y: 0px;
+    /// perf: the last move of the focus jumped more than one section (a restore): the view lands
+    /// at once instead of gliding over every section between; any key or pointer action clears it
+    property <bool> snapping: false;
+    /// perf: where the view is going (its scroll offset once the glide ends)
+    property <length> view-target: Math.max(0px, Math.min(root.focus-y - root.st.font, lay.preferred-height - root.height));
+    /// perf: a section at [y, y + h) of the content is built while it is within one viewport of the
+    /// visible area, where the view is now (in its glide); a far restore lands at once (`snapping`)
+    pure function in-reach(y: length, h: length) -> bool {
+        return y + h > -content.y - root.height && y < -content.y + 2 * root.height;
+    }
+    /// perf: the indices name a game with `want-key` (a stale pair names another game or none)
+    property <bool> want-found: root.want-key != "" && root.want-section-index >= 0 && root.want-in-section >= 0
+        && root.want-section-index < root.sections.length
+        && root.want-in-section < root.sections[root.want-section-index].games.length
+        && root.sections[root.want-section-index].games[root.want-in-section].key == root.want-key;
+    function restore-wanted() {
+        if (root.want-found && (root.cs != root.want-section-index || root.ci != root.want-in-section || root.on-header)) {
+            root.restore(root.want-section-index, root.want-in-section);
+        }
+    }
+    /// with -1 indices: the section named `want-section` takes the focus on its first game (a
+    /// built tile with `want-key` then takes it, below); a section with no game shown is left alone
+    function to-named(i: int) {
+        if (root.cs != i && i >= 0 && i < root.sections.length && !root.sections[i].collapsed && root.sections[i].games.length > 0) { root.restore(i, 0); }
+    }
+    init => { root.restore-wanted(); }
+    changed want-section-index => { root.restore-wanted(); }
+    changed want-in-section => { root.restore-wanted(); }
+    changed want-key => { root.restore-wanted(); }
+    changed want-found => { root.restore-wanted(); }
+    clip: true;
+    function step(dir: string) {
+        if (dir == "left") { if (!root.on-header && root.ci > 0) { root.idx = root.ci - 1; root.report(); } }
+        else if (dir == "right") { if (!root.on-header && root.ci < root.s.games.length - 1) { root.idx = root.ci + 1; root.report(); } }
+        else if (dir == "down") {
+            if (root.on-header && root.games-open) { root.on-header = false; root.idx = 0; root.report(); }
+            else if (root.cs < root.sections.length - 1) { root.go-sec(root.cs + 1, false); }
+        }
+        else if (dir == "up") {
+            if (!root.on-header) { root.on-header = true; }
+            else if (root.cs > 0) { root.go-sec(root.cs - 1, false); }
+            else if (!fs.repeating) { root.up-edge(); }
+        }
+        else if (dir == "home") { root.go-sec(root.cs - 1, true); }
+        else if (dir == "end") { root.go-sec(root.cs + 1, true); }
+        else if (dir == "page-up") { root.tab(-1); }
+        else if (dir == "page-down") { root.tab(1); }
+    }
+    fs := Focusable {
+        moved(dir) => {
+            root.snapping = false;
+            let before = root.cs * 100000 + (root.on-header ? 99999 : root.ci);
+            root.step(dir);
+            if (before != root.cs * 100000 + (root.on-header ? 99999 : root.ci)) {
+                root.stepped(dir == "home" || dir == "end" ? "scroll" : "move");
+            }
+        }
+        activated => {
+            root.snapping = false;
+            if (root.sections.length == 0) { return; }
+            if (root.on-header || !root.games-open) { root.toggled(root.s.id); } else { root.activated(root.s.id, root.s.games[root.ci].key); }
+        }
+        menu => { if (!root.on-header && root.games-open) { root.menu(root.s.games[root.ci].key); } }
+        option => { root.option(); }
+        search => { root.search(); }
+        view => { root.view(); }
+        cancelled => { root.cancelled(); }
+        guide => { root.guide(); }
+    }
+    content := Rectangle {
+        y: -root.view-target;
+        height: lay.preferred-height;
+        animate y { duration: root.snapping ? 0ms : root.st.motion * 160ms; easing: ease-out; }
+        lay := VerticalLayout {
+            alignment: start;
+            for sc[i] in root.sections : secr := Rectangle {
+                property <bool> me: i == root.cs;
+                // the row slides so the focused game stays in view
+                property <int> f: self.me ? root.ci : 0;
+                property <length> pitch: root.tile-w + root.st.font * 0.8;
+                property <length> shift: Math.max(0px, Math.min(self.f * self.pitch + root.tile-w / 2 - self.width / 2, sc.games.length * self.pitch - self.width));
+                // perf: the header and the tiles exist only while the section is within reach; the
+                // tiles are a slot window over the games that can be in view, two more on each side
+                // (placed with `shift`, which does not glide)
+                property <bool> near: root.in-reach(self.y, self.height);
+                property <int> cols: NavMath.window-rows(self.width, self.pitch, 2);
+                property <int> cfirst: NavMath.window-first(self.shift, self.pitch, 2, sc.games.length, self.cols);
+                // perf, with -1 indices: this is the section the app named
+                property <bool> named: root.want-section-index < 0 && root.want-key != "" && root.want-section != "" && sc.id == root.want-section;
+                height: root.header-h + (sc.collapsed || sc.games.length == 0 ? root.st.font * 0.6 : root.tile-h + root.st.font * 2.8);
+                init => {
+                    if (self.me) { root.focus-y = self.y; }
+                    if (self.named) { root.to-named(i); }
+                }
+                changed me => { if (self.me) { root.focus-y = self.y; } }
+                changed y => { if (self.me) { root.focus-y = self.y; } }
+                changed named => { if (self.named) { root.to-named(i); } }
+                if secr.near : Rectangle {
+                    Rectangle {
+                        y: 0px; height: root.header-h;
+                        accessible-role: button;
+                        accessible-label: "Group: " + sc.title;
+                        border-radius: root.st.radius-button;
+                        background: fs.has-focus && secr.me && root.on-header ? root.st.surface-raised : transparent;
+                        border-width: fs.has-focus && secr.me && root.on-header ? 2px : 0px; border-color: root.st.accent;
+                        HorizontalLayout {
+                            padding-left: root.st.font * 0.6; spacing: root.st.font * 0.6; alignment: start;
+                            Text { text: sc.collapsed ? "\u{25b8}" : "\u{25be}"; color: root.st.text-dim; font-size: root.st.font; vertical-alignment: center; }
+                            Text { text: root.caps ? sc.title.to-uppercase() : sc.title; color: root.st.text; font-size: root.st.font * 1.1; font-weight: 800; vertical-alignment: center; }
+                            Text { text: "" + sc.count; color: root.st.text-dim; font-size: root.st.font; vertical-alignment: center; }
+                        }
+                        TouchArea { clicked => { root.snapping = false; root.sec = i; root.on-header = true; fs.focus(); root.toggled(sc.id); } }
+                    }
+                    // under the focused tile: its name (elided) and its runner mark, the glyph from the
+                    // theme's `runner-glyph` and the text chip (6.5; the chip alone without a glyph)
+                    if !sc.collapsed && sc.games.length > 0 && secr.me && !root.on-header : nlr := Rectangle {
+                        // perf: the focused game, read once from the section's list for the bindings below
+                        property <Game> fg: sc.games[root.ci];
+                        x: Math.max(0px, Math.min(root.ci * secr.pitch - secr.shift, parent.width - self.width));
+                        y: root.header-h + root.st.font * 0.7 + root.tile-h;
+                        width: nl.preferred-width; height: root.st.font * 1.5;
+                        nl := HorizontalLayout {
+                            spacing: root.st.font * 0.5;
+                            Text {
+                                max-width: root.tile-w * 1.6;
+                                text: nlr.fg.name; color: root.st.text;
+                                font-size: root.st.font; font-weight: 700; overflow: elide; vertical-alignment: center;
+                            }
+                            if root.runner-mark && root.mark-at == "under" : RunnerMark {
+                                runner: nlr.fg.runner; label: nlr.fg.runner-label; st: root.st;
+                                glyph: root.runner-glyph(nlr.fg.runner);
+                                has-glyph: root.runner-glyph(nlr.fg.runner).width > 0;
+                                glyph-size: root.st.font * 1.3;
+                            }
+                        }
+                    }
+                    if !sc.collapsed : Rectangle {
+                        y: root.header-h + root.st.font * 0.6; height: root.tile-h; clip: true;
+                        for c in secr.cols : slot := Rectangle {
+                            /// the game this slot shows (past the last game the slot draws nothing): `k-now`, copied
+                            /// when it changes. A slide of the row's window evaluates every slot's `k-now` again; only
+                            /// the slot whose game changes reads it again and redraws its tile
+                            property <int> k-now: NavMath.window-row(c, secr.cfirst, secr.cols);
+                            property <int> k: 0;
+                            changed k-now => { slot.k = slot.k-now; }
+                            property <bool> real: slot.k < sc.games.length;
+                            property <Game> g: sc.games[slot.k];
+                            property <bool> focus-tile: slot.real && secr.me && !root.on-header && slot.k == root.ci;
+                            // with -1 indices: a built tile of the app's selection takes the focus (in
+                            // the section named, or the first one when no section is named)
+                            property <bool> wanted: root.want-section-index < 0 && slot.real && root.want-key != "" && slot.g.key == root.want-key && (root.want-section != "" ? sc.id == root.want-section : root.cur-key != root.want-key);
+                            init => { slot.k = slot.k-now; if (self.wanted) { root.restore(i, slot.k); } }
+                            changed wanted => { if (self.wanted) { root.restore(i, slot.k); } }
+                            // drawn in game order, as the tiles were
+                            z: slot.k;
+                            x: slot.k * secr.pitch - secr.shift; width: root.tile-w; height: root.tile-h;
+                            if slot.real : Tile {
+                                game: slot.g; st: root.st; title: "never"; show-badges: false;
+                                focused: fs.has-focus && secr.me && !root.on-header && slot.k == root.ci;
+                                width: parent.width; height: parent.height;
+                                // the pointer acts on the slot's game, never on the slot
+                                TouchArea {
+                                    changed has-hover => { if (self.has-hover) { root.snapping = false; root.sec = i; root.on-header = false; root.idx = slot.k; root.selected(sc.id, slot.g.key); } }
+                                    clicked => { root.snapping = false; root.sec = i; root.on-header = false; root.idx = slot.k; fs.focus(); root.activated(sc.id, slot.g.key); }
+                                    pointer-event(e) => {
+                                        if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { root.snapping = false; root.sec = i; root.on-header = false; root.idx = slot.k; fs.focus(); root.menu(slot.g.key); }
+                                    }
+                                }
+                            }
+                            // the look's badge slot (scope tile), not the tile's own stack
+                            if slot.real && root.badge-slots > 0 && slot.g.badges.length > 0 && (root.badge-every-tile || slot.focus-tile) && (!root.badges-need-source || slot.g.badges[0].source != "") : BadgeSlot {
+                                // under the runner mark when the look insets it at the top right (its
+                                // height is the glyph's, 1.6 font)
+                                x: root.st.font * 0.4;
+                                y: root.runner-mark && root.mark-at == "top-right" && slot.focus-tile ? root.st.font * 2.3 : root.st.font * 0.4;
+                                badges: slot.g.badges; slots: root.badge-slots; round: root.badge-round; st: root.st;
+                                // a grouped tile is narrow: the pills are stacked and elided at its width
+                                vertical: true; max-w: root.tile-w - root.st.font * 0.8;
+                                token-color(c) => { return root.token-color(c); }
+                            }
+                            // the runner mark inset on the focused tile, where the look puts it (7.4)
+                            if root.runner-mark && root.mark-at != "under" && slot.focus-tile : RunnerMark {
+                                x: root.mark-at == "bottom-left" ? root.st.font * 0.4 : slot.width - self.width - root.st.font * 0.4;
+                                y: root.mark-at == "top-right" ? root.st.font * 0.4 : slot.height - self.height - root.st.font * 0.4;
+                                runner: slot.g.runner; label: slot.g.runner-label; st: root.st;
+                                glyph: root.runner-glyph(slot.g.runner);
+                                has-glyph: root.runner-glyph(slot.g.runner).width > 0;
+                                max-w: slot.width - root.st.font * 0.8;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

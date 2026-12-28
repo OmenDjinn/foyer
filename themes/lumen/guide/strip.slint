@@ -1,0 +1,115 @@
+// The bar of controls under the cards: a sign for each, the running game with its picture. The one that has the keys is a light disc with its
+// name over it.
+import { Lco, Motion } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { DoorArt } from "../components/door-art.slint";
+import { Press } from "bits.slint";
+
+export struct Spot {
+    label: string,
+    icon: string,
+    /// it cannot be chosen now
+    off: bool,
+    /// drawn as the picture of the running game
+    tile: bool,
+    /// something new waits here
+    dot: bool,
+    /// drawn in place of the sign, for a row that has none
+    letter: string,
+}
+
+export component Strip inherits Rectangle {
+    in property <int> count;
+    /// what stands on place `i`; the guide answers
+    pure callback spot(int) -> Spot;
+    in property <int> current;
+    /// the bar has the keys
+    in property <bool> on;
+    /// a panel stands over the control in front
+    in property <bool> rest;
+    in property <bool> still;
+    in property <image> tile;
+    /// what runs is this app of the Media tab: its icon stands on the ground of its tile there
+    in property <string> app;
+    /// and the desktop has no icon for it
+    in property <bool> bare;
+    callback pressed(int);
+    callback came(int);
+    property <length> u: Look.u;
+    property <float> pitch: 112;
+    /// as many as stand well inside the width; the row slides when there are more
+    property <int> fit: 14;
+    // (as large as the host makes it: see deck.slint)
+    property <length> pic: Math.round(64 * root.u / 1phx) * 1phx;
+    property <float> first: root.count <= root.fit ? 0 : Math.clamp(root.current - (root.fit - 1) / 2, 0, root.count - root.fit);
+    animate first { duration: root.still ? 0ms : Motion.dur(200); easing: ease-out; }
+    /// the middle of place `i`, from the stage's left edge
+    public pure function mid(i: int) -> float { return 960 + (i - root.first - (Math.min(root.count, root.fit) - 1) / 2) * root.pitch; }
+
+    for i in root.count : one := Rectangle {
+        property <Spot> s: root.spot(i);
+        property <bool> here: i == root.current;
+        property <bool> lit: root.on && self.here;
+        property <float> strength: self.lit || (root.rest && self.here) ? 1 : root.rest ? 0.17 : (root.on ? 0.8 : Look.contrast ? 0.8 : 0.49) * (self.s.off ? 0.45 : 1);
+        animate strength { duration: root.still ? 0ms : Motion.dur(150); easing: ease-out; }
+        x: Look.ox + (root.mid(i) - root.pitch / 2) * root.u;
+        y: Look.oy + (1010 - 56) * root.u;
+        width: root.pitch * root.u;
+        height: 112 * root.u;
+        visible: i > root.first - 0.9 && i < root.first + root.fit - 0.1;
+        accessible-role: button;
+        accessible-label: self.s.label;
+        accessible-item-selected: self.lit;
+        accessible-enabled: !self.s.off;
+        accessible-action-default => { root.pressed(i); }
+        if one.s.tile : Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 56 * root.u; height: self.width;
+            border-radius: 6 * root.u; clip: true; background: Look.panel-flat;
+            opacity: Math.max(0.35, one.strength);
+            if root.app != "" : Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: root.pic; height: root.pic; source: DoorArt.tile(root.app); image-fit: cover; }
+            Image {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: root.app != "" ? 36 * root.u : root.pic; height: self.width;
+                source: root.tile; image-fit: root.app != "" ? contain : cover;
+            }
+            if root.tile.width == 0 || (root.app != "" && root.bare) : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.app != "" ? DoorArt.sign(root.app) : "play"; size: 30; }
+        }
+        if one.s.tile : Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 56 * root.u; height: self.width;
+            Ring { on: one.lit; corner: 6; still: root.still; }
+        }
+        if !one.s.tile : Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 66 * root.u; height: self.width;
+            border-radius: self.width / 2;
+            background: one.lit ? Look.ink : #ffffff00;
+            // only as it comes: a pill still fading under an icon gone white again reads as a blank disc
+            animate background { duration: root.still || !one.lit ? 0ms : Motion.dur(120); }
+            if one.s.letter == "" : Icon {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                // (the controller is drawn flatter in its box than the others: larger, so that it does not stand lower)
+                name: one.s.icon; size: one.s.icon == "gamepad" ? 48 : 40; ink: one.lit ? Look.dark : #ffffff.with-alpha(one.strength);
+            }
+            if one.s.letter != "" : T { width: 100%; height: 100%; text: one.s.letter; size: 32; bold: 700; horizontal-alignment: center; color: one.lit ? Look.dark : #ffffff.with-alpha(one.strength); }
+            Ring { on: one.lit; corner: 33; still: root.still; }
+        }
+        if one.s.dot : Rectangle {
+            x: parent.width / 2 + 10 * root.u; y: parent.height / 2 - 26 * root.u; width: 14 * root.u; height: self.width;
+            border-radius: self.width / 2; background: Look.accent;
+        }
+        if one.lit : T {
+            // a long name keeps inside the window
+            property <length> middle: Look.ox + root.mid(i) * root.u;
+            property <length> half: Math.min(self.preferred-width, 620 * root.u) / 2;
+            x: Math.clamp(self.middle - self.half, 24 * root.u, root.width - 24 * root.u - 2 * self.half) - parent.x;
+            y: (951 - 20 - 954) * root.u;
+            width: 2 * self.half;
+            height: 40 * root.u;
+            text: one.s.label;
+            size: 26;
+            horizontal-alignment: center;
+        }
+        Press { clicked => { root.pressed(i); } came => { root.came(i); } }
+    }
+}

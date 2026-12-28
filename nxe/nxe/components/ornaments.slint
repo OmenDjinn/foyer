@@ -1,0 +1,78 @@
+// What lives on the stage: the rings of the sky and of the panel in front and the ripples of the floor, all from the one clock. The still discs
+// and rings are part of assets/sky.png. Nothing is drawn, and nothing asks for a frame, while the clock's strength is 0.
+import { Lco } from "@lco/api.slint";
+import { Clock, Look } from "look.slint";
+import { OrnamentData } from "ornament-data.slint";
+
+/// the rings that live in the sky (about ten at a time)
+export component SkyRings inherits Rectangle {
+    in property <float> strength: 1;
+    for r in OrnamentData.sky : Image {
+        property <float> p: Math.mod(Clock.t - r.at + OrnamentData.sky-loop, OrnamentData.sky-loop) / OrnamentData.sky-life;
+        property <length> size: 2 * r.r * self.p * 1.0847 * Lco.px;
+        visible: self.p < 1;
+        width: self.size; height: self.size;
+        x: Look.ox + (r.x + r.dx * self.p) * Lco.px - self.size / 2;
+        y: Look.oy + (r.y + r.dy * self.p) * Lco.px - self.size / 2;
+        opacity: root.strength * Clock.strength * r.s / 210 * Math.clamp(Math.min(self.p / 0.2, (1 - self.p) / 0.35), 0, 1);
+        source: r.kind == 0 ? @image-url("../assets/ornaments/ring-0.png") : r.kind == 1 ? @image-url("../assets/ornaments/ring-1.png") : r.kind == 2 ? @image-url("../assets/ornaments/ring-2.png")
+            : r.kind == 3 ? @image-url("../assets/ornaments/ring-3.png") : @image-url("../assets/ornaments/ring-4.png");
+    }
+}
+
+/// the rings that live on the face of the wide panel in front (four at a time, near its upper left and lower right corner). They lie over the face, beside
+/// its kept picture and beside its mirror image, so neither is drawn again
+export component FaceRings inherits Rectangle {
+    in property <float> strength: 1;
+    x: 0px; y: 0px; width: 420 * Lco.px; height: 320 * Lco.px;
+    clip: true;
+    for r in OrnamentData.face : Image {
+        property <float> p: Math.mod(Clock.t - r.at + r.loop, r.loop) / OrnamentData.sky-life;
+        property <length> size: 2 * r.r * self.p * 1.0847 * Lco.px;
+        visible: self.p < 1;
+        width: self.size; height: self.size;
+        x: (r.x + r.dx * self.p) * Lco.px - self.size / 2;
+        y: (r.y + r.dy * self.p) * Lco.px - self.size / 2;
+        opacity: root.strength * Clock.strength * r.s / 210 * Math.clamp(Math.min(self.p / 0.2, (1 - self.p) / 0.35), 0, 1);
+        source: r.kind == 0 ? @image-url("../assets/ornaments/ring-0.png") : r.kind == 1 ? @image-url("../assets/ornaments/ring-1.png") : r.kind == 2 ? @image-url("../assets/ornaments/ring-2.png")
+            : r.kind == 3 ? @image-url("../assets/ornaments/ring-3.png") : @image-url("../assets/ornaments/ring-4.png");
+    }
+}
+
+/// the rings on the floor around (1157.3, 672): 40 in 16 s, about 15 alive, each a soft light line in two layers; the stronger ones have a dark line inside.
+/// On the second background (pages) they are a third weaker and the dark line can hardly be seen.
+component Ripples inherits Rectangle {
+    in property <float> on-floor: 1;
+    property <float> peak: 0.10 + 0.05 * root.on-floor;
+    property <float> dark: 0.15 + 0.10 * root.on-floor;
+    width: 636 * Lco.px;
+    height: 229 * Lco.px;
+    for r in OrnamentData.ripples : Rectangle {
+        property <float> rx: Math.mod(Clock.t - r.at + OrnamentData.ripple-loop, OrnamentData.ripple-loop) * OrnamentData.ripple-speed;
+        property <float> a: root.peak * r.s * Clock.strength
+            * (self.rx < 14 ? self.rx / 14 * 1.2 : self.rx < 40 ? 1.2 : self.rx < 75 ? 1.2 - (self.rx - 40) / 35 * 0.25 : self.rx < 230 ? 0.95 - (self.rx - 75) / 155 * 0.45 : 0.5 - (self.rx - 230) / 70 * 0.1)
+            * Math.clamp((OrnamentData.ripple-end - self.rx) / 30, 0, 1);
+        visible: self.rx > 4 && self.rx < OrnamentData.ripple-end && self.a > 0;
+        // the middle of the line lies at rx: half of the wider layer stands outside
+        width: 2 * (self.rx + 2.3 + self.rx / 400) * Lco.px;
+        height: self.width;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        transform-scale-y: 0.36;
+        Rectangle { border-radius: self.width / 2; border-width: (4.6 + parent.rx / 200) * Lco.px; border-color: @linear-gradient(90deg, #e1e1e1.with-alpha(0.374 * parent.a) 0%, #e1e1e1.with-alpha(0.466 * parent.a) 100%); }
+        Rectangle { x: (1.2 + parent.rx / 800) * Lco.px; y: self.x; width: parent.width - 2 * self.x; height: self.width; border-radius: self.width / 2; border-width: (2.2 + parent.rx / 400) * Lco.px;
+            border-color: @linear-gradient(90deg, #e1e1e1.with-alpha(0.516 * parent.a) 0%, #e1e1e1.with-alpha(0.644 * parent.a) 100%); }
+        if r.s > 0.5 : Rectangle { x: (5.3 + parent.rx / 400) * Lco.px; y: self.x; width: Math.max(0px, parent.width - 2 * self.x); height: self.width; border-radius: self.width / 2; border-width: 3.6 * Lco.px; border-color: #000000.with-alpha(root.dark * parent.a); }
+    }
+}
+
+export component Ornaments inherits Rectangle {
+    /// 1 on the dashboard's stage, 0 where the sky stands alone (the rings and ripples are there too)
+    in property <float> on-floor: 1;
+    /// no ripples (the line-up and the editor: their stage has no sign on the floor)
+    in property <bool> warm: false;
+    /// 0 where a game's picture stands before the sky
+    in property <float> sky: 1;
+    if Clock.strength > 0 && root.sky > 0 : SkyRings { width: 100%; height: 100%; strength: root.sky; }
+    if Clock.strength > 0 && !root.warm : Ripples { on-floor: root.on-floor; x: Look.w - 122.7 * Lco.px - self.width / 2; y: Look.oy + 672 * Lco.px - self.height / 2; }
+}

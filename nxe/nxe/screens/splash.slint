@@ -1,0 +1,27 @@
+// What stands on the black of a launch. The black itself is the root's (Fade). Nothing for two seconds; a game that
+// takes longer gets our working sign and its name, and after the app's own patience its sentence. B goes back.
+import { Session, Lco, Motion } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { WorkingSign } from "../components/overlay.slint";
+import { TextLabel, TextSub } from "../components/text.slint";
+import { Test } from "../components/look.slint";
+
+export component Screen inherits Page {
+    route: "splash";
+    zone: "page";
+    own-back: true;
+    own-search: true;
+    back => { Session.cancel-launch(); }
+    property <bool> late: false;
+    init => { Test.sign = 0; }
+    changed late => { Test.sign = root.late ? 1 : 0; }
+    Timer { interval: 2717ms * Motion.scale; running: !root.late; triggered => { root.late = true; } }
+    if root.late : Rectangle {
+        WorkingSign { x: parent.width / 2 - 28 * Lco.px; y: 296 * Lco.px; on: !root.leaving; }
+        TextLabel { x: (parent.width - self.width) / 2; baseline: 404 * Lco.px; color: #d7dee3; cast: false; text: Session.splash.name; width: Math.min(self.text-width, 900 * Lco.px); }
+        TextSub {
+            x: (parent.width - self.width) / 2; baseline: 436 * Lco.px; color: #8a949b; cast: false; width: Math.min(self.text-width, 900 * Lco.px);
+            text: Session.splash.line;
+        }
+    }
+}

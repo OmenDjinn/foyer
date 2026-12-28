@@ -1,0 +1,81 @@
+// Golden theme for the members theme API 1.28 added (the game page of `Shaders`: `game-open` and the `game-*` members, ShaderSegment and ShaderMark).
+// Like _golden-api128 it is not a design: the part below the marker is generated and reads every member added after 1.27.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { FrameTick as T_FrameTick, ShaderCard as T_ShaderCard, ShaderSwitch as T_ShaderSwitch, ShaderSegment as T_ShaderSegment, ShaderMark as T_ShaderMark, Blanks as G_Blanks, Shaders as G_Shaders } from "@lco/api.slint";
+component GoldenMembers128 inherits Rectangle {
+    property <T_ShaderSegment> s-ShaderSegment;
+    property <float> f0: s-ShaderSegment.share;
+    property <string> f1: s-ShaderSegment.tone;
+    property <string> f2: s-ShaderSegment.label;
+    property <T_ShaderMark> s-ShaderMark;
+    property <float> f3: s-ShaderMark.at;
+    property <float> f4: s-ShaderMark.y;
+    property <string> f5: s-ShaderMark.kind;
+    property <float> f6: s-ShaderMark.width;
+    property <T_ShaderSegment> p7: G_Blanks.shader-segment;
+    property <T_ShaderMark> p8: G_Blanks.shader-mark;
+    property <bool> p9: G_Shaders.game-open;
+    property <[string]> p10: G_Shaders.game-tabs;
+    property <int> p11: G_Shaders.game-tab;
+    property <int> p12: G_Shaders.game-cursor;
+    property <string> p13: G_Shaders.game-verdict;
+    property <string> p14: G_Shaders.game-verdict-tone;
+    property <float> p15: G_Shaders.game-progress;
+    property <float> p16: G_Shaders.game-ring;
+    property <string> p17: G_Shaders.game-ring-text;
+    property <string> p18: G_Shaders.game-ring-note;
+    property <[T_ShaderCard]> p19: G_Shaders.game-cards;
+    property <string> p20: G_Shaders.game-play-head;
+    property <string> p21: G_Shaders.game-play-side;
+    property <[T_ShaderSegment]> p22: G_Shaders.game-play-segments;
+    property <string> p23: G_Shaders.game-play-text;
+    property <string> p24: G_Shaders.game-note;
+    property <string> p25: G_Shaders.game-actions-head;
+    property <[T_ShaderSwitch]> p26: G_Shaders.game-actions;
+    property <string> p27: G_Shaders.game-help;
+    property <string> p28: G_Shaders.game-facts-head;
+    property <[T_ShaderCard]> p29: G_Shaders.game-facts;
+    property <string> p30: G_Shaders.game-last-head;
+    property <string> p31: G_Shaders.game-last-side;
+    property <string> p32: G_Shaders.game-last-text;
+    property <string> p33: G_Shaders.game-chart;
+    property <string> p34: G_Shaders.game-chart-area;
+    property <[T_FrameTick]> p35: G_Shaders.game-chart-x;
+    property <[T_FrameTick]> p36: G_Shaders.game-chart-y;
+    property <[T_ShaderMark]> p37: G_Shaders.game-chart-marks;
+    property <[T_ShaderSegment]> p38: G_Shaders.game-chart-keys;
+    property <string> p39: G_Shaders.game-chart-note;
+    property <[T_ShaderCard]> p40: G_Shaders.game-last-cards;
+    property <string> p41: G_Shaders.game-sessions-head;
+    property <string> p42: G_Shaders.game-sessions-side;
+    property <[string]> p43: G_Shaders.game-sessions;
+    property <int> p44: G_Shaders.game-session;
+    property <string> p45: G_Shaders.game-settings-head;
+    property <[T_ShaderSwitch]> p46: G_Shaders.game-settings;
+    property <string> p47: G_Shaders.game-settings-note;
+    property <string> p48: G_Shaders.game-settings-title;
+    property <string> p49: G_Shaders.game-settings-text;
+    property <string> p50: G_Shaders.game-record-head;
+    property <[T_ShaderCard]> p51: G_Shaders.game-record-facts;
+    property <string> p52: G_Shaders.game-last-compile-head;
+    property <string> p53: G_Shaders.game-last-compile-text;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api128";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers128 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

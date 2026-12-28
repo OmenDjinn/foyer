@@ -1,0 +1,45 @@
+[package]
+name = "lco-nxe"
+description = "The NXE theme inside lutris-console until the theme system can show it: its own small host. Taken out when phase nxe2 is done."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+lco-core.workspace = true
+lco-api.workspace = true
+lco-themes.workspace = true
+lco-desktop.workspace = true
+lco-ext.workspace = true
+lco-media.workspace = true
+lco-base.workspace = true
+lco-input.workspace = true
+lco-audio.workspace = true
+lco-avatar.workspace = true
+lco-org.workspace = true
+lco-services.workspace = true
+lco-state.workspace = true
+lco-rules.workspace = true
+lco-update.workspace = true
+slint.workspace = true
+slint-interpreter.workspace = true
+i-slint-core = { version = "=1.19.0" }
+# purge_gpu_while_away (vendor/slint.patch item 4f): the video memory goes to the game while it has the screen
+i-slint-renderer-skia = { workspace = true, features = ["unstable-wgpu-30"] }
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+image.workspace = true
+libc.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+lco-api = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+regex.workspace = true
+rusqlite.workspace = true

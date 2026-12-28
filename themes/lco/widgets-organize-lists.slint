@@ -1,0 +1,267 @@
+// Widget library, part 6 (theme API 1.2, phase 4), organizing screens: the lists of the Categories page and the organizer pages, and the choice index.
+// The rules of widgets-core.slint hold: style in as `st`, data in as API structs, intent out as
+// callbacks; no widget reads or writes a contract global.
+
+import { Collection, ManagedItem, Choice } from "api.slint";
+import { NavMath } from "nav.slint";
+import { WStyle, WDefaults, Focusable, Toggle } from "widgets-core.slint";
+
+/// The rows of an organizer page (`Manage`: tags, statuses or custom fields, spec 6.9 and 6.12):
+/// the "New ..." row first (when `can-add`), then one row per item with its detail, game count
+/// (an em dash while not counted), error, and its flag control ("Counts as finished", "Show in
+/// filters"), which the pointer toggles. Keys: A on New calls `added`, A on a row `edited(id)`
+/// (Rust opens the row menu, the same as Menu), X `renamed(id)`, Menu `edited(id)`, B `cancelled`.
+/// Menu on the New row calls `undo-menu` (after the last row was deleted the New row is all that is
+/// left, and the zone's Undo must stay reachable, spec 6.0 rule 3).
+export component ManageList inherits Rectangle {
+    in property <[ManagedItem]> items;
+    in property <string> add-label;
+    in property <bool> can-add: true;
+    in-out property <int> current: 0;
+    /// the app's selected row, an index of `items` (Manage.selected): when the app changes it the
+    /// focus moves to that row (the New row comes first, so the row is `selected + 1` with it)
+    in property <int> selected: 0;
+    in property <length> row-h: root.st.font * 3.4;
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: fs.has-focus;
+    changed selected => { root.current = root.selected + root.head; }
+    property <int> head: root.can-add ? 1 : 0;
+    property <int> n: root.items.length + root.head;
+    /// the row really focused (a shorter list after a delete keeps the index, clamped; spec 6.0)
+    out property <int> cur: NavMath.clamp-index(root.current, root.n);
+    /// the id of the focused row ("new" for the New row)
+    out property <string> cur-id: root.cur < root.head ? "new" : root.items[root.cur - root.head].id;
+    callback added();
+    callback edited(string);
+    callback renamed(string);
+    callback undo-menu();
+    callback flag-set(string, bool);
+    callback cancelled();
+    callback view();
+    callback guide();
+    /// the focused row really changed by a key (Up, Down, Home, End): a theme plays
+    /// `Lco.sound("move")` from it. Not when the list opens or the app moves the focus, not for the
+    /// pointer, not at an end (6a gate, record M5-o3)
+    callback moved(int);
+    public function take-focus() { root.current = root.cur; fs.focus(); }
+    clip: true;
+    fs := Focusable {
+        moved(dir) => {
+            let was = root.cur;
+            if (dir == "up") { root.current = Math.max(0, root.cur - 1); }
+            else if (dir == "down") { root.current = Math.min(root.n - 1, root.cur + 1); }
+            else if (dir == "home") { root.current = 0; }
+            else if (dir == "end") { root.current = root.n - 1; }
+            if (root.cur != was) { root.moved(root.cur); }
+        }
+        activated => { root.act(); }
+        menu => { if (root.cur >= root.head) { root.edited(root.cur-id); } else { root.undo-menu(); } }
+        option => { if (root.cur >= root.head && root.items[root.cur - root.head].can-rename) { root.renamed(root.cur-id); } }
+        cancelled => { root.cancelled(); }
+        view => { root.view(); }
+        guide => { root.guide(); }
+    }
+    function act() {
+        if (root.n == 0) { return; }
+        if (root.cur < root.head) { root.added(); } else { root.edited(root.cur-id); }
+    }
+    Rectangle {
+        y: -NavMath.centered-scroll(root.cur, root.row-h, 0px, root.n, parent.height);
+        height: root.n * root.row-h;
+        animate y { duration: root.st.motion * 120ms; }
+        if root.can-add : Rectangle {
+            y: 0px; height: root.row-h - root.st.font * 0.3;
+            accessible-role: list-item;
+            accessible-label: "Row: new";
+            border-radius: root.st.radius-button;
+            background: fs.has-focus && root.cur == 0 ? root.st.surface-raised : transparent;
+            border-width: fs.has-focus && root.cur == 0 ? 2px : 0px; border-color: root.st.accent;
+            Text { x: root.st.font; text: "+  " + root.add-label; color: root.st.accent-2; font-size: root.st.font * 1.05; font-weight: 700; vertical-alignment: center; }
+            TouchArea { clicked => { root.current = 0; fs.focus(); root.added(); } }
+        }
+        for m[i] in root.items : Rectangle {
+            property <bool> foc: fs.has-focus && root.cur == i + root.head;
+            y: (i + root.head) * root.row-h; height: root.row-h - root.st.font * 0.3;
+            accessible-role: list-item;
+            accessible-label: "Row: " + m.id;
+            border-radius: root.st.radius-button;
+            background: foc ? root.st.surface-raised : transparent;
+            border-width: foc ? 2px : 0px; border-color: root.st.accent;
+            row-ta := TouchArea {
+                clicked => { root.current = i + root.head; fs.focus(); root.edited(m.id); }
+                pointer-event(e) => {
+                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { root.current = i + root.head; fs.focus(); root.edited(m.id); }
+                }
+            }
+            HorizontalLayout {
+                padding-left: root.st.font; padding-right: root.st.font; spacing: root.st.font * 0.8;
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: m.label; color: root.st.text; font-size: root.st.font * 1.05; font-weight: 700; overflow: elide; }
+                    if m.error != "" : Text { text: m.error; color: root.st.danger; font-size: Math.max(root.st.min-text, root.st.font * 0.8); overflow: elide; }
+                    if m.error == "" && (m.detail != "" || m.summary != "") : Text { text: m.detail != "" ? m.detail : m.summary; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.8); overflow: elide; }
+                }
+                Text {
+                    text: m.has-count ? (m.count == 1 ? "1 game" : m.count + " games") : "\u{2014}";
+                    color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.9);
+                    vertical-alignment: center; horizontal-alignment: right; width: root.st.font * 6;
+                }
+                if m.flag-label != "" : Rectangle {
+                    width: fl.preferred-width + root.st.font * 3.8;
+                    accessible-role: checkbox;
+                    accessible-label: m.flag-label + ": " + m.id;
+                    accessible-checked: m.flag;
+                    fl := Text { x: 0px; text: m.flag-label; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.85); vertical-alignment: center; height: parent.height; }
+                    Toggle { x: parent.width - self.width; y: (parent.height - self.height) / 2; on: m.flag; st: root.st; }
+                    TouchArea { clicked => { root.current = i + root.head; root.flag-set(m.id, !m.flag); } }
+                }
+            }
+        }
+    }
+}
+
+
+/// The rows of the Categories page (spec 6.3): the fixed rows first (`head`: New category, New
+/// smart playlist, Tags, Statuses, Custom fields, as `Choice`s the screen makes), then every
+/// collection (`Library.collections`) with a section caption where the section changes (Built-in,
+/// Categories, Smart playlists; Rust sends them in that order). Keys: A runs a head row
+/// (`head-activated(id)`) or opens a collection (`opened(id)`), X renames a collection that can be
+/// renamed, Menu opens a category's or playlist's menu (`menu(id)`); on a built-in or a head row Menu
+/// calls `undo-menu` (Rust opens it only while an undo is pending, spec 6.0 rule 3). With no category
+/// or playlist of the user's (every item is built in) the list ends with `empty-text` (6.3).
+export component CollectionList inherits Rectangle {
+    in property <[Choice]> head;
+    in property <[Collection]> items;
+    in-out property <int> current: 0;
+    in property <length> row-h: root.st.font * 3.6;
+    in property <string> builtin-title: "Built-in";
+    in property <string> categories-title: "Categories";
+    in property <string> playlists-title: "Smart playlists";
+    /// the line under the list while the user has no category or playlist (6.3 "Empty states")
+    in property <string> empty-text: "No categories yet. Create one to group your games.";
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: fs.has-focus;
+    /// no category or playlist of the user's: Rust sends the built-in rows first, so the last row
+    /// tells (6.3)
+    out property <bool> none-own: root.items.length == 0 || root.items[root.items.length - 1].builtin;
+    property <int> n: root.head.length + root.items.length;
+    out property <int> cur: NavMath.clamp-index(root.current, root.n);
+    /// the id of the focused row (a head row's Choice.id or a collection id)
+    out property <string> cur-id: root.cur < root.head.length ? root.head[root.cur].id : root.items[root.cur - root.head.length].id;
+    callback head-activated(string);
+    callback opened(string);
+    callback renamed(string);
+    callback menu(string);
+    callback undo-menu();
+    callback cancelled();
+    callback view();
+    callback guide();
+    /// the focused row really changed by a key (Up, Down, Home, End): a theme plays
+    /// `Lco.sound("move")` from it. Not when the list opens or the app moves the focus, not for the
+    /// pointer, not at an end (6a gate, record M5-o3)
+    callback moved(int);
+    public function take-focus() { root.current = root.cur; fs.focus(); }
+    pure function section(c: Collection) -> string {
+        return c.builtin ? root.builtin-title : (c.smart || c.kind == "playlist") ? root.playlists-title : root.categories-title;
+    }
+    function act() {
+        if (root.n == 0) { return; }
+        if (root.cur < root.head.length) { root.head-activated(root.cur-id); } else { root.opened(root.cur-id); }
+    }
+    function open-menu() {
+        if (root.cur >= root.head.length && !root.items[root.cur - root.head.length].builtin) { root.menu(root.cur-id); } else { root.undo-menu(); }
+    }
+    clip: true;
+    fs := Focusable {
+        moved(dir) => {
+            let was = root.cur;
+            if (dir == "up") { root.current = Math.max(0, root.cur - 1); }
+            else if (dir == "down") { root.current = Math.min(root.n - 1, root.cur + 1); }
+            else if (dir == "home") { root.current = 0; }
+            else if (dir == "end") { root.current = root.n - 1; }
+            if (root.cur != was) { root.moved(root.cur); }
+        }
+        activated => { root.act(); }
+        menu => { root.open-menu(); }
+        option => { if (root.cur >= root.head.length && root.items[root.cur - root.head.length].can-rename) { root.renamed(root.cur-id); } }
+        cancelled => { root.cancelled(); }
+        view => { root.view(); }
+        guide => { root.guide(); }
+    }
+    Rectangle {
+        y: -NavMath.centered-scroll(root.cur, root.row-h, 0px, root.n, parent.height);
+        height: root.n * root.row-h + (root.none-own ? root.row-h : 0px);
+        animate y { duration: root.st.motion * 120ms; }
+        if root.none-own && root.empty-text != "" : Text {
+            x: root.st.font; y: root.n * root.row-h; height: root.row-h; width: parent.width - root.st.font * 2;
+            text: root.empty-text; color: root.st.text-dim;
+            font-size: root.st.font; vertical-alignment: center; wrap: word-wrap;
+        }
+        for h[i] in root.head : Rectangle {
+            y: i * root.row-h; height: root.row-h - root.st.font * 0.3;
+            accessible-role: list-item;
+            accessible-label: "Row: " + h.id;
+            border-radius: root.st.radius-button;
+            background: fs.has-focus && root.cur == i ? root.st.surface-raised : transparent;
+            border-width: fs.has-focus && root.cur == i ? 2px : 0px; border-color: root.st.accent;
+            HorizontalLayout {
+                padding-left: root.st.font; padding-right: root.st.font; spacing: root.st.font;
+                Text { text: h.label; color: h.icon == "new" ? root.st.accent-2 : root.st.text; font-size: root.st.font * 1.05; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                if h.detail != "" : Text { text: h.detail; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.85); vertical-alignment: center; horizontal-alignment: right; }
+            }
+            TouchArea { clicked => { root.current = i; fs.focus(); root.head-activated(h.id); } }
+        }
+        for c[j] in root.items : crow := Rectangle {
+            property <int> idx: j + root.head.length;
+            property <bool> foc: fs.has-focus && root.cur == self.idx;
+            property <bool> starts: j == 0 || root.section(root.items[j - 1]) != root.section(c);
+            y: self.idx * root.row-h; height: root.row-h - root.st.font * 0.3;
+            accessible-role: list-item;
+            accessible-label: "Row: " + c.id;
+            border-radius: root.st.radius-button;
+            background: foc ? root.st.surface-raised : transparent;
+            border-width: foc ? 2px : 0px; border-color: root.st.accent;
+            TouchArea {
+                clicked => { root.current = parent.idx; fs.focus(); root.opened(c.id); }
+                pointer-event(e) => {
+                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { root.current = parent.idx; fs.focus(); root.open-menu(); }
+                }
+            }
+            if crow.starts : Text {
+                x: root.st.font; y: 0px; height: root.st.font * 1.3;
+                text: root.section(c).to-uppercase(); color: root.st.accent-2;
+                font-size: Math.max(root.st.min-text, root.st.font * 0.75); font-weight: 800; letter-spacing: 1px;
+            }
+            HorizontalLayout {
+                y: parent.starts ? root.st.font * 0.9 : 0px; height: parent.height - self.y;
+                padding-left: root.st.font; padding-right: root.st.font; spacing: root.st.font;
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: c.name; color: root.st.text; font-size: root.st.font * 1.05; font-weight: 700; overflow: elide; opacity: c.builtin && c.has-count && c.count == 0 ? 0.5 : 1.0; }
+                    if c.summary != "" : Text { text: c.summary; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.8); overflow: elide; }
+                }
+                Text {
+                    text: c.has-count ? (c.count == 1 ? "1 game" : c.count + " games") : "\u{2014}";
+                    color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.9);
+                    vertical-alignment: center; horizontal-alignment: right; width: root.st.font * 6;
+                }
+            }
+        }
+    }
+}
+
+
+/// The index of the choice whose id is `id` in `items`, or -1, over the whole list (no loop in
+/// Slint; `NavMath.index-of-choice` looks at the first 16 only): each choice is a zero-high row
+/// `index + 1` px wide when it matches, and a vertical layout is as wide as its widest row. Place it
+/// anywhere (it has no size and draws nothing) and read `index`.
+export component ChoiceIndex inherits Rectangle {
+    in property <[Choice]> items;
+    in property <string> id;
+    out property <int> index: Math.round(vl.preferred-width / 1px) - 1;
+    width: 0px; height: 0px;
+    vl := VerticalLayout {
+        width: 0px; height: 0px;
+        for c[j] in root.items : Rectangle { width: c.id == root.id ? (j + 1) * 1px : 0px; height: 0px; }
+    }
+}

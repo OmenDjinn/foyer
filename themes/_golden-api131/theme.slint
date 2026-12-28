@@ -1,0 +1,105 @@
+// Golden theme for the members theme API 1.31 added (the structs `NexusMod`, `NexusFile` and `NexusFact` and the global `Nexus`: Nexus Mods).
+// Like _golden-api130 it is not a design: the part below the marker is generated and reads every member added after 1.30.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { NexusMod as T_NexusMod, NexusFile as T_NexusFile, NexusFact as T_NexusFact, Blanks as G_Blanks, Nexus as G_Nexus } from "@lco/api.slint";
+component GoldenMembers131 inherits Rectangle {
+    property <T_NexusMod> s-NexusMod;
+    property <string> f0: s-NexusMod.id;
+    property <string> f1: s-NexusMod.game-id;
+    property <string> f2: s-NexusMod.name;
+    property <string> f3: s-NexusMod.by;
+    property <string> f4: s-NexusMod.summary;
+    property <string> f5: s-NexusMod.category;
+    property <string> f6: s-NexusMod.version;
+    property <string> f7: s-NexusMod.stats-text;
+    property <string> f8: s-NexusMod.size-text;
+    property <string> f9: s-NexusMod.when-text;
+    property <string> f10: s-NexusMod.side-text;
+    property <bool> f11: s-NexusMod.adult;
+    property <image> f12: s-NexusMod.art;
+    property <bool> f13: s-NexusMod.has-art;
+    property <string> f14: s-NexusMod.initial;
+    property <bool> f15: s-NexusMod.tile-generated;
+    property <T_NexusFile> s-NexusFile;
+    property <string> f16: s-NexusFile.kind;
+    property <string> f17: s-NexusFile.id;
+    property <string> f18: s-NexusFile.name;
+    property <string> f19: s-NexusFile.version;
+    property <string> f20: s-NexusFile.category;
+    property <string> f21: s-NexusFile.size-text;
+    property <string> f22: s-NexusFile.when-text;
+    property <string> f23: s-NexusFile.detail;
+    property <string> f24: s-NexusFile.side-text;
+    property <string> f25: s-NexusFile.number-text;
+    property <bool> f26: s-NexusFile.primary;
+    property <string> f27: s-NexusFile.state;
+    property <T_NexusFact> s-NexusFact;
+    property <string> f28: s-NexusFact.label;
+    property <string> f29: s-NexusFact.value;
+    property <T_NexusMod> p30: G_Blanks.nexus-mod;
+    property <T_NexusFile> p31: G_Blanks.nexus-file;
+    property <T_NexusFact> p32: G_Blanks.nexus-fact;
+    property <bool> p33: G_Nexus.available;
+    property <string> p34: G_Nexus.state;
+    property <string> p35: G_Nexus.state-text;
+    property <string> p36: G_Nexus.page;
+    property <string> p37: G_Nexus.title;
+    property <string> p38: G_Nexus.subtitle;
+    property <string> p39: G_Nexus.account-line;
+    property <bool> p40: G_Nexus.signed-in;
+    property <bool> p41: G_Nexus.premium;
+    property <string> p42: G_Nexus.game-domain;
+    property <string> p43: G_Nexus.game-name;
+    property <[string]> p44: G_Nexus.tabs;
+    property <int> p45: G_Nexus.tab;
+    property <string> p46: G_Nexus.query;
+    property <string> p47: G_Nexus.sort-text;
+    property <[T_NexusMod]> p48: G_Nexus.mods;
+    property <int> p49: G_Nexus.cursor;
+    property <string> p50: G_Nexus.position-text;
+    property <string> p51: G_Nexus.count-text;
+    property <bool> p52: G_Nexus.loading-more;
+    property <string> p53: G_Nexus.empty-text;
+    property <T_NexusMod> p54: G_Nexus.mod;
+    property <image> p55: G_Nexus.mod-art;
+    property <bool> p56: G_Nexus.mod-has-art;
+    property <string> p57: G_Nexus.mod-text;
+    property <[T_NexusFact]> p58: G_Nexus.mod-facts;
+    property <string> p59: G_Nexus.mod-tags;
+    property <string> p60: G_Nexus.mod-note;
+    property <[T_NexusFile]> p61: G_Nexus.files;
+    property <int> p62: G_Nexus.file-cursor;
+    property <string> p63: G_Nexus.file-position-text;
+    property <string> p64: G_Nexus.files-note;
+    property <string> p65: G_Nexus.act-text;
+    property <string> p66: G_Nexus.x-text;
+    property <string> p67: G_Nexus.y-text;
+    property <string> p68: G_Nexus.start-text;
+    property <string> p69: G_Nexus.adult-text;
+    property <string> p70: G_Nexus.key-text;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Nexus.refresh();
+        G_Nexus.set-tab(0);
+        G_Nexus.select(0);
+        G_Nexus.select-file(0);
+        G_Nexus.act("");
+        G_Nexus.search("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api131";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers131 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

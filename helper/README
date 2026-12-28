@@ -1,0 +1,134 @@
+lco_lutris_helper: the Python helper of lutris-console (spec 4.4)
+=================================================================
+
+What it is
+----------
+The one place lutris-console changes a Lutris game's settings file (games/<configpath>.yml). It imports
+Lutris's own code (LutrisConfig, its option lists and its save), so it is a separate process under
+GPL-3.0-only, like Lutris itself (`pacman -Qi lutris`). The console (Rust) never links it.
+
+Installed by scripts/install.sh to
+
+    $XDG_DATA_HOME/lutris-console/helper/lco_lutris_helper.py     (default ~/.local/share/...)
+
+That path is one constant in crates/lco-core/src/lutris_helper.rs (HELPER_REL);
+`lutris-console --helper-path` prints it. The files are mode 0644 and run with the interpreter:
+
+    /usr/bin/python3 -I lco_lutris_helper.py          (the setting lutris_python replaces the interpreter)
+
+`lutris-console --check-helper [--python <path>]` makes the `info` call with the console's own spawn code
+and prints `ok helper <version> lutris <version> python <path>` (exit 0) or the cause (exit 1):
+`helper file missing at <path>`, `python <path> not found`, `import lutris failed: <text>`, `timeout`.
+
+Protocol (LCO1)
+---------------
+* One JSON request on stdin (at most 4 MiB), with "method".
+* One reply line on stdout: `LCO1 <json>`. Before Lutris is imported the helper moves its real stdout
+  aside and points fd 1 at stderr, so Lutris's prints (even from C) never reach the reply stream.
+* Progress lines on stderr: `LCO1 {"phase":"committing"}` when the write begins (apply step 6, restore
+  step 7); tests also see `waiting-lutris-save` and `stopped`. Everything else on stderr is Lutris noise
+  for the console's debug log.
+* Exit codes: 0 a reply (for `info` it may say ok:false), 2 a refusal `{"code", "error", ...}`, 1 a crash
+  of the helper (`{"code":"internal"}`, traceback on stderr).
+* The console kills the helper only before `committing` (10 s); after it, it waits up to 30 s more and
+  never kills it (D56). The journal below settles what happened if the console gave up.
+
+Methods
+-------
+    info          {}                                      -> helper_version, python, ok, lutris_version,
+                                                             tested, cache_dir_custom?, cause? (ok:false)
+    schema        {root, lutris_id}                       -> lutris_id, name, runner, configpath,
+                                                             file {path, sha256, mtime}, options [...],
+                                                             helper_version, lutris_version, tested
+    apply         {root, lutris_id, game_key, expect {sha256}, changes {game|runner|system: {k: v|null}},
+                   explicit_env [names]}                  -> status changed|unchanged, backup, file
+                                                             {path, sha256}, configpath, changes (masked),
+                                                             stale_tmp_removed?
+    restore       {root, lutris_id, game_key, backup, expect {sha256}}
+                                                          -> status restored, backup, restored, file,
+                                                             configpath, changes (masked)
+    list-backups  {root, lutris_id, game_key}             -> backups [{name, at, size, configpath_in_name,
+                                                             restorable, original}], newest first
+    journal       {root, game_key?}                       -> entries [{game_key, id, result
+                                                             dropped|recovered|interrupted|live, ...}]
+    option-table  {}                                      -> table {runner: {game|runner|system: [...]}}
+                                                             (the snapshot of helper_schema_walk_gate)
+
+`root` is the Lutris data folder the console resolved; it must be Lutris's own settings.DATA_DIR
+(`wrong-root` otherwise). Each option row carries Lutris's own `type` unchanged, label, help, group,
+default, choices (evaluated like Lutris's WidgetGenerator, with the config as callback argument),
+available, visible, enabled, advanced, value (effective), raw (only when the game file holds the key),
+inherited_from (default | system | runner | null), and for mappings `inherited` per entry with its source.
+Options whose Lutris `scope` leaves out "game" are not listed (Lutris does not show them for a game).
+
+Refusal codes: changed-outside, corrupt-config, lutris-saving, verify-failed, unknown-option,
+env-copy-inherited, busy-other-save, other-install, corrupt-backup, bad-value (with key, expected),
+wrong-root, symlinked-config, read-only-config, config-dir-not-writable, not-installed (also: the game
+is not in pga.db, or pga.db is missing), and three the helper adds: import-failed (Lutris cannot be
+imported), config-dir-appeared (~/.config/lutris appeared during the call; the helper stops),
+internal (a bug, exit 1).
+
+What it writes, and nothing else
+--------------------------------
+* The game's yml, through LutrisConfig.save() (apply) or <yml>.lco.tmp + fsync + os.replace (restore).
+  A stale <yml>.tmp of Lutris older than 10 s is removed (D56); a fresh one means Lutris is saving.
+* $XDG_DATA_HOME/lutris-console/backups/games/<game_key>/<UTC stamp>-<NNN>__<configpath>.yml: a copy
+  before every write (0600, folders 0700, O_EXCL with the lowest free NNN of that second); the oldest
+  ("Original") and the newest 10 are kept.
+* backups/locks/<game_key>.lock: flock(LOCK_EX|LOCK_NB), released when the process ends (also on a kill).
+* backups/journal/<game_key>.jsonl: a `begin` line before save() and a `done` line after the verify; the
+  `journal` call closes an open `begin` (dropped, recovered or interrupted) and the console writes the
+  properties_edit row from its reply. Values that look secret (KEY, TOKEN, SECRET, PASSWORD, PASSWD in a
+  name, or NAME=value, --NAME=value and --NAME value tokens in free text) are stored as ***.
+* lutris-console/helper-cache/: its own XDG_CACHE_HOME (0700), so importing Lutris never creates
+  ~/.cache/lutris or appends to the live lutris.log.
+
+It never calls init_lutris(), never creates ~/.config/lutris (and stops if it appears), never reads
+steamgrid/config.json, opens pga.db read-only with its own `file:...?mode=ro` connection (and refuses
+when it is missing rather than letting sqlite create it), and reads the game file strictly with
+yaml.safe_load (Lutris's own loader returns {} for a broken file).
+
+Test hooks (ignored outside test mode)
+--------------------------------------
+They count only when LCO_TEST_MODE is 1/true or LGUI_FIXTURE is set, AND the console folder (or the data
+home) and the request's root lie under a `.lco-fixture` marker (the walk stops at the passwd home and /).
+In test mode the helper also refuses a root with no marker and a game id below 900000 unless the marker
+says mode=copy.
+
+    LCO_HELPER_STOP=<point>     print `LCO1 {"phase":"stopped","at":<point>}` and wait there:
+                                after-read, after-check, before-final-check, before-save, after-save
+                                (apply); before-replace, after-replace (restore)
+    LCO_HELPER_RELEASE=<file>   go on when this file exists (otherwise wait for the kill)
+    LCO_HELPER_FAIL=<point>     force the verify to fail: after-save (apply), after-replace (restore)
+    LCO_HELPER_NOW=<unix time>  the clock of the backup names
+    LCO_HELPER_PYPATH=<dir>     put <dir> on sys.path before site-packages (a stub or a fake lutris)
+
+Tests
+-----
+    make helper-test                      every test on a fresh synthetic fixture (tests/helper-test.sh:
+                                          build_fixture.py --yml-shapes, then tests/bench/isolate.sh: HOME
+                                          and every XDG folder in the fixture, no network, / read-only)
+    tests/helper-test.sh -k test_<id>     one test; tests/run-id.sh helper <id> does the same per spec id
+    tests/lint/helper_guard.sh            `import _guard` first in every test file, no docstrings on
+                                          test methods, and the suite refuses to run on a real home
+
+The tests are stdlib unittest (no pytest), one method `test_<spec id>` each, in helper/tests/. They run
+Lutris's own code (LutrisConfig, rename_config, Game.uninstall, schema.syncdb) only inside the fixture.
+helper/tests/fixtures/ holds hand-written throwaway ymls with the shapes of the gate's --yml-shapes and
+the expected files after a Lutris save (written by hand, not generated); golden/option-table.json is the
+option table of Lutris 0.5.23 (helper_schema_walk_gate prints the diff and the file to copy when Lutris
+changes it).
+
+Layout
+------
+    lco_lutris_helper.py   entry: puts its own folder last on sys.path (Lutris reads sys.path[0])
+    lco_helper/wire.py     LCO1 framing, Refusal, exit codes
+    lco_helper/places.py   folders, the marker lookup, test mode
+    lco_helper/store.py    locks, backups, journal, atomic replace
+    lco_helper/mask.py     secret masking and the masked compare
+    lco_helper/pga.py      the read-only pga.db row
+    lco_helper/lutris_side.py  everything that touches Lutris: import, option lists, type check, levels
+    lco_helper/methods.py  the calls and their steps
+    lco_helper/main.py     stdin to one reply line
+
+Licence: GPL-3.0-only (SPDX headers in every file).

@@ -1,0 +1,1901 @@
+# NXE: the look of a console dashboard of 2008, as an ordinary theme. Every number of the look that another file does not need
+# alone stands here: colours and times as [tokens] and [motion], the channels, the drop-in files, the words of the prompts.
+id = "nxe"
+name = "NXE"
+version = "1.0.0"
+api = "1.49"
+entry = "theme.slint"
+complete = true
+summary = "A console dashboard of 2008: a green stage, rows that go back into the room, slates, an avatar of your own."
+description = "Channels above each other, panels and game boxes in a row that goes back into the room, pages that swing in like doors, a guide, a line-up of avatars. Made from measurements, with pictures, pictograms, sounds and avatars of our own. No picture, sound or font of any console; its controllers are drawings from the Gamepad-Asset-Pack (MIT)."
+authors = ["OmenDjinn"]
+license = "GPL-3.0-only"
+assets_license = "Titillium Web: OFL-1.1 (fonts/OFL.txt). Pictures, pictograms and sounds: GPL-3.0-only. Notices in NOTICE.md."
+tags = ["console", "depth"]
+preview = "preview.png"
+
+# every size is in pixels of a 1280 x 720 window: 420 * Lco.px
+[design]
+width = 1280
+height = 720
+aspects = ["16:9"]
+
+[screens]
+implemented = ["home", "library", "collection", "hidden", "game", "details", "search", "settings", "properties", "extensions", "theme-picker", "categories", "achievements", "attract", "splash", "credits", "panel", "pictures", "main-menu", "context-menu", "submenu", "add-to-category", "power", "dialog", "picker", "osk", "text-entry", "filter", "pause", "logo", "toast"]
+pages = ["profile", "figures", "first", "creations", "editor", "group", "spotify", "intros", "collections", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery"]
+params = ["organizer", "rules"]
+after_game = "home"
+
+[overlay]
+file = "overlay/overlay.slint"
+
+[launch]
+page = true
+
+[avatar]
+fill = 0.68
+feet = 0.21
+fov = 24
+mirror = 0
+mirror_length = 0
+shadow = 0.45
+fps = 60
+
+# ---- colours and measures (memo 3.3 to 3.6)
+[tokens]
+background = "#2b3642"
+surface = "#34414f"
+surface-sunken = "#27303d"
+surface-raised = "#3c4a57"
+surface-pill = "#3c4552"
+line = "#4e5965"
+text = "#dfeaef"
+text-dim = "#a9b4bb"
+accent = "#9ed224"
+accent-2 = "#70b422"
+text-on-accent = "#173200"
+ring-from = "#a9dd60"
+ring-to = "#70b422"
+text-on-ring = "#173200"
+glow = "#9ed22438"
+danger = "#e8798a"
+success = "#9cd73e"
+warning = "#edee2b"
+scrim = "#000000e0"
+shadow = "#00000038"
+title-strip = "#00000080"
+title-text = "#ffffff"
+face-a = "#9ed224"
+face-b = "#c2213a"
+face-x = "#2a91d5"
+face-y = "#edee2b"
+face-ink = "#10140a"
+plate = "#c5cdd5"
+plate-ink = "#5f626a"
+runner-face = "#3c4552"
+runner-ink = "#dfeaef"
+star = "#edee2b"
+cover-from = "#4a7f09"
+cover-to = "#152e03"
+radius = 3
+radius-panel = 5
+radius-button = 3
+radius-pill = 0
+ring-width = 2
+line-width = 1
+shadow-blur = 0
+shadow-y = 0
+lift = 1.0
+font-size = 24
+weight = 400
+weight-strong = 600
+weight-title = 600
+font = "slot:body"
+font-title = "slot:title"
+
+# ---- times as designed; the user's motion setting multiplies them (memo 3.9 to 3.11)
+[motion]
+focus_ms = 233
+move_ms = 367
+panel_ms = 333
+page_ms = 1500
+leave_ms = 750
+stagger_ms = 100
+hero_ms = 500
+start_ms = 2100
+toast_ms = 6130
+focus_curve = "linear"
+panel_curve = "out-sine"
+page_curve = "out-quad"
+
+[input]
+repeat_delay_ms = 400
+repeat_ms = 200
+
+# the app's own question box
+[confirm]
+background = "#34414f"
+text = "#dfeaef"
+accent = "#9ed224"
+danger = "#e8798a"
+radius = 5
+font-size = 24
+
+[[font]]
+family = "Titillium Web"
+file = "fonts/TitilliumWeb-Regular.ttf"
+license = "OFL-1.1"
+
+[[font]]
+family = "Titillium Web"
+file = "fonts/TitilliumWeb-SemiBold.ttf"
+license = "OFL-1.1"
+
+[[credits]]
+name = "Titillium Web"
+what = "the typeface of every text (Regular and SemiBold, unchanged files)"
+license = "OFL-1.1"
+author = "Accademia di Belle Arti di Urbino and students of MA course of Visual design"
+url = "https://fonts.google.com/specimen/Titillium+Web"
+
+# ---- channels: the rows of the dashboard. The next one in this file stands above (Up goes there), the list is a ring (memo 1.1)
+[[channel]]
+id = "welcome"
+label = "Welcome"
+# in runs of one topic, each with its own colour (components/welcome.slint, WelcomeLook.topic): the basics, apps, yours,
+# controllers, performance, the system
+items = ["tip:keys", "tip:guide", "tip:search", "tip:collections", "tip:sources", "tip:filter", "tip:game-page", "tip:hidden", "tip:attract",
+    "tip:browser", "tip:youtube",
+    "tip:figure", "tip:profile", "tip:backdrop", "tip:art", "tip:music", "tip:intros", "tip:files",
+    "tip:controllers", "tip:menus", "tip:pads", "tip:chords",
+    "tip:launch", "tip:dlss", "tip:modes", "tip:presentmon",
+    "tip:steam", "tip:away", "tip:saves", "tip:hide"]
+
+[[channel]]
+id = "mine"
+label = "Home"
+items = ["last", "profile", "page:library", "group:categories", "page:gallery", "spotify", "themes", "settings", "power"]
+start = true
+
+[[channel]]
+id = "games"
+label = "Games"
+items = ["all"]
+limit = 500
+
+[[channel]]
+id = "apps"
+label = "Apps"
+items = ["app:browser", "app:youtube"]
+
+[[channel]]
+id = "categories"
+label = "Collections"
+items = ["categories"]
+
+[[channel]]
+id = "system"
+label = "System"
+items = ["settings", "themes", "extensions", "page:hidden", "page:shaders", "page:downloads", "page:presentmon", "power"]
+
+# ---- text cards. In the Welcome channel each card has a drawing of its own (components/welcome.slint);
+# a picture of the user's own in its slot takes the place of that drawing
+[[tip]]
+id = "keys"
+label = "Getting around"
+text = "Left and right move along a row, up and down change the row. A opens, B goes back."
+picture = "tip-keys"
+
+[[tip]]
+id = "guide"
+label = "The guide"
+text = "Tap Home (keyboard: F1) for the guide, in a game too: games, profile, controllers and the system menu. Hold Home to come back here."
+action = "guide"
+
+[[tip]]
+id = "away"
+label = "While you're away"
+text = "When the guide or the console comes up, the game pauses, goes quiet or plays on: for every game, or just one. A opens Overlay options."
+action = "settings:overlay"
+
+[[tip]]
+id = "search"
+label = "Find a game"
+text = "Type a few letters of its name over any page, or press X in the guide, and the game is there. Press A to search now."
+picture = "tip-search"
+action = "search"
+
+[[tip]]
+id = "figure"
+label = "Your avatar"
+text = "Dress it with A. Every look you save waits in Past creations, to wear again."
+picture = "tip-figure"
+action = "page:figures"
+
+[[tip]]
+id = "backdrop"
+label = "Backdrops"
+text = "Eight skies for behind the dashboard. Move over one to see it on Home, A keeps it. Press A to choose one now."
+action = "themes"
+
+[[tip]]
+id = "collections"
+label = "Collections"
+text = "Rows of your own: couch games, games to finish, a whole series. A opens Collections."
+action = "collections"
+
+[[tip]]
+id = "sources"
+label = "Games by source"
+text = "Games holds every game. Press Select there to sort them by where they come from: Steam, Lutris, Heroic, emulators. A opens it now."
+action = "sources"
+
+[[tip]]
+id = "launch"
+label = "Launch options"
+text = "Wine, DXVK, Gamescope, MangoHud and more for every game, saved as you change them. A game's own page can still change just that one."
+picture = "tip-launch"
+action = "settings:launch"
+
+[[tip]]
+id = "dlss"
+label = "DLSS"
+text = "The newest DLSS files and the model it upscales with, for NVIDIA cards. A opens the launch options."
+action = "settings:launch"
+
+[[tip]]
+id = "controllers"
+label = "Your controller"
+text = "Turn any button into another one or a key, give a game or a player a layout of its own, aim by tilting the pad. A opens Controllers."
+action = "settings:controllers"
+
+[[tip]]
+id = "menus"
+label = "Virtual menus"
+text = "A ring of keys under a stick. A button can also switch to another set of buttons, or add a layer while held. A opens them."
+action = "settings:controllers-menus"
+
+[[tip]]
+id = "pads"
+label = "Controller settings"
+text = "Name each controller, find one by its rumble, test its buttons, calibrate its sticks. The guide puts players in order. A opens them."
+action = "settings:pads"
+
+[[tip]]
+id = "chords"
+label = "Guide shortcuts"
+text = "Hold Guide and press RB for a screenshot, B to quit the game, up or down for the volume. Guide and Y held turns the pad off."
+action = "settings:pads-chords"
+
+[[tip]]
+id = "saves"
+label = "Save backups"
+text = "Ludusavi can copy your saves when a game closes, to this PC or the cloud. A opens Save backups, where you turn it on."
+picture = "tip-saves"
+action = "settings:saves"
+
+[[tip]]
+id = "music"
+label = "Music"
+text = "Background music, game themes and Spotify. A opens Sound, where you pick the songs."
+action = "settings:sound"
+
+[[tip]]
+id = "steam"
+label = "Steam games"
+text = "Steam stays out of sight, and quitting a game really quits it. With the Steam add-on of Foyer Setup its questions come up here too."
+
+[[tip]]
+id = "game-page"
+label = "Game pages"
+text = "Four layouts for a game's page, with trailers, news and facts. A opens Customization, Game page."
+action = "settings:game-page"
+
+[[tip]]
+id = "attract"
+label = "Attract mode"
+text = "Leave the pad alone for a while and your games show themselves. A sets how long."
+action = "settings:attract"
+
+[[tip]]
+id = "intros"
+label = "Startup intros"
+text = "Pick the video the console starts with from the intro store. A opens it."
+action = "page:intros"
+
+[[tip]]
+id = "presentmon"
+label = "PresentMon"
+text = "Frame rate and frame times of every session, by game. Launch options cap the frame rate; Y compares two. A opens them."
+action = "page:presentmon"
+
+[[tip]]
+id = "files"
+label = "Your own files"
+text = "Put your fonts, sounds and pictures into this theme's folder. A opens Themes: press right there for the folder."
+picture = "tip-files"
+action = "themes"
+
+[[tip]]
+id = "filter"
+label = "Sort and filter"
+text = "In the Game library, Select opens the filter: by runner, platform or playtime, sorted and grouped your way. A opens it."
+action = "filter"
+
+[[tip]]
+id = "hidden"
+label = "Hidden games"
+text = "Hide game, in a game's menu, takes it off every row. Hidden games, in the System channel, gives it back. A opens it."
+action = "hidden"
+
+[[tip]]
+id = "browser"
+label = "Web browser"
+text = "The web, run by the pad. Start opens the bar, a field you click brings up the keyboard, L3 and R3 zoom. A opens it."
+action = "app:browser"
+
+[[tip]]
+id = "youtube"
+label = "YouTube"
+text = "YouTube's TV layout, made for the couch and the pad. Home brings up the guide over it. A opens it."
+action = "app:youtube"
+
+[[tip]]
+id = "profile"
+label = "Your profile"
+text = "Your games in numbers: how many, how long this week and in all, and the games that took your time. A opens it."
+action = "page:profile"
+
+[[tip]]
+id = "art"
+label = "Covers and logos"
+text = "SteamGrid, in a game's More options, finds its covers, wide picture and logo, or lets the console pick. It moves the logo too."
+action = "library"
+
+[[tip]]
+id = "modes"
+label = "Graphics modes"
+text = "Keep a game's graphics settings under a name, Performance or Fidelity, and put one on before you play: a game's More options."
+action = "library"
+
+[[tip]]
+id = "hide"
+label = "Hide Welcome"
+text = "Seen them all? A hides this channel. Settings, Customization, Dashboard brings it back."
+action = "hide-welcome"
+
+# ---- files the user may put in place of ours
+[[slot]]
+id = "title"
+kind = "font"
+label = "Typeface of names and titles"
+help = "Your console's typeface, if you have it."
+fallback = "Titillium Web"
+
+[[slot]]
+id = "body"
+kind = "font"
+label = "Typeface of rows and texts"
+fallback = "Titillium Web"
+
+[[slot]]
+id = "background"
+kind = "picture"
+label = "Sky of the dashboard"
+help = "The floor stays in front of it."
+size = "1920x1080"
+fallback = "assets/sky.png"
+
+[[slot]]
+id = "background-page"
+kind = "picture"
+label = "Background of lists and settings"
+help = "Over the whole window, without a floor."
+size = "1920x1080"
+
+[[slot]]
+id = "background-welcome"
+kind = "picture"
+label = "Sky behind \"Welcome\""
+size = "1920x1080"
+
+[[slot]]
+id = "background-mine"
+kind = "picture"
+label = "Sky behind \"Home\""
+size = "1920x1080"
+
+[[slot]]
+id = "background-games"
+kind = "picture"
+label = "Sky behind \"All games\""
+size = "1920x1080"
+
+[[slot]]
+id = "background-apps"
+kind = "picture"
+label = "Sky behind \"Apps\""
+size = "1920x1080"
+
+[[slot]]
+id = "background-categories"
+kind = "picture"
+label = "Sky behind \"Collections\""
+size = "1920x1080"
+
+[[slot]]
+id = "background-sources"
+kind = "picture"
+label = "Sky behind \"Sources\""
+size = "1920x1080"
+
+[[slot]]
+id = "background-figures"
+kind = "picture"
+label = "Sky behind \"Avatars\""
+size = "1920x1080"
+
+[[slot]]
+id = "background-system"
+kind = "picture"
+label = "Sky behind \"System\""
+size = "1920x1080"
+
+[[slot]]
+id = "floor"
+kind = "picture"
+label = "Floor of the dashboard"
+help = "See-through above its horizon."
+size = "1920x1080"
+fallback = "assets/floor.png"
+
+[[slot]]
+id = "orb"
+kind = "picture"
+label = "The sign at the lower right"
+help = "See-through around it."
+size = "256x256"
+
+[[slot]]
+id = "tip-figure"
+kind = "picture"
+label = "Picture of the card \"Your avatar\""
+size = "780x200"
+help = "Leave it empty for the card's own drawing."
+
+[[slot]]
+id = "tip-files"
+kind = "picture"
+label = "Picture of the card \"Your own files\""
+size = "780x200"
+help = "Leave it empty for the card's own drawing."
+
+[[slot]]
+id = "tip-keys"
+kind = "picture"
+label = "Picture of the card \"Getting around\""
+size = "780x200"
+help = "Leave it empty for the card's own drawing."
+
+[[slot]]
+id = "tip-search"
+kind = "picture"
+label = "Picture of the card \"Find a game\""
+size = "780x200"
+help = "Leave it empty for the card's own drawing."
+
+[[slot]]
+id = "tip-saves"
+kind = "picture"
+label = "Picture of the card \"Save backups\""
+size = "780x200"
+help = "Leave it empty for the card's own drawing."
+
+[[slot]]
+id = "tip-launch"
+kind = "picture"
+label = "Picture of the card \"Launch options\""
+size = "780x200"
+help = "Leave it empty for the card's own drawing."
+
+# the theme's own sounds; accept-layer and back-layer are taken by the app in place of accept and back while a layer is open
+[[slot]]
+id = "row-step"
+kind = "sound"
+label = "Step in a row"
+help = "Left and right through panels, boxes, cards and slates."
+fallback = "assets/sounds/row-step.wav"
+
+[[slot]]
+id = "channel"
+kind = "sound"
+label = "Step to another channel"
+help = "Up and down on the dashboard."
+fallback = "assets/sounds/channel.wav"
+
+[[slot]]
+id = "list-click"
+kind = "sound"
+label = "Step in a list"
+help = "Another row of a list, another key of the keyboard."
+fallback = "assets/sounds/list-click.wav"
+
+[[slot]]
+id = "accept-layer"
+kind = "sound"
+label = "A in the guide or a dialog"
+fallback = "assets/sounds/accept-layer.wav"
+
+[[slot]]
+id = "back-layer"
+kind = "sound"
+label = "B in the guide or a dialog"
+help = "While it stays open. When it closes, the sound of closing is played."
+fallback = "assets/sounds/back-layer.wav"
+
+[[slot]]
+id = "page-in"
+kind = "sound"
+label = "A page comes or goes"
+help = "The faint breath half a second after A or B."
+fallback = "assets/sounds/page-in.wav"
+
+[[slot]]
+id = "tab"
+kind = "sound"
+label = "Another tab of the guide"
+fallback = "assets/sounds/tab.wav"
+
+# the app's ten names; it plays them itself, but for move and scroll (toast has no line: a notification makes no sound)
+[sounds]
+accept = "assets/sounds/accept.wav"
+back = "assets/sounds/back.wav"
+open = "assets/sounds/open.wav"
+close = "assets/sounds/close.wav"
+launch = "assets/sounds/accept.wav"
+favourite = "assets/sounds/accept.wav"
+error = "assets/sounds/error.wav"
+move = "assets/sounds/list-click.wav"
+scroll = "assets/sounds/list-click.wav"
+
+# ---- what the user may choose
+[[param]]
+key = "motto"
+label = "Your line in the bubble"
+kind = "text"
+default = ""
+section = "Profile"
+help = "Stands in a bubble beside your avatar. Empty: no bubble."
+
+[[param]]
+key = "fact"
+label = "The line under your name"
+kind = "select"
+default = "all"
+section = "Profile"
+options = [{ id = "all", label = "All known ones in turn" }, { id = "playtime", label = "Playtime" }, { id = "games", label = "Games" }, { id = "installed", label = "Installed games" }, { id = "none", label = "Nothing" }]
+
+[[param]]
+key = "figure"
+label = "Avatar"
+kind = "toggle"
+default = true
+section = "Profile"
+
+[[param]]
+key = "welcome"
+label = "Welcome channel"
+kind = "toggle"
+default = true
+section = "Dashboard"
+help = "The row of cards above Home that shows what the console can do. Its last card hides it; turn it on here to have it back."
+
+[[param]]
+key = "backdrop"
+label = "Backdrop"
+kind = "select"
+default = "classic"
+section = "Dashboard"
+options = [{ id = "classic", label = "Classic green" }, { id = "blades", label = "Blades" }, { id = "spectrum", label = "Spectrum" }, { id = "day", label = "Day" }, { id = "night", label = "Night" }, { id = "violet", label = "Violet" }, { id = "carbon", label = "Carbon" }, { id = "aurora", label = "Aurora" }]
+help = "The sky behind the floor. Your own picture of a channel, or the pages' one, still comes first. The Themes tile of Home shows them on the real console."
+
+[[param]]
+key = "corner"
+label = "Profile corner"
+kind = "select"
+default = "classic"
+section = "Dashboard"
+options = [{ id = "classic", label = "Original" }, { id = "round", label = "Round picture" }, { id = "capsule", label = "Glass capsule" }, { id = "tile", label = "Out of the tile" }, { id = "card", label = "Gamer card" }, { id = "ribbon", label = "Ribbon" }, { id = "standing", label = "Standing figure" }]
+help = "Your name, a fact and your picture at the top right of Home. The gamer card shows three facts at once. Standing figure needs the avatar on."
+
+[[param]]
+key = "moving"
+label = "Moving background"
+kind = "toggle"
+default = true
+section = "Dashboard"
+help = "Ripples on the floor and rings in the sky."
+
+[[param]]
+key = "game-art"
+label = "Game backgrounds"
+kind = "select"
+default = "games"
+section = "Dashboard"
+options = [{ id = "games", label = "Games and collections" }, { id = "rows", label = "Every row of games" }, { id = "none", label = "Nowhere" }]
+help = "The wide picture of the game in front, behind the floor: in All games and Collections, or in every row of games. From SteamGridDB, through the SteamGrid mod of Lutris and its key."
+
+[[param]]
+key = "category-deck"
+label = "Collection tiles"
+kind = "select"
+default = "hand"
+section = "Dashboard"
+options = [{ id = "hand", label = "Hand of cards" }, { id = "shelf", label = "Curved shelf" }, { id = "ribbon", label = "Ribbon" }, { id = "pocket", label = "Pocket" }, { id = "picture", label = "One picture" }]
+help = "The covers of its games on the tile of a collection: held like a hand of cards, on a curved shelf, as a ribbon around a drum, or standing in a pocket. One picture: the small cover of one game."
+
+[[param]]
+key = "category-wall"
+label = "Collection backgrounds"
+kind = "select"
+default = "posters"
+section = "Dashboard"
+options = [{ id = "posters", label = "Tilted posters" }, { id = "gallery", label = "Gallery" }, { id = "curved", label = "Curved wall" }, { id = "pinned", label = "Pinned photos" }, { id = "first", label = "First game" }]
+help = "The covers of its games on the wall behind a collection. First game: the wide picture of its first game. Game backgrounds says whether Collections has one at all."
+
+[[param]]
+key = "game-page"
+label = "Layout"
+kind = "select"
+default = "hub"
+section = "Game page"
+options = [{ id = "dashboard", label = "Dashboard" }, { id = "slates", label = "Slates" }, { id = "hub", label = "Hub" }, { id = "cinema", label = "Cinema" }]
+help = "How the page of a game looks. Dashboard: rows of cards under its picture. Slates: panels that turn like pages. Hub: everything on one wide panel with tabs. Cinema: its trailer fills the screen."
+
+[[param]]
+key = "online-info"
+label = "Online details"
+kind = "toggle"
+default = false
+section = "Game page"
+help = "Details, reviews, news and trailers from Steam, ProtonDB, Lutris, Wikidata, GitHub, IGDB, YouTube or Xbox, Gematsu, Siliconera and GamingBolt. They get the game's name or store number, nothing else."
+
+[[param]]
+key = "trailer"
+label = "Trailer"
+kind = "select"
+default = "auto"
+section = "Game page"
+options = [{ id = "auto", label = "As the layout has it" }, { id = "window", label = "In a small window" }, { id = "background", label = "In the background" }, { id = "off", label = "Off" }]
+help = "The short trailer of the game, without sound. Needs Online details."
+
+[[param]]
+key = "xbox-trailers"
+label = "Trailers from the Xbox store"
+kind = "toggle"
+default = false
+section = "Game page"
+help = "For games Steam does not have: the Xbox store is asked by the game's name before YouTube. Needs Online details."
+
+[[param]]
+key = "attract-wait"
+label = "Begins after"
+kind = "select"
+default = "m5"
+section = "Attract mode"
+options = [{ id = "off", label = "Off" }, { id = "s30", label = "30 seconds" }, { id = "m1", label = "1 minute" }, { id = "m2", label = "2 minutes" }, { id = "m5", label = "5 minutes" }, { id = "m10", label = "10 minutes" }, { id = "m15", label = "15 minutes" }]
+help = "After this long without a button press, your games show themselves. Left and Right: another game. A: its page. Anything else: back. Never while a game runs."
+
+[[param]]
+key = "attract-style"
+label = "Shows"
+kind = "select"
+default = "video"
+section = "Attract mode"
+options = [{ id = "video", label = "Trailers and pictures" }, { id = "slideshow", label = "Pictures only" }, { id = "dim", label = "Dim" }, { id = "black", label = "Black screen" }]
+help = "Trailers are only those already downloaded or your own, without sound; they keep the graphics card at work. After half an hour the screen goes black."
+
+[[param]]
+key = "show-keys"
+label = "Show all keys"
+kind = "toggle"
+default = false
+section = "Dashboard"
+help = "Adds Search and Options to the prompts of panels with a pictogram."
+
+[[param]]
+key = "floor-tint"
+label = "Colour of the floor"
+kind = "color"
+default = "#00000000"
+section = "Dashboard"
+
+# ---- words of the prompts: "<route>/<zone>", "home/<page>/<zone>", or a zone of any page or layer. The zone is Page.zone.
+[[hints."home/panel"]]
+key = "a"
+label = "Select"
+
+# the same with the setting "Show all keys" on
+[[hints."home/panel-keys"]]
+key = "a"
+label = "Select"
+[[hints."home/panel-keys"]]
+key = "y"
+label = "Search"
+
+# the recently played game: Start opens its options (X does too); the panels have no options, so only this tile says so
+[[hints."home/last"]]
+key = "a"
+label = "Play"
+[[hints."home/last"]]
+key = "y"
+label = "Details"
+[[hints."home/last"]]
+key = "start"
+label = "Options"
+
+[[hints."home/box"]]
+key = "a"
+label = "Select"
+[[hints."home/box"]]
+key = "x"
+label = "Play"
+[[hints."home/box"]]
+key = "y"
+label = "Search"
+[[hints."home/box"]]
+key = "start"
+label = "Options"
+
+[[hints."home/games"]]
+key = "a"
+label = "Select"
+[[hints."home/games"]]
+key = "x"
+label = "Play"
+[[hints."home/games"]]
+key = "y"
+label = "Search"
+[[hints."home/games"]]
+key = "select"
+label = "Sources"
+[[hints."home/games"]]
+key = "start"
+label = "Options"
+
+[[hints."home/tip"]]
+key = "a"
+label = "Select"
+
+[[hints."home/figure"]]
+key = "a"
+label = "Choose"
+
+[[hints."home/collections/list"]]
+key = "a"
+label = "Open"
+[[hints."home/collections/list"]]
+key = "b"
+label = "Back"
+[[hints."home/collections/list"]]
+key = "start"
+label = "Edit"
+[[hints."home/collections/games"]]
+key = "a"
+label = "Select"
+[[hints."home/collections/games"]]
+key = "b"
+label = "Back"
+[[hints."home/collections/games"]]
+key = "x"
+label = "Play"
+[[hints."home/collections/games"]]
+key = "start"
+label = "Options"
+[[hints."home/group/box"]]
+key = "a"
+label = "Select"
+[[hints."home/group/box"]]
+key = "b"
+label = "Back"
+[[hints."home/group/box"]]
+key = "y"
+label = "Search"
+[[hints."home/group/box"]]
+key = "start"
+label = "Options"
+
+[[hints."home/group/panel"]]
+key = "a"
+label = "Select"
+[[hints."home/group/panel"]]
+key = "b"
+label = "Back"
+
+[[hints."home/spotify/player"]]
+key = "a"
+label = "Select"
+[[hints."home/spotify/player"]]
+key = "b"
+label = "Back"
+[[hints."home/spotify/player"]]
+key = "x"
+label = "Play/pause"
+[[hints."home/spotify/player"]]
+key = "lb"
+label = "Songs"
+[[hints."home/spotify/player"]]
+key = "lt"
+label = "10 seconds"
+
+[[hints."home/spotify/volume"]]
+key = "b"
+label = "Back"
+[[hints."home/spotify/volume"]]
+key = "x"
+label = "Play/pause"
+[[hints."home/spotify/volume"]]
+key = "lb"
+label = "Songs"
+
+[[hints."home/spotify/list"]]
+key = "a"
+label = "Play"
+[[hints."home/spotify/list"]]
+key = "b"
+label = "Back"
+[[hints."home/spotify/list"]]
+key = "x"
+label = "Play/pause"
+[[hints."home/spotify/list"]]
+key = "lb"
+label = "Songs"
+
+[[hints."home/intros/list"]]
+key = "a"
+label = "Use"
+[[hints."home/intros/list"]]
+key = "b"
+label = "Back"
+[[hints."home/intros/list"]]
+key = "y"
+label = "Watch"
+[[hints."home/intros/list"]]
+key = "lb+rb"
+label = "Section"
+
+[[hints."home/intros/mine"]]
+key = "a"
+label = "Use"
+[[hints."home/intros/mine"]]
+key = "b"
+label = "Back"
+[[hints."home/intros/mine"]]
+key = "x"
+label = "Remove"
+[[hints."home/intros/mine"]]
+key = "y"
+label = "Watch"
+[[hints."home/intros/mine"]]
+key = "lb+rb"
+label = "Section"
+
+[[hints."home/intros/note"]]
+key = "b"
+label = "Back"
+[[hints."home/intros/note"]]
+key = "lb+rb"
+label = "Section"
+
+[[hints."home/presentmon/games"]]
+key = "a"
+label = "Open"
+[[hints."home/presentmon/games"]]
+key = "b"
+label = "Back"
+[[hints."home/presentmon/games"]]
+key = "lb+rb"
+label = "Scroll"
+
+[[hints."home/presentmon/games-compare"]]
+key = "a"
+label = "Open"
+[[hints."home/presentmon/games-compare"]]
+key = "b"
+label = "Back"
+[[hints."home/presentmon/games-compare"]]
+key = "x"
+label = "Clear picks"
+[[hints."home/presentmon/games-compare"]]
+key = "lb+rb"
+label = "Scroll"
+
+[[hints."home/presentmon/list"]]
+key = "a"
+label = "Show"
+[[hints."home/presentmon/list"]]
+key = "b"
+label = "Back"
+[[hints."home/presentmon/list"]]
+key = "y"
+label = "Compare"
+[[hints."home/presentmon/list"]]
+key = "select"
+label = "Trash"
+[[hints."home/presentmon/list"]]
+key = "lb+rb"
+label = "Scroll"
+
+[[hints."home/presentmon/compare"]]
+key = "b"
+label = "Back"
+[[hints."home/presentmon/compare"]]
+key = "x"
+label = "Clear picks"
+[[hints."home/presentmon/compare"]]
+key = "y"
+label = "Compare"
+[[hints."home/presentmon/compare"]]
+key = "select"
+label = "Trash"
+[[hints."home/presentmon/compare"]]
+key = "lb+rb"
+label = "Scroll"
+
+[[hints."home/presentmon/note"]]
+key = "b"
+label = "Back"
+
+# the Shaders page (SCSKiller): A opens a game's own page, X plays, Y adds to the queue (1.28); on the page the host makes the prompts
+[[hints."home/shaders/games"]]
+key = "a"
+label = "Open"
+[[hints."home/shaders/games"]]
+key = "x"
+label = "Play"
+[[hints."home/shaders/games"]]
+key = "y"
+label = "Add to queue"
+[[hints."home/shaders/games"]]
+key = "b"
+label = "Back"
+[[hints."home/shaders/games-noplay"]]
+key = "a"
+label = "Open"
+[[hints."home/shaders/games-noplay"]]
+key = "y"
+label = "Add to queue"
+[[hints."home/shaders/games-noplay"]]
+key = "b"
+label = "Back"
+[[hints."home/shaders/game"]]
+key = "a"
+label = "Select"
+[[hints."home/shaders/game"]]
+key = "b"
+label = "Back"
+[[hints."home/shaders/switches"]]
+key = "a"
+label = "Change"
+[[hints."home/shaders/switches"]]
+key = "b"
+label = "Back"
+[[hints."home/shaders/queue"]]
+key = "a"
+label = "Compile next"
+[[hints."home/shaders/queue"]]
+key = "y"
+label = "Pause or resume"
+[[hints."home/shaders/queue"]]
+key = "x"
+label = "Remove"
+[[hints."home/shaders/queue"]]
+key = "b"
+label = "Back"
+[[hints."home/shaders/settings"]]
+key = "a"
+label = "Change"
+[[hints."home/shaders/settings"]]
+key = "b"
+label = "Back"
+[[hints."home/downloads/list"]]
+key = "a"
+label = "Retry a failed one"
+[[hints."home/downloads/list"]]
+key = "y"
+label = "Pause or resume"
+[[hints."home/downloads/list"]]
+key = "x"
+label = "Cancel or remove"
+[[hints."home/downloads/list"]]
+key = "start"
+label = "All: pause, resume or clear"
+[[hints."home/downloads/list"]]
+key = "b"
+label = "Back"
+[[hints."home/gallery/grid"]]
+key = "a"
+label = "Play"
+[[hints."home/gallery/grid"]]
+key = "b"
+label = "Back"
+[[hints."home/gallery/grid"]]
+key = "x"
+label = "Filter by game"
+[[hints."home/gallery/grid"]]
+key = "start"
+label = "Options"
+
+[[hints."home/gallery/tabs"]]
+key = "b"
+label = "Back"
+[[hints."home/gallery/tabs"]]
+key = "x"
+label = "Filter by game"
+
+[[hints."home/mods/list"]]
+key = "a"
+label = "On or off"
+[[hints."home/mods/list"]]
+key = "x"
+label = "Order"
+[[hints."home/mods/list"]]
+key = "y"
+label = "Find mods"
+[[hints."home/mods/list"]]
+key = "start"
+label = "Delete and more"
+[[hints."home/mods/list"]]
+key = "b"
+label = "Back"
+[[hints."home/mods/fixed"]]
+key = "a"
+label = "On or off"
+[[hints."home/mods/fixed"]]
+key = "y"
+label = "Find mods"
+[[hints."home/mods/fixed"]]
+key = "start"
+label = "Delete and more"
+[[hints."home/mods/fixed"]]
+key = "b"
+label = "Back"
+[[hints."home/mods/move"]]
+key = "dpad"
+label = "Move it"
+[[hints."home/mods/move"]]
+key = "a"
+label = "Put it here"
+[[hints."home/mods/move"]]
+key = "b"
+label = "Put it back"
+[[hints."home/mods/empty"]]
+key = "y"
+label = "Find mods"
+[[hints."home/mods/empty"]]
+key = "b"
+label = "Back"
+[[hints."home/nexus/browse"]]
+key = "a"
+label = "Open"
+[[hints."home/nexus/browse"]]
+key = "x"
+label = "Search"
+[[hints."home/nexus/browse"]]
+key = "lb+rb"
+label = "Tabs"
+[[hints."home/nexus/browse"]]
+key = "start"
+label = "Options"
+[[hints."home/nexus/browse"]]
+key = "b"
+label = "Back"
+[[hints."home/nexus/manage"]]
+key = "b"
+label = "Back"
+[[hints."home/nexus/mod"]]
+key = "a"
+label = "Files"
+[[hints."home/nexus/mod"]]
+key = "x"
+label = "Open on the site"
+[[hints."home/nexus/mod"]]
+key = "start"
+label = "Options"
+[[hints."home/nexus/mod"]]
+key = "b"
+label = "Back"
+[[hints."home/nexus/files"]]
+key = "a"
+label = "Download"
+[[hints."home/nexus/files"]]
+key = "x"
+label = "Open on the site"
+[[hints."home/nexus/files"]]
+key = "b"
+label = "Back"
+[[hints."home/profile/rows"]]
+key = "a"
+label = "Select"
+[[hints."home/profile/rows"]]
+key = "b"
+label = "Back"
+
+[[hints."home/profile/tiles"]]
+key = "a"
+label = "Select"
+[[hints."home/profile/tiles"]]
+key = "b"
+label = "Back"
+
+[[hints."home/first/lineup"]]
+key = "a"
+label = "Select"
+[[hints."home/first/lineup"]]
+key = "x"
+label = "More avatars"
+[[hints."home/first/lineup"]]
+key = "b"
+label = "Skip"
+
+[[hints."home/creations/figure"]]
+key = "a"
+label = "Choose"
+[[hints."home/creations/figure"]]
+key = "x"
+label = "Remove"
+[[hints."home/creations/figure"]]
+key = "b"
+label = "Back"
+
+[[hints."home/figures/cards"]]
+key = "a"
+label = "Select"
+[[hints."home/figures/cards"]]
+key = "b"
+label = "Back"
+
+[[hints."home/editor/cards"]]
+key = "a"
+label = "Select"
+[[hints."home/editor/cards"]]
+key = "b"
+label = "Back"
+
+[[hints."home/editor/parts"]]
+key = "a"
+label = "Take"
+[[hints."home/editor/parts"]]
+key = "b"
+label = "Back"
+
+[[hints."home/editor/locked"]]
+key = "b"
+label = "Back"
+
+[[hints."home/editor/leave"]]
+key = "a"
+label = "Select"
+[[hints."home/editor/leave"]]
+key = "b"
+label = "Stay"
+
+[[hints."library/recent"]]
+key = "a"
+label = "Select"
+[[hints."library/recent"]]
+key = "b"
+label = "Back"
+[[hints."library/recent"]]
+key = "x"
+label = "Play"
+
+[[hints."library/rows"]]
+key = "a"
+label = "Select"
+[[hints."library/rows"]]
+key = "b"
+label = "Back"
+
+[[hints."collection/list"]]
+key = "a"
+label = "Select"
+[[hints."collection/list"]]
+key = "b"
+label = "Back"
+[[hints."collection/list"]]
+key = "x"
+label = "Sort"
+[[hints."collection/list"]]
+key = "y"
+label = "Search"
+
+[[hints."hidden/list"]]
+key = "a"
+label = "Select"
+[[hints."hidden/list"]]
+key = "b"
+label = "Back"
+[[hints."hidden/list"]]
+key = "x"
+label = "Sort"
+[[hints."hidden/list"]]
+key = "y"
+label = "Search"
+
+[[hints."pictures/list"]]
+key = "a"
+label = "Use"
+[[hints."pictures/list"]]
+key = "b"
+label = "Back"
+[[hints."pictures/list"]]
+key = "x"
+label = "Default"
+[[hints."pictures/list"]]
+key = "lb+rb"
+label = "Section"
+
+[[hints."pictures/icon"]]
+key = "a"
+label = "Use"
+[[hints."pictures/icon"]]
+key = "b"
+label = "Back"
+[[hints."pictures/icon"]]
+key = "x"
+label = "Default"
+[[hints."pictures/icon"]]
+key = "y"
+label = "Position"
+[[hints."pictures/icon"]]
+key = "lb+rb"
+label = "Section"
+
+[[hints."logo/game"]]
+key = "a"
+label = "Save"
+[[hints."logo/game"]]
+key = "b"
+label = "Cancel"
+[[hints."logo/game"]]
+key = "x"
+label = "Default"
+[[hints."logo/game"]]
+key = "y"
+label = "All games"
+[[hints."logo/game"]]
+key = "dpad"
+label = "Move"
+[[hints."logo/game"]]
+key = "lb+rb"
+label = "Size"
+
+[[hints."logo/all"]]
+key = "a"
+label = "Save"
+[[hints."logo/all"]]
+key = "b"
+label = "Cancel"
+[[hints."logo/all"]]
+key = "x"
+label = "Default"
+[[hints."logo/all"]]
+key = "y"
+label = "This game"
+[[hints."logo/all"]]
+key = "dpad"
+label = "Move"
+[[hints."logo/all"]]
+key = "lb+rb"
+label = "Size"
+
+[[hints."pictures/note"]]
+key = "b"
+label = "Back"
+[[hints."pictures/note"]]
+key = "x"
+label = "Default"
+[[hints."pictures/note"]]
+key = "lb+rb"
+label = "Section"
+
+[[hints."game/rows"]]
+key = "a"
+label = "Select"
+[[hints."game/rows"]]
+key = "b"
+label = "Back"
+
+[[hints."game/tab"]]
+key = "a"
+label = "Select"
+[[hints."game/tab"]]
+key = "b"
+label = "Back"
+[[hints."game/tab"]]
+key = "lb+rb"
+label = "Section"
+
+[[hints."game/news"]]
+key = "a"
+label = "Read"
+[[hints."game/news"]]
+key = "b"
+label = "Back"
+[[hints."game/news"]]
+key = "lb+rb"
+label = "Section"
+
+[[hints."game/shots"]]
+key = "a"
+label = "Full screen"
+[[hints."game/shots"]]
+key = "b"
+label = "Back"
+[[hints."game/shots"]]
+key = "lb+rb"
+label = "Section"
+
+[[hints."game/text"]]
+key = "b"
+label = "Back"
+[[hints."game/text"]]
+key = "lb+rb"
+label = "Section"
+
+[[hints."game/view"]]
+key = "b"
+label = "Close"
+[[hints."game/view"]]
+key = "lb+rb"
+label = "Next"
+
+[[hints."game/read"]]
+key = "b"
+label = "Close"
+
+
+[[hints."game/info"]]
+key = "a"
+label = "Details"
+[[hints."game/info"]]
+key = "b"
+label = "Back"
+[[hints."game/info"]]
+key = "lb+rb"
+label = "Section"
+
+[[hints."game/facts"]]
+key = "a"
+label = "Details"
+[[hints."game/facts"]]
+key = "b"
+label = "Back"
+
+[[hints.details]]
+key = "b"
+label = "Back"
+
+[[hints."settings/rows"]]
+key = "a"
+label = "Select"
+[[hints."settings/rows"]]
+key = "b"
+label = "Back"
+
+[[hints."properties/props-pages"]]
+key = "a"
+label = "Select"
+[[hints."properties/props-pages"]]
+key = "b"
+label = "Back"
+
+[[hints."properties/props-rows"]]
+key = "a"
+label = "Select"
+[[hints."properties/props-rows"]]
+key = "b"
+label = "Back"
+[[hints."properties/props-rows"]]
+key = "x"
+label = "Reset"
+
+# the controller layout pages (Settings and a game): sidebar, rows, a dropdown list, a gear menu
+[[hints."settings/layout-side"]]
+key = "a"
+label = "Select"
+[[hints."settings/layout-side"]]
+key = "b"
+label = "Back"
+[[hints."settings/layout-side"]]
+key = "lb+rb"
+label = "Category"
+
+[[hints."settings/layout-rows"]]
+key = "a"
+label = "Change"
+[[hints."settings/layout-rows"]]
+key = "x"
+label = "Options"
+[[hints."settings/layout-rows"]]
+key = "b"
+label = "Back"
+[[hints."settings/layout-rows"]]
+key = "lb+rb"
+label = "Category"
+
+[[hints."settings/layout-pick"]]
+key = "a"
+label = "Select"
+[[hints."settings/layout-pick"]]
+key = "y"
+label = "Together"
+[[hints."settings/layout-pick"]]
+key = "lb+rb"
+label = "Tab"
+[[hints."settings/layout-pick"]]
+key = "b"
+label = "Cancel"
+
+[[hints."settings/layout-pick-keys"]]
+key = "a"
+label = "Select"
+[[hints."settings/layout-pick-keys"]]
+key = "b"
+label = "Cancel"
+
+[[hints."settings/layout-list"]]
+key = "a"
+label = "Select"
+[[hints."settings/layout-list"]]
+key = "b"
+label = "Cancel"
+
+[[hints."settings/layout-gear"]]
+key = "a"
+label = "Select"
+[[hints."settings/layout-gear"]]
+key = "b"
+label = "Close"
+
+[[hints."properties/layout-side"]]
+key = "a"
+label = "Select"
+[[hints."properties/layout-side"]]
+key = "b"
+label = "Back"
+[[hints."properties/layout-side"]]
+key = "lb+rb"
+label = "Category"
+
+[[hints."properties/layout-rows"]]
+key = "a"
+label = "Change"
+[[hints."properties/layout-rows"]]
+key = "x"
+label = "Options"
+[[hints."properties/layout-rows"]]
+key = "b"
+label = "Back"
+[[hints."properties/layout-rows"]]
+key = "lb+rb"
+label = "Category"
+
+[[hints."properties/layout-pick"]]
+key = "a"
+label = "Select"
+[[hints."properties/layout-pick"]]
+key = "y"
+label = "Together"
+[[hints."properties/layout-pick"]]
+key = "lb+rb"
+label = "Tab"
+[[hints."properties/layout-pick"]]
+key = "b"
+label = "Cancel"
+
+[[hints."properties/layout-pick-keys"]]
+key = "a"
+label = "Select"
+[[hints."properties/layout-pick-keys"]]
+key = "b"
+label = "Cancel"
+
+[[hints."properties/layout-list"]]
+key = "a"
+label = "Select"
+[[hints."properties/layout-list"]]
+key = "b"
+label = "Cancel"
+
+[[hints."properties/layout-gear"]]
+key = "a"
+label = "Select"
+[[hints."properties/layout-gear"]]
+key = "b"
+label = "Close"
+
+[[hints."collection/empty"]]
+key = "a"
+label = "Select"
+[[hints."collection/empty"]]
+key = "b"
+label = "Back"
+
+[[hints."hidden/empty"]]
+key = "b"
+label = "Back"
+
+[[hints."search/field"]]
+key = "a"
+label = "Type"
+[[hints."search/field"]]
+key = "b"
+label = "Back"
+
+[[hints."search/results"]]
+key = "a"
+label = "Select"
+[[hints."search/results"]]
+key = "b"
+label = "Back"
+[[hints."search/results"]]
+key = "y"
+label = "Search"
+
+[[hints."theme-picker/list"]]
+key = "a"
+label = "Apply"
+[[hints."theme-picker/list"]]
+key = "b"
+label = "Back"
+[[hints."theme-picker/list"]]
+key = "x"
+label = "Settings"
+
+[[hints."theme-picker/rows"]]
+key = "a"
+label = "Change"
+[[hints."theme-picker/rows"]]
+key = "b"
+label = "Back"
+
+[[hints."theme-picker/messages"]]
+key = "b"
+label = "Back"
+
+[[hints."extensions/empty"]]
+key = "b"
+label = "Back"
+[[hints."extensions/empty"]]
+key = "select"
+label = "Rescan"
+
+[[hints."extensions/list"]]
+key = "a"
+label = "On/Off"
+[[hints."extensions/list"]]
+key = "b"
+label = "Back"
+[[hints."extensions/list"]]
+key = "x"
+label = "Settings"
+[[hints."extensions/list"]]
+key = "start"
+label = "Remove"
+[[hints."extensions/list"]]
+key = "select"
+label = "Rescan"
+
+[[hints."extensions/list-settings"]]
+key = "a"
+label = "On/Off"
+[[hints."extensions/list-settings"]]
+key = "b"
+label = "Back"
+[[hints."extensions/list-settings"]]
+key = "x"
+label = "Settings"
+[[hints."extensions/list-settings"]]
+key = "select"
+label = "Rescan"
+
+[[hints."extensions/list-remove"]]
+key = "a"
+label = "On/Off"
+[[hints."extensions/list-remove"]]
+key = "b"
+label = "Back"
+[[hints."extensions/list-remove"]]
+key = "start"
+label = "Remove"
+[[hints."extensions/list-remove"]]
+key = "select"
+label = "Rescan"
+
+[[hints."extensions/list-switch"]]
+key = "a"
+label = "On/Off"
+[[hints."extensions/list-switch"]]
+key = "b"
+label = "Back"
+[[hints."extensions/list-switch"]]
+key = "select"
+label = "Rescan"
+
+[[hints."categories/manage-list"]]
+key = "a"
+label = "Select"
+[[hints."categories/manage-list"]]
+key = "b"
+label = "Back"
+[[hints."categories/manage-list"]]
+key = "x"
+label = "Rename"
+[[hints."categories/manage-list"]]
+key = "start"
+label = "Options"
+
+[[hints."categories/rule-tree"]]
+key = "a"
+label = "Select"
+[[hints."categories/rule-tree"]]
+key = "b"
+label = "Back"
+[[hints."categories/rule-tree"]]
+key = "start"
+label = "Options"
+
+[[hints."achievements/tiles"]]
+key = "b"
+label = "Back"
+
+[[hints.note]]
+key = "b"
+label = "Back"
+
+[[hints.osk-keys]]
+key = "a"
+label = "Select"
+[[hints.osk-keys]]
+key = "b"
+label = "Cancel"
+[[hints.osk-keys]]
+key = "x"
+label = "Backspace"
+[[hints.osk-keys]]
+key = "y"
+label = "Space"
+
+[[hints.osk-suggestions]]
+key = "a"
+label = "Select"
+[[hints.osk-suggestions]]
+key = "b"
+label = "Back"
+
+[[hints.dialog]]
+key = "a"
+label = "Select"
+[[hints.dialog]]
+key = "b"
+label = "Back"
+
+[[hints.guide]]
+key = "a"
+label = "Select"
+[[hints.guide]]
+key = "b"
+label = "Back"
+[[hints.guide]]
+key = "x"
+label = "Search"
+[[hints.guide]]
+key = "y"
+label = "Home"
+
+# the bar is on a hot row of the guide (1.35): left and right step its value, the shoulders change the tab
+[[hints.guide-level]]
+key = "dpad"
+label = "Adjust"
+[[hints.guide-level]]
+key = "lb+rb"
+label = "Tab"
+[[hints.guide-level]]
+key = "b"
+label = "Back"
+
+# a hot row that A switches off and on as well (the volume: mute)
+[[hints.guide-switch]]
+key = "a"
+label = "Mute"
+[[hints.guide-switch]]
+key = "dpad"
+label = "Adjust"
+[[hints.guide-switch]]
+key = "lb+rb"
+label = "Tab"
+[[hints.guide-switch]]
+key = "b"
+label = "Back"
+
+# the row of the guide that opens the volume and the brightness (1.39)
+[[hints.guide-opens]]
+key = "a"
+label = "Select"
+[[hints.guide-opens]]
+key = "lb+rb"
+label = "Tab"
+[[hints.guide-opens]]
+key = "b"
+label = "Back"
+
+# in the small menu of a row of the guide (1.39): the lengths of "Save gameplay", then a value, one that A mutes, and that while it is muted.
+# The overlay takes the same words from lco_core::hot::menu_prompts
+[[hints.guide-menu]]
+key = "a"
+label = "Select"
+[[hints.guide-menu]]
+key = "b"
+label = "Back"
+
+[[hints.guide-menu-level]]
+key = "dpad"
+label = "Adjust"
+[[hints.guide-menu-level]]
+key = "b"
+label = "Back"
+
+[[hints.guide-menu-switch]]
+key = "a"
+label = "Mute"
+[[hints.guide-menu-switch]]
+key = "dpad"
+label = "Adjust"
+[[hints.guide-menu-switch]]
+key = "b"
+label = "Back"
+
+[[hints.guide-menu-unmute]]
+key = "a"
+label = "Unmute"
+[[hints.guide-menu-unmute]]
+key = "dpad"
+label = "Adjust"
+[[hints.guide-menu-unmute]]
+key = "b"
+label = "Back"
+
+[[hints.quick]]
+key = "a"
+label = "Play"
+[[hints.quick]]
+key = "b"
+label = "Back"
+[[hints.quick]]
+key = "x"
+label = "Menu"
+[[hints.quick]]
+key = "lb+rb"
+label = "Tab"
+
+# a list of it without games
+[[hints.quick-none]]
+key = "b"
+label = "Back"
+[[hints.quick-none]]
+key = "lb+rb"
+label = "Tab"
+
+[[hints.menu]]
+key = "a"
+label = "Select"
+[[hints.menu]]
+key = "b"
+label = "Back"
+
+[[hints.picker]]
+key = "a"
+label = "Select"
+[[hints.picker]]
+key = "b"
+label = "Back"
+
+[[hints.picker-multi]]
+key = "a"
+label = "Change"
+[[hints.picker-multi]]
+key = "b"
+label = "Back"
+[[hints.picker-multi]]
+key = "start"
+label = "Done"
+
+# the library's filter: A chooses, X takes it back
+[[hints.filter-oneof]]
+key = "a"
+label = "Select"
+[[hints.filter-oneof]]
+key = "b"
+label = "Back"
+[[hints.filter-oneof]]
+key = "x"
+label = "Reset"
+[[hints.filter-oneof]]
+key = "lb+rb"
+label = "Tab"
+
+[[hints.filter-sections]]
+key = "a"
+label = "Select"
+[[hints.filter-sections]]
+key = "b"
+label = "Back"
+[[hints.filter-sections]]
+key = "x"
+label = "Clear"
+[[hints.filter-sections]]
+key = "lb+rb"
+label = "Tab"
+
+# a row of it that X and Y do nothing with
+[[hints.filter-plain]]
+key = "a"
+label = "Select"
+[[hints.filter-plain]]
+key = "b"
+label = "Back"
+[[hints.filter-plain]]
+key = "lb+rb"
+label = "Tab"
+
+[[hints.filter-values]]
+key = "a"
+label = "Change"
+[[hints.filter-values]]
+key = "b"
+label = "Back"
+[[hints.filter-values]]
+key = "x"
+label = "Clear"
+[[hints.filter-values]]
+key = "y"
+label = "Search"
+
+# values that are few enough to need no search
+[[hints.filter-few]]
+key = "a"
+label = "Change"
+[[hints.filter-few]]
+key = "b"
+label = "Back"
+[[hints.filter-few]]
+key = "x"
+label = "Clear"
+
+[[hints.filter-range]]
+key = "a"
+label = "From / to"
+[[hints.filter-range]]
+key = "b"
+label = "Back"
+[[hints.filter-range]]
+key = "x"
+label = "Clear"
+
+[[hints.presets]]
+key = "a"
+label = "Use"
+[[hints.presets]]
+key = "b"
+label = "Back"
+[[hints.presets]]
+key = "x"
+label = "Rename"
+[[hints.presets]]
+key = "y"
+label = "Delete"
+[[hints.presets]]
+key = "lb+rb"
+label = "Tab"

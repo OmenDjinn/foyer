@@ -1,0 +1,287 @@
+// Widget library, part 6 (theme API 1.2, phase 4), organizing screens: the Properties form.
+// The rules of widgets-core.slint hold: style in as `st`, data in as API structs, intent out as
+// callbacks; no widget reads or writes a contract global.
+
+import { FormRow } from "api.slint";
+import { NavMath } from "nav.slint";
+import { WStyle, WDefaults, Focusable, Toggle } from "widgets-core.slint";
+import { RowControl } from "widgets-organize-marks.slint";
+
+/// The rows of a Properties page (spec 6.2, 7.1): every `FormRow` kind of 1.1 and 1.2. A value
+/// comes from `text` (Rust formats it); a toggle draws a switch; an `unset` row draws an em dash and
+/// no control position; an `inherited` row is dimmed with where it comes from; a dirty row has a
+/// dot (a `pairs` row too, before its label; labelled "Dirty: <row id>"); an error is a red line; an `info` row is one dimmed text over the row's whole width, wrapped
+/// (the row grows to fit it). A `pairs` row lists its pairs (one focus stop each) and ends with
+/// "Add variable". The last row is Save (`save-label`, "Save (2 changes)") when the form has one;
+/// a disabled Save takes the focus only when no row can, and a Save that turns disabled under the
+/// focus (a save went through) passes it to the last enabled row above (spec 6.0).
+/// Keys: Up and Down move (through the pairs of a pairs row too), Up on the first row is `up-edge`
+/// (the page strip), Left and Right step toggles (Left off, Right on), choices of up to 8 entries,
+/// numbers, sliders and ratings and do nothing on any other row (text, path, secret, button, link,
+/// a pair, Save), A edits or steps, X resets the row (`reset(id)`, Reset on a Lutris row, Clear on an Organize row), Y on a
+/// pair opens its menu (`pair-menu(pair id)`), Menu saves (`saved`), LB and RB change the page.
+/// The pointer: a click acts like A; on the focused or hovered row a Reset or Clear control calls
+/// `reset(id)`; a right-click on a pair opens its menu and does nothing else anywhere (never Save).
+export component PropsList inherits Rectangle {
+    in property <[FormRow]> rows;
+    in property <string> save-label;
+    in property <bool> can-save;
+    /// the page is the Organize page: the row control says "Clear" (else "Reset")
+    in property <bool> organize: false;
+    in property <string> add-pair-label: "Add variable";
+    in-out property <int> current: 0;
+    /// the pair focused inside a pairs row (pairs.length = the "Add variable" line)
+    in-out property <int> pc: 0;
+    in property <length> row-h: root.st.font * 3.0;
+    in property <length> label-w: root.st.font * 16;
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: fs.has-focus;
+    property <bool> has-save: root.save-label != "";
+    property <int> n: root.rows.length + (root.has-save ? 1 : 0);
+    /// the last row above Save that can take the focus (`rows.length` when none can)
+    property <int> above-save: NavMath.next-row(root.rows, root.rows.length, -1);
+    /// the row really focused: `current` when it can take the focus, else the first row that can
+    /// (rows arrive late), else the Save row
+    out property <int> cur: root.current == root.rows.length && root.has-save ? root.current : (NavMath.row-focusable(root.rows[root.current]) ? root.current : (root.rows.length > 0 && NavMath.row-focusable(root.rows[NavMath.first-row(root.rows)]) ? NavMath.first-row(root.rows) : (root.has-save ? root.rows.length : 0)));
+    // spec 6.0: a Save row that turns disabled (a save went through) passes the focus to the last
+    // enabled row above it. Save turns disabled with the same rows, or the rows come back after a
+    // read-only "Saving..." form (every row disabled, so the focus had nowhere to go then)
+    function leave-disabled-save() {
+        if (!root.can-save && root.has-save && root.current == root.rows.length && root.above-save < root.rows.length) { root.go(root.above-save, true); }
+    }
+    changed can-save => { root.leave-disabled-save(); }
+    changed rows => { root.leave-disabled-save(); }
+    out property <bool> on-save: root.has-save && root.cur == root.rows.length;
+    property <FormRow> r: root.rows[root.cur];
+    property <bool> on-pairs: !root.on-save && root.r.kind == "pairs";
+    property <int> pcur: Math.max(0, Math.min(root.pc, root.r.pairs.length));
+    /// the focused row's id, and the focused pair's id ("" when not on a pair)
+    out property <string> cur-id: root.on-save ? "save" : root.r.id;
+    out property <string> cur-pair: root.on-pairs && root.pcur < root.r.pairs.length ? root.r.pairs[root.pcur].id : "";
+    callback activate(string);
+    callback set-flag(string, bool);
+    callback step(string, int);
+    callback reset(string);
+    callback add-pair(string);
+    callback edit-pair(string, string);
+    callback pair-menu(string);
+    callback saved();
+    callback page(int);
+    callback up-edge();
+    callback cancelled();
+    callback guide();
+    public function take-focus() { root.current = root.cur; fs.focus(); }
+    /// can the row be reset or cleared: a value the game file (or the Organize store) holds
+    pure function resettable(x: FormRow) -> bool {
+        return x.enabled && !x.inherited && !x.unset && x.kind != "section" && x.kind != "info" && x.kind != "readonly" && x.kind != "button" && x.kind != "link" && x.kind != "pairs";
+    }
+    pure function row-height(x: FormRow) -> length {
+        return x.kind == "section" ? root.st.font * 2.2 : x.kind == "pairs" ? (x.pairs.length + 2) * root.st.font * 2.2 + root.st.font * 0.6 : root.row-h + (x.error != "" ? root.st.font * 1.2 : 0px);
+    }
+    /// A (and a click): edit the row, flip a toggle (an unset one turns on), step a short choice;
+    /// on the Organize page a choice (status, enum) opens the form's picker (6.2)
+    function act() {
+        if (root.on-save) { if (root.can-save) { root.saved(); } return; }
+        if (root.on-pairs) {
+            if (root.pcur >= root.r.pairs.length) { root.add-pair(root.r.id); } else { root.edit-pair(root.r.id, root.r.pairs[root.pcur].id); }
+            return;
+        }
+        if (root.r.kind == "toggle") { root.set-flag(root.r.id, root.r.unset ? true : !root.r.flag); }
+        else if (root.r.kind == "choice" && (root.r.choices.length > 8 || root.organize)) { root.activate(root.r.id); }
+        else if (root.r.kind == "choice" || root.r.kind == "number" || root.r.kind == "slider" || root.r.kind == "rating") { root.step(root.r.id, 1); }
+        else { root.activate(root.r.id); }
+    }
+    /// Left (-1) and Right (+1): step the rows that have steps; nothing anywhere else (6.2)
+    function lr(d: int) {
+        if (root.on-save || root.on-pairs || !root.r.enabled) { return; }
+        if (root.r.kind == "toggle") { root.set-flag(root.r.id, d > 0); }
+        else if ((root.r.kind == "choice" && root.r.choices.length <= 8) || root.r.kind == "number" || root.r.kind == "slider" || root.r.kind == "rating") { root.step(root.r.id, d); }
+    }
+    function move(d: int) {
+        if (root.on-pairs && d > 0 && root.pcur < root.r.pairs.length) { root.pc = root.pcur + 1; return; }
+        if (root.on-pairs && d < 0 && root.pcur > 0) { root.pc = root.pcur - 1; return; }
+        if (root.on-save && d < 0) { root.go(NavMath.next-row(root.rows, root.rows.length, -1), true); return; }
+        if (root.on-save) { return; }
+        let nx = NavMath.next-row(root.rows, root.cur, d);
+        if (nx == root.cur) {
+            // a disabled Save takes no focus (6.0); Down stays on the last row
+            if (d > 0 && root.has-save && root.can-save) { root.go(root.rows.length, false); }
+            else if (d < 0) { root.up-edge(); }
+            return;
+        }
+        root.go(nx, d < 0);
+    }
+    function go(i: int, from-below: bool) {
+        root.current = i;
+        // entering a pairs row from below lands on its last line ("Add variable")
+        root.pc = from-below && i < root.rows.length && root.rows[i].kind == "pairs" ? root.rows[i].pairs.length : 0;
+    }
+    // the top of the focused row and its height, reported by the row (rows differ in height)
+    property <length> focus-y: 0px;
+    property <length> focus-h: root.row-h;
+    property <length> pair-y: root.on-pairs ? root.st.font * 2.2 * (root.pcur + 1) : 0px;
+    clip: true;
+    fs := Focusable {
+        moved(dir) => {
+            if (dir == "up") { root.move(-1); }
+            else if (dir == "down") { root.move(1); }
+            else if (dir == "left") { root.lr(-1); }
+            else if (dir == "right") { root.lr(1); }
+            else if (dir == "page-up") { root.page(-1); }
+            else if (dir == "page-down") { root.page(1); }
+            else if (dir == "home") { root.go(NavMath.first-row(root.rows), false); }
+            else if (dir == "end") { root.go(root.has-save && (root.can-save || root.above-save == root.rows.length) ? root.rows.length : root.above-save, root.has-save); }
+        }
+        activated => { root.act(); }
+        option => { if (!root.on-save && root.resettable(root.r)) { root.reset(root.r.id); } }
+        search => { if (root.cur-pair != "") { root.pair-menu(root.cur-pair); } }
+        menu => { root.saved(); }
+        cancelled => { root.cancelled(); }
+        guide => { root.guide(); }
+    }
+    body := Rectangle {
+        y: -Math.max(0px, Math.min(root.focus-y + root.pair-y + root.st.font * 2.2 / 2 - root.height / 2, lay.preferred-height - root.height));
+        height: lay.preferred-height;
+        animate y { duration: root.st.motion * 120ms; }
+        lay := VerticalLayout {
+            alignment: start;
+            for x[i] in root.rows : Rectangle {
+                property <bool> foc: fs.has-focus && root.cur == i;
+                property <bool> me: root.cur == i;
+                // an info row takes the height its wrapped text needs (a long cause or note is
+                // never cut at the label column)
+                height: x.kind == "info" ? Math.max(root.row-h, info-t.preferred-height + root.st.font * 1.2) : root.row-height(x);
+                // the row tells the list where it is, so the list can scroll it into view
+                init => { if (self.me) { root.focus-y = self.y; root.focus-h = self.height; } }
+                changed me => { if (self.me) { root.focus-y = self.y; root.focus-h = self.height; } }
+                changed y => { if (self.me) { root.focus-y = self.y; } }
+                accessible-role: list-item;
+                accessible-label: "Row: " + x.id;
+                if x.kind == "section" : Text {
+                    x: root.st.font * 0.4; y: parent.height - self.height - root.st.font * 0.3;
+                    text: x.label.to-uppercase(); color: root.st.accent-2;
+                    font-size: Math.max(root.st.min-text, root.st.font * 0.85); font-weight: 800; letter-spacing: 1px;
+                }
+                info-t := Text {
+                    visible: x.kind == "info";
+                    x: root.st.font; y: root.st.font * 0.45; width: parent.width - root.st.font * 2;
+                    text: x.kind != "info" ? "" : x.text != "" ? x.label + ": " + x.text : x.label;
+                    color: root.st.text-dim; font-size: root.st.font; font-weight: 600; wrap: word-wrap;
+                    opacity: x.enabled ? 1.0 : 0.5;
+                }
+                if x.kind != "section" && x.kind != "pairs" && x.kind != "info" : cell := Rectangle {
+                    y: 0px; height: root.row-h - root.st.font * 0.3;
+                    border-radius: root.st.radius-button;
+                    background: parent.foc ? root.st.surface-raised : (row-ta.has-hover ? root.st.surface : transparent);
+                    border-width: parent.foc ? 2px : 0px; border-color: x.error != "" ? root.st.danger : root.st.accent;
+                    opacity: x.enabled ? 1.0 : 0.5;
+                    row-ta := TouchArea { clicked => { if (NavMath.row-focusable(x)) { root.go(i, false); fs.focus(); root.act(); } } }
+                    if x.dirty : Rectangle {
+                        accessible-role: text; accessible-label: "Dirty: " + x.id;
+                        x: root.st.font * 0.35; y: (parent.height - self.height) / 2; width: root.st.font * 0.4; height: self.width; border-radius: self.width / 2; background: root.st.accent;
+                    }
+                    Text {
+                        x: root.st.font; width: root.label-w; height: parent.height;
+                        text: x.label; color: x.kind == "info" || x.kind == "readonly" ? root.st.text-dim : root.st.text;
+                        font-size: root.st.font; font-weight: 600; vertical-alignment: center; overflow: elide;
+                    }
+                    property <bool> ctl: (parent.foc || row-ta.has-hover) && root.resettable(x);
+                    // the value: an em dash when unknown, the switch for a toggle, else Rust's text
+                    if x.unset : Text {
+                        x: root.st.font * 2 + root.label-w; width: parent.width - self.x - root.st.font - (cell.ctl ? root.st.font * 6 : 0px); height: parent.height;
+                        text: "\u{2014}"; color: root.st.text-dim; font-size: root.st.font * 1.1; vertical-alignment: center;
+                    }
+                    if !x.unset && x.kind == "toggle" : Toggle {
+                        x: root.st.font * 2 + root.label-w; y: (parent.height - self.height) / 2;
+                        on: x.flag; st: root.st; enabled: x.enabled;
+                        opacity: x.inherited ? 0.6 : 1.0;
+                    }
+                    if !x.unset && x.kind != "toggle" : Text {
+                        x: root.st.font * 2 + root.label-w; width: parent.width - self.x - root.st.font - (cell.ctl ? root.st.font * 6 : 0px); height: parent.height;
+                        text: x.kind == "secret" ? (x.secret-set ? "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}" : "not set") : (x.text != "" ? x.text : x.default-text);
+                        color: x.inherited ? root.st.text-dim : root.st.accent-2;
+                        font-size: root.st.font; font-weight: 700; vertical-alignment: center; overflow: elide;
+                    }
+                    if x.inherited && x.inherited-from != "" && !cell.ctl : Text {
+                        x: parent.width - self.width - root.st.font; width: root.st.font * 7; height: parent.height;
+                        text: "from " + x.inherited-from; color: root.st.text-dim;
+                        font-size: Math.max(root.st.min-text, root.st.font * 0.8); vertical-alignment: center; horizontal-alignment: right;
+                    }
+                    if cell.ctl : RowControl {
+                        x: parent.width - self.width - root.st.font * 0.6; y: (parent.height - self.height) / 2;
+                        label: root.organize ? "Clear" : "Reset";
+                        a11y: (root.organize ? "Clear: " : "Reset: ") + x.id;
+                        st: root.st;
+                        clicked => { root.reset(x.id); }
+                    }
+                }
+                if x.kind != "section" && x.kind != "pairs" && x.error != "" : Text {
+                    x: root.st.font * 2 + root.label-w; y: root.row-h - root.st.font * 0.2; height: root.st.font * 1.2;
+                    text: x.error; color: root.st.danger; font-size: Math.max(root.st.min-text, root.st.font * 0.85); overflow: elide;
+                }
+                // a pairs row: its label, one line per pair, then "Add variable"
+                if x.kind == "pairs" : Rectangle {
+                    // a changed pair makes the row dirty (Pair has no dirty flag of its own): the dot
+                    // sits before the row's label, where the other rows have theirs
+                    if x.dirty : Rectangle {
+                        accessible-role: text; accessible-label: "Dirty: " + x.id;
+                        x: root.st.font * 0.35; y: root.st.font * 1.1 - self.height / 2; width: root.st.font * 0.4; height: self.width; border-radius: self.width / 2; background: root.st.accent;
+                    }
+                    Text { x: root.st.font; y: 0px; height: root.st.font * 2.2; text: x.label; color: root.st.text; font-size: root.st.font; font-weight: 700; vertical-alignment: center; }
+                    for p[k] in x.pairs : Rectangle {
+                        property <bool> pf: fs.has-focus && root.cur == i && root.pcur == k;
+                        y: (k + 1) * root.st.font * 2.2; height: root.st.font * 2.1;
+                        x: root.st.font; width: parent.width - root.st.font * 2;
+                        accessible-role: list-item;
+                        accessible-label: "Row: " + p.id;
+                        border-radius: root.st.radius-button;
+                        background: self.pf ? root.st.surface-raised : (pta.has-hover ? root.st.surface : transparent);
+                        border-width: self.pf ? 2px : 0px; border-color: p.error != "" ? root.st.danger : root.st.accent;
+                        opacity: p.inherited ? 0.6 : 1.0;
+                        pta := TouchArea {
+                            clicked => { root.current = i; root.pc = k; fs.focus(); root.edit-pair(x.id, p.id); }
+                            pointer-event(e) => {
+                                if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { root.current = i; root.pc = k; fs.focus(); root.pair-menu(p.id); }
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: root.st.font * 0.6; padding-right: root.st.font * 0.6; spacing: root.st.font * 0.6;
+                            Text { text: p.key; color: root.st.text; font-size: root.st.font; font-weight: 700; vertical-alignment: center; width: root.label-w - root.st.font; overflow: elide; }
+                            Text { text: p.secret ? (p.secret-set ? "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}" : "not set") : p.value; color: root.st.accent-2; font-size: root.st.font; vertical-alignment: center; overflow: elide; }
+                            if p.inherited : Text { text: p.source != "" ? "from " + p.source : "inherited"; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.8); vertical-alignment: center; horizontal-alignment: right; }
+                            if p.error != "" : Text { text: p.error; color: root.st.danger; font-size: Math.max(root.st.min-text, root.st.font * 0.8); vertical-alignment: center; }
+                        }
+                    }
+                    Rectangle {
+                        property <bool> af: fs.has-focus && root.cur == i && root.pcur == x.pairs.length;
+                        y: (x.pairs.length + 1) * root.st.font * 2.2; height: root.st.font * 2.1;
+                        x: root.st.font; width: parent.width - root.st.font * 2;
+                        accessible-role: button;
+                        accessible-label: "Row: " + x.id + "/add";
+                        border-radius: root.st.radius-button;
+                        background: self.af ? root.st.surface-raised : transparent;
+                        border-width: self.af ? 2px : 0px; border-color: root.st.accent;
+                        Text { x: root.st.font * 0.6; text: "+  " + root.add-pair-label; color: root.st.accent-2; font-size: root.st.font; font-weight: 700; vertical-alignment: center; }
+                        TouchArea { clicked => { root.current = i; root.pc = x.pairs.length; fs.focus(); root.add-pair(x.id); } }
+                    }
+                }
+            }
+            if root.has-save : Rectangle {
+                height: root.row-h;
+                property <bool> me: root.on-save;
+                init => { if (self.me) { root.focus-y = self.y; root.focus-h = self.height; } }
+                changed me => { if (self.me) { root.focus-y = self.y; root.focus-h = self.height; } }
+                accessible-role: button;
+                accessible-label: "Row: save";
+                Rectangle {
+                    y: root.st.font * 0.3; height: parent.height - root.st.font * 0.6;
+                    border-radius: root.st.radius-button;
+                    background: fs.has-focus && root.on-save && root.can-save ? root.st.accent : root.st.surface-pill;
+                    opacity: root.can-save ? 1.0 : 0.5;
+                    Text { text: root.save-label; color: fs.has-focus && root.on-save && root.can-save ? root.st.text-on-accent : root.st.text; font-size: root.st.font * 1.05; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { clicked => { if (root.can-save) { root.go(root.rows.length, false); fs.focus(); root.saved(); } } }
+                }
+            }
+        }
+    }
+}

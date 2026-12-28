@@ -1,0 +1,38 @@
+// The white sign on a panel with its shadow and its mirrored copy. An element of its own beside the face, because it
+// pops: .81 of its size on every panel that is not in front, 1 there, 1.18 at the top of the pop.
+import { ChannelItem, Motion, Lco } from "@lco/api.slint";
+import { Timeline, Table } from "@lco/motion.slint";
+import { Icons } from "icons.slint";
+import { Test } from "look.slint";
+
+export component Pictogram inherits Rectangle {
+    in property <ChannelItem> item;
+    /// its panel stands in front (and has arrived)
+    in property <bool> front: false;
+    /// goes up when the sign in front shall pop
+    in property <int> pops: 0;
+    /// an upright box has a smaller one
+    in property <float> size: 1;
+    out property <float> pop: Motion.reduced ? 1 : clock.running ? Table.at(root.front ? root.up : root.down, clock.t / 1000ms * 60) : root.front ? 1 : 0.81;
+    property <[float]> up: [0.8165, 0.895, 0.970, 1.037, 1.096, 1.142, 1.170, 1.180, 1.146, 1.109, 1.073, 1.044, 1.020, 1.005, 1];
+    property <[float]> down: [1, 0.93, 0.8826, 0.85, 0.8163, 0.81];
+    changed front => { clock.play(); if (!root.front) { Test.lost = 1; } }
+    changed pops => { if (root.front) { clock.play(); } }
+    changed pop => { if (root.front) { Test.icon = root.pop; } else { Test.lost = root.pop; } }
+    clock := Timeline { length: root.front ? 234ms : 84ms; scale: Motion.scale; }
+    // the picture is as large as it ever gets and only made smaller: an SVG that a transform enlarges is drawn again at twice its size
+    property <float> most: 1.18;
+    // the host says which sign the panel has (a game: where it comes from; Lutris's own ones what runs them)
+    property <string> name: Icons.art(root.item.sign);
+    width: 240 * Lco.px * root.size;
+    height: self.width;
+    visible: root.name != "";
+    opacity: root.item.enabled ? 1 : 0.5;
+    Rectangle {
+        width: root.width * root.most;
+        height: self.width;
+        transform-scale: root.pop / root.most;
+        Image { x: 0px; y: 0px; width: 100%; height: parent.width * 1.25; image-fit: fill; source: Icons.under(root.name); }
+        Image { x: 0px; y: 0px; width: 100%; height: parent.width; image-fit: fill; source: Icons.face(root.name); }
+    }
+}

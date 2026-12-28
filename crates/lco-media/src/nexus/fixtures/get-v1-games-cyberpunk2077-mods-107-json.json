@@ -1,0 +1,14 @@
+{
+ "name": "Cyber Engine Tweaks",
+ "summary": "Scripting framework",
+ "version": "1.39.2",
+ "mod_id": 107,
+ "game_id": 3333,
+ "domain_name": "cyberpunk2077",
+ "endorsement_count": 101000,
+ "endorsement": {
+  "endorse_status": "Undecided",
+  "timestamp": null,
+  "version": null
+ }
+}

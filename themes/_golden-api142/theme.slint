@@ -1,0 +1,56 @@
+// Golden theme for the members theme API 1.42 added (the global `Gallery`: the Captures page of the console).
+// Like _golden-api141 it is not a design: the part below the marker is generated and reads every member added after 1.41.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Hint as T_Hint, ActionItem as T_ActionItem, CaptureItem as T_CaptureItem, Gallery as G_Gallery } from "@lco/api.slint";
+component GoldenMembers142 inherits Rectangle {
+    property <[T_CaptureItem]> p0: G_Gallery.items;
+    property <int> p1: G_Gallery.count;
+    property <string> p2: G_Gallery.count-text;
+    property <string> p3: G_Gallery.empty-text;
+    property <int> p4: G_Gallery.columns;
+    property <int> p5: G_Gallery.rows;
+    property <int> p6: G_Gallery.cursor;
+    property <int> p7: G_Gallery.page;
+    property <int> p8: G_Gallery.pages;
+    property <string> p9: G_Gallery.page-text;
+    property <[string]> p10: G_Gallery.kinds;
+    property <int> p11: G_Gallery.kind;
+    property <string> p12: G_Gallery.game-text;
+    property <string> p13: G_Gallery.preview-id;
+    property <string> p14: G_Gallery.preview-state;
+    property <image> p15: G_Gallery.preview-image;
+    property <bool> p16: G_Gallery.preview-has-image;
+    property <float> p17: G_Gallery.preview-progress;
+    property <string> p18: G_Gallery.preview-time-text;
+    property <string> p19: G_Gallery.preview-note;
+    property <[T_Hint]> p20: G_Gallery.preview-hints;
+    property <bool> p21: G_Gallery.menu-open;
+    property <string> p22: G_Gallery.menu-title;
+    property <[T_ActionItem]> p23: G_Gallery.menu;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Gallery.move-by(0, 0);
+        G_Gallery.turn(0);
+        G_Gallery.select(0);
+        G_Gallery.set-kind(0);
+        G_Gallery.next-game();
+        G_Gallery.nudge(0);
+        G_Gallery.act("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api142";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers142 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

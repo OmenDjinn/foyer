@@ -1,0 +1,139 @@
+// Widget library: the style. This is the one file of the widget library that reads the contract, and Style.st (the default of
+// every widget's `st`) is the one thing in it that does. WStyle and WDefaults live here since 1.9; widgets-core.slint hands them on.
+// The widgets' own default is still `WDefaults.dracula`; `Style.st` is the style of a theme that wants its tokens (pass it as `st`).
+import { Tokens, Lco, Motion } from "api.slint";
+import { Curves } from "motion.slint";
+
+export struct WStyle {
+    // colours
+    text: color,
+    text-dim: color,
+    text-on-accent: color,
+    surface: color,
+    surface-raised: color,
+    surface-pill: color,
+    accent: color,
+    accent-2: color,
+    ring-from: color,
+    ring-to: color,
+    danger: color,
+    success: color,
+    warning: color,
+    scrim: color,
+    // shape and type (the theme multiplies design pixels by Lco.scale before passing them in)
+    radius: length,
+    radius-panel: length,
+    radius-button: length,
+    /// body text size. A theme builds it as `Math.max(min-text, ...)`: ratios of 1 or more of `font` are not
+    /// clamped again, so a `font` below `min-text` would draw text below the floor.
+    font: length,
+    /// base unit: one design pixel times the scale; paddings and gaps are multiples of it
+    u: length,
+    /// smallest text size any widget draws (a theme passes screen height / 50 = `Lco.min-text`);
+    /// every derived size is clamped to it. 0 = no floor.
+    min-text: length,
+    /// 0 = reduced motion
+    motion: float,
+    /// 1.9: true = every value below counts as it is, 0 and transparent too (Style.st says so: that is what a look's [tokens] ask for).
+    /// false, which is also what a style of 1.0 to 1.4 has: a value that was left out (0, transparent, "") is worked out
+    /// from the older fields (global St)
+    full: bool,
+    face-a: color,
+    face-b: color,
+    face-x: color,
+    face-y: color,
+    face-ink: color,
+    plate: color,
+    plate-ink: color,
+    runner-face: color,
+    runner-ink: color,
+    star: color,
+    title-strip: color,
+    title-text: color,
+    shadow: color,
+    shadow-blur: length,
+    shadow-y: length,
+    weight: int,
+    weight-strong: int,
+    weight-title: int,
+    /// how much a focused tile grows: 1 = not at all
+    lift: float,
+    /// the corners of chips, tabs, keys and switches; negative = half their height (capsules)
+    radius-pill: length,
+    /// times in ms and a curve name for Curves.by-name()
+    focus-ms: int,
+    move-ms: int,
+    panel-ms: int,
+    curve: string,
+}
+
+export global WDefaults {
+    /// a dark purple/pink palette; the base theme's look
+    out property <WStyle> dracula: {
+        text: #f8f8f2, text-dim: #8d95b5, text-on-accent: #15161b,
+        surface: #1b1d25, surface-raised: #343646, surface-pill: #444759,
+        accent: #ff79c6, accent-2: #bd93f9, ring-from: #bd93f9, ring-to: #ff79c6,
+        danger: #ff5555, success: #50fa7b, warning: #f1fa8c, scrim: #15161bd9,
+        radius: 20px, radius-panel: 10px, radius-button: 12px, font: 16px, u: 1px, min-text: 12px, motion: 1.0,
+    };
+    /// high contrast, for tests of restyling
+    out property <WStyle> light: {
+        text: #1a1a1a, text-dim: #555a66, text-on-accent: #ffffff,
+        surface: #f2f2f4, surface-raised: #ffffff, surface-pill: #dcdde3,
+        accent: #1a6fe0, accent-2: #6a3fd0, ring-from: #1a6fe0, ring-to: #6a3fd0,
+        danger: #c62828, success: #1b8a3a, warning: #b7791f, scrim: #f2f2f4e6,
+        radius: 8px, radius-panel: 6px, radius-button: 6px, font: 16px, u: 1px, min-text: 12px, motion: 1.0,
+    };
+}
+
+/// 1.9: the style a widget has when the theme passes none: the theme's own tokens, or plain greys. Never a palette.
+export global Style {
+    out property <WStyle> st: {
+        text: Tokens.text, text-dim: Tokens.text-dim, text-on-accent: Tokens.text-on-accent,
+        surface: Tokens.surface, surface-raised: Tokens.surface-raised, surface-pill: Tokens.surface-pill,
+        accent: Tokens.accent, accent-2: Tokens.accent-2, ring-from: Tokens.ring-from, ring-to: Tokens.ring-to,
+        danger: Tokens.danger, success: Tokens.success, warning: Tokens.warning, scrim: Tokens.scrim,
+        radius: Tokens.radius, radius-panel: Tokens.radius-panel, radius-button: Tokens.radius-button,
+        font: Math.max(Lco.min-text(), Tokens.font-size), u: Lco.px, min-text: Lco.min-text(), motion: Motion.scale,
+        full: true,
+        face-a: Tokens.face-a, face-b: Tokens.face-b, face-x: Tokens.face-x, face-y: Tokens.face-y, face-ink: Tokens.face-ink,
+        plate: Tokens.plate, plate-ink: Tokens.plate-ink, runner-face: Tokens.runner-face, runner-ink: Tokens.runner-ink,
+        star: Tokens.star, title-strip: Tokens.title-strip, title-text: Tokens.title-text,
+        shadow: Tokens.shadow, shadow-blur: Tokens.shadow-blur, shadow-y: Tokens.shadow-y,
+        weight: Tokens.weight, weight-strong: Tokens.weight-strong, weight-title: Tokens.weight-title, lift: Tokens.lift,
+        radius-pill: Tokens.radius-pill, focus-ms: Motion.focus-ms, move-ms: Motion.move-ms, panel-ms: Motion.panel-ms, curve: Motion.focus-curve,
+    };
+}
+
+/// 1.9: what a widget draws with. A list calls `filled` once and hands the result to its tiles; a tile reads plain fields
+/// (a call in every tile costs a tenth of a millisecond for each list row it draws).
+export global St {
+    /// every value usable: the style itself when `full`, else the same style with neutral values for what was left out
+    public pure function filled(s: WStyle) -> WStyle {
+        if (s.full) { return s; }
+        let plate = s.plate.alpha > 0 ? s.plate : s.text.darker(0.12);
+        let ink = s.plate-ink.alpha > 0 ? s.plate-ink : s.surface-raised;
+        return {
+            text: s.text, text-dim: s.text-dim, text-on-accent: s.text-on-accent, surface: s.surface, surface-raised: s.surface-raised, surface-pill: s.surface-pill,
+            accent: s.accent, accent-2: s.accent-2, ring-from: s.ring-from, ring-to: s.ring-to, danger: s.danger, success: s.success, warning: s.warning, scrim: s.scrim,
+            radius: s.radius, radius-panel: s.radius-panel, radius-button: s.radius-button, font: s.font, u: s.u, min-text: s.min-text, motion: s.motion,
+            full: true,
+            face-a: s.face-a.alpha > 0 ? s.face-a : plate, face-b: s.face-b.alpha > 0 ? s.face-b : plate,
+            face-x: s.face-x.alpha > 0 ? s.face-x : plate, face-y: s.face-y.alpha > 0 ? s.face-y : plate,
+            face-ink: s.face-ink.alpha > 0 ? s.face-ink : ink, plate: plate, plate-ink: ink,
+            runner-face: s.runner-face.alpha > 0 ? s.runner-face : s.surface-pill, runner-ink: s.runner-ink.alpha > 0 ? s.runner-ink : s.text,
+            star: s.star.alpha > 0 ? s.star : s.accent,
+            title-strip: s.title-strip.alpha > 0 ? s.title-strip : s.surface.with-alpha(0.8), title-text: s.title-text.alpha > 0 ? s.title-text : s.text,
+            shadow: s.shadow.alpha > 0 ? s.shadow : #00000066, shadow-blur: s.shadow-blur > 0 ? s.shadow-blur : 12 * s.u, shadow-y: s.shadow-y > 0 ? s.shadow-y : 4 * s.u,
+            weight: s.weight > 0 ? s.weight : 400, weight-strong: s.weight-strong > 0 ? s.weight-strong : 600, weight-title: s.weight-title > 0 ? s.weight-title : 700,
+            lift: s.lift > 0 ? s.lift : 1.045, radius-pill: s.radius-pill > 0 ? s.radius-pill : -1px,
+            // 0 and "" = the widget's own time and curve, as in 1.4
+            focus-ms: s.focus-ms, move-ms: s.move-ms, panel-ms: s.panel-ms, curve: s.curve,
+        };
+    }
+    /// the corner of a chip, tab, key or switch of height h (of a filled style)
+    public pure function pill(s: WStyle, h: length) -> length { return s.radius-pill >= 0px ? Math.min(s.radius-pill, h / 2) : h / 2; }
+    /// a widget's own time, or the look's (pass st.focus-ms, st.move-ms or st.panel-ms); `s.curve` is "" only in a style that a theme of 1.0 to 1.4 made
+    public pure function ms(s: WStyle, look: int, own: int) -> duration { return s.motion * (s.curve != "" ? look : own) * 1ms; }
+    public pure function curve(s: WStyle) -> easing { return s.curve != "" ? Curves.by-name(s.curve) : cubic-bezier(0.22, 1, 0.36, 1); }
+}

@@ -1,0 +1,530 @@
+// Widget library, part 3: rows, grids and lists with the console navigation built in.
+
+import { Game, ActionItem, Choice } from "api.slint";
+import { NavMath } from "nav.slint";
+import { Glyph } from "glyphs.slint";
+import { WStyle, WDefaults, Focusable } from "widgets-core.slint";
+import { Tile } from "widgets-media.slint";
+
+/// One row of a list: a title, optional subtitle and trailing text, a check mark, a chevron for
+/// submenus and a button glyph. Drawn only; the list around it owns focus.
+export component ListRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> trailing;
+    in property <string> glyph;
+    in property <string> glyph-set: "xbox";
+    in property <string> device: "pad";
+    in property <bool> focused: false;
+    in property <bool> checked: false;
+    in property <bool> chevron: false;
+    in property <bool> disabled: false;
+    in property <bool> danger: false;
+    /// capsule rows (a pad is in use: big, round, easy to read from the sofa)
+    in property <bool> pill: false;
+    /// draw the title in capitals
+    in property <bool> uppercase: false;
+    /// 1.2: some but not all of the games have this value (Choice.mixed): a dash instead of a check
+    in property <bool> mixed: false;
+    /// 1.2: a thin line above the row (the first Undo row of a menu, spec 6.0 rule 5)
+    in property <bool> divider: false;
+    /// 1.2: the name tests and screen readers find the row by ("Menu: Play", "Row: <id>"); the
+    /// title when empty
+    in property <string> a11y;
+    in property <WStyle> st: WDefaults.dracula;
+    accessible-role: list-item;
+    accessible-label: root.a11y != "" ? root.a11y : root.title;
+    height: root.st.font * (root.subtitle != "" ? 3.6 : 2.7);
+    border-radius: root.pill ? self.height / 2 : root.st.radius-button;
+    background: root.focused ? root.st.surface-raised : transparent;
+    border-width: root.focused ? 2px : 0px;
+    border-color: root.danger ? root.st.danger : root.st.accent;
+    opacity: root.disabled ? 0.45 : 1.0;
+    animate background { duration: root.st.motion * 90ms; }
+    HorizontalLayout {
+        padding-left: root.st.font; padding-right: root.st.font; spacing: root.st.font * 0.8;
+        // check column (a dash for a mixed row)
+        if root.mixed && !root.checked : Text { text: "\u{2013}"; color: root.st.warning; font-size: root.st.font * 1.1; font-weight: 800; vertical-alignment: center; width: root.st.font * 1.1; }
+        if root.checked : Text { text: "\u{2713}"; color: root.st.success; font-size: root.st.font * 1.1; font-weight: 800; vertical-alignment: center; width: root.st.font * 1.1; }
+        VerticalLayout {
+            alignment: center;
+            Text { text: root.uppercase ? root.title.to-uppercase() : root.title; color: root.danger ? root.st.danger : root.st.text; font-size: root.st.font * 1.05; font-weight: 600; overflow: elide; }
+            if root.subtitle != "" : Text { text: root.subtitle; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.8); overflow: elide; }
+        }
+        if root.trailing != "" : Text { text: root.trailing; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.9); vertical-alignment: center; horizontal-alignment: right; }
+        if root.glyph != "" : Glyph { glyph: root.glyph; set: root.glyph-set; device: root.device; st: root.st; size: root.st.font * 1.5; y: (parent.height - self.height) / 2; }
+        if root.chevron : Text { text: ">"; color: root.st.text-dim; font-size: root.st.font * 1.1; font-weight: 700; vertical-alignment: center; }
+    }
+    if root.divider : Rectangle { x: root.st.font * 0.5; y: 0px; width: parent.width - root.st.font; height: 1px; background: root.st.text-dim.with-alpha(0.5); }
+}
+
+/// A row of game tiles with pinned or centred scrolling and the console keys. It builds a slot
+/// window (guide "Long lists"): tiles for the games that can be in view plus two on each side,
+/// whatever the length of the list.
+export component HRow inherits Rectangle {
+    in property <[Game]> games;
+    in-out property <int> current: 0;
+    in property <length> tile-w: 200px;
+    in property <length> tile-h: 300px;
+    in property <length> gap: 20px;
+    /// where the focused tile rests (0 = first slot); -1 centres it
+    in property <int> pinned-slot: 0;
+    in property <bool> wrap: false;
+    /// "always" | "focus" | "never": when to draw the game title on a tile
+    in property <string> title-mode: "focus";
+    in property <length> pad-x: 0px;
+    /// room above and below the tiles for the lift and the shadow
+    in property <length> pad-y: 14px;
+    /// draw the focus ring (false while another zone has the focus)
+    in property <bool> highlight: true;
+    /// whether the focused tile draws its ring (`highlight`); tests read it
+    out property <bool> ring-on: root.highlight;
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: fs.has-focus;
+    callback activated(int);
+    callback moved(int);
+    callback menu(int);
+    callback option(int);
+    callback search();
+    callback view();
+    callback cancelled();
+    /// Up or Down pressed: the parent zone decides ("up" | "down")
+    callback edge(string);
+    callback guide();
+    callback typed(string);
+    /// the tile really focused: `current` kept inside the list (a shorter list never leaves the
+    /// focus past its end)
+    out property <int> cur: NavMath.clamp-index(root.current, root.games.length);
+    /// true while the last move was more than three tiles, so the strip jumps instead of gliding
+    /// over the tiles between
+    out property <bool> snapping: false;
+    public function take-focus() { root.current = root.cur; fs.focus(); }
+    property <length> view-w: root.width - 2 * root.pad-x;
+    property <length> target: root.pinned-slot >= 0 ? NavMath.pinned-scroll(root.cur, root.pinned-slot, root.tile-w, root.gap, root.games.length, root.view-w) : NavMath.centered-scroll(root.cur, root.tile-w, root.gap, root.games.length, root.view-w);
+    /// PageUp and PageDown step by the tiles that fit in the view, less one
+    property <int> page: NavMath.visible-count(root.view-w, root.tile-w, root.gap) - 1;
+    // perf, the slot window (guide "Long lists"): `wfirst` follows the strip where it is now (its
+    // animated x), so the window moves with the glide (each slot copies its game on change, see
+    // `i-now`)
+    property <length> pitch: root.tile-w + root.gap;
+    property <int> slots: NavMath.window-rows(root.width, root.pitch, 2);
+    property <int> wfirst: NavMath.window-first(-strip.x, root.pitch, 2, root.games.length, root.slots);
+    height: root.tile-h + 2 * root.pad-y;
+    clip: true;
+    fs := Focusable {
+        moved(dir) => {
+            if (dir == "left") { root.step(-1); }
+            else if (dir == "right") { root.step(1); }
+            else if (dir == "page-up") { root.goto(NavMath.page-step(root.cur, root.page, false, root.games.length)); }
+            else if (dir == "page-down") { root.goto(NavMath.page-step(root.cur, root.page, true, root.games.length)); }
+            else if (dir == "home") { root.goto(0); }
+            else if (dir == "end") { root.goto(root.games.length - 1); }
+            else if (!fs.repeating) { root.edge(dir); }
+        }
+        activated => { if (root.games.length > 0) { root.activated(root.cur); } }
+        cancelled => { root.cancelled(); }
+        menu => { if (root.games.length > 0) { root.menu(root.cur); } }
+        option => { root.option(root.cur); }
+        search => { root.search(); }
+        view => { root.view(); }
+        guide => { root.guide(); }
+        typed(t) => { root.typed(t); }
+    }
+    function step(d: int) { root.goto(NavMath.clamp-step(root.cur, d, root.games.length, root.wrap)); }
+    function goto(i: int) {
+        if (i != root.cur && i >= 0 && i < root.games.length) {
+            // a jump of more than three tiles: no glide
+            root.snapping = i - root.cur > 3 || root.cur - i > 3;
+            root.current = i; root.moved(i);
+        }
+    }
+    strip := Rectangle {
+        x: root.pad-x - root.target;
+        y: root.pad-y;
+        width: 1px; height: root.tile-h;
+        animate x { duration: root.snapping ? 0ms : root.st.motion * 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        for k in root.slots : slot := Rectangle {
+            /// the game this slot shows (past the last game the slot draws nothing): `i-now`, copied
+            /// when it changes. `i-now` is evaluated again on every frame of a glide (the window follows
+            /// the animated strip); only a slot whose game changes reads it again and redraws its tile
+            property <int> i-now: NavMath.window-row(k, root.wfirst, root.slots);
+            property <int> i: 0;
+            init => { slot.i = slot.i-now; }
+            changed i-now => { slot.i = slot.i-now; }
+            property <bool> real: slot.i < root.games.length;
+            property <Game> g: root.games[slot.i];
+            // drawn in game order, as the tiles were (a focused tile grows over its neighbours)
+            z: slot.i;
+            x: slot.i * (root.tile-w + root.gap);
+            width: root.tile-w; height: root.tile-h;
+            if slot.real : Tile {
+                game: slot.g;
+                focused: root.highlight && slot.i == root.cur;
+                st: root.st;
+                title: root.title-mode;
+                x: 0px;
+                width: parent.width; height: parent.height;
+            }
+        }
+    }
+}
+
+/// A vertically scrolling grid of game tiles. The focused row stays centred. A slot window like HRow.
+export component VGrid inherits Rectangle {
+    in property <[Game]> games;
+    in-out property <int> current: 0;
+    in property <int> columns: 6;
+    /// tile height divided by tile width (1.5 for box art)
+    in property <float> tile-aspect: 1.5;
+    in property <length> gap: 22px;
+    in property <length> pad-x: 18px;
+    in property <length> pad-y: 18px;
+    in property <string> title-mode: "focus";
+    in property <bool> highlight: true;
+    /// whether the focused tile draws its ring (`highlight`); tests read it
+    out property <bool> ring-on: root.highlight;
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: fs.has-focus;
+    out property <length> tile-w: (root.width - 2 * root.pad-x - (root.columns - 1) * root.gap) / Math.max(1, root.columns);
+    out property <length> tile-h: root.tile-w * root.tile-aspect;
+    callback activated(int);
+    callback moved(int);
+    callback menu(int);
+    callback option(int);
+    callback search();
+    callback view();
+    callback cancelled();
+    /// Up from the first row or Down from the last: the parent zone decides ("up" | "down")
+    callback edge(string);
+    callback page(string);
+    callback guide();
+    callback typed(string);
+    /// 1.2: the pointer is over tile i (it is focused already): the screen selects it
+    /// (Library.select-key), so the focus, the runner mark and the menu target follow the mouse
+    callback hovered(int);
+    /// whether a tile draws its own badges (a look with its own badge slot turns it off)
+    in property <bool> tile-badges: true;
+    /// the tile really focused: `current` kept inside the list
+    out property <int> cur: NavMath.clamp-index(root.current, root.games.length);
+    /// 1.2: where the focused tile is drawn, inside the grid, for a mark a look puts on it
+    out property <length> cur-x: root.pad-x + NavMath.col-of(root.cur, root.columns) * (root.tile-w + root.gap);
+    out property <length> cur-y: root.pad-y - root.target + NavMath.row-of(root.cur, root.columns) * (root.tile-h + root.gap);
+    /// true while the last move was more than one row, so the grid jumps instead of gliding
+    out property <bool> snapping: false;
+    /// where the strip of rows is now (it glides one row and jumps more): read by the tests
+    out property <length> strip-y: strip.y;
+    property <int> cur-row: NavMath.row-of(root.cur, root.columns);
+    /// the focused row a key, the pointer or the `changed` handler below last saw
+    property <int> last-row: 0;
+    /// perf: the strip lands at once on its new place (base's `GameGrid` has the same rule; guide
+    /// "Long lists", Jumps). A focus the app sets (the game it remembers when the page opens, the
+    /// first game of another tab) is judged here as the handler will judge it, because the slots'
+    /// copies (`r-now`) can read the strip before the handler has run, and a glide keeps the
+    /// duration it started with: without it the grid ran over every row between.
+    property <bool> lands: root.cur-row == root.last-row ? root.snapping
+        : (root.cur-row - root.last-row > 1 || root.last-row - root.cur-row > 1);
+    init => { root.last-row = root.cur-row; }
+    // a key and the pointer store their row before they move the focus, so only the app's moves
+    // are judged here
+    changed cur-row => {
+        if (root.cur-row != root.last-row) {
+            root.snapping = root.cur-row - root.last-row > 1 || root.last-row - root.cur-row > 1;
+            root.last-row = root.cur-row;
+        }
+    }
+    public function take-focus() { root.current = root.cur; fs.focus(); }
+    property <int> rows: NavMath.row-count(root.games.length, root.columns);
+    property <length> target: NavMath.centered-scroll(NavMath.row-of(root.cur, root.columns), root.tile-h, root.gap, root.rows, root.height - 2 * root.pad-y);
+    // perf, the slot window (guide "Long lists"): tiles for the rows that can be in view plus two
+    // on each side. `wfirst` follows the strip where it is now (its animated y), so the window
+    // moves with the glide; a slot keeps its row while the window slides (each slot copies its row
+    // on change, see `r-now`).
+    property <int> ncol: Math.max(1, root.columns);
+    property <length> pitch: root.tile-h + root.gap;
+    property <int> slots: NavMath.window-rows(root.height, root.pitch, 2);
+    property <int> wfirst: NavMath.window-first(-strip.y, root.pitch, 2, root.rows, root.slots);
+    clip: true;
+    fs := Focusable {
+        moved(dir) => {
+            if (dir == "left" || dir == "right" || dir == "up" || dir == "down") {
+                // the row the key was pressed in decides the edge, not the row it lands in
+                let was = NavMath.row-of(root.cur, root.columns);
+                root.goto(NavMath.grid-move(root.cur, dir, root.columns, root.games.length));
+                // a held key stops at the edge: only a fresh press leaves the grid
+                if (!fs.repeating && ((dir == "up" && was == 0) || (dir == "down" && was == root.rows - 1))) { root.edge(dir); }
+            }
+            else if (dir == "page-up") { root.page("up"); }
+            else if (dir == "page-down") { root.page("down"); }
+            else if (dir == "home") { root.goto(0); }
+            else if (dir == "end") { root.goto(root.games.length - 1); }
+        }
+        activated => { if (root.games.length > 0) { root.activated(root.cur); } }
+        cancelled => { root.cancelled(); }
+        menu => { if (root.games.length > 0) { root.menu(root.cur); } }
+        option => { root.option(root.cur); }
+        search => { root.search(); }
+        view => { root.view(); }
+        guide => { root.guide(); }
+        typed(t) => { root.typed(t); }
+    }
+    function goto(i: int) {
+        if (i != root.cur && i >= 0 && i < root.games.length) {
+            // more than one row: no glide
+            root.last-row = NavMath.row-of(i, root.columns);
+            root.snapping = root.last-row - root.cur-row > 1 || root.cur-row - root.last-row > 1;
+            root.current = i; root.moved(i);
+        }
+    }
+    // the pointer is on tile i (hover or a button): the grid glides to it however far it is
+    function point(i: int) { root.last-row = NavMath.row-of(i, root.columns); root.snapping = false; root.current = i; }
+    strip := Rectangle {
+        x: 0px;
+        y: root.pad-y - root.target;
+        width: 1px; height: 1px;
+        animate y { duration: root.lands ? 0ms : root.st.motion * 200ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        for k in root.slots * root.ncol : slot := Rectangle {
+            /// the row this slot shows: `r-now`, copied when it changes. `r-now` is evaluated again
+            /// on every frame of a glide (the window follows the animated strip); only a slot whose
+            /// row changes reads its game again and redraws its tile (`theme_window_glide_reads_few_rows`)
+            property <int> r-now: NavMath.window-row(Math.floor(k / root.ncol), root.wfirst, root.slots);
+            property <int> r: 0;
+            init => { slot.r = slot.r-now; }
+            changed r-now => { slot.r = slot.r-now; }
+            property <int> c: k - Math.floor(k / root.ncol) * root.ncol;
+            /// the game this slot shows; past the last game the slot draws nothing and takes no input
+            property <int> i: slot.r * root.ncol + slot.c;
+            property <bool> real: slot.i < root.games.length;
+            property <Game> g: root.games[slot.i];
+            // drawn in game order, as the tiles were (a focused tile grows over its neighbours)
+            z: slot.i;
+            x: root.pad-x + slot.c * (root.tile-w + root.gap);
+            y: slot.r * (root.tile-h + root.gap);
+            width: root.tile-w; height: root.tile-h;
+            if slot.real : Tile {
+                game: slot.g;
+                focused: root.highlight && slot.i == root.cur;
+                st: root.st;
+                title: root.title-mode;
+                show-badges: root.tile-badges;
+                x: 0px;
+                width: parent.width; height: parent.height;
+            }
+            // the pointer: hover focuses, a click is A, a right-click is Menu (spec 6.5, D43); it acts
+            // on the slot's game, never on the slot
+            TouchArea {
+                enabled: slot.real;
+                changed has-hover => { if (self.has-hover && slot.i != root.cur) { root.point(slot.i); root.hovered(slot.i); } }
+                clicked => { root.point(slot.i); fs.focus(); root.activated(slot.i); }
+                pointer-event(e) => {
+                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                        if (slot.i != root.cur) { root.point(slot.i); root.hovered(slot.i); }
+                        fs.focus();
+                        root.menu(slot.i);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The list of actions of a menu: Up and Down skip disabled entries, Return runs the focused one.
+/// A list taller than `max-list-h` scrolls: the focused entry stays centred and the rest is
+/// clipped. A stale `current` (the list got shorter or the entry got disabled) is corrected.
+export component ActionList inherits Rectangle {
+    in property <[ActionItem]> items;
+    in-out property <int> current: 0;
+    in property <string> glyph-set: "xbox";
+    in property <string> device: "pad";
+    in property <bool> show-glyphs: true;
+    in property <length> max-list-h: root.st.font * 30;
+    /// capsule rows, 3.2 fonts tall (set it while a pad is the last device)
+    in property <bool> pill: false;
+    /// draw the labels in capitals
+    in property <bool> uppercase: false;
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: fs.has-focus;
+    /// the entry really focused
+    out property <int> cur: NavMath.action-cur(root.items, root.current);
+    /// the id of the chosen action
+    callback invoked(string);
+    callback cancelled();
+    callback moved(int);
+    callback option();
+    public function take-focus() { root.current = root.cur; fs.focus(); }
+    out property <length> row-h: root.pill ? root.st.font * 3.2 : root.st.font * 2.7;
+    height: Math.min(root.max-list-h, root.items.length * root.row-h);
+    clip: true;
+    fs := Focusable {
+        moved(dir) => {
+            if (dir == "up") { root.go(NavMath.next-action(root.items, root.cur, -1)); }
+            else if (dir == "down") { root.go(NavMath.next-action(root.items, root.cur, 1)); }
+            else if (dir == "home") { root.go(NavMath.next-action(root.items, -1, 1)); }
+            else if (dir == "end") { root.go(NavMath.next-action(root.items, root.items.length, -1)); }
+        }
+        activated => { if (root.items.length > 0 && root.items[root.cur].enabled) { root.invoked(root.items[root.cur].id); } }
+        cancelled => { root.cancelled(); }
+        option => { root.option(); }
+    }
+    function go(i: int) {
+        if (i != root.cur && i >= 0 && i < root.items.length) { root.current = i; root.moved(i); }
+    }
+    body := Rectangle {
+        width: parent.width;
+        y: -NavMath.centered-scroll(root.cur, root.row-h, 0px, root.items.length, parent.height);
+        height: root.items.length * root.row-h;
+        animate y { duration: root.st.motion * 120ms; }
+        VerticalLayout {
+            for a[i] in root.items : ListRow {
+                title: a.label;
+                trailing: a.hint;
+                glyph: root.show-glyphs ? a.glyph : "";
+                glyph-set: root.glyph-set;
+                device: root.device;
+                focused: fs.has-focus && i == root.cur;
+                checked: a.checked;
+                chevron: a.has-submenu;
+                disabled: !a.enabled;
+                danger: a.danger;
+                pill: root.pill;
+                uppercase: root.uppercase;
+                st: root.st;
+                height: root.row-h;
+                a11y: "Menu: " + a.label;
+                // 1.2: the Undo rows are the last rows of a menu, after a divider (spec 6.0 rule 5)
+                divider: i > 0 && a.group == "undo" && root.items[i - 1].group != "undo";
+                // the pointer: hover moves the focus to an enabled row, a click runs it
+                TouchArea {
+                    changed has-hover => { if (self.has-hover && a.enabled) { root.go(i); } }
+                    clicked => { if (a.enabled) { root.current = i; root.invoked(a.id); } }
+                }
+            }
+        }
+    }
+}
+
+/// A menu panel: a title and an ActionList on a raised surface. The theme positions it. More
+/// entries than fit in `max-h` scroll inside the panel.
+export component ContextMenu inherits Rectangle {
+    in property <string> title;
+    in property <[ActionItem]> items;
+    in-out property <int> current: 0;
+    in property <string> glyph-set: "xbox";
+    in property <string> device: "pad";
+    /// capsule rows with pad glyphs (the theme sets it while a pad is the last device)
+    in property <bool> pill: false;
+    /// draw the labels in capitals
+    in property <bool> uppercase: false;
+    /// the tallest the panel may be before the entries scroll
+    in property <length> max-h: root.st.font * 30;
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: list.has-focus;
+    /// where the entry rows end (never past the panel's right edge)
+    out property <length> rows-right: list.x + list.width;
+    /// where the entry rows end vertically (never past the panel's bottom edge)
+    out property <length> rows-bottom: list.y + list.height;
+    callback invoked(string);
+    callback cancelled();
+    /// the focused entry really changed (a theme plays `Lco.sound("move")` from it)
+    callback moved(int);
+    public function take-focus() { list.take-focus(); }
+    property <length> row-h: root.pill ? root.st.font * 3.2 : root.st.font * 2.7;
+    // what the panel spends besides the list: padding (both sides), the border and the title with its gap
+    property <length> overhead: root.st.font * 1.2 + 2px + (root.title != "" ? root.st.font * 2.3 : 0px);
+    width: root.st.font * 22;
+    height: Math.min(root.max-h, root.st.font * 3.4 + root.items.length * root.row-h + root.st.font);
+    background: root.st.surface;
+    border-radius: root.st.radius-panel;
+    border-width: 1px; border-color: root.st.text.with-alpha(0.11);
+    drop-shadow-blur: 24px; drop-shadow-color: #000000a0; drop-shadow-offset-y: 8px;
+    VerticalLayout {
+        padding: root.st.font * 0.6; spacing: root.st.font * 0.3;
+        if root.title != "" : Text { text: root.title; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.85); font-weight: 700; overflow: elide; height: root.st.font * 2; vertical-alignment: center; horizontal-alignment: left; }
+        // no `width` here: the layout gives the list the padded inner width. A `width: parent.width`
+        // made the rows stick out past the panel by its padding.
+        list := ActionList {
+            max-list-h: Math.max(root.row-h, root.height - root.overhead);
+            items: root.items;
+            current <=> root.current;
+            glyph-set: root.glyph-set; device: root.device; st: root.st;
+            pill: root.pill; uppercase: root.uppercase;
+            invoked(id) => { root.invoked(id); }
+            cancelled => { root.cancelled(); }
+            moved(i) => { root.moved(i); }
+        }
+    }
+}
+
+/// A chooser list of `Choice`s (Picker): single choice or multi with check marks. A list taller
+/// than `max-list-h` scrolls with the focused row centred.
+export component PickerList inherits Rectangle {
+    in property <[Choice]> items;
+    in-out property <int> current: 0;
+    in property <bool> multi: false;
+    in property <length> max-list-h: root.st.font * 30;
+    /// 1.2: draw each row's game count (`Choice.count`, an em dash while `has-count` is false);
+    /// for lists that count games (Add to category, the tag and status pickers)
+    in property <bool> counts: false;
+    in property <WStyle> st: WDefaults.dracula;
+    out property <bool> has-focus: fs.has-focus;
+    /// the row really focused (a stale `current` is corrected)
+    out property <int> cur: NavMath.choice-cur(root.items, root.current);
+    /// single choice: Return; multi: Return toggles
+    callback picked(int);
+    callback toggled(int);
+    callback done();
+    callback cancelled();
+    /// the focused row really changed by a key (Up, Down, Home, End): a theme plays
+    /// `Lco.sound("move")` from it. Not when the list opens or the app moves the focus, not for the
+    /// pointer, not at an end (6a gate, record M5-o3)
+    callback moved(int);
+    public function take-focus() { root.current = root.cur; fs.focus(); }
+    property <length> row-h: root.st.font * 2.7;
+    height: Math.min(root.max-list-h, root.items.length * root.row-h);
+    clip: true;
+    fs := Focusable {
+        moved(dir) => {
+            if (dir == "up") { root.go(NavMath.next-choice(root.items, root.cur, -1)); }
+            else if (dir == "down") { root.go(NavMath.next-choice(root.items, root.cur, 1)); }
+            else if (dir == "home") { root.go(NavMath.next-choice(root.items, -1, 1)); }
+            else if (dir == "end") { root.go(NavMath.next-choice(root.items, root.items.length, -1)); }
+        }
+        activated => {
+            if (root.items.length > 0 && root.items[root.cur].enabled) {
+                if (root.multi) { root.toggled(root.cur); } else { root.picked(root.cur); }
+            }
+        }
+        menu => { if (root.multi) { root.done(); } }
+        cancelled => { root.cancelled(); }
+    }
+    function go(i: int) {
+        if (i != root.cur && i >= 0 && i < root.items.length) { root.current = i; root.moved(i); }
+    }
+    body := Rectangle {
+        y: -NavMath.centered-scroll(root.cur, root.row-h, 0px, root.items.length, parent.height);
+        height: root.items.length * root.row-h;
+        animate y { duration: root.st.motion * 120ms; }
+        VerticalLayout {
+            for c[i] in root.items : ListRow {
+                title: c.label;
+                subtitle: c.detail;
+                checked: c.checked;
+                mixed: c.mixed;
+                trailing: root.counts && c.id != "new" ? (c.has-count ? "" + c.count : "\u{2014}") : "";
+                disabled: !c.enabled;
+                focused: fs.has-focus && i == root.cur;
+                st: root.st;
+                height: root.row-h;
+                a11y: "Row: " + c.id;
+                // the pointer: a click picks (or toggles) the row it lands on
+                TouchArea {
+                    clicked => {
+                        if (c.enabled) {
+                            root.current = i;
+                            if (root.multi) { root.toggled(i); } else { root.picked(i); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

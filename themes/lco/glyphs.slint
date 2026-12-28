@@ -1,0 +1,202 @@
+// Controller and keyboard glyphs, drawn from simple shapes (no images, no console trade dress).
+//
+//   Glyph { glyph: "a"; set: Input.glyph-set; device: Input.last-device; size: 28px; }
+//
+// `glyph` is a logical button of the console key map: a b x y lb rb lt rt start select guide dpad
+// dpad-v dpad-h stick l3 r3, or key-<name> for a keyboard key. `set` is the pad family of the
+// active device (xbox | playstation | nintendo | generic); the face glyphs follow the physical
+// position of the button on that pad (our `a` is the bottom button: it reads "A" on xbox and
+// generic, a cross on playstation and "B" on nintendo). With `device` = "keyboard" the glyph shows
+// the key that sends the same event (a = Enter, b = Esc, x = F2, y = F3, start = Menu, select = F4,
+// guide = F1, lb/rb = PgUp/PgDn, lt/rt = Home/End).
+
+import { WStyle, WDefaults } from "widgets-core.slint";
+
+export component Keycap inherits Rectangle {
+    in property <string> label;
+    in property <length> size: 28px;
+    /// width in key units (1 = square)
+    in property <int> wide: 1;
+    in property <bool> focused: false;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    in property <WStyle> st: WDefaults.dracula;
+    in property <color> face: root.st.surface-raised;
+    in property <color> face-active: root.st.accent-2;
+    in property <color> text-color: root.st.text;
+    in property <color> ring: root.st.accent;
+    in property <float> motion: root.st.motion;
+    width: root.size * root.wide;
+    height: root.size;
+    border-radius: root.size * 0.22;
+    // the focused key is filled (a thin outline alone is hard to see on a TV)
+    background: root.focused ? root.ring : root.active ? root.face-active : root.face;
+    border-width: root.focused ? 2px : 1px;
+    border-color: root.focused ? root.ring : root.st.text.with-alpha(0.15);
+    opacity: root.enabled ? 1.0 : 0.4;
+    animate background { duration: root.motion * 90ms; }
+    Text {
+        text: root.label;
+        color: root.focused ? root.st.text-on-accent : root.text-color;
+        font-size: root.size * 0.42;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        width: parent.width - root.size * 0.2;
+        x: root.size * 0.1;
+    }
+}
+
+export component Glyph inherits Rectangle {
+    in property <string> glyph;
+    in property <string> set: "xbox";
+    in property <string> device: "pad";
+    in property <length> size: 28px;
+    in property <WStyle> st: WDefaults.dracula;
+    /// the ink of the letters and shapes on the face buttons: the faces are fixed pastel colours, so the
+    /// ink is fixed dark (the style's text-on-accent is white in the light style)
+    in property <color> text-color: #1b1d2a;
+    // the plate of shoulder, menu and guide buttons and its ink follow the style; only the face
+    // button colours of the xbox and playstation pads are fixed
+    property <color> plate: root.st.text.darker(0.12);
+    property <color> ink: root.st.surface-raised;
+    property <color> mid: root.st.text-dim;
+    property <string> g: root.glyph;
+    property <bool> kb: root.device != "pad" && (g == "a" || g == "b" || g == "x" || g == "y" || g == "start" || g == "select" || g == "guide" || g == "lb" || g == "rb" || g == "lt" || g == "rt" || g == "lb+rb" || (g.character-count > 4 && g.starts-with("key-")));
+    property <bool> face: g == "a" || g == "b" || g == "x" || g == "y";
+    property <bool> shoulder: g == "lb" || g == "rb" || g == "lt" || g == "rt";
+    /// `lb+rb`: one prompt for the shoulder pair (the host sends it for "Tab"); drawn as two plates
+    property <bool> pair: g == "lb+rb";
+    property <bool> ps: root.set == "playstation";
+    property <bool> ns: root.set == "nintendo";
+    // physical position of our logical button on the active pad: the label it shows there
+    property <string> face-letter: root.ns ? (g == "a" ? "B" : g == "b" ? "A" : g == "x" ? "Y" : "X") : (g == "a" ? "A" : g == "b" ? "B" : g == "x" ? "X" : "Y");
+    /// the colour of the face button's disc (fixed per pad family; tests check the ink against it)
+    /// size of each of the two rectangles of the Select (View) symbol
+    out property <length> view-mark-w: root.size * 0.42;
+    out property <length> view-mark-h: root.size * 0.34;
+    /// where the two rectangles start, inside the plate (the second is drawn over the first)
+    out property <length> view-mark-x1: root.width / 2 - root.size * 0.34;
+    out property <length> view-mark-y1: root.size * 0.5 - root.size * 0.26;
+    out property <length> view-mark-x2: root.width / 2 - root.size * 0.08;
+    out property <length> view-mark-y2: root.size * 0.5 - root.size * 0.08;
+    out property <color> face-color: root.ns ? #cfd2e0 : root.ps ? (g == "a" ? #8fb4ff : g == "b" ? #ff8f9a : g == "x" ? #f2a0d0 : #86e0b0) : (g == "a" ? #50fa7b : g == "b" ? #ff5555 : g == "x" ? #8be9fd : #f1fa8c);
+    property <string> key-label: g == "a" ? "Enter" : g == "b" ? "Esc" : g == "x" ? "F2" : g == "y" ? "F3" : g == "start" ? "Menu" : g == "select" ? "F4" : g == "guide" ? "F1" : g == "lb" ? "PgUp" : g == "rb" ? "PgDn" : g == "lb+rb" ? "PgUp/PgDn" : g == "lt" ? "Home" : g == "rt" ? "End" : g == "key-space" ? "Space" : g == "key-tab" ? "Tab" : g == "key-backspace" ? "Bksp" : g == "key-f5" ? "F5" : g == "key-f6" ? "F6" : g == "key-f7" ? "F7" : g == "key-f8" ? "F8" : g == "key-slash" ? "/" : g == "key-enter" ? "Enter" : g == "key-esc" ? "Esc" : g == "key-up" ? "Up" : g == "key-down" ? "Down" : g == "key-left" ? "Left" : g == "key-right" ? "Right" : g;
+    pure function shoulder-text(k: string) -> string {
+        return root.ps ? (k == "lb" ? "L1" : k == "rb" ? "R1" : k == "lt" ? "L2" : "R2") : root.ns ? (k == "lb" ? "L" : k == "rb" ? "R" : k == "lt" ? "ZL" : "ZR") : (k == "lb" ? "LB" : k == "rb" ? "RB" : k == "lt" ? "LT" : "RT");
+    }
+    property <string> shoulder-label: root.shoulder-text(g);
+    height: root.size;
+    width: root.kb ? Math.max(root.size, root.key-label.character-count * root.size * 0.5 + root.size * 0.5) : root.pair ? root.size * 3.25 : root.shoulder ? root.size * 1.55 : (g == "start" || g == "select") && !root.ns ? root.size * 1.4 : root.size;
+
+    if root.kb : Keycap {
+        st: root.st;
+        label: root.key-label;
+        size: root.size;
+        width: parent.width;
+    }
+
+    // face buttons: a lit disc with a letter, or a shape on playstation
+    if !root.kb && root.face : Rectangle {
+        width: root.size; height: root.size; border-radius: root.size / 2;
+        background: root.face-color;
+        border-width: 1px; border-color: root.st.surface.with-alpha(0.5);
+        if !root.ps : Text {
+            text: root.face-letter;
+            color: root.text-color;
+            font-size: root.size * 0.58;
+            font-weight: 800;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+        // playstation shapes: cross, circle, square, triangle
+        if root.ps && g == "a" : Path {
+            x: root.size * 0.27; y: root.size * 0.27; width: root.size * 0.46; height: root.size * 0.46;
+            commands: "M 0 0 L 10 10 M 10 0 L 0 10"; viewbox-width: 10; viewbox-height: 10;
+            stroke: root.text-color; stroke-width: root.size * 0.1;
+        }
+        if root.ps && g == "b" : Rectangle {
+            width: root.size * 0.46; height: root.size * 0.46; border-radius: self.width / 2;
+            border-width: root.size * 0.1; border-color: root.text-color;
+        }
+        if root.ps && g == "x" : Rectangle {
+            width: root.size * 0.42; height: root.size * 0.42;
+            border-width: root.size * 0.1; border-color: root.text-color;
+        }
+        if root.ps && g == "y" : Path {
+            x: root.size * 0.25; y: root.size * 0.25; width: root.size * 0.5; height: root.size * 0.46;
+            commands: "M 5 0.8 L 9.4 9 L 0.6 9 Z"; viewbox-width: 10; viewbox-height: 10;
+            stroke: root.text-color; stroke-width: root.size * 0.1;
+        }
+    }
+
+    if !root.kb && root.shoulder : Rectangle {
+        width: parent.width; height: root.size * 0.78; y: root.size * 0.11;
+        border-radius: root.size * 0.28; background: root.plate; border-width: 1px; border-color: root.st.surface.with-alpha(0.5);
+        Text { text: root.shoulder-label; color: root.ink; font-size: root.size * 0.42; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+    }
+
+    if !root.kb && root.pair : Rectangle {
+        for k[i] in ["lb", "rb"] : Rectangle {
+            x: i * (parent.width - self.width); width: root.size * 1.55; height: root.size * 0.78; y: root.size * 0.11;
+            border-radius: root.size * 0.28; background: root.plate; border-width: 1px; border-color: root.st.surface.with-alpha(0.5);
+            Text { text: root.shoulder-text(k); color: root.ink; font-size: root.size * 0.42; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+
+    // menu button: three bars (xbox, generic), a plus (nintendo), OPT (playstation)
+    if !root.kb && g == "start" : Rectangle {
+        width: parent.width; height: root.size * 0.78; y: root.size * 0.11;
+        border-radius: root.size * 0.3; background: root.plate; border-width: 1px; border-color: root.st.surface.with-alpha(0.5);
+        if root.ps : Text { text: "OPT"; color: root.ink; font-size: root.size * 0.36; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+        if !root.ps && !root.ns : VerticalLayout {
+            alignment: center; spacing: root.size * 0.07;
+            padding-left: root.size * 0.38; padding-right: root.size * 0.38;
+            Rectangle { height: root.size * 0.07; background: root.ink; }
+            Rectangle { height: root.size * 0.07; background: root.ink; }
+            Rectangle { height: root.size * 0.07; background: root.ink; }
+        }
+        if root.ns : Path {
+            x: root.size * 0.3; y: root.size * 0.19; width: root.size * 0.4; height: root.size * 0.4;
+            commands: "M 5 0 L 5 10 M 0 5 L 10 5"; viewbox-width: 10; viewbox-height: 10;
+            stroke: root.ink; stroke-width: root.size * 0.1;
+        }
+    }
+    if !root.kb && g == "select" : Rectangle {
+        width: parent.width; height: root.size * 0.78; y: root.size * 0.11;
+        border-radius: root.size * 0.3; background: root.plate; border-width: 1px; border-color: root.st.surface.with-alpha(0.5);
+        if root.ps || root.ns : Text { text: root.ps ? "SEL" : "-"; color: root.ink; font-size: root.size * 0.38; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+        // the View symbol: two overlapping rectangles, big enough to read at the hint-bar size
+        if !root.ps && !root.ns : Rectangle {
+            x: root.view-mark-x1; y: root.view-mark-y1; width: root.view-mark-w; height: root.view-mark-h;
+            border-width: root.size * 0.07; border-color: root.ink; border-radius: root.size * 0.04;
+        }
+        if !root.ps && !root.ns : Rectangle {
+            x: root.view-mark-x2; y: root.view-mark-y2; width: root.view-mark-w; height: root.view-mark-h;
+            border-width: root.size * 0.07; border-color: root.ink; border-radius: root.size * 0.04; background: root.plate;
+        }
+    }
+
+    // guide: a ring
+    if !root.kb && g == "guide" : Rectangle {
+        width: root.size; height: root.size; border-radius: root.size / 2;
+        background: root.plate; border-width: 1px; border-color: root.st.surface.with-alpha(0.5);
+        Rectangle { width: root.size * 0.5; height: root.size * 0.5; border-radius: self.width / 2; border-width: root.size * 0.09; border-color: root.ink; }
+    }
+
+    // d-pad: a cross; dpad-v / dpad-h light only the vertical or horizontal arms
+    if !root.kb && (g == "dpad" || g == "dpad-v" || g == "dpad-h") : Rectangle {
+        width: root.size; height: root.size;
+        Rectangle { width: root.size * 0.34; height: root.size; x: root.size * 0.33; border-radius: root.size * 0.1; background: g == "dpad-h" ? root.mid : root.plate; }
+        Rectangle { width: root.size; height: root.size * 0.34; y: root.size * 0.33; border-radius: root.size * 0.1; background: g == "dpad-v" ? root.mid : root.plate; }
+        Rectangle { width: root.size * 0.34; height: root.size * 0.34; x: root.size * 0.33; y: root.size * 0.33; background: root.plate; }
+    }
+
+    // sticks: a dish with a dot; l3 / r3 add the letter
+    if !root.kb && (g == "stick" || g == "l3" || g == "r3") : Rectangle {
+        width: root.size; height: root.size; border-radius: root.size / 2;
+        background: root.plate; border-width: 1px; border-color: root.st.surface.with-alpha(0.5);
+        Rectangle { width: root.size * 0.5; height: root.size * 0.5; border-radius: self.width / 2; background: root.mid; }
+        if g != "stick" : Text { text: g == "l3" ? "L" : "R"; color: root.st.text-on-accent; font-size: root.size * 0.3; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+    }
+}

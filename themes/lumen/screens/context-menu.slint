@@ -1,0 +1,12 @@
+// The options of the thing in front.
+import { Actions } from "@lco/api.slint";
+import { MenuLayer } from "../components/menu.slint";
+import { Here } from "../components/state.slint";
+
+export component Screen inherits MenuLayer {
+    layer: "context-menu";
+    title: Actions.menu-title;
+    items: Actions.menu;
+    start: Here.menu-row;
+    invoked(id) => { Actions.invoke-menu(id); }
+}

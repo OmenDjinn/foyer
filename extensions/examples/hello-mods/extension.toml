@@ -1,0 +1,37 @@
+# Hello Mods: the example of protocol 1.2 (docs/extensions/protocol.md sections 5, 6 and 7): a mod manager's whole
+# round trip. It fills the Mods slot of every game's page (mods.summary), opens its own page from the slot or the game's
+# Options (mods.open, panels.get), looks the game's most endorsed mods up on Nexus Mods through the console's own key
+# (host.nexus.game_of, host.nexus.search, host.nexus.files, host.nexus.link), puts a file in the console's download
+# queue (host.downloads.add), hears when it ended (event.downloads.done) and refreshes the slot (host.mods.update).
+# It keeps a plain list of "installed" mods in its data folder; it installs nothing for real.
+id = "dev.example.hello-mods"
+name = "Hello Mods"
+version = "0.1.0"
+api = "1"
+# Protocol 1.2 keys need a 1.2 host: this app reads protocol_min; min_host is the first app version with protocol 1.2.
+protocol_min = "1.2"
+min_host = "0.1.0"
+summary = "Example of protocol 1.2: a mod manager with the Mods slot, its own page, Nexus Mods and the download queue."
+author = "Foyer"
+license = "GPL-3.0-only"
+kinds = ["mods", "events"]
+
+[run]
+command = ["python3", "main.py"]
+idle_exit_s = 60
+
+[permissions]
+# the console's download queue (host.downloads.*) and Nexus Mods through the console's key (host.nexus.*); a file the
+# console fetches for an extension must come from a host of its network list: the site's download servers here
+downloads = true
+nexus = true
+network = ["*.nexusmods.com", "*.nexus-cdn.com"]
+# the game's folder comes with the game object (a real manager would unpack into it)
+game_paths = true
+events = ["downloads.done"]
+
+# its page, opened by mods.open; the rows come from panels.get
+[[panel]]
+id = "mods"
+title = "Mods"
+scope = "page"

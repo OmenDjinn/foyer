@@ -1,0 +1,26 @@
+[package]
+name = "lco-avatar"
+description = "The figures of lutris-console: reads glTF and VRM files, poses and draws them (wgpu, or on the CPU), and the rules of when. No UI code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gltf.workspace = true
+glam.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+image.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+# its backend that does nothing: checks every call without a card (tests/avatar_gpu.rs, ignored)
+wgpu = { workspace = true, features = ["noop"] }
+naga.workspace = true
+sha2.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,322 @@
+// The Share tab's captures (1.34): the strip under the rows ("Recent captures", three cards) and the preview that grows out of its card
+// inside the guide, with its Start menu. Both only draw `Captures`; the guide view (guide-view.slint) has the keys, the host does the work.
+import { ActionItem, CaptureItem, Captures, Lco } from "@lco/api.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Calm } from "../components/calm.slint";
+import { SectionHead } from "../components/list.slint";
+import { OverBar } from "../components/overlay.slint";
+import { TextGuide, Type } from "../components/text.slint";
+import { Look } from "../components/look.slint";
+
+/// The small sign of a clip and its length, on a dark plate.
+export component Length inherits Rectangle {
+    in property <string> text;
+    width: t.width + 22 * Lco.px;
+    height: 17 * Lco.px;
+    border-radius: 2.5 * Lco.px;
+    background: #000000b8;
+    Path { x: 6 * Lco.px; y: 4.5 * Lco.px; width: 7 * Lco.px; height: 8 * Lco.px; viewbox-width: 7; viewbox-height: 8; commands: "M 0 0 L 7 4 L 0 8 Z"; fill: #f0f4ea; }
+    t := TextGuide { x: 17 * Lco.px; baseline: 12.8 * Lco.px; cap: 9.6 * Lco.px; spacing: 0.02; color: #f0f4ea; text: root.text; width: self.text-width; }
+}
+
+/// The sizes of a card: three of them stand from the start of the heading's line to its end.
+global Size {
+    // the picture, 16:9; the plate is 7 wider on each side
+    out property <float> picture-w: 140;
+    out property <float> picture-h: 78.75;
+    // from one card to the next
+    out property <float> step: 160.3;
+}
+
+/// A card of the strip.
+component Card inherits Rectangle {
+    in property <CaptureItem> item;
+    in property <bool> lit;
+    callback pressed();
+    callback pointed();
+    width: (Size.picture-w + 14) * Lco.px;
+    height: (Size.picture-h + 50) * Lco.px;
+    accessible-role: list-item;
+    accessible-label: root.item.title + " " + root.item.line;
+    accessible-item-selected: root.lit;
+    accessible-action-default => { root.pressed(); }
+    if root.lit : OverBar { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+    Rectangle {
+        x: 7 * Lco.px; y: 7 * Lco.px; width: Size.picture-w * Lco.px; height: Size.picture-h * Lco.px; background: #000000; clip: true;
+        if root.item.has-thumb : Image { width: 100%; height: 100%; source: root.item.thumb; image-fit: contain; }
+        if root.item.length-text != "" : Length { x: parent.width - self.width - 3 * Lco.px; y: parent.height - self.height - 3 * Lco.px; text: root.item.length-text; }
+    }
+    TextGuide {
+        x: 7 * Lco.px; baseline: (Size.picture-h + 25) * Lco.px; cap: 12.4 * Lco.px; spacing: 0.02; color: root.lit ? #f4faec : Look.over-guide;
+        text: root.item.title; width: Math.min(self.text-width, Size.picture-w * Lco.px);
+    }
+    TextGuide {
+        x: 7 * Lco.px; baseline: (Size.picture-h + 41.5) * Lco.px; cap: 10.4 * Lco.px; spacing: 0.02; color: root.lit ? #e9f6da : #98a3af;
+        text: root.item.when-text; width: Math.min(self.text-width, Size.picture-w * Lco.px);
+    }
+    TouchArea {
+        clicked => { root.pressed(); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.move) { root.pointed(); } }
+    }
+}
+
+/// "Recent captures": the card at `Captures.cursor` and the next two older ones (at the end: the last three).
+export component CaptureStrip inherits Rectangle {
+    /// the bar is on the strip
+    in property <bool> lit;
+    /// the baseline of the heading
+    in property <length> base;
+    callback pressed(int);
+    callback pointed(int);
+    property <int> first: Math.max(0, Math.min(Captures.cursor, Captures.count - 3));
+    property <int> shown: Math.min(3, Captures.count - root.first);
+    /// the picture of the lit card, where the preview grows out of
+    out property <length> lit-x: (431.2 + (Captures.cursor - root.first) * Size.step) * Lco.px;
+    out property <length> lit-y: root.base + 13 * Lco.px;
+    property <bool> any: Captures.count > 0 || Captures.empty-text != "";
+    width: 1280 * Lco.px;
+    height: 720 * Lco.px;
+    if root.any : SectionHead { x: 0px; y: 0px; ink-x: 431.2 * Lco.px; base: root.base; end-x: 891.8 * Lco.px; text: Lco.tr("Recent captures"); }
+    for k in Math.max(0, root.shown) : Card {
+        x: (424.2 + k * Size.step) * Lco.px; y: root.base + 6 * Lco.px;
+        item: Captures.items[root.first + k];
+        lit: root.lit && root.first + k == Captures.cursor;
+        pressed => { root.pressed(root.first + k); }
+        pointed => { root.pointed(root.first + k); }
+    }
+    if Captures.count == 0 && Captures.empty-text != "" : TextGuide {
+        x: 431.2 * Lco.px; baseline: root.base + 34 * Lco.px; cap: 14 * Lco.px; spacing: 0.03; color: Look.over-row;
+        text: Captures.empty-text; width: Math.min(self.text-width, 460 * Lco.px);
+    }
+}
+
+/// The Start menu of a capture.
+export component CaptureMenu inherits Rectangle {
+    in property <string> title;
+    in property <[ActionItem]> rows;
+    /// the row that has the bar
+    in property <int> menu-at;
+    callback pointed(int);
+    callback chosen(int);
+    width: 240 * Lco.px;
+    height: (36 + 34 * root.rows.length) * Lco.px;
+    border-radius: 5 * Lco.px; border-width: 1 * Lco.px; border-color: #5d6a78; background: #232d39f4;
+    TouchArea { }
+    TextGuide {
+        x: 14 * Lco.px; baseline: 21 * Lco.px; cap: 10.8 * Lco.px; spacing: 0.04; color: Look.section;
+        text: root.title; width: Math.min(self.text-width, parent.width - 28 * Lco.px);
+    }
+    Rectangle { x: 10 * Lco.px; y: 28 * Lco.px; width: parent.width - 20 * Lco.px; height: 1 * Lco.px; background: Look.section-rule; }
+    for row[i] in root.rows : Rectangle {
+        x: 5 * Lco.px; y: (31 + 34 * i) * Lco.px; width: parent.width - 10 * Lco.px; height: 33 * Lco.px;
+        accessible-role: list-item;
+        accessible-label: row.label;
+        accessible-item-selected: i == root.menu-at;
+        accessible-action-default => { root.chosen(i); }
+        if i == root.menu-at : OverBar { x: 0px; y: 0px; width: parent.width; height: parent.height; off: !row.enabled; }
+        TextGuide {
+            x: 12 * Lco.px; baseline: 22.5 * Lco.px; cap: 13.6 * Lco.px; spacing: 0.03; embolden: Type.own ? 0 : 0.004;
+            color: !row.enabled ? #6a7683 : i == root.menu-at ? #f4faec : Look.over-guide;
+            text: row.label; width: Math.min(self.text-width, parent.width - 24 * Lco.px);
+        }
+        TouchArea {
+            clicked => { root.chosen(i); }
+            pointer-event(e) => { if (e.kind == PointerEventKind.move) { root.pointed(i); } }
+        }
+    }
+}
+
+/// What to do with the part of a clip that was chosen (1.46): two rows of two lines each, and larger than the menu of a clip.
+component SaveMenu inherits Rectangle {
+    in property <string> title;
+    in property <[ActionItem]> rows;
+    in property <int> menu-at;
+    callback pointed(int);
+    callback chosen(int);
+    width: 340 * Lco.px;
+    height: (62 + 64 * root.rows.length) * Lco.px;
+    Rectangle { x: 1 * Lco.px; y: 4 * Lco.px; width: parent.width; height: parent.height; border-radius: 6 * Lco.px; background: #00000059; }
+    Rectangle { border-radius: 5 * Lco.px; background: #f2f4f5; }
+    TouchArea { }
+    TextGuide { x: 20 * Lco.px; baseline: 34 * Lco.px; cap: 14.6 * Lco.px; spacing: 0.01; color: #2f3942; text: root.title; width: Math.min(self.text-width, parent.width - 40 * Lco.px); }
+    for row[i] in root.rows : Rectangle {
+        x: 0px; y: (52 + 64 * i) * Lco.px; width: parent.width; height: 64 * Lco.px;
+        accessible-role: list-item;
+        accessible-label: row.label + ". " + row.hint;
+        accessible-item-selected: i == root.menu-at;
+        accessible-action-default => { root.chosen(i); }
+        if i == root.menu-at : Rectangle { background: @linear-gradient(180deg, #9fd44f 0%, #6fa62c 100%); }
+        TextGuide {
+            x: 20 * Lco.px; baseline: 27.5 * Lco.px; cap: 13.2 * Lco.px; spacing: 0.01; color: i == root.menu-at ? #ffffff : #2f3942;
+            text: row.label; width: Math.min(self.text-width, parent.width - 40 * Lco.px);
+        }
+        TextGuide {
+            x: 20 * Lco.px; baseline: 50 * Lco.px; cap: 9.8 * Lco.px; spacing: 0.02; color: i == root.menu-at ? #f7fcef : #56616c;
+            text: row.hint; width: Math.min(self.text-width, parent.width - 40 * Lco.px);
+        }
+        TouchArea {
+            clicked => { root.chosen(i); }
+            pointer-event(e) => { if (e.kind == PointerEventKind.move) { root.pointed(i); } }
+        }
+    }
+}
+
+/// A clip being trimmed (1.46): its pictures from the first to the last, where it is now, and the part that is kept in a green frame. The
+/// words and every number are the host's.
+component TrimBar inherits Rectangle {
+    in property <string> state;
+    in property <image> strip;
+    in property <bool> has-strip;
+    in property <float> from;
+    in property <float> to;
+    in property <float> at;
+    in property <string> start-text;
+    in property <string> title;
+    in property <string> end-text;
+    property <length> film-x: 28 * Lco.px;
+    property <length> film-w: root.width - 56 * Lco.px;
+    // twelve pictures of 16:9
+    property <length> film-h: root.film-w * 0.046875;
+    property <length> film-y: root.height - 26 * Lco.px - root.film-h;
+    property <bool> chosen: root.state != "start";
+    pure function place(v: float) -> length { return root.film-x + root.film-w * Math.clamp(v, 0, 1); }
+    accessible-role: progress-indicator;
+    accessible-label: root.title + ". " + root.start-text + ". " + root.end-text;
+    accessible-value: Math.round(root.at * 100);
+    height: 128 * Lco.px;
+    background: @linear-gradient(180deg, #00000000 0%, #000000b0 34%, #000000dd 100%);
+    // it comes up with the first picture
+    come := Timeline { length: 160ms; scale: Calm.scale; }
+    init => { come.play(); }
+    opacity: come.running ? come.at(0ms, 160ms) : 1;
+    TextGuide { x: root.film-x; baseline: root.film-y - 13 * Lco.px; cap: 13.4 * Lco.px; spacing: 0.02; color: #ffffff; text: root.start-text; width: self.text-width; }
+    TextGuide { x: (parent.width - self.width) / 2; baseline: root.film-y - 13 * Lco.px; cap: 13.4 * Lco.px; spacing: 0.02; color: #c9ec93; text: root.title; width: self.text-width; }
+    TextGuide { x: parent.width - root.film-x - self.width; baseline: root.film-y - 13 * Lco.px; cap: 13.4 * Lco.px; spacing: 0.02; color: #ffffff; text: root.end-text; width: self.text-width; }
+    Rectangle { x: root.film-x; y: root.film-y; width: root.film-w; height: root.film-h; background: #ffffff1f; }
+    if root.has-strip : Image { x: root.film-x; y: root.film-y; width: root.film-w; height: root.film-h; source: root.strip; image-fit: fill; }
+    if root.chosen && root.from > 0 : Rectangle { x: root.film-x; y: root.film-y; width: root.place(root.from) - root.film-x; height: root.film-h; background: #000000bb; }
+    if root.chosen && root.to < 1 : Rectangle { x: root.place(root.to); y: root.film-y; width: root.film-x + root.film-w - self.x; height: root.film-h; background: #000000bb; }
+    // the frame lies around the part, so that its two sides stand where it begins and ends
+    if root.chosen : Rectangle {
+        x: root.place(root.from) - 6 * Lco.px; y: root.film-y - 3 * Lco.px; width: root.place(root.to) - root.place(root.from) + 12 * Lco.px; height: root.film-h + 6 * Lco.px;
+        border-width: 3 * Lco.px; border-radius: 4 * Lco.px; border-color: #8fc645;
+        Rectangle { x: 0px; width: 6 * Lco.px; border-radius: 3 * Lco.px; background: #8fc645; }
+        Rectangle { x: parent.width - self.width; width: 6 * Lco.px; border-radius: 3 * Lco.px; background: #8fc645; }
+    }
+    if root.state != "saving" : Rectangle {
+        x: root.place(root.at) - 2.5 * Lco.px; y: root.film-y - 9 * Lco.px; width: 5 * Lco.px; height: root.film-h + 18 * Lco.px; border-radius: 2 * Lco.px; background: #00000080;
+        Rectangle { x: 1 * Lco.px; y: 1 * Lco.px; width: 3 * Lco.px; height: parent.height - 2 * Lco.px; border-radius: 1.5 * Lco.px; background: #ffffff; }
+    }
+}
+
+/// A capture grown: out of its card to three quarters of the screen in 200 ms, and back the same way. 16:9, and 1:1 with the host's frames
+/// (`pip_size`: 1440 x 810 pixels on a 1080 screen, 1920 x 1080 on a 1440 one); another shape is letterboxed. The guide's legend stands
+/// under it (`Guide.prompts-low`).
+export component CapturePreview inherits Rectangle {
+    /// the picture of the lit card
+    in property <length> from-x;
+    in property <length> from-y;
+    /// the row of the menu that has the bar
+    in property <int> menu-at;
+    /// what is grown: the guide's `Captures` unless a page says its own
+    in property <string> preview-id: Captures.preview-id;
+    in property <image> preview-image: Captures.preview-image;
+    in property <bool> preview-has-image: Captures.preview-has-image;
+    in property <float> preview-progress: Captures.preview-progress;
+    in property <string> preview-time-text: Captures.preview-time-text;
+    in property <string> preview-note: Captures.preview-note;
+    in property <bool> menu-open: Captures.menu-open;
+    in property <string> menu-title: Captures.menu-title;
+    in property <[ActionItem]> menu: Captures.menu;
+    /// the clip is being trimmed (1.46)
+    in property <string> trim-state: Captures.trim-state;
+    in property <image> trim-strip: Captures.trim-strip;
+    in property <bool> trim-has-strip: Captures.trim-has-strip;
+    in property <float> trim-from: Captures.trim-from;
+    in property <float> trim-to: Captures.trim-to;
+    in property <string> trim-start-text: Captures.trim-start-text;
+    in property <string> trim-title: Captures.trim-title;
+    in property <string> trim-end-text: Captures.trim-end-text;
+    property <bool> trims: root.open && root.trim-state != "";
+    /// the card's picture, in units of 1280x720
+    in property <float> card-w: Size.picture-w;
+    in property <float> card-h: Size.picture-h;
+    callback pressed();
+    callback closed();
+    callback menu-pointed(int);
+    callback menu-pressed(int);
+    property <bool> open: root.preview-id != "";
+    // written by the handler: before it has run the box is still the card
+    property <bool> up;
+    changed open => {
+        root.up = root.open;
+        if (root.open) { shrink.finish(); grow.play(); } else { grow.finish(); shrink.play(); }
+    }
+    grow := Timeline { length: 200ms; scale: Calm.scale; }
+    shrink := Timeline { length: 200ms; scale: Calm.scale; }
+    pure function ease(v: float) -> float { return 1 - (1 - v) * (1 - v) * (1 - v); }
+    /// 0 = in its card, 1 = grown
+    out property <float> part: root.up ? (grow.running ? root.ease(grow.at(0ms, 200ms)) : 1) : shrink.running ? root.ease(1 - shrink.at(0ms, 200ms)) : 0;
+    // the last picture stays while the box shrinks: the host has taken it away by then
+    property <image> kept;
+    property <bool> kept-has;
+    property <image> picture: root.preview-image;
+    property <bool> has: root.preview-has-image;
+    changed picture => { if (root.open) { root.kept = root.picture; } }
+    changed has => { if (root.open) { root.kept-has = root.has; } }
+    init => { if (root.open) { root.up = true; root.kept = root.picture; root.kept-has = root.has; } }
+    in property <length> to-w: 960 * Lco.px;
+    in property <length> to-h: 540 * Lco.px;
+    // in the middle, a little high: the legend stands under it. It covers the whole panel
+    in property <length> to-x: Math.round(160 * Lco.px / 1px) * 1px;
+    in property <length> to-y: Math.round(62 * Lco.px / 1px) * 1px;
+    width: 1280 * Lco.px;
+    height: 720 * Lco.px;
+    // nothing under it takes the mouse while it is grown
+    if root.open : TouchArea { width: 100%; height: 100%; clicked => { root.closed(); } }
+    if root.open || root.part > 0 : box := Rectangle {
+        x: root.from-x + (root.to-x - root.from-x) * root.part;
+        y: root.from-y + (root.to-y - root.from-y) * root.part;
+        width: root.card-w * Lco.px + (root.to-w - root.card-w * Lco.px) * root.part;
+        height: root.card-h * Lco.px + (root.to-h - root.card-h * Lco.px) * root.part;
+        background: #000000;
+        clip: true;
+        accessible-role: image;
+        accessible-label: root.preview-note != "" ? root.preview-note : root.menu-title;
+        if root.open ? root.has : root.kept-has : Image { width: 100%; height: 100%; source: root.open ? root.picture : root.kept; image-fit: contain; }
+        TouchArea { clicked => { root.pressed(); } }
+        if root.open && root.preview-note != "" : Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: note.width + 36 * Lco.px; height: 42 * Lco.px; border-radius: 5 * Lco.px; background: #000000c0;
+            note := TextGuide { x: 18 * Lco.px; baseline: 28.4 * Lco.px; cap: 16.4 * Lco.px; spacing: 0.02; text: root.preview-note; width: Math.min(self.text-width, root.to-w - 60 * Lco.px); }
+        }
+        if root.open && root.preview-time-text != "" && !root.menu-open && !root.trims : Rectangle {
+            x: parent.width - self.width - 14 * Lco.px; y: parent.height - self.height - 16 * Lco.px;
+            width: time.width + 20 * Lco.px; height: 27 * Lco.px; border-radius: 3.5 * Lco.px; background: #000000b8;
+            time := TextGuide { x: 10 * Lco.px; baseline: 19.6 * Lco.px; cap: 14.4 * Lco.px; spacing: 0.02; color: #f0f4ea; text: root.preview-time-text; width: self.text-width; }
+        }
+        // a screenshot has no time and no bar
+        if root.open && root.preview-time-text != "" && !root.trims : Rectangle {
+            x: 0px; y: parent.height - self.height; width: parent.width; height: 4 * Lco.px; background: #ffffff38;
+            Rectangle { x: 0px; width: parent.width * Math.clamp(root.preview-progress, 0, 1); background: #8fc645; }
+        }
+        if root.trims : TrimBar {
+            x: 0px; y: parent.height - self.height; width: parent.width;
+            state: root.trim-state; strip: root.trim-strip; has-strip: root.trim-has-strip;
+            from: root.trim-from; to: root.trim-to; at: root.preview-progress;
+            start-text: root.trim-start-text; title: root.trim-title; end-text: root.trim-end-text;
+        }
+        if root.trims && root.menu-open : SaveMenu {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) * 0.45;
+            title: root.menu-title; rows: root.menu; menu-at: root.menu-at;
+            pointed(i) => { root.menu-pointed(i); }
+            chosen(i) => { root.menu-pressed(i); }
+        }
+        if root.open && root.menu-open && !root.trims : CaptureMenu {
+            x: (parent.width - self.width) / 2; y: parent.height - self.height - 20 * Lco.px;
+            title: root.menu-title; rows: root.menu; menu-at: root.menu-at;
+            pointed(i) => { root.menu-pointed(i); }
+            chosen(i) => { root.menu-pressed(i); }
+        }
+    }
+}

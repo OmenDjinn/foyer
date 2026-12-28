@@ -1,0 +1,328 @@
+// The row of cards of the guide: what is going on now. The one in front stands at the left, larger than the others; the row moves under it.
+// A card with something to read or to choose grows into a panel where it stands. What a card says, and in which order they stand, is the
+// host's (GuideMenu.cards).
+import { ActionItem, GuideCard, GuideMenu, Lco, Motion, Session } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon, PadKey } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Bar } from "../components/parts.slint";
+import { Beam } from "../components/list.slint";
+import { DoorArt } from "../components/door-art.slint";
+import { Press, Signs } from "bits.slint";
+import { Cover, Player } from "player.slint";
+
+/// The sizes of the row, in pixels of the 1920 x 1080 stage: measured on the real thing.
+global Deal {
+    out property <float> left: 84;
+    out property <float> foot: 890;
+    out property <float> gap: 16;
+    out property <float> wide: 360;
+    out property <float> tall: 400;
+    out property <float> wide-on: 432;
+    out property <float> tall-on: 520;
+    // the panel a card grows into
+    out property <float> open-top: 168;
+    out property <float> open-wide: 520;
+    out property <float> open-tall: 810;
+    out property <float> open-pic: 292;
+}
+
+// The pictures come from the host exactly as large as they are drawn (`[overlay.pictures]` in theme.toml names the same sizes). The overlay
+// draws without a filter: one that is drawn at another size has steps. So they keep their size while a card grows, and it shows more of them.
+component Tall inherits Image {
+    width: Math.round(Deal.wide-on * Look.u / 1phx) * 1phx;
+    height: Math.round(Deal.tall-on * Look.u / 1phx) * 1phx;
+    image-fit: cover;
+}
+
+component Wide inherits Image {
+    width: Math.round(Deal.open-wide * Look.u / 1phx) * 1phx;
+    height: Math.round(Deal.open-pic * Look.u / 1phx) * 1phx;
+    image-fit: cover;
+}
+
+component Card inherits Rectangle {
+    in property <GuideCard> c;
+    /// it is in front and has the keys
+    in property <bool> on;
+    /// 0 to 1: how large it is on its way between the small and the large card
+    in property <float> large;
+    /// it was opened and is still on its way back: the light waits for it
+    in property <bool> covered;
+    in property <bool> still;
+    callback pressed();
+    callback came();
+    property <length> u: Look.u;
+    property <float> pad: 24;
+    // the lines under and over the title follow the card as it grows
+    property <length> room: Math.min(root.width, (root.on ? Deal.wide-on : Deal.wide) * root.u) - 2 * root.pad * root.u;
+    property <bool> lined: root.on && root.c.line != "";
+    property <bool> bar: root.c.progress >= 0;
+    // the cover of a song is a square, as wide as the card
+    property <bool> song: root.c.kind == "music";
+    // an app that runs: the ground of its tile in the Media tab, and its icon
+    property <bool> app: root.c.kind == "playing" && !root.c.has-picture && DoorArt.has(root.c.key);
+    // (a new capture: the host may still make its picture when the guide opens. One that is there already stands there at once)
+    property <float> pictured: root.c.has-picture ? 1 : 0;
+    animate pictured { duration: root.still ? 0ms : Motion.dur(140); easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.c.head + ". " + root.c.title + ". " + root.c.line;
+    accessible-item-selected: root.on;
+    accessible-action-default => { root.pressed(); }
+    border-radius: Look.corner * root.u;
+    background: #0e1218;
+    Rectangle {
+        border-radius: Look.corner * root.u;
+        clip: true;
+        if root.pictured < 1 : Rectangle { background: Look.panel; }
+        if root.c.has-picture && !root.song : Tall { x: (parent.width - self.width) / 2; y: 0px; source: root.c.picture; opacity: root.pictured; }
+        if root.c.has-picture && root.song : Cover { x: (parent.width - self.width) / 2; y: 0px; source: root.c.picture; opacity: root.pictured; }
+        if root.app : Image { x: (parent.width - self.width) / 2; width: Math.max(parent.width, parent.height); height: parent.height; source: DoorArt.tile(root.c.key); image-fit: cover; }
+        if root.app : Image { x: (parent.width - self.width) / 2; y: 0.3 * parent.height - self.height / 2; width: 128 * root.u; height: self.width; source: Session.primary.tile; image-fit: contain; }
+        if !root.c.has-picture && !(root.app && !Session.primary.tile-generated) : Icon { x: (parent.width - self.width) / 2; y: 0.3 * parent.height - self.height / 2; name: root.app ? DoorArt.sign(root.c.key) : Signs.card(root.c.icon); size: 104; ink: root.app ? Look.ink : #ffffff26; }
+        if root.c.has-picture || root.app : Rectangle {
+            opacity: root.app ? 1 : root.pictured;
+            y: parent.height - self.height; height: 0.76 * parent.height;
+            background: @linear-gradient(0deg, #04060cff 0%, #04060cff 34%, #04060cd4 58%, #04060c00 100%);
+        }
+        Rectangle {
+            x: 16 * root.u; y: 16 * root.u; width: 48 * root.u; height: self.width; border-radius: 8 * root.u; background: #ffffffeb;
+            Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: Signs.card(root.c.icon); size: 30; ink: Look.dark; }
+        }
+        if root.bar : Bar { x: root.pad * root.u; y: parent.height - 34 * root.u; width: parent.width - 2 * root.pad * root.u; value: root.c.progress; }
+        third := T {
+            visible: root.lined;
+            x: root.pad * root.u; y: parent.height - (root.bar ? 82 : 60) * root.u; width: root.room; height: 34 * root.u;
+            text: root.c.line; size: 24; color: Look.ink-2;
+        }
+        title := Lines {
+            x: root.pad * root.u; y: (root.lined ? third.y - 4 * root.u : parent.height - (root.bar ? 50 : 28) * root.u) - self.height;
+            // broken as on the small card, also in front: it never changes its lines while the card grows, and the card never cuts it
+            width: (Deal.wide - 2 * root.pad) * root.u;
+            // (with Larger text the same number of lines)
+            height: Math.min(self.preferred-height, (root.on ? 126 : 84) * Math.max(1, Look.fs) * root.u);
+            text: root.c.title; size: 30; bold: 500;
+        }
+        T { x: root.pad * root.u; y: title.y - 38 * root.u; width: root.room; height: 36 * root.u; text: root.c.head; size: 26; color: Look.ink-2; }
+    }
+    // (the light comes when the card stands)
+    Ring { on: root.on && root.large > 0.97 && !root.covered; still: root.still && root.large >= 1; come: Motion.dur(90); }
+    Press { clicked => { root.pressed(); } came => { root.came(); } }
+}
+
+/// The card in front, opened: its picture, its words, and what can be done with it.
+export component OpenCard inherits Rectangle {
+    in property <bool> open;
+    in property <GuideCard> c;
+    in property <int> at;
+    in property <bool> still;
+    callback chosen(int);
+    callback came(int);
+    property <length> u: Look.u;
+    property <GuideCard> kept;
+    property <GuideCard> incoming: root.c;
+    changed incoming => { if (root.open) { root.kept = root.incoming; } }
+    /// Share came over it: how far its words had been read, for the next time it opens
+    in-out property <length> resume;
+    out property <length> read-to: body-view.off;
+    changed open => {
+        if (root.open) {
+            root.kept = root.c;
+            root.was-at = root.at;
+            body-view.off = Math.clamp(root.resume, 0px, Math.max(0px, root.need - body-view.height));
+            root.resume = 0px;
+        }
+    }
+    // the row that was taken stays lit while the panel goes
+    property <int> was-at;
+    property <int> lit: root.open ? root.at : root.was-at;
+    changed at => { if (root.open) { root.was-at = root.at; } }
+    out property <float> part: root.open ? 1 : 0;
+    animate part { duration: root.still ? 0ms : Motion.dur(250); easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+    // the song has a player of its own in place of a picture, words and rows
+    property <bool> song: root.kept.kind == "music";
+    property <int> n: root.kept.rows.length;
+    // an app that runs: the picture of its page in the Media tab, and its icon
+    property <bool> app: root.kept.kind == "playing" && !root.kept.has-picture && DoorArt.has(root.kept.key);
+    property <bool> pic: !root.song && (root.kept.has-picture || root.kept.has-wide || root.app);
+    property <float> rows-h: root.n == 0 ? 0 : 78 + (root.n - 1) * 76 + 26;
+    property <float> title-h: title.height / root.u;
+    // what the words need, under the picture
+    property <float> words-h: 24 + 40 + root.title-h + (root.kept.line != "" ? 40 : 0) + (root.kept.progress >= 0 ? 34 : 0);
+    // the same words at a width that does not depend on how much of them fits, and one line of them (ten are measured: the height of
+    // a single one is rounded up)
+    probe := Lines { x: -4000px; y: 0px; width: 456 * root.u; text: root.kept.text; size: 26; opacity: 0; }
+    ten-lines := Lines { x: -4000px; y: 0px; text: "X\nX\nX\nX\nX\nX\nX\nX\nX\nX"; size: 26; opacity: 0; }
+    property <length> line-h: Math.max(1px, ten-lines.preferred-height / 10);
+    property <length> need: root.kept.text == "" ? 0px : probe.preferred-height;
+    property <float> pic-h: root.pic ? Deal.open-pic : 0;
+    property <float> text-y: root.pic-h + root.words-h + 10;
+    // whole lines only, and it goes on by whole lines
+    property <length> text-h: Math.floor(Math.max(0, Deal.open-tall - root.text-y - root.rows-h - 20) * root.u / root.line-h) * root.line-h;
+    /// true: there is more to read than fits
+    out property <bool> long: root.need > root.text-h + 2 * root.u;
+    public function read(d: int) -> bool {
+        let most = Math.max(0px, root.need - body-view.height);
+        let to = Math.clamp(body-view.off + d * 2 * root.line-h, 0px, most);
+        if (to == body-view.off) { return false; }
+        body-view.off = to;
+        return true;
+    }
+
+    x: Look.ox + Deal.left * root.u;
+    y: Look.oy + ((Deal.foot - Deal.tall-on) * (1 - root.part) + Deal.open-top * root.part) * root.u;
+    width: (Deal.wide-on + (Deal.open-wide - Deal.wide-on) * root.part) * root.u;
+    height: (Deal.tall-on + (Deal.open-tall - Deal.tall-on) * root.part) * root.u;
+    visible: root.part > 0;
+    opacity: Math.min(1, root.part * 3);
+    border-radius: Look.corner * root.u;
+    background: Look.panel;
+    border-width: Look.edge-w; border-color: Look.edge;
+    clip: true;
+    TouchArea { }
+    if root.song : Player {
+        x: 0px; y: 0px;
+        c: root.kept;
+        at: root.lit;
+        on: root.part > 0;
+        still: root.still;
+        part: root.part;
+        going: !root.open;
+        chosen(i) => { root.chosen(i); }
+        came(i) => { root.came(i); }
+    }
+    // laid out for the full size; the panel's edge uncovers it. The picture is there from the start, the words come after it. On the way back it
+    // goes with the words, before the panel lets the small card be seen: never two pictures of one game in different places
+    if root.pic : Rectangle {
+        x: 0px; y: 0px; width: Deal.open-wide * root.u; height: root.pic-h * root.u;
+        opacity: root.open ? 1 : Math.clamp(root.part * 2 - 0.7, 0, 1);
+        clip: true;
+        if root.kept.has-wide : Wide { x: 0px; y: 0px; source: root.kept.wide; }
+        // an app: the cut of its page (the whole page costs a frame of 17 ms at 1440p); a game without a wide picture:
+        // the upper part of its cover, in the middle
+        if root.app : Image { width: parent.width; height: parent.height; source: DoorArt.tile(root.kept.key); image-fit: cover; }
+        if root.app && !Session.primary.tile-generated : Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 128 * root.u; height: self.width; source: Session.primary.tile; image-fit: contain; }
+        if root.app && Session.primary.tile-generated : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: DoorArt.sign(root.kept.key); size: 104; ink: Look.ink; }
+        if !root.kept.has-wide && !root.app : Rectangle {
+            background: #05070b;
+            tall := Tall { x: (parent.width - self.width) / 2; y: 0px; source: root.kept.picture; }
+            Rectangle { x: tall.x; width: 72 * root.u; background: @linear-gradient(90deg, #05070b 0%, #05070b00 100%); }
+            Rectangle { x: tall.x + tall.width - self.width; width: 72 * root.u; background: @linear-gradient(270deg, #05070b 0%, #05070b00 100%); }
+        }
+        Rectangle { y: parent.height - self.height; height: 0.5 * parent.height; background: @linear-gradient(0deg, #1a1e24 0%, #1a1e2400 100%); }
+    }
+    Rectangle {
+        visible: !root.song;
+        x: 0px; y: 0px; width: Deal.open-wide * root.u; height: Deal.open-tall * root.u;
+        opacity: Math.clamp(root.part * 2 - 0.7, 0, 1);
+        Icon { x: 24 * root.u; y: (root.pic-h + 27) * root.u; name: Signs.card(root.kept.icon); size: 28; ink: Look.ink-2; }
+        T { x: 64 * root.u; y: (root.pic-h + 22) * root.u; width: 430 * root.u; height: 38 * root.u; text: root.kept.head; size: 26; color: Look.ink-2; }
+        title := Lines {
+            x: 24 * root.u; y: (root.pic-h + 64) * root.u; width: 472 * root.u; height: Math.min(self.preferred-height, (root.n > 0 ? 101 : 150) * Math.max(1, Look.fs) * root.u);
+            text: root.kept.title; size: 36;
+        }
+        T {
+            visible: root.kept.line != "";
+            x: 24 * root.u; y: title.y + title.height + 4 * root.u; width: 472 * root.u; height: 36 * root.u; text: root.kept.line; size: 24; color: Look.ink-3;
+        }
+        if root.kept.progress >= 0 : Bar { x: 24 * root.u; y: (root.pic-h + root.words-h - 14) * root.u; width: 472 * root.u; value: root.kept.progress; }
+        body-view := Rectangle {
+            property <length> off;
+            x: 24 * root.u; y: root.text-y * root.u; width: 472 * root.u; height: root.text-h;
+            clip: true;
+            Lines { x: 0px; y: -body-view.off; width: 456 * root.u; height: Math.max(root.need, parent.height); text: root.kept.text; size: 26; color: Look.ink-2; }
+            if root.long : Rectangle {
+                x: parent.width - self.width; y: 0px; width: 4 * root.u; height: parent.height; border-radius: self.width / 2; background: Look.line;
+                Rectangle {
+                    height: Math.max(36 * root.u, parent.height * parent.height / root.need);
+                    y: (parent.height - self.height) * (body-view.off / Math.max(1px, root.need - body-view.height));
+                    border-radius: self.width / 2; background: Look.ink-3;
+                }
+            }
+        }
+        for row[i] in root.kept.rows : one := Rectangle {
+            property <bool> on: root.part > 0 && root.lit == i;
+            property <bool> first: i == 0;
+            x: (self.first ? 23 : 8) * root.u; width: (self.first ? 474 : 504) * root.u;
+            y: (Deal.open-tall - root.rows-h - 4 + (self.first ? 0 : 84 + (i - 1) * 76)) * root.u; height: (self.first ? 78 : 74) * root.u;
+            accessible-role: button;
+            accessible-label: row.label;
+            accessible-item-selected: self.on;
+            accessible-action-default => { root.chosen(i); }
+            if one.first : Rectangle {
+                border-radius: self.height / 2;
+                background: one.on ? Look.ink : Look.glass;
+                Ring { on: one.on; corner: 39; }
+            }
+            if !one.first : Beam { on: one.on; }
+            if !one.first && i > 1 : Rectangle { x: 16 * root.u; y: -1 * root.u; width: parent.width - 32 * root.u; height: 2 * root.u; background: Look.line; }
+            if !one.first : Icon { x: 20 * root.u; y: (parent.height - self.height) / 2; name: Signs.of(row.id, row.icon); size: 32; }
+            T {
+                x: (one.first ? 24 : 70) * root.u; width: parent.width - self.x - 24 * root.u; height: parent.height;
+                text: row.label; size: 30; bold: one.first ? 500 : 300; color: one.first && one.on ? Look.dark : Look.ink; horizontal-alignment: one.first ? center : left;
+            }
+            Press { clicked => { root.chosen(i); } came => { root.came(i); } }
+        }
+    }
+}
+
+export component Deck inherits Rectangle {
+    /// the cards have the keys
+    in property <bool> on;
+    in property <int> current;
+    /// the one in front stands open: the others are gone
+    in property <bool> open;
+    /// 0 to 1: the guide opens, and the card in front grows out of the row
+    in property <float> grow: 1;
+    /// 0 to 1: how far the panel of the card in front is open
+    in property <float> covered;
+    in property <bool> still;
+    /// what the button does with the card in front, beside its sign
+    in property <string> word;
+    in property <string> word-face;
+    callback pressed(int);
+    callback came(int);
+    property <length> u: Look.u;
+    property <bool> large: root.on || root.open;
+    for c[i] in GuideMenu.cards : Card {
+        property <int> d: i - root.current;
+        // (measured) a step: the row slides for 300 ms, the two cards change their size in 240
+        property <float> to: Deal.left + (self.d <= 0 ? self.d * (Deal.wide + Deal.gap)
+            : (root.open ? Deal.open-wide : root.large ? Deal.wide-on : Deal.wide) + Deal.gap + (self.d - 1) * (Deal.wide + Deal.gap));
+        animate to { duration: root.still ? 0ms : Motion.dur(300); easing: cubic-bezier(0.2, 0.5, 0.2, 1); }
+        property <float> f: root.large && self.d == 0 ? 1 : 0;
+        animate f { duration: root.still ? 0ms : Motion.dur(240); easing: cubic-bezier(0.2, 0.5, 0.2, 1); }
+        // while the guide opens the others move to the right with the one that grows
+        property <float> back: self.d > 0 && root.large && !root.open ? (Deal.wide-on - Deal.wide) * (1 - root.grow) : 0;
+        c: c;
+        on: root.on && self.d == 0;
+        large: self.f * root.grow;
+        covered: self.d == 0 && root.covered > 0.04;
+        still: root.still;
+        width: (Deal.wide + (Deal.wide-on - Deal.wide) * self.large) * root.u;
+        height: (Deal.tall + (Deal.tall-on - Deal.tall) * self.large) * root.u;
+        x: Look.ox + (self.to - self.back) * root.u;
+        y: Look.oy + Deal.foot * root.u - self.height;
+        property <bool> aside: root.open && self.d != 0;
+        opacity: self.aside ? 0 : 1;
+        animate opacity { duration: root.still ? 0ms : Motion.dur(self.aside ? 100 : 50); delay: root.still || self.aside ? 0ms : Motion.dur(80); easing: linear; }
+        // (the opened card lies over its small self: that is not drawn then, or both would be read while the guide closes and all of it fades)
+        visible: self.opacity > 0 && self.x < root.width && self.x + self.width > 0px && !(self.d == 0 && root.covered > 0.98);
+        pressed => { root.pressed(i); }
+        came => { root.came(i); }
+    }
+    if root.on && root.word != "" : HorizontalLayout {
+        // (it comes with the light, once the panel of the card has gone)
+        opacity: 1 - Math.clamp(root.covered * 10, 0, 1);
+        // (measured: it ends a little before the card does)
+        x: Look.ox + (Deal.left + Deal.wide-on - 13) * root.u - self.width;
+        y: Look.oy + (929 - 20) * root.u;
+        width: self.preferred-width;
+        height: 40 * root.u;
+        spacing: 12 * root.u;
+        VerticalLayout { alignment: center; PadKey { glyph: "a"; face: root.word-face; size: 32; } }
+        T { text: root.word; size: 26; bold: 500; height: 40 * root.u; }
+    }
+}

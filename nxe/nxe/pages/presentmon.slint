@@ -1,0 +1,678 @@
+// PresentMon: the recorded play sessions of the games and their frame-time figures. It is reached from the tile in the System channel only.
+// The big panel holds the sessions at the left as cards (the game's picture, its name, when it was and how long, the average frame rate as a
+// pill that is green, amber or red; a red dot while it is being recorded, a tick when it is picked) and the figures of the one in front at the
+// right: a header with the picture of the game, the average frame rate and a verdict, four figure cards, the frame-time chart, the distribution
+// next to what the refresh rate did, and what to be careful about. When two sessions or more are picked the right side is the comparison: a
+// colour for each session, bars for each figure with the change against the first, and the lines on top of each other.
+// The right side is longer than the panel: LB and RB (or the wheel over it) scroll it. Y picks a session for the comparison, X empties the picks,
+// View moves the session's file to the trash. The host fills the global Frames.
+import { Lco, Input, Motion, Nav, Frames, FrameTile, FrameTick } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { BigPanel } from "../components/big.slint";
+import { PageHeader, TextSlateHead, TextSecond, TextSection, TextRow, TextBody, TextSetting, TextTitle } from "../components/text.slint";
+import { RowList, Triangle } from "../components/list.slint";
+import { Look } from "../components/look.slint";
+import { Clock } from "../components/look.slint";
+import { Icons } from "../components/icons.slint";
+import { Doors } from "../components/doors.slint";
+import { PageName, Working } from "../screens/library.slint";
+
+/// the colours of the figures: what a level of a card or of the VRR panel looks like, and the lines of the charts
+global Lv {
+    pure public function ink(level: int) -> color { return level >= 2 ? #ff8576 : level == 1 ? #f6c453 : #eaf4f8; }
+    pure public function verdict(level: int) -> color { return level < 0 ? #a4b0bb : level >= 2 ? #ff8576 : level == 1 ? #f6c453 : #a6d867; }
+    /// the fill of a pill or a chip of that level
+    pure public function tint(level: int) -> color { return level < 0 ? #ffffff1c : level >= 2 ? #ff857636 : level == 1 ? #f6c45334 : #9ed22434; }
+    pure public function line(i: int) -> color {
+        return i == 0 ? #9ed224 : i == 1 ? #4db4ea : i == 2 ? #f4b94a : i == 3 ? #ea6f9d : i == 4 ? #a98ef2 : #4fd5c2;
+    }
+    pure public function change(better: int) -> color { return better > 0 ? #93d653 : better < 0 ? #ff8576 : #8d9aa2; }
+    /// the picture of a game that has none: a dark ramp from the colour of its level
+    pure public function ramp(level: int) -> brush {
+        return level >= 2 ? @linear-gradient(135deg, #5a2a28 0%, #26303a 100%) : level == 1 ? @linear-gradient(135deg, #5a4a1c 0%, #26303a 100%)
+            : @linear-gradient(135deg, #3a5a1c 0%, #243039 100%);
+    }
+    /// the picture of a game that has none, in the list: one neutral slate
+    pure public function slate() -> brush { return @linear-gradient(135deg, #46606d 0%, #222d35 100%); }
+    /// the height of a chart's plot for its width: the host draws the lines in a 1000 x (1000 * this) box (PLOT_ASPECT in presentmon.rs)
+    pure public function aspect() -> float { return 0.24; }
+    pure public function card-h() -> length { return 98 * Lco.px; }
+    pure public function gap() -> length { return 10 * Lco.px; }
+}
+
+/// a dark card on the panel, as the figures stand on it
+component Card inherits Rectangle {
+    border-radius: 5 * Lco.px;
+    background: #0000003c;
+    Rectangle { border-radius: parent.border-radius; border-width: 1 * Lco.px; border-color: #ffffff14; }
+}
+
+/// a small round-ended label: the facts of a session in the header, the colours of the sessions of a comparison
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: #ffffff22;
+    in property <color> ink: #dfe9ef;
+    in property <color> dot: transparent;
+    /// 1 for the small chips, more for the verdict
+    in property <float> zoom: 1;
+    /// the most it may take: a longer text is elided inside the chip, which keeps its round ends
+    in property <length> limit: 100000px;
+    property <length> pad: (root.dot.alpha > 0 ? 22 * Lco.px : 10 * Lco.px) * root.zoom;
+    out property <length> w: Math.min(root.limit, (root.dot.alpha > 0 ? 16 * Lco.px * root.zoom : 0px) + label.text-width + 20 * Lco.px * root.zoom);
+    width: root.w; height: 22 * Lco.px * root.zoom; border-radius: self.height / 2; background: root.tint;
+    if root.dot.alpha > 0 : Rectangle {
+        x: 9 * Lco.px * root.zoom; y: (parent.height - self.height) / 2; width: 6 * Lco.px * root.zoom; height: 6 * Lco.px * root.zoom; border-radius: self.height / 2; background: root.dot;
+    }
+    label := TextSecond {
+        x: root.pad; baseline: 15.4 * Lco.px * root.zoom; cap: 10.4 * Lco.px * root.zoom; spacing: 0.04; text: root.text; color: root.ink;
+        width: Math.max(0px, Math.min(self.text-width, root.w - root.pad - 10 * Lco.px * root.zoom));
+        overflow: elide;
+    }
+}
+
+/// up to four chips in a row of a given width: each keeps its rounded ends; the first that does not fit whole is elided (when
+/// there is room for a few letters) and the ones after it are left out
+component ChipRow inherits Rectangle {
+    in property <[string]> items;
+    in property <color> tint: #ffffff1c;
+    in property <color> first-tint: #ffffff2a;
+    pure function t(i: int) -> string { return i < root.items.length ? root.items[i] : ""; }
+    property <length> gap: 6 * Lco.px;
+    property <length> least: 54 * Lco.px;
+    height: 22 * Lco.px;
+    c0 := Chip { x: 0px; limit: root.width; text: root.t(0); tint: root.first-tint; ink: #e6eff4; visible: self.text != ""; }
+    c1 := Chip {
+        x: c0.visible ? c0.x + c0.w + root.gap : 0px; limit: root.width - self.x; text: root.t(1); tint: root.tint; ink: #e6eff4;
+        visible: self.text != "" && self.limit >= root.least;
+    }
+    c2 := Chip {
+        x: c1.visible ? c1.x + c1.w + root.gap : c1.x; limit: root.width - self.x; text: root.t(2); tint: root.tint; ink: #e6eff4;
+        visible: self.text != "" && self.limit >= root.least;
+    }
+    c3 := Chip {
+        x: c2.visible ? c2.x + c2.w + root.gap : c2.x; limit: root.width - self.x; text: root.t(3); tint: root.tint; ink: #e6eff4;
+        visible: self.text != "" && self.limit >= root.least;
+    }
+    c4 := Chip {
+        x: c3.visible ? c3.x + c3.w + root.gap : c3.x; limit: root.width - self.x; text: root.t(4); tint: root.tint; ink: #e6eff4;
+        visible: self.text != "" && self.limit >= root.least;
+    }
+}
+
+/// a figure: its name, a big number with its unit, a line under it, and a thin meter with the level's colour
+component Stat inherits Card {
+    in property <FrameTile> t;
+    // the accent at the left edge is always there: green, amber or red
+    Rectangle { x: 0px; y: 10 * Lco.px; width: 3 * Lco.px; height: parent.height - 20 * Lco.px; border-radius: 1.5 * Lco.px; background: root.t.level >= 1 ? Lv.ink(root.t.level) : #9ed224; }
+    TextSection { x: 12 * Lco.px; baseline: 20 * Lco.px; cap: 9.2 * Lco.px; spacing: 0.06; text: root.t.label.to-uppercase(); width: root.width - 18 * Lco.px; overflow: elide; }
+    value := TextSetting {
+        x: 12 * Lco.px; baseline: 49 * Lco.px; cap: 24 * Lco.px; text: root.t.value; color: Lv.ink(root.t.level);
+        width: Math.min(self.text-width, root.width - 24 * Lco.px);
+    }
+    TextSecond { x: value.x + value.width + 4 * Lco.px; baseline: 49 * Lco.px; cap: 11.4 * Lco.px; text: root.t.unit; color: Look.value; width: Math.min(self.text-width, 32 * Lco.px); }
+    TextSecond {
+        x: 12 * Lco.px; baseline: 66 * Lco.px; cap: 10.4 * Lco.px; spacing: 0.03; overflow: elide;
+        text: root.t.sub; color: #b6c4cc; width: root.width - 20 * Lco.px;
+    }
+    if root.t.meter >= 0 : Rectangle {
+        x: 12 * Lco.px; y: root.height - 8 * Lco.px; width: root.width - 24 * Lco.px; height: 3 * Lco.px; border-radius: 1.5 * Lco.px; background: #ffffff1a;
+        Rectangle { x: 0px; width: parent.width * Math.clamp(root.t.meter, 0.02, 1); border-radius: parent.border-radius; background: root.t.level >= 1 ? Lv.ink(root.t.level) : #9ed224; }
+    }
+}
+
+/// the figure cards: up to four in a row (the first tile is the big number of the header)
+component Stats inherits Rectangle {
+    property <int> n: Math.max(0, Frames.tiles.length - 1);
+    property <int> cols: Math.max(1, Math.min(4, root.n));
+    out property <length> cw: (root.width - (root.cols - 1) * Lv.gap()) / root.cols;
+    height: Math.ceil(root.n / root.cols) * (Lv.card-h() + Lv.gap()) - (root.n > 0 ? Lv.gap() : 0px);
+    for t[i] in Frames.tiles : Stat {
+        visible: i > 0;
+        property <int> k: i - 1;
+        width: root.cw; height: Lv.card-h();
+        x: Math.mod(self.k, root.cols) * (root.cw + Lv.gap()); y: Math.floor(self.k / root.cols) * (Lv.card-h() + Lv.gap());
+        t: t;
+    }
+}
+
+/// the legend of a chart: a colour dash and a name for each line, in a row
+component Legend inherits Rectangle {
+    in property <[string]> names;
+    in property <int> shown: root.names.length;
+    height: 18 * Lco.px;
+    HorizontalLayout {
+        spacing: 14 * Lco.px; alignment: start;
+        for s[i] in root.names : Rectangle {
+            visible: i < root.shown;
+            width: i < root.shown ? 20 * Lco.px + label.text-width : 0px; height: 18 * Lco.px;
+            Rectangle { x: 0px; y: 8 * Lco.px; width: 14 * Lco.px; height: 3 * Lco.px; border-radius: 1.5 * Lco.px; background: Lv.line(i); }
+            label := TextSecond { x: 20 * Lco.px; baseline: 13 * Lco.px; cap: 10.4 * Lco.px; spacing: 0.035; text: s; color: #c4d0d6; width: self.text-width; }
+        }
+    }
+}
+
+/// the frame-time lines: grid, ms scale at the left, time under it; each line is a Path of the host, drawn in a 1000 x 1000 box. With `area` the first
+/// line has a gradient under it
+component Plot inherits Rectangle {
+    in property <[string]> paths;
+    in property <string> area;
+    in property <[FrameTick]> yt;
+    in property <[FrameTick]> xt;
+    /// the host's two lines come as [between presents, between display changes] and are drawn the other way round, so that the line of the
+    /// presents is on top
+    in property <bool> layered: false;
+    property <length> lm: 38 * Lco.px;
+    property <length> rm: 6 * Lco.px;
+    // the lines are drawn in a box of this shape (see Lv.aspect)
+    out property <length> plot-h: (root.width - root.lm - root.rm) * Lv.aspect();
+    height: root.plot-h + 30 * Lco.px;
+    for t in root.yt : Rectangle {
+        x: root.lm; y: (1 - t.at) * root.plot-h - 0.5 * Lco.px; width: root.width - root.lm - root.rm; height: 1 * Lco.px; background: #ffffff1a;
+        TextSecond {
+            x: -root.lm; baseline: 4 * Lco.px; cap: 10 * Lco.px; width: root.lm - 8 * Lco.px; horizontal-alignment: right; text: t.text; color: Look.second-top;
+        }
+    }
+    for t in root.xt : TextSecond {
+        x: root.lm + t.at * (root.width - root.lm - root.rm) - 30 * Lco.px; baseline: root.plot-h + 22 * Lco.px; cap: 10 * Lco.px; width: 60 * Lco.px;
+        horizontal-alignment: center; text: t.text; color: Look.second-top;
+    }
+    Rectangle {
+        x: root.lm; y: 0px; width: root.width - root.lm - root.rm; height: root.plot-h; clip: true;
+        if root.area != "" : Path {
+            width: parent.width; height: parent.height; viewbox-width: 1000; viewbox-height: 1000 * Lv.aspect();
+            commands: root.area; fill: @linear-gradient(180deg, #9ed2248c 0%, #9ed22408 100%); stroke-width: 0px;
+        }
+        for p[i] in root.paths : Path {
+            property <int> c: root.layered ? 1 - i : i;
+            visible: p != "";
+            width: parent.width; height: parent.height; viewbox-width: 1000; viewbox-height: 1000 * Lv.aspect();
+            commands: p; fill: transparent; stroke: Lv.line(self.c); stroke-width: (!root.layered ? 1.3 : self.c == 0 ? 1.7 : 1.2) * Lco.px; stroke-line-join: round;
+            opacity: root.layered && self.c == 1 ? 0.7 : 1;
+        }
+    }
+}
+
+/// bars with the milliseconds under them
+component Histogram inherits Rectangle {
+    out property <length> bars-h: root.height - 28 * Lco.px;
+    property <length> lm: 26 * Lco.px;
+    property <length> rm: 26 * Lco.px;
+    Rectangle { x: root.lm; y: root.bars-h; width: root.width - root.lm - root.rm; height: 1 * Lco.px; background: #ffffff2a; }
+    for v[i] in Frames.histogram : Rectangle {
+        property <length> slot: (root.width - root.lm - root.rm) / Math.max(1, Frames.histogram.length);
+        // a bar is at least 4 px wide (a distribution is often a few bins), and the heights are square roots so that small neighbours show
+        property <length> bw: Math.max(4 * Lco.px, self.slot - 2 * Lco.px);
+        x: Math.clamp(root.lm + (i + 0.5) * self.slot - self.bw / 2, root.lm, root.width - root.rm - self.bw); width: self.bw;
+        height: Math.max(v > 0 ? 5 * Lco.px : 0px, Math.sqrt(Math.clamp(v, 0, 1)) * root.bars-h); y: root.bars-h - self.height;
+        border-radius: Math.min(self.bw / 2, 3 * Lco.px);
+        background: @linear-gradient(180deg, #b4ec5a 0%, #6fb22a 100%);
+    }
+    // the host gives three labels, on bin edges, each one centred under its edge (the unit is in the heading)
+    for t[i] in Frames.histogram-x : TextSecond {
+        property <length> at: root.lm + t.at * (root.width - root.lm - root.rm);
+        x: self.at - 45 * Lco.px;
+        baseline: root.bars-h + 20 * Lco.px; cap: 10 * Lco.px; width: 90 * Lco.px;
+        horizontal-alignment: center; text: t.text; color: Look.second-top;
+    }
+}
+
+/// the heading of a card: small green capitals at the left, whatever goes at the right is put by the card
+component CardHead inherits Rectangle {
+    in property <string> text;
+    height: 24 * Lco.px;
+    TextSection { x: 14 * Lco.px; baseline: 22 * Lco.px; text: root.text.to-uppercase(); width: Math.min(self.text-width, root.width - 28 * Lco.px); }
+}
+
+/// what the recording says about the refresh rate, inside a card
+component Vrr inherits Card {
+    property <length> top: Frames.vrr-scale-shown ? 114 * Lco.px : 72 * Lco.px;
+    out property <length> need: source.y + source.height + 14 * Lco.px;
+    visible: Frames.vrr-shown;
+    TextSection { x: 14 * Lco.px; baseline: 22 * Lco.px; text: Lco.tr("Refresh rate").to-uppercase(); width: root.width - 28 * Lco.px; }
+    rate := TextSetting { x: 14 * Lco.px; baseline: 62 * Lco.px; cap: 28 * Lco.px; text: Frames.vrr-rate; color: Lv.ink(Frames.vrr-level); width: Math.min(self.text-width, 120 * Lco.px); }
+    unit := TextSecond { x: rate.x + rate.width + 6 * Lco.px; baseline: 62 * Lco.px; cap: 12 * Lco.px; text: Frames.vrr-unit; color: Look.value; width: Math.min(self.text-width, 40 * Lco.px); }
+    TextSecond {
+        x: unit.x + (Frames.vrr-unit != "" ? unit.width + 8 * Lco.px : 0px); baseline: 62 * Lco.px; cap: 12 * Lco.px; text: Frames.vrr-swing; color: Look.value;
+        width: Math.min(self.text-width, 70 * Lco.px);
+    }
+    Chip {
+        x: root.width - 14 * Lco.px - self.w; y: 42 * Lco.px; text: Frames.vrr-verdict.to-uppercase(); tint: Lv.tint(Frames.vrr-level); ink: Lv.verdict(Frames.vrr-level);
+        visible: Frames.vrr-verdict != "";
+    }
+    // the scale: the band that the rate moved in, the mark of the median
+    if Frames.vrr-scale-shown : Rectangle {
+        x: 14 * Lco.px; y: 74 * Lco.px; width: root.width - 28 * Lco.px; height: 30 * Lco.px;
+        Rectangle { y: 4 * Lco.px; height: 7 * Lco.px; border-radius: 3.5 * Lco.px; background: #ffffff22; }
+        Rectangle {
+            x: parent.width * Math.clamp(Frames.vrr-low, 0, 1); y: 4 * Lco.px; height: 7 * Lco.px; border-radius: 3.5 * Lco.px;
+            width: Math.max(4 * Lco.px, parent.width * (Math.clamp(Frames.vrr-high, 0, 1) - Math.clamp(Frames.vrr-low, 0, 1)));
+            background: Lv.verdict(Frames.vrr-level);
+        }
+        Rectangle { x: parent.width * Math.clamp(Frames.vrr-at, 0, 1) - 1.5 * Lco.px; y: 0px; width: 3 * Lco.px; height: 15 * Lco.px; border-radius: 1.5 * Lco.px; background: #ffffff; }
+        TextSecond { x: 0px; baseline: 28 * Lco.px; cap: 9.6 * Lco.px; text: Frames.vrr-scale-low; color: Look.second-top; width: parent.width * 0.5; }
+        TextSecond {
+            x: parent.width - self.width; baseline: 28 * Lco.px; cap: 9.6 * Lco.px; text: Frames.vrr-scale-high; color: Look.second-top;
+            width: Math.min(self.text-width, parent.width * 0.5); horizontal-alignment: right;
+        }
+    }
+    headline := TextRow {
+        x: 14 * Lco.px; baseline: root.top + 14 * Lco.px; cap: 13.6 * Lco.px; text: Frames.vrr-headline; color: #eaf4f8; width: root.width - 28 * Lco.px;
+    }
+    // the verdict in a sentence, the facts one to a line a little lower, then the amber note
+    sub := TextSecond {
+        x: 14 * Lco.px; y: root.top + 24 * Lco.px; cap: 11.4 * Lco.px; pitch: 19 * Lco.px; spacing: 0.04; wrap: word-wrap;
+        baseline: self.y + 12 * Lco.px; text: Frames.vrr-explanation; color: #d2dde3; width: root.width - 28 * Lco.px;
+    }
+    facts := TextSecond {
+        x: 14 * Lco.px; y: sub.y + sub.height + 10 * Lco.px; cap: 10.8 * Lco.px; pitch: 19 * Lco.px; spacing: 0.04;
+        baseline: self.y + 12 * Lco.px; text: Frames.vrr-detail; color: #a9bac4; width: root.width - 28 * Lco.px;
+    }
+    source := TextSecond {
+        x: 14 * Lco.px; y: facts.y + facts.height + 10 * Lco.px; cap: 10.6 * Lco.px; pitch: 15 * Lco.px; spacing: 0.03; wrap: word-wrap;
+        baseline: self.y + 11 * Lco.px; text: Frames.vrr-source; color: #cdbf86; width: root.width - 28 * Lco.px;
+    }
+}
+
+/// what to be careful about in this recording: an amber callout for each
+component Warnings inherits Rectangle {
+    pure function rows(i: int) -> length {
+        return i >= Frames.warnings.length ? 0px : (Math.max(1, Math.ceil(Frames.warnings[i].character-count / 62)) * 17 + 20) * Lco.px;
+    }
+    pure function at(i: int) -> length {
+        return (i > 0 ? root.rows(0) + 8 * Lco.px : 0px) + (i > 1 ? root.rows(1) + 8 * Lco.px : 0px) + (i > 2 ? root.rows(2) + 8 * Lco.px : 0px)
+            + (i > 3 ? root.rows(3) + 8 * Lco.px : 0px) + (i > 4 ? root.rows(4) + 8 * Lco.px : 0px) + (i > 5 ? root.rows(5) + 8 * Lco.px : 0px);
+    }
+    height: Frames.warnings.length == 0 ? 0px : root.at(Math.min(6, Frames.warnings.length) - 1) + root.rows(Math.min(6, Frames.warnings.length) - 1);
+    for w[i] in Frames.warnings : Rectangle {
+        visible: i < 6;
+        y: root.at(i); width: root.width; height: root.rows(i);
+        border-radius: 5 * Lco.px; background: #f6c45318;
+        Rectangle { border-radius: parent.border-radius; border-width: 1 * Lco.px; border-color: #f6c45340; }
+        Rectangle { x: 12 * Lco.px; y: 11 * Lco.px; width: 18 * Lco.px; height: 18 * Lco.px; border-radius: 9 * Lco.px; background: #f6c453;
+            TextSection { x: 0px; baseline: 13.6 * Lco.px; cap: 10.6 * Lco.px; width: parent.width; horizontal-alignment: center; text: "!"; color: #3a2a04; shadow: transparent; } }
+        TextSecond { x: 42 * Lco.px; baseline: 24 * Lco.px; cap: 11.8 * Lco.px; pitch: 17 * Lco.px; spacing: 0.04; wrap: word-wrap; text: w; color: #efe2b4; width: root.width - 56 * Lco.px; }
+    }
+}
+
+/// the comparison: for each figure a card with a bar for each session (the colour of its chip), its value, and the change against the first
+component Bars inherits Rectangle {
+    property <int> n: Frames.compare-heads.length;
+    out property <length> rh: 26 * Lco.px;
+    out property <length> ch: 34 * Lco.px + root.n * root.rh + 10 * Lco.px;
+    height: Frames.compare.length * (root.ch + Lv.gap()) - (Frames.compare.length > 0 ? Lv.gap() : 0px);
+    for r[j] in Frames.compare : Card {
+        y: j * (root.ch + Lv.gap()); width: root.width; height: root.ch;
+        TextSection { x: 14 * Lco.px; baseline: 22 * Lco.px; text: r.label.to-uppercase(); width: root.width - 28 * Lco.px; }
+        for v[k] in r.values : Rectangle {
+            property <length> track: root.width - 28 * Lco.px - 150 * Lco.px;
+            property <length> bw: Math.max(3 * Lco.px, self.track * Math.clamp(k < r.bars.length ? r.bars[k] : 0, 0, 1));
+            x: 14 * Lco.px; y: 34 * Lco.px + k * root.rh; width: root.width - 28 * Lco.px; height: root.rh;
+            Rectangle { x: 0px; y: 6 * Lco.px; width: parent.track; height: 12 * Lco.px; border-radius: 6 * Lco.px; background: #ffffff12; }
+            Rectangle {
+                x: 0px; y: 6 * Lco.px; width: k < r.bars.length && r.bars[k] > 0 ? parent.bw : 0px; height: 12 * Lco.px; border-radius: 6 * Lco.px;
+                background: @linear-gradient(90deg, Lv.line(k).darker(0.35), Lv.line(k));
+            }
+            TextRow { x: parent.track + 12 * Lco.px; baseline: 17 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; text: v; color: #eaf4f8; width: 66 * Lco.px; }
+            TextSecond {
+                x: parent.width - 62 * Lco.px; baseline: 16.6 * Lco.px; cap: 10.6 * Lco.px; spacing: 0.03; horizontal-alignment: right; width: 62 * Lco.px;
+                text: k < r.deltas.length ? r.deltas[k] : ""; color: Lv.change(k < r.better.length ? r.better[k] : 0);
+            }
+        }
+    }
+}
+
+export component Screen inherits Page {
+    route: "home";
+    page: "presentmon";
+    zone: Frames.sessions.length == 0 ? "note" : root.open < 0 ? (Frames.comparing ? "games-compare" : "games") : Frames.comparing ? "compare" : "list";
+    own-search: true;
+    own-shoulder: true;
+    own-back: true;
+    /// the sessions in all
+    property <int> count: Frames.sessions.length;
+    /// the game that is open (its number in Frames.games), -1 = the list of games: the host keeps it
+    property <int> open: Frames.open-game;
+    /// the rows of the list: the games, or the sessions of the open game
+    property <int> rows: root.open < 0 ? Frames.games.length : root.open < Frames.games.length ? Frames.games[root.open].count : 0;
+    /// the number in Frames.sessions of the list's first row
+    property <int> base: root.open >= 0 && root.open < Frames.games.length ? Frames.games[root.open].first : 0;
+    property <bool> has: Frames.sessions.length > 0;
+    property <bool> art-ok: Frames.selected >= 0 && Frames.selected < Frames.sessions.length && Frames.sessions[Frames.selected].has-art;
+    /// the right side: where it stands (design units), how much there is of it
+    property <length> view-h: 440 * Lco.px;
+    property <length> scroll: 0px;
+    property <length> content-h: last.y + 16 * Lco.px;
+    property <length> max-scroll: Math.max(0px, root.content-h - root.view-h);
+    property <length> pane-w: 548 * Lco.px;
+    property <length> pane-x: 522 * Lco.px;
+    property <length> note-h: note.visible ? note.height + 12 * Lco.px : 0px;
+    property <bool> still: true;
+    /// 0 to 1: the figures of a session that was just chosen come in
+    property <float> appear: 1;
+    property <bool> snap: false;
+    property <int> sel: Frames.selected;
+    property <bool> cmp: Frames.comparing;
+    property <bool> placed: false;
+    property <int> level: Frames.verdict-level;
+    property <length> vrr-w: Frames.vrr-shown ? (root.pane-w - Lv.gap()) / 2 : 0px;
+    property <length> pair-h: Math.max(Frames.vrr-shown ? vrr.need : 0px, 190 * Lco.px);
+    doors := Doors { leaving: root.leaving; fades: true; }
+    PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: Lco.tr("PresentMon"); }
+    header := PageHeader {
+        opacity: doors.fade; width: Math.min(self.text-width, 500 * Lco.px);
+        text: root.open >= 0 && root.open < Frames.games.length ? Frames.games[root.open].header : Frames.title;
+    }
+    BigPanel {
+        strength: doors.fade;
+        // the sessions
+        list := RowList {
+            visible: root.count > 0;
+            active: root.count > 0 && !root.leaving; two: true; count: root.rows; fit: 6;
+            row-of(i) => {
+                if (root.open < 0) {
+                    let g = Frames.games[i];
+                    return {
+                        text: g.title,
+                        second: g.second,
+                        value: "\u{2003}\u{2003}",
+                        picture: g.art, has-picture: g.has-art,
+                    };
+                }
+                let s = Frames.sessions[root.base + i];
+                return {
+                    text: s.title,
+                    second: s.second,
+                    // room for the pill of the frame rate that is drawn over it
+                    value: "\u{2003}\u{2003}",
+                    picture: s.art, has-picture: s.has-art,
+                };
+            }
+            bar-x: 203 * Lco.px; bar-w: 304 * Lco.px; picture-x: 214 * Lco.px; picture-w: 64 * Lco.px; ink-x: 290 * Lco.px; icon-x: 0px; icon-size: 1px;
+            first-y: 126 * Lco.px; cap: 16 * Lco.px; cap-2: 10.4 * Lco.px; spacing: 0;
+            bar-strength: doors.bar; down: Input.down == "a";
+            arrow-x: 478 * Lco.px; arrow-y: 570 * Lco.px; counter-right: 420 * Lco.px;
+            moved(i) => { Lco.sound("list-click"); root.scroll = 0px; Frames.cursor(i); }
+            chosen(i) => { root.scroll = 0px; Frames.enter(i); }
+            options(i) => { root.pick(i); }
+        }
+        // the games: the initial of one with no picture, the red dot of a recording, the count of its picked sessions, the frame rate of the one it shows
+        for g[i] in Frames.games : Rectangle {
+            property <int> at: i - list.top;
+            visible: root.has && root.open < 0 && self.at >= 0 && self.at < list.slots;
+            x: 0px; y: list.first-y + self.at * list.pitch; width: 1px; height: list.pitch;
+            if !g.has-art : Rectangle {
+                x: list.picture-x; y: (list.bar-h - 64 * Lco.px) / 2; width: list.picture-w; height: 64 * Lco.px; background: Lv.slate();
+                TextSlateHead { x: 0px; baseline: 42 * Lco.px; cap: 26 * Lco.px; width: parent.width; horizontal-alignment: center; text: g.initial; color: #ffffffcc; cast: false; }
+            }
+            if g.live : Rectangle {
+                x: list.picture-x + 5 * Lco.px; y: (list.bar-h - 64 * Lco.px) / 2 + 5 * Lco.px; width: 10 * Lco.px; height: 10 * Lco.px; border-radius: 5 * Lco.px; background: #ec3b30;
+                opacity: 0.55 + 0.45 * Math.abs(Math.sin(Clock.t * 180deg));
+                Rectangle { x: -3 * Lco.px; y: -3 * Lco.px; width: 16 * Lco.px; height: 16 * Lco.px; border-radius: 8 * Lco.px; background: #ec3b3030; }
+            }
+            if g.picked > 0 : Rectangle {
+                x: list.picture-x + list.picture-w - 25 * Lco.px; y: (list.bar-h - 64 * Lco.px) / 2 + 5 * Lco.px; width: 20 * Lco.px; height: 20 * Lco.px; border-radius: 10 * Lco.px; background: #9ed224;
+                TextSecond { x: 0px; baseline: 14.4 * Lco.px; cap: 10.4 * Lco.px; width: parent.width; horizontal-alignment: center; text: g.picked; color: #17260a; shadow: transparent; }
+            }
+            Rectangle {
+                x: list.bar-x + list.bar-w - 14 * Lco.px - self.width; y: 11 * Lco.px; height: 24 * Lco.px; border-radius: 12 * Lco.px;
+                width: gpill.text-width + (g.fps != "" ? 32 : 20) * Lco.px;
+                background: i == list.current ? #00000052 : #00000040;
+                if g.fps != "" : Rectangle { x: 10 * Lco.px; y: 9 * Lco.px; width: 6 * Lco.px; height: 6 * Lco.px; border-radius: 3 * Lco.px; background: Lv.verdict(g.level); }
+                gpill := TextSecond {
+                    x: (g.fps != "" ? 22 : 10) * Lco.px; baseline: 16.6 * Lco.px; cap: 11 * Lco.px; spacing: 0.02; text: g.fps-text; width: self.text-width;
+                    color: i == list.current ? #ffffff : #dbe5ea;
+                }
+            }
+        }
+        // what the list's rows get on top: the initial of a game with no picture, the red dot of a recording, the tick of a pick, the frame-rate pill
+        for s[i] in Frames.sessions : Rectangle {
+            property <int> at: i - root.base - list.top;
+            visible: root.has && root.open >= 0 && self.at >= 0 && self.at < list.slots;
+            x: 0px; y: list.first-y + self.at * list.pitch; width: 1px; height: list.pitch;
+            if !s.has-art : Rectangle {
+                x: list.picture-x; y: (list.bar-h - 64 * Lco.px) / 2; width: list.picture-w; height: 64 * Lco.px; background: Lv.slate();
+                TextSlateHead { x: 0px; baseline: 42 * Lco.px; cap: 26 * Lco.px; width: parent.width; horizontal-alignment: center; text: s.initial; color: #ffffffcc; cast: false; }
+            }
+            if s.live : Rectangle {
+                x: list.picture-x + 5 * Lco.px; y: (list.bar-h - 64 * Lco.px) / 2 + 5 * Lco.px; width: 10 * Lco.px; height: 10 * Lco.px; border-radius: 5 * Lco.px; background: #ec3b30;
+                opacity: 0.55 + 0.45 * Math.abs(Math.sin(Clock.t * 180deg));
+                Rectangle { x: -3 * Lco.px; y: -3 * Lco.px; width: 16 * Lco.px; height: 16 * Lco.px; border-radius: 8 * Lco.px; background: #ec3b3030; }
+            }
+            if s.picked : Rectangle {
+                x: list.picture-x + list.picture-w - 25 * Lco.px; y: (list.bar-h - 64 * Lco.px) / 2 + 5 * Lco.px; width: 20 * Lco.px; height: 20 * Lco.px; border-radius: 10 * Lco.px; background: #9ed224;
+                Image { x: 3 * Lco.px; y: 3 * Lco.px; width: 14 * Lco.px; height: 14 * Lco.px; source: Lco.icon("check"); colorize: #17260a; }
+            }
+            Rectangle {
+                x: list.bar-x + list.bar-w - 14 * Lco.px - self.width; y: 11 * Lco.px; height: 24 * Lco.px; border-radius: 12 * Lco.px;
+                width: pill.text-width + (s.fps != "" ? 32 : 20) * Lco.px;
+                // dark on the green of the row in front, a quiet one elsewhere; the colour of how it ran is the dot, the number is not coloured
+                background: i - root.base == list.current ? #00000052 : #00000040;
+                if s.fps != "" : Rectangle { x: 10 * Lco.px; y: 9 * Lco.px; width: 6 * Lco.px; height: 6 * Lco.px; border-radius: 3 * Lco.px; background: Lv.verdict(s.level); }
+                pill := TextSecond {
+                    x: (s.fps != "" ? 22 : 10) * Lco.px; baseline: 16.6 * Lco.px; cap: 11 * Lco.px; spacing: 0.02; text: s.fps-text; width: self.text-width;
+                    color: i - root.base == list.current ? #ffffff : #dbe5ea;
+                }
+            }
+        }
+        Rectangle { visible: root.has; x: 511 * Lco.px; y: 130 * Lco.px; width: 1.2 * Lco.px; height: 430 * Lco.px; background: #ffffff18; }
+        // the figures of the session in front, or the comparison
+        Rectangle {
+            visible: root.has;
+            x: root.pane-x; y: 124 * Lco.px; width: root.pane-w; height: root.view-h; clip: true;
+            opacity: Frames.loading ? 0.35 : 1;
+            animate opacity { duration: 120ms * Motion.scale; }
+            body := Rectangle {
+                x: 12 * Lco.px * (1 - root.appear); y: -Math.min(root.scroll, root.max-scroll); width: root.pane-w; height: root.content-h;
+                opacity: root.appear;
+                animate y { duration: root.still ? 0ms : 120ms * Motion.scale; easing: ease-out; }
+                animate x, opacity { duration: root.snap ? 0ms : 240ms * Motion.scale; easing: ease-out; }
+                // a file that could not be read, or whatever the host has to say
+                note := TextBody {
+                    visible: Frames.note != "" && root.count > 0;
+                    x: 0px; baseline: 14 * Lco.px; cap: 14.4 * Lco.px; pitch: 22 * Lco.px; text: Frames.note; color: #f2d58c; width: root.pane-w - 4 * Lco.px;
+                }
+                // ---- one session: the header
+                hero := Rectangle {
+                    visible: !Frames.comparing && root.has;
+                    x: 0px; y: root.note-h; width: root.pane-w - 4 * Lco.px; height: self.visible ? 112 * Lco.px : 0px; border-radius: 6 * Lco.px; clip: true;
+                    background: Lv.ramp(Math.max(0, root.level));
+                    if Frames.has-hero : Image { width: parent.width; height: parent.height; source: Frames.hero; image-fit: cover; opacity: 0.9; }
+                    // no wide picture (it comes from the net): the game's cover, large, on the right
+                    if !Frames.has-hero && root.art-ok : Image {
+                        x: parent.width * 0.3; width: parent.width * 0.7; height: parent.height; source: Frames.sessions[Frames.selected].art; image-fit: cover;
+                        image-rendering: smooth; opacity: 0.55;
+                    }
+                    if !Frames.has-hero && !root.art-ok : Rectangle {
+                        // no wide picture: a glow of the verdict's colour and the initial of the game, large and faint
+                        background: @radial-gradient(circle, Lv.verdict(root.level).with-alpha(0.22) 0%, #00000000 70%);
+                        TextSlateHead {
+                            x: 0px; baseline: parent.height - 2 * Lco.px; cap: 112 * Lco.px; width: parent.width * 0.62; horizontal-alignment: center;
+                            text: Frames.selected >= 0 && Frames.selected < Frames.sessions.length ? Frames.sessions[Frames.selected].initial : ""; color: #ffffff12; cast: false;
+                        }
+                    }
+                    if !Frames.has-hero && !root.art-ok && Frames.chart-frames != "" : Path {
+                        x: 0px; y: parent.height - 56 * Lco.px; width: parent.width; height: 48 * Lco.px; viewbox-width: 1000; viewbox-height: 1000 * Lv.aspect();
+                        commands: Frames.chart-frames; fill: transparent; stroke: #ffffff; stroke-width: 1.4 * Lco.px; opacity: 0.12;
+                    }
+                    // the art shows from the middle to the right: dark where the title and chips are, a light scrim behind the number
+                    Rectangle { background: @linear-gradient(90deg, #0a1217f2 0%, #0a1217e0 26%, #0a121700 62%); }
+                    Rectangle { background: @linear-gradient(270deg, #0a121790 0%, #0a121700 34%); }
+                    Rectangle { background: @linear-gradient(180deg, #0a121700 50%, #0a1217a8 100%); }
+                    title := TextTitle {
+                        x: 20 * Lco.px; baseline: 44 * Lco.px; cap: 24 * Lco.px; text: Frames.heading; color: #ffffff; width: Math.min(self.text-width, parent.width - 230 * Lco.px);
+                        shadow: #00000080; cast: false;
+                    }
+                    // the chips: when, how long, the limit, the mode; they stop short of the big number
+                    ChipRow {
+                        x: 20 * Lco.px; y: 68 * Lco.px; width: parent.width - 56 * Lco.px - Math.max(avg.width, vchip.w); items: Frames.meta;
+                    }
+                    // the big number
+                    avg := TextSetting {
+                        x: parent.width - 20 * Lco.px - self.width; baseline: 54 * Lco.px; cap: 40 * Lco.px; width: Math.min(self.text-width, 170 * Lco.px);
+                        text: Frames.tiles.length > 0 ? Frames.tiles[0].value : ""; color: #ffffff; shadow: #00000080;
+                    }
+                    TextSection {
+                        x: parent.width - 20 * Lco.px - self.width; baseline: 71 * Lco.px; cap: 10 * Lco.px; horizontal-alignment: right; width: Math.min(self.text-width, 190 * Lco.px);
+                        text: Frames.tiles.length > 0 ? Frames.tiles[0].unit.to-uppercase() + " " + Lco.tr("average").to-uppercase() : "";
+                    }
+                    vchip := Chip {
+                        visible: Frames.verdict != "";
+                        zoom: 1.35; x: parent.width - 20 * Lco.px - self.w; y: 78 * Lco.px; text: Frames.verdict.to-uppercase(); tint: Lv.tint(root.level); ink: Lv.verdict(root.level);
+                        dot: Lv.verdict(root.level);
+                    }
+                }
+                stats := Stats {
+                    visible: !Frames.comparing && root.has;
+                    x: 0px; y: hero.y + hero.height + Lv.gap(); width: root.pane-w - 4 * Lco.px;
+                    height: self.visible ? Math.ceil(Math.max(0, Frames.tiles.length - 1) / Math.max(1, Math.min(4, Frames.tiles.length - 1))) * (Lv.card-h() + Lv.gap()) - (Frames.tiles.length > 1 ? Lv.gap() : 0px) : 0px;
+                }
+                chart := Card {
+                    visible: !Frames.comparing && root.has && Frames.chart-frames != "";
+                    x: 0px; y: stats.y + stats.height + Lv.gap(); width: root.pane-w - 4 * Lco.px; height: self.visible ? chart-plot.y + chart-plot.height + 6 * Lco.px : 0px;
+                    CardHead { x: 0px; y: 0px; width: parent.width; text: Frames.chart-title; }
+                    Legend { x: 14 * Lco.px; y: 30 * Lco.px; width: parent.width - 28 * Lco.px; names: Frames.chart-legend; shown: Frames.chart-display == "" ? 1 : 2; }
+                    chart-plot := Plot {
+                        x: 8 * Lco.px; y: 58 * Lco.px; width: parent.width - 16 * Lco.px; layered: true;
+                        paths: [Frames.chart-display, Frames.chart-frames]; area: Frames.chart-area; yt: Frames.chart-y; xt: Frames.chart-x;
+                    }
+                }
+                // the distribution and what the refresh rate did, side by side
+                pair := Rectangle {
+                    visible: !Frames.comparing && root.has && (Frames.histogram.length > 0 || Frames.vrr-shown);
+                    x: 0px; y: chart.y + chart.height + (chart.visible ? Lv.gap() : 0px); width: root.pane-w - 4 * Lco.px; height: self.visible ? root.pair-h : 0px;
+                    Card {
+                        visible: Frames.histogram.length > 0;
+                        x: 0px; y: 0px; width: Frames.vrr-shown ? (parent.width - Lv.gap()) / 2 : parent.width; height: parent.height;
+                        CardHead { x: 0px; y: 0px; width: parent.width; text: Frames.histogram-title; }
+                        Histogram { x: 10 * Lco.px; y: 40 * Lco.px; width: parent.width - 20 * Lco.px; height: parent.height - 52 * Lco.px; }
+                    }
+                    vrr := Vrr {
+                        y: 0px; x: Frames.histogram.length > 0 ? (parent.width + Lv.gap()) / 2 : 0px; width: Frames.histogram.length > 0 ? (parent.width - Lv.gap()) / 2 : parent.width;
+                        height: parent.height;
+                    }
+                }
+                warns := Warnings {
+                    visible: !Frames.comparing && root.has && Frames.warnings.length > 0;
+                    x: 0px; y: pair.y + pair.height + (pair.visible ? Lv.gap() : 0px); width: root.pane-w - 4 * Lco.px;
+                }
+                // ---- the comparison
+                ctitle := TextSection {
+                    visible: Frames.comparing && root.has;
+                    x: 4 * Lco.px; baseline: root.note-h + 18 * Lco.px; cap: 11 * Lco.px; text: Frames.compare-title.to-uppercase(); width: root.pane-w - 4 * Lco.px;
+                }
+                // one chip to a line, each with its own colour; a long name is cut inside its rounded chip
+                cchips := Rectangle {
+                    visible: Frames.comparing && root.has;
+                    x: 0px; y: root.note-h + 36 * Lco.px; width: root.pane-w - 4 * Lco.px;
+                    height: self.visible && Frames.compare-heads.length > 0 ? Frames.compare-heads.length * 27 * Lco.px - 5 * Lco.px : 0px;
+                    for h[i] in Frames.compare-heads : Chip {
+                        x: 0px; y: i * 27 * Lco.px; limit: cchips.width; text: h; dot: Lv.line(i); tint: #ffffff22; ink: #eaf4f8;
+                    }
+                }
+                bars := Bars {
+                    visible: Frames.comparing && root.has;
+                    x: 0px; y: cchips.y + cchips.height + Lv.gap() + 4 * Lco.px; width: root.pane-w - 4 * Lco.px;
+                    height: self.visible ? Frames.compare.length * (self.ch + Lv.gap()) - (Frames.compare.length > 0 ? Lv.gap() : 0px) : 0px;
+                }
+                cchart := Card {
+                    visible: Frames.comparing && root.has && Frames.compare-paths.length > 0;
+                    x: 0px; y: bars.y + bars.height + Lv.gap(); width: root.pane-w - 4 * Lco.px; height: self.visible ? cmp-plot.y + cmp-plot.height + 6 * Lco.px : 0px;
+                    CardHead { x: 0px; y: 0px; width: parent.width; text: Frames.chart-title; }
+                    Legend { x: 14 * Lco.px; y: 30 * Lco.px; width: parent.width - 28 * Lco.px; names: Frames.compare-heads; }
+                    cmp-plot := Plot {
+                        x: 8 * Lco.px; y: 58 * Lco.px; width: parent.width - 16 * Lco.px;
+                        paths: Frames.compare-paths; yt: Frames.chart-y; xt: Frames.chart-x;
+                    }
+                }
+                // the last of them: where the scroll ends
+                last := Rectangle {
+                    x: 0px; width: 1px; height: 0px;
+                    y: Frames.comparing ? (cchart.visible ? cchart.y + cchart.height : bars.y + bars.height) : warns.visible ? warns.y + warns.height
+                        : pair.visible ? pair.y + pair.height : chart.visible ? chart.y + chart.height : stats.visible ? stats.y + stats.height : hero.y + hero.height;
+                }
+            }
+            TouchArea {
+                scroll-event(e) => {
+                    if (e.delta-y != 0) { root.wake(); root.scroll-by(e.delta-y > 0 ? -1 : 1, 70); return accept; }
+                    return reject;
+                }
+            }
+        }
+        // nothing yet: what to do, and where the files will be
+        if root.count == 0 && !Frames.loading : Rectangle {
+            x: 203 * Lco.px; y: 120 * Lco.px; width: 872 * Lco.px; height: 440 * Lco.px;
+            Rectangle {
+                x: (parent.width - 112 * Lco.px) / 2; y: 70 * Lco.px; width: 112 * Lco.px; height: 112 * Lco.px; border-radius: 56 * Lco.px; background: #ffffff10;
+                Image { x: 16 * Lco.px; y: 12 * Lco.px; width: 80 * Lco.px; height: 88 * Lco.px; source: Icons.face("presentmon"); image-fit: contain; opacity: 0.9; }
+            }
+            TextSlateHead { x: 0px; baseline: 234 * Lco.px; cap: 24 * Lco.px; width: parent.width; horizontal-alignment: center; text: Lco.tr("No sessions yet"); }
+            TextBody {
+                x: 150 * Lco.px; baseline: 278 * Lco.px; cap: 15 * Lco.px; pitch: 24 * Lco.px; width: parent.width - 300 * Lco.px; horizontal-alignment: center;
+                text: Frames.empty-text;
+            }
+            TextBody { x: 40 * Lco.px; baseline: 356 * Lco.px; cap: 13 * Lco.px; width: parent.width - 80 * Lco.px; horizontal-alignment: center; overflow: elide; text: Frames.subtitle; color: #ffffffb3; }
+        }
+        // a first read of the folder
+        if Frames.loading && root.count == 0 : Rectangle {
+            x: 203 * Lco.px; y: 120 * Lco.px; width: 872 * Lco.px; height: 440 * Lco.px;
+            Working { x: (parent.width - self.width) / 2; y: 150 * Lco.px; }
+            TextSecond { x: 0px; baseline: 236 * Lco.px; cap: 13 * Lco.px; width: parent.width; horizontal-alignment: center; text: Lco.tr("Reading the sessions\u{2026}"); color: Look.counter-in; }
+        }
+        if Frames.loading && root.count > 0 : Working { x: 1000 * Lco.px; y: 118 * Lco.px; }
+        // how far down the right side is
+        if root.has && root.max-scroll > 0px : Rectangle {
+            x: root.pane-x + root.pane-w - 2 * Lco.px; y: 124 * Lco.px; width: 3 * Lco.px; height: root.view-h; border-radius: 1.5 * Lco.px; background: #ffffff14;
+            Rectangle {
+                property <length> th: Math.max(24 * Lco.px, parent.height * root.view-h / root.content-h);
+                y: (parent.height - self.th) * Math.min(root.scroll, root.max-scroll) / root.max-scroll; height: self.th; border-radius: parent.border-radius; background: #9ed224b0;
+                animate y { duration: 120ms * Motion.scale; easing: ease-out; }
+            }
+        }
+        if root.max-scroll > 0px && root.scroll < root.max-scroll - 1px : Triangle { x: 1038 * Lco.px; y: 570 * Lco.px; }
+        if root.scroll > 1px : Triangle { up: true; x: 1011 * Lco.px; y: 570 * Lco.px; }
+    }
+    changed sel => { root.still = true; root.scroll = 0px; root.come(); }
+    changed cmp => { root.still = true; root.scroll = 0px; root.come(); }
+    changed count => { root.still = true; root.scroll = 0px; }
+    // a game opened or left (B, or it has no sessions left): the figures start at the top
+    changed open => { root.scroll = 0px; }
+    /// the host moved the cursor (a game opened or left, the session in front changed, the list rebuilt)
+    property <int> cursor: Frames.cursor-row;
+    changed cursor => { if (root.cursor != list.current) { list.jump(root.cursor); } }
+    /// the figures come in: from a little to the right and clear, in the time of the theme's motion
+    function come() {
+        root.snap = true; root.appear = 0; root.snap = false; root.appear = 1;
+    }
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function out() { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+    /// only sessions are picked
+    function pick(i: int) {
+        if (root.open < 0 || i < 0 || i >= root.rows) { return; }
+        Lco.sound("list-click");
+        Frames.pick(root.base + i);
+    }
+    function scroll-by(d: int, step: int) {
+        root.still = false;
+        root.scroll = Math.clamp(root.scroll + d * step * Lco.px, 0px, root.max-scroll);
+    }
+    focused => {
+        if (root.count == 0) { return; }
+        if (!root.placed) {
+            root.placed = true;
+            list.jump(Frames.cursor-row);
+            Frames.cursor(list.current);
+        }
+    }
+    back => {
+        if (root.open >= 0) { Frames.leave(); } else { root.out(); }
+    }
+    up => { root.wake(); list.step(-1, root.repeating); }
+    down => { root.wake(); list.step(1, root.repeating); }
+    wheel(d) => { root.wake(); list.step(d, true); }
+    shoulder(d) => { root.wake(); root.scroll-by(d, 190); }
+    trigger(d) => { root.wake(); if (root.rows > 0) { list.end(d > 0); } }
+    activate => { if (doors.deaf || root.rows == 0) { return; } root.wake(); root.scroll = 0px; Frames.enter(list.current); }
+    tertiary => { if (doors.deaf || root.open < 0 || root.rows == 0) { return; } root.wake(); root.pick(list.current); }
+    secondary => { if (doors.deaf || !Frames.comparing) { return; } root.wake(); Lco.sound("list-click"); Frames.clear-picks(); }
+    view => { if (doors.deaf || root.open < 0 || root.rows == 0) { return; } root.wake(); Frames.remove(root.base + list.current); }
+}

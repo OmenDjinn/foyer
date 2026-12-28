@@ -1,0 +1,177 @@
+// The big panel with rows of 45 and, where there are some, tabs inside its top: the one in front is
+// wide and has its name, the others have their sign. `TallMenu` is a menu of actions on it, `Chooser` a list of the app to choose from.
+import { Nav, Lco, ActionItem, Picker, Choice } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { BigOverlay, OverRows } from "overlay.slint";
+import { TextDialog, TextGuide } from "text.slint";
+import { ListRow } from "list.slint";
+
+
+component Tab inherits Rectangle {
+    in property <ActionItem> what;
+    in property <bool> front;
+    /// it stands left of the one in front: its shade is at its right end
+    in property <bool> before;
+    /// it stands beside the one in front, which throws a shade on it
+    in property <bool> near;
+    callback pressed();
+    accessible-role: tab;
+    accessible-label: root.what.label;
+    accessible-item-selected: root.front;
+    accessible-action-default => { root.pressed(); }
+    if !root.front : Rectangle {
+        cache-rendering-hint: true;
+        background: @linear-gradient(180deg, #33404d 0%, #323f4b 12%, #2c3844 45%, #252f3c 75%, #1f2733 100%);
+        if root.near : Rectangle { background: @linear-gradient(180deg, transparent 0%, #00000014 40%, #0000001f 60%, #00000033 100%); }
+        Rectangle { x: root.before ? parent.width - self.width : 0px; width: 12 * Lco.px; background: root.before ? @linear-gradient(90deg, transparent, #00000038) : @linear-gradient(90deg, #00000038, transparent); }
+        Rectangle { x: root.before ? parent.width - self.width : 0px; width: (root.near ? 2.9 : 2.2) * Lco.px; background: #00000028; }
+    }
+    if root.front : Rectangle {
+        cache-rendering-hint: true;
+        y: -0.9 * Lco.px; height: 32.1 * Lco.px;
+        border-top-left-radius: 5 * Lco.px; border-top-right-radius: 5 * Lco.px;
+        background: @linear-gradient(180deg, #5f727a 0%, #798c91 5%, #73848e 13%, #697a84 25%, #5c6d77 37%, #4f5f6a 50%, #465561 62%, #3f4d59 73%, #384654 88%, #34414f 100%);
+    }
+    Image {
+        x: (root.front ? 33.2 * Lco.px : parent.width / 2) - self.width / 2; y: 20.7 * Lco.px - self.height / 2; width: 30 * Lco.px; height: 30 * Lco.px;
+        source: Lco.icon(root.what.icon); colorize: root.front ? #dfe2e9 : #c3c8d0;
+    }
+    if root.front : TextDialog { x: 68.2 * Lco.px; baseline: 28 * Lco.px; cap: 16.2 * Lco.px; text: root.what.label; color: #e0e7f1; width: Math.min(self.text-width, root.width - 80 * Lco.px); }
+    TouchArea { clicked => { root.pressed(); } }
+}
+
+export component Tall inherits BigOverlay {
+    in property <int> count;
+    pure callback row-of(int) -> ListRow;
+    in-out property <int> current <=> l.current;
+    in property <bool> active: true;
+    in property <float> strength: 1;
+    in property <[ActionItem]> pages;
+    in property <int> front;
+    callback page-pressed(int);
+    /// a line under the rows
+    in property <string> note;
+    callback moved(int);
+    callback chosen(int);
+    callback pointed(int);
+    out property <int> top: l.top;
+    /// without tabs there is room for one row more
+    out property <length> first-row: (root.pages.length > 0 ? 153.1 : 108.1) * Lco.px;
+    public function step(d: int, repeating: bool) -> bool { return l.step(d, repeating); }
+    public function page(d: int) -> bool { return l.page(d); }
+    public function end(last: bool) -> bool { return l.end(last); }
+    public function jump(i: int) { l.jump(i); }
+    public function land() { l.land-again(); }
+    // the first and the last tab reach the panel's edge, the one in front its rim too
+    property <float> each: Math.min(200.3, 620 / Math.max(1, root.pages.length - 1));
+    pure function left(k: int) -> float { return k == 0 ? (k == root.front ? 209.2 : 210.7) : k <= root.front ? 214 + root.each * k + (k == root.front ? 0.8 : 0) : 1063.7 - root.each * (root.pages.length - k) - (k == root.front + 1 ? 0.8 : 0); }
+    pure function right(k: int) -> float { return k == root.pages.length - 1 ? (k == root.front ? 1068.3 : 1067) : k < root.front ? 214 + root.each * (k + 1) + (k == root.front - 1 ? 0.8 : 0) : 1063.7 - root.each * (root.pages.length - 1 - k) - (k == root.front ? 0.8 : 0); }
+    if root.pages.length > 0 : Rectangle {
+        for t[k] in root.pages : Tab {
+            what: t; front: k == root.front; before: k < root.front; near: Math.abs(k - root.front) == 1;
+            x: root.left(k) * Lco.px; y: 92.7 * Lco.px; width: (root.right(k) - root.left(k)) * Lco.px; height: 42.3 * Lco.px;
+            pressed => { root.page-pressed(k); }
+        }
+    }
+    l := OverRows {
+        shown: root.there;
+        active: root.active;
+        opacity: root.strength;
+        count: root.count; row-of(i) => { return root.row-of(i); }
+        bar-x: 229.3 * Lco.px; bar-w: 818.7 * Lco.px; bar-h: 43.5 * Lco.px; first-y: root.first-row; pitch: 45 * Lco.px; base: 30.7 * Lco.px; ink-x: 279.9 * Lco.px; fit: root.pages.length > 0 ? 9 : 10;
+        side-x: 251 * Lco.px; picture: 34 * Lco.px; icon: 30 * Lco.px; value-right: 1030 * Lco.px;
+        ink: #a8b2bf; spacing: 0.0445; lines: true; line-x: 234 * Lco.px; line-w: 812 * Lco.px; line-y: 44.2 * Lco.px;
+        arrow-x: 1002.7 * Lco.px; arrow-y: 579.7 * Lco.px;
+        bar-strength: root.bar-strength;
+        moved(i) => { root.moved(i); }
+        chosen(i) => { root.chosen(i); }
+        pointed(i) => { root.pointed(i); }
+    }
+    TextGuide { x: 234 * Lco.px; baseline: 591 * Lco.px; cap: 14.2 * Lco.px; spacing: 0.03; color: #8d99a6; text: root.note; width: Math.min(self.text-width, 740 * Lco.px); }
+    @children
+}
+
+/// A list of actions on the tall page.
+export component TallMenu inherits Page {
+    in property <string> title;
+    in property <[ActionItem]> items;
+    callback invoked(string);
+    out property <bool> there: tall.there;
+    // what is drawn while it closes: the app may already have other rows
+    property <[ActionItem]> rows;
+    property <string> head;
+    property <string> seen;
+    property <[ActionItem]> new-items: root.items;
+    property <string> new-title: root.title;
+    changed new-items => { if (root.on-top) { root.rows = root.items; } }
+    // another title while it shows is another list (a game's modes, then the ones to remove): the cursor starts at its top
+    changed new-title => { if (root.on-top) { root.head = root.title; root.seen = root.title; tall.jump(0); } }
+    function take() { if (tall.current < root.rows.length && root.rows[tall.current].enabled) { tall.choose(); root.invoked(root.rows[tall.current].id); } }
+    zone: "menu";
+    tall := Tall {
+        open: root.on-top;
+        head: root.head; count: root.rows.length;
+        row-of(i) => { return { text: root.rows[i].label, value: root.rows[i].hint, off: !root.rows[i].enabled, icon: root.rows[i].checked ? "check" : root.rows[i].icon }; }
+        moved => { Lco.sound("list-click"); }
+        chosen => { root.take(); }
+        pressed-outside => { Nav.close-layer(); }
+    }
+    focused => {
+        root.rows = root.items; root.head = root.title;
+        if (tall.opens() || root.seen != root.title) { tall.jump(0); }
+        root.seen = root.title;
+        tall.stay();
+    }
+    up => { tall.step(-1, root.repeating); }
+    down => { tall.step(1, root.repeating); }
+    own-shoulder: true;
+    shoulder(d) => { tall.page(d); }
+    trigger(d) => { tall.end(d > 0); }
+    wheel(d) => { tall.step(d, true); }
+    activate => { root.take(); }
+    options => { Nav.close-layer(); }
+}
+
+/// A list of the app to choose from (Picker), one row or several: the sign of a row at the left, what it is or how many games at the right.
+export component Chooser inherits Page {
+    zone: Picker.multi ? "picker-multi" : "picker";
+    own-back: true;
+    out property <bool> there: tall.there;
+    // what is drawn while it closes: the app may already have another list
+    property <[Choice]> rows;
+    property <string> head;
+    property <bool> multi;
+    property <[Choice]> new-rows: Picker.items;
+    property <string> new-head: Picker.title;
+    property <string> new-owner: Picker.owner;
+    property <int> new-place: Picker.selected;
+    changed new-rows => { if (root.on-top) { root.copy(); } }
+    changed new-head => { if (root.on-top) { root.copy(); } }
+    // the next list of a chain
+    changed new-owner => { if (root.on-top) { root.copy(); tall.stay(); tall.jump(Picker.selected); } }
+    changed new-place => { if (root.on-top) { tall.jump(Picker.selected); } }
+    function copy() { root.rows = Picker.items; root.head = Picker.title; root.multi = Picker.multi; }
+    function take(i: int) {
+        if (i < 0 || i >= root.rows.length || !root.rows[i].enabled) { return; }
+        if (root.multi) { Picker.toggle-id(root.rows[i].id); } else { tall.choose(); Picker.pick-id(root.rows[i].id); }
+    }
+    tall := Tall {
+        open: root.on-top;
+        head: root.head; count: root.rows.length;
+        row-of(i) => { return { text: root.rows[i].label, value: root.rows[i].shown, off: !root.rows[i].enabled, icon: root.rows[i].checked ? "check" : root.rows[i].mixed ? "mixed" : root.rows[i].icon }; }
+        moved => { Lco.sound("list-click"); }
+        chosen(i) => { root.take(i); }
+        pressed-outside => { Picker.cancel(); }
+        if root.rows.length == 0 : TextGuide { x: 279.9 * Lco.px; baseline: tall.first-row + 30.7 * Lco.px; color: #a8b2bf; text: Picker.empty-text; }
+    }
+    focused => { root.copy(); if (tall.opens()) { tall.jump(Picker.selected); } tall.stay(); }
+    up => { tall.step(-1, root.repeating); }
+    down => { tall.step(1, root.repeating); }
+    own-shoulder: true;
+    shoulder(d) => { tall.page(d); }
+    trigger(d) => { tall.end(d > 0); }
+    wheel(d) => { tall.step(d, true); }
+    activate => { root.take(tall.current); }
+    options => { if (root.multi) { tall.choose(); Picker.done(); } }
+    back => { Picker.cancel(); }
+}

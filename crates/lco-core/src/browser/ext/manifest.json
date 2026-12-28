@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Foyer browser helper",
+  "version": "1.1",
+  "description": "Lets Foyer drive this browser with a pad: tabs, the address, scrolling and typing.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2zeYidwM4SjVdI0BdU0lA48MD8KKgZrmDa6eD5ZLadG2sNMvHL9/XTvHvX8M3E/ZgZ/w873GR9pVH6MIZYw/Uzx/dmEz6XlpbWex5bJf8OVxva50jTfjMOs/xV28b0B1/EsGZ9n266c7fqnIJ33wd559u1KJbXvrDUNGATECG+YzsZFVGPODOVBCb3raBFMOn8sjyKPpxdyo2kw0wKSI30Zf1DwXPkX5vBu75+YGlQwxDAA49g5vG3dr+0CrziHUOa/hIBaloW3MYrOSuEe2ETjRn18AyrqjZA5CDF/tgxegwnMrgNk84s4D3hT97yyeBUOQFoSKny9xny1ZFrbJxQIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["tabs", "scripting", "webNavigation", "nativeMessaging", "downloads"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "bg.js" },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["page.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}

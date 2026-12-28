@@ -1,0 +1,118 @@
+// The question before a game is stopped or the computer is shut down: one small panel, in the console (the dialog screen) and over a game (the
+// overlay's wrapper). The title above the panel is fixed and short; the game is what the question is about, so it stands inside: its picture and its
+// name (two lines at most, then "…"), and what is lost under them, in the dimmer colour (#9fb0c0). Everything is laid out from what the texts measure, so
+// nothing can run into the next thing, whatever the name is. The panel is as tall as its content and stands in the middle of the page.
+import { Lco } from "@lco/api.slint";
+import { OverRows, OverPrompts } from "overlay.slint";
+import { TextDialog, TextGuide, Type } from "text.slint";
+import { Look } from "look.slint";
+
+/// The inside of the panel. The host puts it in an `Overlay` whose slab it gives by `slab-x`, `slab-y`, `slab-w` and `slab-h` of this component.
+export component AskLayout inherits Rectangle {
+    /// the game is the subject (a quit); false: only the text (a power question)
+    in property <bool> subject: false;
+    in property <string> name;
+    in property <string> initial;
+    in property <image> picture;
+    in property <bool> has-picture: false;
+    in property <string> body;
+    in property <[string]> buttons;
+    /// the layer is drawn (the rows exist)
+    in property <bool> shown: true;
+    in property <bool> live: true;
+    in property <float> bar-strength: 1;
+    callback chosen(int);
+    callback pointed(int);
+    callback moved(int);
+    public function go(i: int) -> bool { return l.go(i); }
+    public function step(d: int, repeating: bool) -> bool { return l.step(d, repeating); }
+    public function jump(i: int) { l.jump(i); }
+    out property <int> current: l.current;
+
+    // ---- what the panel is made of, in px of the 1280 x 720 page
+    property <length> px: Lco.px;
+    property <length> picture-side: 96 * root.px;
+    property <length> name-pitch: 34 * root.px;
+    property <length> warn-pitch: 28 * root.px;
+    property <length> name-x: 401.3 * root.px + root.picture-side + 20 * root.px;
+    property <length> name-w: 912.7 * root.px - 32 * root.px - root.name-x;
+    property <length> warn-x: 409 * root.px;
+    property <length> warn-full: 469 * root.px;
+    // a text of two lines is broken in the middle, so no single word stands alone on the second line
+    property <int> warn-lines-full: Math.clamp(Math.round(warn-probe.height / root.warn-pitch), 1, 3);
+    property <length> warn-w: root.warn-lines-full == 2 ? Math.min(root.warn-full, warn-total.text-width * 0.58 + 12 * root.px) : root.warn-full;
+    property <string> shown-name: root.name;
+    // how many lines the texts take when nothing cuts them (never more than the room they have)
+    property <int> name-lines: Math.clamp(Math.round(name-probe.height / root.name-pitch), 1, 2);
+    property <int> warn-lines: Math.clamp(Math.round(warn-probe2.height / root.warn-pitch), 1, 3);
+    // from the top of the panel
+    property <length> warn-rel: root.subject ? 34 * root.px + root.picture-side + 26 * root.px : 32 * root.px;
+    property <length> rows-rel: root.warn-rel + root.warn-lines * root.warn-pitch + 22 * root.px;
+
+    // ---- the panel
+    out property <length> slab-x: 365.8 * root.px;
+    out property <length> slab-w: 546.9 * root.px;
+    out property <length> slab-h: root.rows-rel + 85 * root.px + 26 * root.px;
+    out property <length> slab-y: Math.max(70 * root.px, 356 * root.px - root.slab-h / 2);
+    // ---- where things stand, for the tests (page coordinates)
+    out property <length> name-top: root.slab-y + 34 * root.px + (root.picture-side - root.name-lines * root.name-pitch) / 2;
+    out property <length> name-bottom: root.subject ? root.name-top + root.name-lines * root.name-pitch : root.slab-y;
+    out property <length> warn-top: root.slab-y + root.warn-rel;
+    out property <length> warn-bottom: root.warn-top + root.warn-lines * root.warn-pitch;
+    out property <length> rows-top: root.slab-y + root.rows-rel;
+    out property <length> picture-top: root.slab-y + 34 * root.px;
+    out property <length> picture-bottom: root.picture-top + root.picture-side;
+    out property <int> shown-name-lines: root.name-lines;
+    out property <int> shown-warn-lines: root.warn-lines;
+
+    // the same texts, uncut: they say how many lines there would be
+    name-probe := TextGuide {
+        visible: false; x: 0px; baseline: 0px; cap: 21 * root.px; pitch: root.name-pitch; spacing: 0.02; wrap: word-wrap; overflow: clip;
+        width: root.name-w; text: root.shown-name;
+    }
+    warn-probe := TextDialog {
+        visible: false; x: 0px; baseline: 0px; pitch: root.warn-pitch; wrap: word-wrap; overflow: clip;
+        width: root.warn-full; text: root.body;
+    }
+    warn-total := TextDialog { visible: false; x: 0px; baseline: 0px; wrap: no-wrap; text: root.body; }
+    warn-probe2 := TextDialog {
+        visible: false; x: 0px; baseline: 0px; pitch: root.warn-pitch; wrap: word-wrap; overflow: clip;
+        width: root.warn-w; text: root.body;
+    }
+
+    Image {
+        x: 370 * root.px; y: root.slab-y - 40.9 * root.px; width: 32 * root.px; height: 32 * root.px;
+        source: @image-url("../assets/signs/dialog-warning.svg");
+    }
+    if root.subject : Rectangle {
+        x: 401.3 * root.px; y: root.picture-top; width: root.picture-side; height: root.picture-side;
+        clip: true; background: #2b3642; border-radius: 3 * root.px;
+        if root.has-picture : Image { width: 100%; height: 100%; image-fit: cover; source: root.picture; }
+        if !root.has-picture : TextGuide {
+            x: (parent.width - self.width) / 2; baseline: parent.height / 2 + 16 * root.px; cap: 44 * root.px; color: #9fb0c0; text: root.initial; width: Math.min(self.text-width, root.picture-side - 8 * root.px);
+            horizontal-alignment: center;
+        }
+        Rectangle { border-width: 1.5 * root.px; border-color: #ffffff1c; border-radius: 3 * root.px; }
+    }
+    if root.subject : TextGuide {
+        x: root.name-x; baseline: root.name-top + root.name-pitch / 2 + 10.5 * root.px; cap: 21 * root.px; pitch: root.name-pitch; spacing: 0.02;
+        embolden: Type.own ? 0 : 0.014; color: #e6edf6;
+        wrap: word-wrap; overflow: elide; width: root.name-w; height: root.name-lines * root.name-pitch; text: root.shown-name;
+    }
+    TextDialog {
+        x: root.warn-x; baseline: root.warn-top + root.warn-pitch / 2 + 8.25 * root.px; pitch: root.warn-pitch; wrap: word-wrap; overflow: elide; color: #9fb0c0;
+        width: root.warn-w; height: root.warn-lines * root.warn-pitch; text: root.body;
+    }
+    l := OverRows {
+        shown: root.shown;
+        count: root.buttons.length;
+        row-of(i) => { return { text: root.buttons[i] }; }
+        first-y: root.rows-top;
+        fit: 2;
+        bar-strength: root.bar-strength;
+        moved(i) => { root.moved(i); }
+        pointed(i) => { root.pointed(i); }
+        chosen(i) => { root.chosen(i); }
+    }
+    OverPrompts { big: true; first-x: 382.4 * root.px; center-y: root.slab-y + root.slab-h + 19.4 * root.px; live: root.live; }
+}

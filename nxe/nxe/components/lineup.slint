@@ -1,0 +1,239 @@
+// The line-up: ten figures in two depths that run in from both sides; a light from above lifts the chosen one.
+// Measured on frames of the original (720p, +-3): feet and heights below, the order in which left and right go through them (from left to right, front and
+// back in turn), the middle one of the back row chosen first, who comes from which side and when; all ten stand 3 s after the first one is seen.
+import { Avatar, Lco, Motion } from "@lco/api.slint";
+import { Timeline, Ease } from "@lco/motion.slint";
+import { Clock, Look, Test } from "look.slint";
+import { SkyRings } from "ornaments.slint";
+
+/// One of them, over the whole page: what is behind it, its shadow, its picture, the light on it.
+component Someone inherits Rectangle {
+    in property <string> place;
+    in property <string> figure;
+    /// where it stands, and how tall it is (soles to the top of the head)
+    in property <length> middle;
+    in property <length> feet;
+    in property <length> body;
+    /// the light is on it, the pink one or the blue one
+    in property <bool> lit;
+    in property <bool> pink;
+    /// it was taken
+    in property <bool> taken;
+    /// the size its picture is drawn for (it may be shown smaller or larger for a moment)
+    in property <length> asked: root.body;
+    property <length> k: root.body / 358;
+    property <length> h: root.body / Math.max(0.1, Avatar.fill);
+    /// the clip it plays on its way; "" = none, it stands
+    in property <string> plays;
+    /// it runs: asked again in a steady beat, a run lasts as long as somebody asks for it
+    in property <bool> runs;
+    in property <int> beat;
+    changed plays => { if (root.plays != "") { Avatar.react(root.place, root.plays); } }
+    changed beat => { if (root.runs) { Avatar.react(root.place, root.plays); } }
+    callback clicked();
+    /// it comes in 8 frames and is gone in one
+    property <float> light: root.lit ? 1 : 0;
+    animate light { duration: root.lit ? 133ms * Motion.scale : 0ms; }
+    // the light lifts it: slowly for 0.83 s, then it is pulled up, 66 design pixels of one 358 tall. When the light goes on, it goes up once more for a moment
+    // (0.24 s) and falls (0.24 s); when it is taken it falls at once
+    rise := Timeline { scale: Motion.scale; }
+    drop := Timeline { length: 480ms; scale: Motion.scale; }
+    property <float> from;
+    pure function risen() -> float {
+        let t = rise.t / 1ms;
+        return root.from + (1 - root.from) * (t < 830 ? 0.7 * Math.max(0, t - 20) / 810 : 1 - 0.3 * Math.pow(1 - Math.min(1, (t - 830) / 200), 2));
+    }
+    pure function fallen() -> float {
+        let t = drop.t / 1ms;
+        if (root.taken) { return root.from * (1 - Ease.smooth(Math.clamp((t - 33) / 150, 0, 1))); }
+        let most = root.from + Math.max(0, 1.5 - root.from) * Math.min(1, 2 * root.from);
+        return t < 240 ? root.from + (most - root.from) * Ease.smooth(t / 240) : most * Math.max(0, 1 - Math.pow((t - 240) / 230, 2));
+    }
+    property <float> up: root.lit ? (rise.running ? root.risen() : 1) : drop.running ? root.fallen() : 0;
+    changed lit => {
+        if (root.lit) { root.from = drop.running ? root.fallen() : 0; rise.play(); Avatar.react(root.place, "lift"); Avatar.look(root.place, 0, 1); }
+        else { root.from = rise.running ? root.risen() : 1; drop.play(); if (root.from > 0.3 && !root.taken) { Avatar.react(root.place, "land"); } Avatar.look(root.place, 0, 0); }
+    }
+    // it hangs for as long as somebody asks for it
+    // the lift is the light's answer to the cursor, not a thing of the moving background: it is asked again while the light is on, whatever `Clock` does
+    Timer { interval: 1s; running: root.lit && Avatar.live; triggered => { Avatar.react(root.place, "lift"); } }
+    // the light stands behind the figure, as wide and as high at every depth; the rings of the sky can be seen in it
+    if root.light > 0 : Rectangle {
+        x: root.middle - 85 * Lco.px; y: -Look.oy; width: 160 * Lco.px; height: 560 * Lco.px + Look.oy; opacity: root.light;
+        Image { width: 100%; height: 100%; image-fit: fill; source: root.pink ? @image-url("../assets/figures/beam-1.png") : @image-url("../assets/figures/beam-0.png"); }
+        if Clock.strength > 0 : Rectangle {
+            x: 32 * Lco.px; width: 96 * Lco.px; y: 0px; height: 300 * Lco.px + Look.oy; clip: true;
+            SkyRings { x: 53 * Lco.px - root.middle; y: 0px; width: root.width; height: root.height; }
+        }
+    }
+    // lifted, it has left its shadow on the floor
+    if root.up > 0.02 : Image {
+        x: root.middle - 104.5 * root.k; y: root.feet - 29.4 * root.k; width: 200 * root.k; height: 64 * root.k; image-fit: fill;
+        source: @image-url("../assets/figures/lifted-shadow.png"); opacity: Math.clamp(6 * root.up, 0, 1);
+    }
+    // as wide as the picture that came, not as the one asked for: when the light lifts it (or lets it down) the picture of the
+    // other shape is still there for a frame or two, and drawn in the new shape it was stretched (or squeezed)
+    property <float> shape: p.source.height > 0 ? p.source.width / p.source.height : root.air ? 1 : Avatar.aspect;
+    p := Image {
+        x: root.middle - self.width / 2; y: root.feet - root.h * Avatar.feet - 66 * root.k * root.up; width: root.h * root.shape; height: root.h; image-fit: fill;
+        // "wide": square, so that arms held out in the air are not cut off at the sides
+        source: Avatar.frame(root.place, root.figure, root.air ? "wide" : "body", root.asked / Math.max(0.1, Avatar.fill));
+    }
+    // set when it changes, not worked out: the picture is asked for once, not in every frame of the light
+    property <bool> air: false;
+    init => { root.air = root.up > 0.1; }
+    changed up => { if (root.air != (root.up > 0.1)) { root.air = root.up > 0.1; } }
+    // and the light on it: its own picture once more in the light's colour, strong on the head, half on the clothes, nothing at the shoes, only where the light is
+    if root.light > 0 && !Test.figure : Rectangle {
+        x: root.middle - 61 * Lco.px; y: p.y; width: 112 * Lco.px; height: p.height;
+        clip: true; opacity: root.light;
+        opacity-mask: @linear-gradient(90deg, #ffffff00 0%, #ffffff20 5%, #ffffff80 8.5%, #ffffffe0 12%, #ffffff 16%, #ffffff 84%, #ffffffe0 88%, #ffffff80 91.5%, #ffffff20 95%, #ffffff00 100%);
+        Image {
+            x: p.x - parent.x; y: 0px; width: p.width; height: p.height; image-fit: fill; source: p.source;
+            // hair, face, clothes, legs: what the light makes of them, from the top down
+            colorize: root.pink ? @linear-gradient(180deg, #f5786499 0%, #f5786499 18%, #ffcda08c 22%, #ffcda08c 31%, #ffb4a06b 36%, #ff96885c 50%, #ff787838 62%, #ff78780d 72%, #ff787800 77%)
+                : @linear-gradient(180deg, #6955f5a8 0%, #6955f5a8 18%, #9687ff99 22%, #9687ff99 31%, #4c46ffa8 36%, #3e3cff9c 45%, #3a38ff70 55%, #3432ff40 62%, #3030ff0c 72%, #3030ff00 77%);
+        }
+    }
+    // small sparks rise in it, beside the head and above it
+    if root.light > 0 && Clock.strength > 0 : Rectangle {
+        x: root.middle - 6 * Lco.px; y: root.feet - 1.02 * root.body - 66 * root.k * root.up; opacity: root.light * Clock.strength;
+        for s in [{ x: 4, y: 0, at: 0.0 }, { x: -40, y: 14, at: 0.37 }, { x: -28, y: -34, at: 0.71 }] : Image {
+            property <float> f: Math.mod(Clock.t / 1.3 + s.at, 1) / 0.32;
+            visible: self.f < 1; opacity: Math.clamp(Math.min(6 * self.f, 4 * (1 - self.f)), 0, 1);
+            x: s.x * Lco.px; y: (s.y - 56 * self.f) * Lco.px; width: 12 * Lco.px; height: 32 * Lco.px; source: @image-url("../assets/figures/spark.png");
+        }
+    }
+    TouchArea { x: root.middle - 0.17 * root.body; y: p.y + p.height * 0.11; width: 0.34 * root.body; height: root.body; clicked => { root.clicked(); } }
+}
+
+export component Lineup inherits Rectangle {
+    /// 0 to 4 in front, 5 to 9 behind
+    in-out property <int> current: 7;
+    /// "away" | "in" (they run) | "stand" | "out" (others are wanted) | "taken" (one was chosen: the others leave, it comes forward and is glad)
+    out property <string> phase: "away";
+    /// the one that was taken has been glad long enough
+    callback taken();
+    callback clicked(int);
+    out property <int> count: Math.min(10, Avatar.presets.length);
+    /// the one that was taken, -1 = none yet
+    property <int> chosen: -1;
+    /// whose pictures stand there (the list may have others already while these still leave)
+    property <[string]> who;
+    property <length> dx: Math.max(0px, (root.width - 1280 * Lco.px) / 2);
+    property <[float]> xs: [237, 419, 597, 779, 952, 328, 509, 685, 864, 1048];
+    property <[float]> feet: [600, 575.2, 570.5, 572.3, 583.5, 536.5, 524.8, 522.6, 528.5, 546.4];
+    property <[float]> bodies: [372, 358, 326, 346, 326, 257, 236, 255, 257, 264];
+    // when each of them stands (ms), and whether it comes from the left or from the right
+    property <[float]> ends: [3350, 2310, 1580, 2350, 2690, 2830, 1860, 1400, 2400, 3250];
+    property <[bool]> lefts: [true, true, true, false, false, true, true, false, false, false];
+    in-play := Timeline { length: (3450 + root.late) * 1ms; scale: Motion.scale; done => { if (root.phase == "in") { root.phase = "stand"; } } }
+    out-play := Timeline { length: (1200 + root.late) * 1ms; scale: Motion.scale; done => { if (root.phase == "out") { root.fill(); root.phase = "in"; in-play.play(); } } }
+    take-play := Timeline { length: 2700ms; scale: Motion.scale; done => { root.taken(); } }
+    /// in a wider window they have further to go, so they stand later (ms)
+    property <float> late: root.dx / Lco.px / 0.663;
+    property <float> t: root.phase == "away" ? -1 : root.phase == "in" && in-play.running ? in-play.t / 1ms - root.late : 9999;
+    property <float> t-out: root.phase == "out" ? (out-play.running ? out-play.t / 1ms : 9999) : root.phase == "taken" ? (take-play.running ? take-play.t / 1ms : 9999) : 0;
+    /// how far a figure still has to go, in its own heights, `s` seconds before it stands: it runs, slows down to the run of its clip, brakes as its clip does
+    pure function to-go(s: float) -> float { return s <= 0 ? 0 : s <= 0.5 ? 1.808 * s * s : s <= 0.7 ? 0.452 + 1.808 * (s - 0.5) + 1.98 * (s - 0.5) * (s - 0.5) : 0.8928 + 2.6 * (s - 0.7); }
+    /// and how far it has gone `s` seconds after it has begun to leave, the other way round
+    pure function has-gone(s: float) -> float { return s <= 0.08 ? 0 : s <= 0.367 ? 3.147 * (s - 0.08) * (s - 0.08) : s <= 0.567 ? 0.2592 + 1.806 * (s - 0.367) + 1.985 * (s - 0.367) * (s - 0.367) : 0.6998 + 2.6 * (s - 0.567); }
+    /// it waits just outside, with the see-through border of its picture in the window: so its picture is there, and runs, when it comes (design pixels)
+    pure function edge(i: int) -> float { return (root.lefts[i] ? root.xs[i] : 1280 - root.xs[i]) + root.dx / Lco.px + 0.28 * root.bodies[i]; }
+    pure function left-of(i: int) -> float { return Math.min(root.edge(i), root.bodies[i] * root.to-go((root.ends[i] - root.t) / 1000)); }
+    /// when its run begins (ms): before it is seen, and a whole number of strides (466.7 ms) before its clip of arriving, which goes on from the beginning of a
+    /// stride (who comes from the right) or from the middle of one (from the left)
+    pure function starts(i: int) -> float {
+        let last = root.ends[i] - (root.lefts[i] ? 733.3 : 500);
+        let seen = root.ends[i] - 700 - Math.max(0, root.edge(i) / root.bodies[i] - 0.8928) / 0.0026;
+        return last - 466.7 * Math.ceil(Math.max(0, last - seen) / 466.7);
+    }
+    /// what it plays, and the way it runs (a clip's name and "left" or "right"): it runs, brakes and turns to the front in the last half second, stands;
+    /// it turns away, and runs off to where it came from. The numbers above are those of the figure's clips.
+    pure function plays(i: int) -> string {
+        return root.phase == "in" ? (!in-play.running || root.t < root.starts(i) ? "" : (root.runs(i) ? "run" : "arrive") + (root.lefts[i] ? ":right" : ":left"))
+            : root.phase == "out" ? (root.runs(i) ? "run" : "leave") + (root.lefts[i] ? ":left" : ":right") : "";
+    }
+    pure function runs(i: int) -> bool { return root.phase == "in" ? in-play.running && root.ends[i] - root.t > 500 && root.t >= root.starts(i) : root.phase == "out" && root.t-out > 367; }
+    property <int> beat: 0;
+    Timer { interval: 400ms; running: in-play.running || out-play.running; triggered => { root.beat += 1; } }
+    /// one is taken: it keeps its place and the others go outwards from it, those in front faster, as if the eye came nearer (read off a console: 17 k + 1.65 k²
+    /// design pixels after k frames, behind 0.72 of that); the last one is out of the picture after 20 frames
+    property <float> frames: root.phase == "taken" ? root.t-out / 1000 * 60 : 0;
+    property <float> past: Math.min(1, root.frames / 30);
+    pure function outwards(i: int) -> float { return (root.xs[i] < root.xs[root.chosen] ? -1 : 1) * (i < 5 ? 1 : 0.72) * (17 * root.frames + 1.65 * root.frames * root.frames); }
+    /// its way from its place: while it comes, while all leave for others, while the others go when one is taken
+    pure function way(i: int) -> length {
+        return (root.phase == "taken" ? (i == root.chosen || root.chosen < 0 ? 0 : root.outwards(i))
+            : root.phase == "out" ? (root.lefts[i] ? -1 : 1) * Math.min(root.edge(i), root.bodies[i] * root.has-gone(root.t-out / 1000))
+            : (root.lefts[i] ? -1 : 1) * root.left-of(i)) * Lco.px;
+    }
+    /// it stands (the light may come)
+    pure function there(i: int) -> bool { return root.phase == "stand" || (root.phase == "in" && root.t > root.ends[i] + 400); }
+    /// the line above them is gone at once when one is taken
+    out property <float> words: root.phase == "taken" ? 0 : 1;
+    /// the way of the one that was taken to the front, 0 to 1: as long as the others need to be gone
+    property <float> forward: root.phase == "taken" ? Ease.smooth(Math.min(1, root.t-out / 333)) : 0;
+    pure function id(i: int) -> string { return i < Avatar.presets.length ? Avatar.presets[i].id : ""; }
+    function fill() {
+        root.who = [root.id(0), root.id(1), root.id(2), root.id(3), root.id(4), root.id(5), root.id(6), root.id(7), root.id(8), root.id(9)];
+        root.current = Math.max(0, Math.min(root.count - 1, root.current));
+    }
+    /// they come: run in, or stand at once (reduced motion, stills)
+    public function come(run: bool) {
+        root.fill();
+        if (run && Avatar.live && !Motion.reduced) { root.phase = "in"; in-play.play(); } else { root.phase = "stand"; }
+    }
+    /// other ones in their place
+    public function others() {
+        if (root.phase != "in" && root.phase != "stand") { return; }
+        Avatar.more-presets();
+        if (Avatar.live && !Motion.reduced) { root.phase = "out"; out-play.play(); } else { root.fill(); root.phase = "stand"; }
+    }
+    /// the chosen one is taken
+    public function take() {
+        if (root.count == 0 || root.phase == "taken" || root.phase == "away" || root.phase == "out") { return; }
+        in-play.finish();
+        Avatar.choose(root.who[root.current]);
+        root.phase = "taken";
+        root.chosen = root.current;
+        // it is glad at once: it falls into the crouch that its leap begins with (on a console the feet leave the floor 0.47 s after the press)
+        Avatar.react("lineup " + root.current, "cheer");
+        if (Avatar.live && !Motion.reduced) { take-play.play(); } else { root.taken(); }
+    }
+    /// left to right: front and back in turn
+    pure function rank(i: int) -> int { return i < 5 ? 2 * i : 2 * (i - 5) + 1; }
+    pure function at-rank(r: int) -> int { return Math.mod(r, 2) == 0 ? r / 2 : 5 + (r - 1) / 2; }
+    /// true when another one is chosen now
+    public function move(dx: int, dy: int) -> bool {
+        if (root.phase == "taken" || root.count == 0) { return false; }
+        let next = dy < 0 ? (root.current < 5 ? root.current + 5 : -1) : dy > 0 ? (root.current >= 5 ? root.current - 5 : -1)
+            : root.rank(root.current) + dx >= 0 && root.rank(root.current) + dx <= 9 ? root.at-rank(root.rank(root.current) + dx) : -1;
+        if (next < 0 || next >= root.count) { Avatar.notice("lineup " + root.current, "edge"); return false; }
+        root.current = next;
+        return true;
+    }
+    public function end(last: bool) -> bool { let to = last ? (root.count > 9 ? 9 : root.count - 1) : 0; if (to == root.current || to < 0) { if (root.count > 0 && root.phase != "taken") { Avatar.notice("lineup " + root.current, "edge"); } return false; } root.current = to; return true; }
+    for k in root.phase == "away" ? 0 : 10 : Someone {
+        property <int> i: k < 5 ? 5 + k : k - 5;
+        property <bool> on: self.i == root.current;
+        property <bool> comes: self.i == root.chosen;
+        width: root.width; height: root.height;
+        z: self.comes ? 1 : 0;
+        visible: self.i < root.who.length && root.who[self.i] != "" && (self.comes || root.past < 1);
+        place: "lineup " + self.i;
+        figure: self.i < root.who.length ? root.who[self.i] : "";
+        body: (root.bodies[self.i] + (self.comes ? root.forward * (470 - root.bodies[self.i]) : 0)) * Lco.px;
+        asked: (self.comes ? 470 : root.bodies[self.i]) * Lco.px;
+        feet: (root.feet[self.i] + (self.comes ? root.forward * (595 - root.feet[self.i]) : 0)) * Lco.px;
+        middle: root.dx + (root.xs[self.i] + (self.comes ? root.forward * (640 - root.xs[self.i]) : 0)) * Lco.px + root.way(self.i);
+        plays: root.plays(self.i);
+        runs: root.runs(self.i);
+        beat: root.beat;
+        lit: self.on && root.there(self.i);
+        taken: self.comes;
+        // the light's colour: the host says which of the two tones the tile of the figure has (`AvatarPreset.tone`)
+        pink: self.i < Avatar.presets.length && Avatar.presets[self.i].tone == "pink";
+        clicked => { root.clicked(self.i); }
+    }
+}

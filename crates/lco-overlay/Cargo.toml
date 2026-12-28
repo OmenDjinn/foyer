@@ -1,0 +1,30 @@
+[package]
+name = "lco-overlay"
+description = "The in-game overlay of lutris-console (`lutris-console --overlay`): a layer-shell menu over the game, drawn by a theme's style. docs/overlay-api.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+lco-core.workspace = true
+lco-themes.workspace = true
+lco-desktop.workspace = true
+# the software renderer draws into wl_shm: no GPU context next to a running game
+slint = { workspace = true, features = ["software-renderer-path"] }
+slint-interpreter.workspace = true
+smithay-client-toolkit.workspace = true
+wayland-client.workspace = true
+libc.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+# theme.toml (tokens, motion, repeat) and the game thumbnails the console left for the overlay
+toml.workspace = true
+image.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

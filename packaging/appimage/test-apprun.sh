@@ -1,0 +1,167 @@
+#!/bin/bash
+# Tests AppRun with a pretend image and throwaway homes; takes seconds.
+#   packaging/appimage/test-apprun.sh          (SH=dash runs AppRun with another shell)
+# SPDX-License-Identifier: GPL-3.0-only
+# Every home is a new folder under one temp folder, which is left behind: nothing is deleted as a tree.
+here=$(cd "$(dirname "$0")" && pwd -P)
+T=$(mktemp -d "${TMPDIR:-/tmp}/apprun-test.XXXXXX") || exit 1
+echo "in $T"
+fails=0 n=0
+ok() { n=$((n + 1)); if eval "$2" >/dev/null 2>&1; then :; else fails=$((fails + 1)); echo "FAIL: $1"; fi; }
+
+I=$T/img
+mkdir -p "$I/usr/bin" "$I/usr/share/applications" "$I/usr/share/icons/hicolor/scalable/apps" "$I/usr/share/lutris-console/scripts"
+cp "$here/AppRun" "$I/AppRun"
+cp "$here"/../org.lutrisconsole.{Console,Setup}.desktop "$I/usr/share/applications/"
+cp "$here"/../org.lutrisconsole.{Console,Setup}.svg "$I/usr/share/icons/hicolor/scalable/apps/"
+# every program of the pretend image says who it is, what it got and what it sees
+for p in usr/bin/lutris-console usr/bin/foyer-setup usr/bin/lco-theme usr/share/lutris-console/scripts/install-steam-plugin.sh; do
+  printf '#!/bin/sh\necho "%s $*"\nenv | grep -E "^(FOYER_SETUP_|APPDIR=|APPIMAGE=|ARGV0=|OWD=|LCO_)" | sort\nexit 0\n' "${p##*/}" >"$I/$p"
+done
+echo program >"$I/usr/bin/lco-steam-env"
+chmod +x "$I"/AppRun "$I"/usr/bin/* "$I"/usr/share/lutris-console/scripts/*
+image=$T/Foyer.AppImage; printf '#!/bin/sh\necho "$@" >"%s/started"\n' "$T" >"$image"; chmod +x "$image"
+
+fresh() { H=$(mktemp -d "$T/home.XXXXXX"); }
+# run [VAR=value...] -- [arguments]: AppRun with nothing of the real environment
+run() {
+  local v=()
+  while [[ $1 != -- ]]; do v+=("$1"); shift; done; shift
+  out=$(env -i PATH="$PATH" HOME="$H" "${v[@]}" ${SH:+"$SH"} "$I/AppRun" "$@" 2>&1); rc=$?
+}
+W=WAYLAND_DISPLAY=none
+AI=(APPIMAGE="$image" APPDIR="$I" ARGV0=x OWD="$T")
+
+fresh
+run $W "${AI[@]}" --; ok "first start opens the wizard" '[[ $out == "foyer-setup "* ]]'
+ok "the wizard gets the folder and the file" '[[ $out == *"FOYER_SETUP_IMAGE=$I"* && $out == *"FOYER_SETUP_APPIMAGE=$image"* ]]'
+ok "the wizard gets no variable of the AppImage" '[[ $out != *$'"'"'\nAPPIMAGE='"'"'* && $out != *APPDIR=* && $out != *OWD=* && $out != *LCO_* ]]'
+run $W "${AI[@]}" -- --foyer; ok "--foyer is Foyer on a first start" '[[ $out == "lutris-console "* ]]'
+ok "Foyer gets the file under a name of its own, and nothing else" '[[ $out == "lutris-console "$'"'"'\n'"'"'"LCO_APPIMAGE=$image" ]]'
+run $W LCO_APPIMAGE=/x -- --foyer; ok "not one that somebody else set" '[[ $out == "lutris-console " ]]'
+run $W "${AI[@]}" FOYER_SETUP_IMAGE=/x FOYER_SETUP_APPIMAGE=/y -- --foyer; ok "Foyer gets no wizard variable" '[[ $out != *FOYER_SETUP_* ]]'
+run $W -- --version; ok "options go to Foyer unchanged" '[[ $out == "lutris-console --version" ]]'
+run $W -- --a "b c"; ok "other options never open the wizard" '[[ $out == "lutris-console --a b c" ]]'
+mkdir -p "$H/.config/lutris-console"; : >"$H/.config/lutris-console/config.toml"
+run $W --; ok "with settings: Foyer" '[[ $out == "lutris-console " ]]'
+run $W -- --setup --x; ok "--setup opens the wizard" '[[ $out == "foyer-setup --x"* ]]'
+fresh; mkdir -p "$H/.local/share/lutris-console"; : >"$H/.local/share/lutris-console/setup-done"
+run $W --; ok "after the wizard: Foyer" '[[ $out == "lutris-console " ]]'
+fresh; mkdir -p "$T/xc/lutris-console"; : >"$T/xc/lutris-console/config.toml"
+run $W XDG_CONFIG_HOME="$T/xc" --; ok "XDG_CONFIG_HOME is followed" '[[ $out == "lutris-console " ]]'
+run -- --setup; ok "no display: a sentence and no wizard" '[[ $rc == 1 && $out == "Foyer Setup needs a desktop"* && $out != *foyer-setup* ]]'
+run DISPLAY=:9 -- --setup; ok "an X display is enough" '[[ $out == "foyer-setup "* ]]'
+
+mkdir -p "$T/rel"; ln -s "$image" "$T/rel/link.AppImage"
+run $W APPIMAGE=rel/link.AppImage OWD="$T" APPDIR="$I" -- --setup
+ok "a relative path through a link is made absolute" '[[ $out == *"FOYER_SETUP_APPIMAGE=$image"* ]]'
+ln -s "$I/AppRun" "$T/rel/AppRun"
+out=$(env -i PATH="$PATH" HOME="$H" $W ${SH:+"$SH"} "$T/rel/AppRun" --setup 2>&1); ok "AppRun through a link finds the image" '[[ $out == *"FOYER_SETUP_IMAGE=$I"* ]]'
+run $W APPIMAGE=/other.AppImage APPDIR=/elsewhere -- --setup
+ok "another program's APPIMAGE is not taken" '[[ $out != *FOYER_SETUP_APPIMAGE* ]]'
+
+run $W -- --theme-tool a; ok "--theme-tool" '[[ $out == "lco-theme a" ]]'
+run $W -- --steam-addon --restart; ok "--steam-addon" '[[ $out == "install-steam-plugin.sh --restart"* && -x $H/.local/bin/lco-steam-env ]]'
+run $W -- --steam-addon --uninstall; ok "--steam-addon --uninstall" '[[ ! -e $H/.local/bin/lco-steam-env ]]'
+
+# --- the copy, in a home whose path has characters an Exec line must quote ---
+# (not %: GLib looks for the program before it reads %% as %, so it starts no entry with one; see the check below)
+odd() {
+  H=$(mktemp -d "$T/odd.XXXXXX")/"ho me \$x \"q\" \\b \`t"; mkdir "$H"
+  A=$H/.local/share/applications; C=$H/Applications/Foyer.AppImage
+  S=$H/.local/share/icons/hicolor/scalable/apps
+  all=("$A/org.lutrisconsole.Console.desktop" "$A/org.lutrisconsole.Setup.desktop" "$S/org.lutrisconsole.Console.svg" "$S/org.lutrisconsole.Setup.svg")
+}
+odd
+run -- --install; ok "no AppImage: says so, writes nothing" '[[ $rc == 1 && $out == *"nothing to keep"* && ! -e $H/Applications && ! -e $H/.local ]]'
+run "${AI[@]}" -- --install; ok "--install works" '[[ $rc == 0 ]] && cmp -s "$C" "$image" && [[ -x $C ]]'
+ok "two entries and two icons, all marked" 'for f in "${all[@]}"; do grep -q X-Foyer-AppImage=true "$f" || exit 1; done'
+ok "no half files left" '[[ -z $(find "$H" -name "*.new.*") ]]'
+if command -v desktop-file-validate >/dev/null; then
+  ok "the entries are valid" 'desktop-file-validate "${all[0]}" "${all[1]}"'
+fi
+ok "Foyer has the action Foyer Setup" 'grep -qx "Actions=Setup;" "${all[0]}" && grep -qx "\[Desktop Action Setup\]" "${all[0]}"'
+ok "the window class is kept" 'grep -qx StartupWMClass=org.lutrisconsole.Console "${all[0]}"'
+# GLib reads the Exec line as a launcher does, and starts the copy
+if command -v gio >/dev/null; then
+  for pair in 0:--foyer 1:--setup; do
+    : >"$T/started"; env -i PATH="$PATH" HOME="$T" gio launch "${all[${pair%%:*}]}" >/dev/null 2>&1
+    for _ in {1..30}; do [[ -s $T/started ]] && break; sleep 0.1; done
+    ok "the menu entry starts the copy with ${pair#*:}" '[[ $(cat "$T/started") == "${pair#*:}" ]]'
+  done
+else
+  echo "skipped: no gio, the Exec lines were not tried"
+fi
+run APPIMAGE="$C" APPDIR="$I" -- --install; ok "from the copy: only the entries" '[[ $rc == 0 && $out != *Copying* && $out == *Added:* ]]'
+K=$H/.local/share/lutris-console; mkdir -p "$K/updates-appimage/0123456789abcdef/sets/x/tree" "$K/updates/sets"; : >"$K/updates-appimage/0123456789abcdef/sets/x/tree/f"; : >"$K/state.db"
+run -- --uninstall; ok "--uninstall removes all of it" '[[ $rc == 0 && ! -e $C ]] && for f in "${all[@]}"; do [[ ! -e $f ]] || exit 1; done'
+ok "and what its updates kept, but no data and nothing of a home copy" '[[ ! -e $K/updates-appimage && -e $K/state.db && -d $K/updates/sets ]]'
+mkdir "$H/theirs"; : >"$H/theirs/f"; ln -s "$H/theirs" "$K/updates-appimage"
+run -- --uninstall; ok "a link there is left alone" '[[ -L $K/updates-appimage && -e $H/theirs/f ]]'
+
+# a download that is started again after the copy has updated itself
+says() { printf '#!/bin/sh\n[ "$1" = --version ] && echo "lutris-console %s"\nexit 0\n' "$1" >"$2"; chmod +x "$2"; }
+keep=$T/lutris-console; mv "$I/usr/bin/lutris-console" "$keep"; says 0.9.0 "$I/usr/bin/lutris-console"
+odd; mkdir -p "${C%/*}"; says 0.10.0 "$C"; before=$(cat "$C")
+run "${AI[@]}" -- --install; ok "a newer copy stays, and its entries come" '[[ $rc == 0 && $(cat "$C") == "$before" && $out == *"newer Foyer already, 0.10.0"* && -f ${all[0]} && -f ${all[1]} ]]'
+for v in 0.8.0 0.9.0 0.9 0.9.0-rc.1; do
+  says $v "$C"; run "${AI[@]}" -- --install; ok "$v is replaced by 0.9.0" '[[ $rc == 0 ]] && cmp -s "$C" "$image"'
+done
+says 0.10.0-rc.1 "$C"; before=$(cat "$C")
+run "${AI[@]}" -- --install; ok "a newer test version stays" '[[ $rc == 0 && $(cat "$C") == "$before" && $out == *"newer Foyer already, 0.10.0-rc.1"* ]]'
+says 0.9.0-rc.2 "$I/usr/bin/lutris-console"
+says 0.9.0-rc.10 "$C"; before=$(cat "$C")
+run "${AI[@]}" -- --install; ok "so does a newer one of two test versions" '[[ $rc == 0 && $(cat "$C") == "$before" ]]'
+says 0.9.0-rc.1 "$C"
+run "${AI[@]}" -- --install; ok "the older one is replaced" '[[ $rc == 0 ]] && cmp -s "$C" "$image"'
+says 0.9.0 "$I/usr/bin/lutris-console"
+# where nothing can be mounted: the runtime says so on the standard output, and unpacks when it is told to
+says 0.10.0 "$T/unpacked"
+printf '#!/bin/sh\n[ -z "$APPIMAGE_EXTRACT_AND_RUN" ] || exec "%s" "$@"\necho "Cannot mount AppImage, please check your FUSE setup."\nexit 127\n' "$T/unpacked" >"$C"
+before=$(cat "$C")
+run "${AI[@]}" -- --install; ok "a newer copy stays where nothing can be mounted" '[[ $rc == 0 && $(cat "$C") == "$before" && $out == *"newer Foyer already, 0.10.0"* ]]'
+printf '#!/bin/sh\nexit 1\n' >"$C"
+run "${AI[@]}" -- --install; ok "a copy that says nothing is replaced" '[[ $rc == 0 ]] && cmp -s "$C" "$image"'
+mv "$keep" "$I/usr/bin/lutris-console"
+
+H=$(mktemp -d "$T/pc.XXXXXX")/'a %f b'; mkdir "$H"
+run "${AI[@]}" -- --install; ok "a % is written as %%" 'grep -q "a %%f b/Applications" "$H/.local/share/applications/org.lutrisconsole.Setup.desktop"'
+
+# somebody else's files of the same names (a user install of Foyer) stay
+odd; mkdir -p "$A" "$S"; echo theirs >"${all[0]}"; echo theirs >"${all[2]}"
+run "${AI[@]}" -- --install; ok "their entry and icon stay, and it says so" '[[ $rc == 0 && $(cat "${all[0]}") == theirs && $(cat "${all[2]}") == theirs && $out == *"Left as it is"* ]]'
+ok "the rest is added" '[[ -x $C && -f ${all[1]} && -f ${all[3]} ]]'
+run -- --uninstall; ok "--uninstall leaves their files" '[[ $(cat "${all[0]}") == theirs && $(cat "${all[2]}") == theirs && ! -e ${all[1]} && ! -e $C ]]'
+odd; mkdir -p "$A"; ln -s /nowhere "${all[0]}"
+run "${AI[@]}" -- --install; ok "a link there is left alone" '[[ -L ${all[0]} ]]'
+# run by the wizard, which hands its programs no FOYER_SETUP_ variable
+wizard_install() { # IMAGE the wizard says it is in
+  env -i PATH="$PATH" HOME="$H" FOYER_SETUP_IMAGE="$1" FOYER_SETUP_APPIMAGE="$image" \
+    bash -c 'env -u FOYER_SETUP_IMAGE -u FOYER_SETUP_APPIMAGE '"${SH:-}"' "$0" --install; exit $?' "$I/AppRun" >/dev/null 2>&1
+}
+odd; wizard_install "$I"; ok "--install from the wizard finds the AppImage" '[[ -x $C ]] && cmp -s "$C" "$image"'
+odd; wizard_install /another; ok "a wizard of another image is not believed" '[[ ! -e $C ]]'
+
+# --- the login entry the wizard wrote while running from the download ---
+login() { # MARK-LINE
+  odd; L=$H/.config/autostart/foyer.desktop; mkdir -p "${L%/*}"
+  printf '[Desktop Entry]\nType=Application\nName=Foyer\nExec="/gone/Foyer-new.AppImage" --foyer\n%s' "$1" >"$L"
+}
+login $'X-Foyer-AppImage=true\n'
+run "${AI[@]}" -- --install
+ok "the login entry starts the copy" '[[ $rc == 0 && $(grep "^Exec=" "$L") == "$(grep -m1 "^Exec=" "${all[0]}")" ]] && grep -qx "Name=Foyer" "$L"'
+ok "no half files by the login entry" '[[ -z $(find "$H" -name "*.new.*") ]]'
+run -- --uninstall; ok "--uninstall removes the login entry" '[[ ! -e $L ]]'
+login ""; before=$(cat "$L")
+run "${AI[@]}" -- --install; ok "a hand-made login entry is left as it is" '[[ $(cat "$L") == "$before" ]]'
+run -- --uninstall; ok "--uninstall leaves a hand-made login entry" '[[ $(cat "$L") == "$before" ]]'
+login $'X-Foyer-AppImage=true\n'; before=$(cat "$L")
+run -- --uninstall; ok "--uninstall leaves a login entry that starts another file" '[[ $(cat "$L") == "$before" ]]'
+login $'X-Foyer-AppImage=true\n'; mv "$L" "$H/elsewhere"; ln -s "$H/elsewhere" "$L"; before=$(cat "$L")
+run "${AI[@]}" -- --install; ok "a login entry that is a link is left alone" '[[ -L $L && $(cat "$L") == "$before" ]]'
+login $'X-Foyer-AppImage=true\n'
+run "${AI[@]}" XDG_CONFIG_HOME="$H/cfg" -- --install
+ok "XDG_CONFIG_HOME is followed for the login entry" '[[ $(cat "$L") == *Foyer-new* ]]'
+
+echo "$((n - fails)) of $n passed"
+(( fails == 0 ))

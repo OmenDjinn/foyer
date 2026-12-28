@@ -1,0 +1,9 @@
+# lint_one_witness baseline (spec 10.9 "gate", 4.7; tests/lint/one_witness.sh). Outside crates/lco-base, production
+# code only: `.rsplit('-')`, `.rsplitn(2, '-')` or `.rsplit_once('-')` on an identifier with config, detail or path
+# in it, or a string that starts with "svc: or "slug: (a fingerprint). Format: path | what | reason | removed by.
+# Seeded by the gate branch from the tree at af53271 (the lines the spec names in 10.9).
+crates/lco-state/src/identity.rs | norm_fp | reads the older stored forms (slug:<slug>:<runner>, cfg:) that only an old database holds; builds no fingerprint | permanent
+crates/lco-state/src/identity.rs | clearly_another_game | strip_prefix("slug:") of a stored fingerprint, a reader of the older forms | permanent
+
+# added 2026-12-19
+crates/lco-org/src/scan.rs | fingerprint | moved from lco-ui to lco-org by the typed-brain slices; the one place that builds the key (listed 2026-12-19) | permanent

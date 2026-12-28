@@ -1,0 +1,68 @@
+# lint_no_ignore baseline (spec 10.1 "One naming rule", "Lints" and "Baselines"; tests/lint/no_ignore.sh). Every
+# #[ignore] in crates/ has a line here naming its test fn (one line per test, decision G-8 in docs/phase4/gate.md);
+# a line whose test is no longer ignored fails. `step=<name>` names the gate step that runs the test, and the ids
+# step (tests/lint/ids.py --ran) reads an ignored id from target/gate/<step>.log instead of check.log.
+# Format: path | what | reason | removed by. Seeded by the gate branch from the tree at af53271 (15 tests).
+crates/lco-core/tests/fixture_db.rs | synthetic_fixture_library | needs a fixture; run by tests/integration-core/run.sh (step=core-integration) | permanent
+crates/lco-core/tests/fixture_db.rs | copy_real_library_counts | needs a copy-real fixture; opt-in db_real of tests/integration-core/run.sh, never in the gate | permanent
+crates/lco-core/tests/fixture_db.rs | categories_roundtrip_with_lutris_api | needs a writable synthetic fixture; run by crates/lco-core/tests/readback.sh (step=core-readback) | permanent
+# added at the lutris merge (lutris.md note s3-3): the comparisons with Lutris's own Python, run by readback.sh
+crates/lco-core/tests/fixture_db.rs | core_cat_create_assign | needs a writable synthetic fixture and Lutris; run by crates/lco-core/tests/readback.sh (step=core-readback) | permanent
+crates/lco-core/tests/fixture_db.rs | core_cat_rename | needs a writable synthetic fixture and Lutris; run by crates/lco-core/tests/readback.sh (step=core-readback) | permanent
+crates/lco-core/tests/fixture_db.rs | core_cat_delete | needs a writable synthetic fixture and Lutris; run by crates/lco-core/tests/readback.sh (step=core-readback) | permanent
+crates/lco-core/tests/fixture_db.rs | core_cat_unassign | needs a writable synthetic fixture and Lutris; run by crates/lco-core/tests/readback.sh (step=core-readback) | permanent
+crates/lco-core/tests/fixture_db.rs | lutris_reads_console_writes | needs a writable synthetic fixture and Lutris; run by crates/lco-core/tests/readback.sh (step=core-readback) | permanent
+crates/lco-core/tests/fixture_db.rs | it_cat_lutris_readback | needs a writable synthetic fixture and Lutris; run by crates/lco-core/tests/readback.sh (step=core-readback) | permanent
+crates/lco-core/tests/hidden_launch.rs | cold | runs inside the hidden sandbox; tests/integration-core/run.sh (step=core-integration) | permanent
+crates/lco-core/tests/hidden_launch.rs | stubborn | runs inside the hidden sandbox; tests/integration-core/run.sh (step=core-integration) | permanent
+crates/lco-core/tests/hidden_launch.rs | gui | runs inside the hidden sandbox; tests/integration-core/run.sh (step=core-integration) | permanent
+crates/lco-core/tests/hidden_launch.rs | f5_cold | runs inside the hidden sandbox; tests/integration-core/run.sh (step=core-integration) | permanent
+crates/lco-core/tests/hidden_launch.rs | f5_gui | runs inside the hidden sandbox; tests/integration-core/run.sh (step=core-integration) | permanent
+crates/lco-ext/tests/exec_orphan.rs | helper_host_that_runs_an_exec_child | a bare #[ignore]: the child process of its own sibling test, started by it with --ignored; never a test on its own | permanent
+crates/lco-input/tests/sdl_smoke.rs | sdl_reader_starts_and_stops_promptly | initialises SDL and enumerates real devices; by hand only, its id is never claimed | permanent
+crates/lco-input/tests/sdl_smoke.rs | the_stop_flag_wait_times_out_rarely_and_stop_returns_promptly | initialises SDL and enumerates real devices; by hand only | permanent
+crates/lco-input/tests/sdl_smoke.rs | the_reader_thread_makes_few_os_wakeups_and_uses_no_cpu_when_idle | initialises SDL and enumerates real devices; by hand only | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_0_snapshot | run by hand to rewrite a snapshot; never in the gate | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_1_snapshot | run by hand to rewrite a snapshot; never in the gate | permanent
+# added at the perf views merge: the 1.2 snapshot writer that came with theme API 1.3
+crates/lco-api/src/golden_members.rs | write_the_1_2_snapshot | run by hand to rewrite a snapshot; never in the gate | permanent
+# added at the 6a host merge: the 1.3 snapshot writer that came with theme API 1.4
+crates/lco-api/src/golden_members.rs | write_the_1_3_snapshot | run by hand to rewrite a snapshot; never in the gate | permanent
+# added at the 6a blades merge: the Silver Blades font helper, run in child processes by its sibling test
+# added at the merge of the NXE theme into the console: the avatar crate's slow tests and those that need a card
+crates/lco-avatar/tests/avatar_fuzz.rs | avatar_fuzz_many | 4,000 damaged files, some minutes of one core; by hand only, its id is never claimed | permanent
+crates/lco-avatar/tests/avatar_gpu.rs | avatar_gpu_noop | makes a wgpu device (the backend that does nothing); by hand only, its id is never claimed | permanent
+crates/lco-avatar/tests/avatar_gpu.rs | avatar_still_matches | needs a graphics card in a hidden session; by hand only, its id is never claimed | permanent
+crates/lco-avatar/tests/avatar_gpu.rs | avatar_gate_stops | needs a graphics card in a hidden session; by hand only, its id is never claimed | permanent
+
+# added 2026-12-19
+crates/lco-api/src/e3_bench.rs | e3_5b1_bench | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/e3_bench.rs | e3_bench | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_10_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_11_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_12_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_13_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_14_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_15_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_17_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_18_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_19_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_20_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_21_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_6_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_7_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_8_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-api/src/golden_members.rs | write_the_1_9_snapshot | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-desktop/tests/live_ip.rs | live_evdev_ioctls | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-desktop/tests/live_ip.rs | live_gyro_worker | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-desktop/tests/live_ip.rs | live_remap_restart_set_on | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-input/tests/sdl_hotplug.rs | a_pad_already_open_keeps_working_through_the_restart_without_leaving | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-input/tests/sdl_hotplug.rs | a_pad_sdl_could_not_open_at_its_hotplug_is_picked_up_once_it_opens | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-media/src/facts_tests.rs | themes_of_all_games_really | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-media/src/modes/reg_tests.rs | real_registry_files_are_rebuilt_as_they_were | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-media/src/modes_tests.rs | real_library_settings_are_found | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-media/src/presentmon/mod_tests.rs | gold_captures_load_when_present | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-media/src/presentmon/mod_tests.rs | gold_captures_match_the_desktop_app | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-nxe/src/live/e3spike.rs | channels_list_cost | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-nxe/src/live/e3spike.rs | family_conversion_cost | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent
+crates/lco-org/src/scan_tests.rs | identity_with_real_lutris_operations | by hand or needs a fixture/live service; never run by default (listed 2026-12-19 when the gate was trimmed to NXE) | permanent

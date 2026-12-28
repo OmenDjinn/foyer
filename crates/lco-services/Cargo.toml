@@ -1,0 +1,24 @@
+[package]
+name = "lco-services"
+description = "The host-free halves of the NXE host's services (controller pages, chords, Steam prompts, PresentMon sessions, modes, halt, the download queue). No Slint."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+lco-base.workspace = true
+lco-core.workspace = true
+lco-desktop.workspace = true
+lco-media.workspace = true
+lco-state.workspace = true
+tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

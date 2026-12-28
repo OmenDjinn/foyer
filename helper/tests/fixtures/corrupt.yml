@@ -1,0 +1,5 @@
+game:
+  exe: @FX@/bench/broken.exe
+  args: [unclosed
+wine:
+  esync: true

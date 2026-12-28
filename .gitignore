@@ -1,0 +1,12 @@
+/target/
+**/target/
+__pycache__/
+*.pyc
+research/*.png
+design/dracula-mock/assets/
+design/dracula-mock/renders/
+design/dracula-mock/compare/
+design/dracula-mock/out/
+.worktrees/
+hidden-shot*
+/dist/

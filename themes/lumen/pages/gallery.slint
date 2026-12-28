@@ -1,0 +1,260 @@
+// Captures: every clip and screenshot of every game. A wall of 16:9 cards, the kinds as tabs (LB and RB), X steps through the games,
+// A grows one to the whole window and the host plays it there, Start has its menu. It only draws `Gallery`. The host hands over one page
+// of cards at a time (`[gallery]` in theme.toml: three wide, four down, each with a picture exactly as large as it is drawn); the wall
+// slides through them, and a step past its end asks for the next page.
+import { Gallery, Lco, Motion, Nav } from "@lco/api.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Look } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Tabs } from "../components/tabs.slint";
+import { MenuBox } from "../components/menu.slint";
+import { Busy, Touch } from "../components/parts.slint";
+import { Shot, Grown } from "../components/media.slint";
+import { Signs } from "../guide/bits.slint";
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "gallery";
+    zone: root.on-tabs ? "tabs" : "grid";
+    own-search: true;
+    own-shoulder: true;
+    own-back: true;
+
+    property <int> count: Gallery.items.length;
+    property <bool> tabs-wanted;
+    // an empty wall has nothing to stand on: the keys are on the tabs
+    property <bool> on-tabs: root.tabs-wanted || root.count == 0;
+    property <int> cursor: Gallery.cursor;
+    property <int> per: Math.max(1, Gallery.columns * Gallery.rows);
+    property <bool> grown: Gallery.preview-id != "";
+    property <bool> trims: root.grown && Gallery.trim-state != "";
+    property <bool> menu-open: Gallery.menu-open;
+    changed menu-open => { menu.current = 0; }
+
+    // ---- the wall: three wide, and one more place that says there is more
+    property <int> more: Gallery.page + 1 < Gallery.pages ? Gallery.count - (Gallery.page + 1) * root.per : 0;
+    property <int> lines: Math.ceil((root.count + (root.more > 0 ? 1 : 0)) / 3);
+    property <int> at-line: Math.floor(root.cursor / 3);
+    property <int> top: Math.clamp(root.at-line - 1, 0, Math.max(0, root.lines - 2));
+    property <float> slid: root.top * 328;
+    animate slid { duration: Motion.dur(180); easing: ease-out; }
+    pure function card-x(i: int) -> float { return 172 + Math.mod(i, 3) * 536; }
+    pure function card-y(i: int) -> float { return 250 + Math.floor(i / 3) * 328; }
+
+    title: Lco.tr("Captures");
+    line: Gallery.count-text;
+    nothing: root.count == 0 ? Gallery.empty-text : "";
+    nothing-line: Gallery.count == 0 ? Lco.tr("In a game, open the guide to record a clip or take a screenshot.") : "";
+    nothing-sign: "captures";
+    foot-shade: !root.grown;
+
+    function no-use() { if (!root.repeating) { Lco.sound("bump"); } }
+    function choose(i: int) {
+        Lco.sound("move");
+        Gallery.select(i);
+    }
+    function flip(by: int, place: int) {
+        Lco.sound("move");
+        Gallery.turn(by);
+        Gallery.select(place);
+    }
+    function sideways(d: int) {
+        if (root.menu-open) { root.no-use(); return; }
+        // back and on in the clip (the host knows how far); over a screenshot the capture before or after it
+        if (root.grown) {
+            if (!root.signed("dpad-h") || (!root.trims && !root.signed("a") && root.last(d))) { root.no-use(); return; }
+            if (root.no-further(d)) { root.no-use(); } else { Lco.sound("move"); }
+            Gallery.act(d < 0 ? "rewind" : "forward");
+            return;
+        }
+        if (root.on-tabs) { root.kind-to(Gallery.kind + d); return; }
+        if (d > 0) {
+            if (Math.mod(root.cursor, 3) < 2 && root.cursor + 1 < root.count) { root.choose(root.cursor + 1); }
+            else if (root.cursor == root.count - 1 && root.more > 0) { root.flip(1, 0); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+        } else {
+            if (Math.mod(root.cursor, 3) > 0) { root.choose(root.cursor - 1); }
+            else if (root.cursor == 0 && Gallery.page > 0) { root.flip(-1, root.per - 1); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+        }
+    }
+    function go-up() {
+        if (root.menu-open) { menu.step(-1, root.repeating); return; }
+        if (root.grown || root.on-tabs) { root.no-use(); return; }
+        if (root.cursor >= 3) { root.choose(root.cursor - 3); }
+        else if (Gallery.page > 0) { root.flip(-1, Math.floor((root.per - 1) / 3) * 3 + Math.min(root.cursor, Math.mod(root.per - 1, 3))); }
+        else { Lco.sound("move"); root.tabs-wanted = true; }
+    }
+    function go-down() {
+        if (root.menu-open) { menu.step(1, root.repeating); return; }
+        if (root.grown) { root.no-use(); return; }
+        if (root.on-tabs) {
+            if (root.count > 0) { root.tabs-wanted = false; Lco.sound("move"); } else if (!root.repeating) { Lco.sound("bump"); }
+            return;
+        }
+        if (root.cursor + 3 < root.count) { root.choose(root.cursor + 3); }
+        else if (root.at-line < Math.floor((root.count - 1) / 3)) { root.choose(root.count - 1); }
+        else if (root.more > 0) { root.flip(1, Math.mod(root.cursor, 3)); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    function kind-to(i: int) {
+        if (root.grown || root.menu-open || i == Gallery.kind) { root.no-use(); return; }
+        if (i >= 0 && i < Gallery.kinds.length) { Lco.sound("tab"); Gallery.set-kind(i); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    function take() {
+        if (menu.current >= Gallery.menu.length || !Gallery.menu[menu.current].enabled) { Lco.sound("bump"); return; }
+        // (the question before one is deleted comes with a sound)
+        if (Gallery.menu[menu.current].id != "delete") { Lco.sound("accept"); }
+        Gallery.act("menu:" + Gallery.menu[menu.current].id);
+    }
+    /// the signs under a capture that is grown say what its keys do: one without a sign does nothing (a screenshot has nothing to play)
+    pure function signed(key: string) -> bool { return Signs.tells(Gallery.preview-hints, key); }
+    pure function last(d: int) -> bool { return Gallery.page * root.per + root.cursor + d < 0 || Gallery.page * root.per + root.cursor + d >= Gallery.count; }
+    /// the clip goes no further that way. (The step is asked for all the same, it only does not sound like one.)
+    pure function no-further(d: int) -> bool { return d < 0 ? Gallery.preview-at-start : Gallery.preview-at-end; }
+    function to-end(d: int) {
+        let end = d < 0 ? 0 : Gallery.pages - 1;
+        let place = d < 0 ? 0 : Gallery.count - 1 - (Gallery.pages - 1) * root.per;
+        if (root.grown || root.menu-open || root.count == 0 || (!root.on-tabs && Gallery.page == end && root.cursor == place)) { root.no-use(); return; }
+        root.tabs-wanted = false;
+        if (d < 0) { root.flip(-Gallery.page, 0); }
+        else { root.flip(Gallery.pages - 1 - Gallery.page, Gallery.count - 1 - (Gallery.pages - 1) * root.per); }
+    }
+
+    left => { root.sideways(-1); }
+    right => { root.sideways(1); }
+    up => { root.go-up(); }
+    down => { root.go-down(); }
+    wheel(d) => { if (!root.grown && !root.menu-open && !root.on-tabs) { if (d < 0) { root.go-up(); } else { root.go-down(); } } }
+    // the tabs; over a grown capture the capture before or after
+    shoulder(d) => {
+        if (root.menu-open) { root.no-use(); return; }
+        if (!root.grown) { root.kind-to(Gallery.kind + d); return; }
+        if (root.trims ? !root.signed("lb+rb") : root.last(d)) { root.no-use(); return; }
+        if (root.trims && root.no-further(d)) { root.no-use(); } else { Lco.sound("move"); }
+        Gallery.nudge(d);
+    }
+    trigger(d) => { root.to-end(d); }
+    activate => {
+        if (root.menu-open) { root.take(); return; }
+        if (root.grown) { if (root.signed("a")) { Lco.sound("accept"); Gallery.act("toggle"); } else { root.no-use(); } return; }
+        if (root.on-tabs) { root.go-down(); return; }
+        Lco.sound("accept");
+        Gallery.act("open");
+    }
+    tertiary => { if (root.trims && root.signed("y")) { Lco.sound("accept"); Gallery.act("play"); } else { root.no-use(); } }
+    view => { root.no-use(); }
+    secondary => {
+        if (root.trims) { if (root.signed("x")) { Lco.sound("move"); Gallery.act("edge"); } else { root.no-use(); } return; }
+        if (!root.grown && !root.menu-open) { Lco.sound("move"); Gallery.next-game(); } else { root.no-use(); }
+    }
+    options => {
+        if (root.menu-open) { Lco.sound("close"); Gallery.act("menu-close"); }
+        else if (root.grown ? root.signed("start") : (!root.on-tabs && root.count > 0)) { Lco.sound("open"); Gallery.act("menu"); }
+        else { root.no-use(); }
+    }
+    back => {
+        if (root.menu-open) { Lco.sound("close"); Gallery.act("menu-close"); }
+        else if (root.grown) { Lco.sound("back"); Gallery.act("close"); }
+        else if (Nav.can-back) { Nav.back(); }
+        else { Nav.go("home", ""); }
+    }
+
+    // ---- the head: at the right the game, and how far in the wall the chosen one is
+    HorizontalLayout {
+        x: Look.ox + 1748 * Look.u - self.width;
+        y: Look.oy + 80 * Look.u;
+        width: self.preferred-width;
+        height: 48 * Look.u;
+        spacing: 32 * Look.u;
+        T { text: Gallery.game-text; size: 26; color: Look.ink-2; width: Math.min(self.preferred-width, 520 * Look.u); }
+        if root.count > 0 && !root.on-tabs : T { text: (Gallery.page * root.per + root.cursor + 1) + " " + Lco.tr("of") + " " + Gallery.count; size: 26; color: Look.ink-3; }
+    }
+    Tabs {
+        x: Look.ox + 172 * Look.u - self.lead;
+        y: Look.oy + 160 * Look.u;
+        width: 1576 * Look.u + 2 * self.lead;
+        count: Gallery.kinds.length;
+        name(i) => { return Gallery.kinds[i]; }
+        current: Gallery.kind;
+        on: root.on-tabs && !root.grown && !root.menu-open;
+        pressed(i) => { root.kind-to(i); }
+    }
+
+    Rectangle {
+        y: Look.oy + 236 * Look.u;
+        // the row below peeks, and ends above the key hints
+        height: (980 - 236) * Look.u;
+        clip: true;
+        for item[i] in Gallery.items : Shot {
+            x: Look.ox + root.card-x(i) * Look.u;
+            y: (root.card-y(i) - 236 - root.slid) * Look.u;
+            what: item;
+            front: i == root.cursor && !root.on-tabs;
+            gone: i == root.cursor && grow.part > 0;
+            came => { if (!root.grown && !root.menu-open) { root.tabs-wanted = false; if (i != root.cursor) { Gallery.select(i); } } }
+            pressed => { if (!root.grown && !root.menu-open) { root.tabs-wanted = false; Gallery.select(i); Lco.sound("accept"); Gallery.act("open"); } }
+        }
+        if root.more > 0 : Rectangle {
+            x: Look.ox + root.card-x(root.count) * Look.u;
+            y: (root.card-y(root.count) - 236 - root.slid) * Look.u;
+            width: 504 * Look.u;
+            height: 284 * Look.u;
+            border-radius: Look.corner * Look.u;
+            background: #ffffff14;
+            VerticalLayout {
+                alignment: center;
+                spacing: 8 * Look.u;
+                T { text: root.more + " " + Lco.tr("more"); size: 30; color: Look.ink-2; horizontal-alignment: center; height: 44 * Look.u; }
+                Rectangle { height: 40 * Look.u; Icon { x: (parent.width - self.width) / 2; name: "chevron-down"; size: 40; ink: Look.ink-3; } }
+            }
+            Touch { clicked => { root.flip(1, 0); } }
+        }
+    }
+    // there are others above
+    if (root.top > 0 || Gallery.page > 0) && !root.on-tabs && !root.grown : Icon { x: (parent.width - self.width) / 2; y: Look.oy + 208 * Look.u; name: "chevron-up"; size: 28; ink: Look.ink-3; }
+    if root.count == 0 && Gallery.empty-text == "" : Busy { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; size: 64; }
+
+    grow := Grown {
+        width: parent.width;
+        height: parent.height;
+        from-x: root.card-x(root.cursor);
+        from-y: root.card-y(root.cursor) - root.top * 328;
+        menu-at: menu.current;
+        name: Gallery.items[root.cursor].title;
+        when: Gallery.items[root.cursor].when-text;
+        pressed => {
+            if (root.menu-open) { Lco.sound("close"); Gallery.act("menu-close"); }
+            else if (root.signed(root.trims ? "y" : "a")) { Lco.sound("accept"); Gallery.act(root.trims ? "play" : "toggle"); }
+        }
+        closed => { Lco.sound("back"); Gallery.act("close"); }
+        menu-came(i) => { menu.current = i; }
+        menu-pressed(i) => { menu.current = i; root.take(); }
+    }
+
+    // ---- the menu, at the right
+    if root.menu-open && !root.trims : Rectangle {
+        background: #02040a8c;
+        TouchArea { clicked => { Lco.sound("close"); Gallery.act("menu-close"); } }
+    }
+    // the game of the capture stands on the panel with its rows
+    if root.menu-open && !root.trims : Rectangle {
+        x: menu.x; y: menu.y - 72 * Look.u; width: menu.width; height: menu.height + 72 * Look.u;
+        border-radius: Look.corner * Look.u;
+        background: Look.panel;
+        TouchArea { }
+    }
+    if root.menu-open && !root.trims : T {
+        x: menu.x + 34 * Look.u; y: menu.y - 58 * Look.u; width: menu.width - 68 * Look.u; height: 50 * Look.u;
+        text: Gallery.menu-title; size: 30; bold: 500;
+    }
+    menu := MenuBox {
+        x: Look.ox + (1748 - self.wide) * Look.u;
+        y: Look.oy + 320 * Look.u;
+        items: Gallery.menu;
+        visible: root.menu-open && !root.trims;
+        chosen => { root.take(); }
+    }
+}

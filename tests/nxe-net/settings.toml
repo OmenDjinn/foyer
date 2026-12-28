@@ -1,0 +1,18 @@
+# The NXE settings of the picture net's console (tests/nxe-net/README.md): still pictures only.
+# No movement (motion 0 = Motion.reduced), no moving floor, no avatar, no attract mode, no sound,
+# one fixed line under the name. Copied into the fixture as data/lutris-console/nxe/settings.toml.
+seen = true
+# a made-up profile name: without it the console shows the account's real name (lco_desktop::account_name)
+name = "Player One"
+sounds = false
+volume = 0
+music-volume = 0
+intro-sound = false
+motion = 0.0
+avatar-moves = false
+
+[params]
+fact = "games"
+figure = "false"
+moving = "false"
+attract-wait = "off"

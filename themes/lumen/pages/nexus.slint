@@ -1,0 +1,415 @@
+// A shop for mods: the cards of Nexus Mods, the page of one mod, its files, and what the mod manager does with the game's mods.
+// NXE pages/nexus.slint and mods-menu.slint. Every word is the host's.
+import { Lco, ModsMenu, ModsRow, Motion, Nav, Nexus, NexusFile, NexusMod } from "@lco/api.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Bar, Busy, Chip, Pill, Touch } from "../components/parts.slint";
+import { Cells } from "../components/cells.slint";
+import { Line, RowList } from "../components/list.slint";
+import { Tabs } from "../components/tabs.slint";
+import { Cover, Facts, Working } from "../components/transfer.slint";
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "nexus";
+    own-back: true;
+    own-search: true;
+    own-shoulder: true;
+    zone: root.at-lists ? "tabs" : root.managing ? (ModsMenu.locked ? "move" : "manage") : root.on-mod ? "mod" : root.on-files ? "files" : !root.browse-bare ? "browse" : Nexus.x-text != "" ? "bare-game" : "bare";
+
+    // ---- which of the four pages
+    property <bool> managing: ModsMenu.tabbed && ModsMenu.tab == 1;
+    property <bool> on-mod: !root.managing && Nexus.page == "mod";
+    property <bool> on-files: !root.managing && Nexus.page == "files";
+    property <bool> browse: !root.managing && !root.on-mod && !root.on-files;
+    /// Browse and Manage stand over these two
+    property <bool> menu: ModsMenu.tabbed && (root.managing || root.browse);
+    /// the keys are on the row of lists
+    property <bool> at-lists: false;
+    /// where the content begins
+    property <float> from: root.menu ? 296 : 240;
+
+    // ---- the lists of Browse, or of Manage
+    property <[string]> lists: ModsMenu.tabbed ? ModsMenu.sub-tabs : Nexus.tabs;
+    property <int> list: ModsMenu.tabbed ? ModsMenu.sub-tab : Nexus.tab;
+    function set-list(i: int) { if (ModsMenu.tabbed) { ModsMenu.set-sub(i); } else { Nexus.set-tab(i); } }
+    function step-list(d: int) {
+        if (root.list + d < 0 || root.list + d >= root.lists.length) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        // the host's mods menu brings its own sound
+        if (!ModsMenu.tabbed) { Lco.sound("tab"); }
+        if (ModsMenu.tabbed) { ModsMenu.step-sub(d); }
+        else { Nexus.act(d > 0 ? "tab:next" : "tab:back"); }
+    }
+
+    title: root.on-files ? Nexus.title : Lco.tr("Mods");
+    line: root.on-files ? "" : Nexus.game-name != "" ? Nexus.game-name : root.managing && ModsMenu.title != Lco.tr("Mods") ? ModsMenu.title : "";
+
+    // ---- states that take the whole page
+    property <[NexusMod]> mods: Nexus.mods;
+    property <[ModsRow]> items: ModsMenu.items;
+    property <bool> browse-bare: root.browse && root.mods.length == 0;
+    property <bool> browse-waits: root.browse-bare && (Nexus.state == "loading" || Nexus.state == "");
+    property <bool> manage-bare: root.managing && root.items.length == 0;
+    property <bool> manage-waits: root.manage-bare && (ModsMenu.state == "" || ModsMenu.state == "starting");
+    nothing: root.browse-bare && !root.browse-waits ? (Nexus.state == "failed" ? Nexus.state-text : Nexus.empty-text)
+           : root.manage-bare && !root.manage-waits ? (ModsMenu.state-text != "" ? ModsMenu.state-text : ModsMenu.count-text) : "";
+    nothing-sign: root.browse ? (Nexus.state == "failed" ? "warning" : "search") : ModsMenu.state == "failed" ? "warning" : "puzzle";
+    foot-shade: root.browse && root.mods.length > 0;
+
+    // ---- the cursors
+    property <int> cursor: Nexus.cursor;
+    changed cursor => { if (cells.current != root.cursor) { cells.jump(Math.max(0, root.cursor)); } }
+    property <int> file-cursor: Nexus.file-cursor;
+    changed file-cursor => { if (files.current != root.file-cursor) { files.jump(Math.max(0, root.file-cursor)); } }
+    property <int> row-cursor: ModsMenu.cursor;
+    changed row-cursor => { if (manage.current != root.row-cursor) { manage.jump(Math.max(0, root.row-cursor)); } }
+    function follow() {
+        cells.jump(Math.max(0, root.cursor));
+        files.jump(Math.max(0, root.file-cursor));
+        manage.jump(Math.max(0, root.row-cursor));
+    }
+    property <string> now: root.zone;
+    changed now => {
+        if (root.on-top) { Nav.zone = root.now; }
+    }
+    property <string> place: (root.managing ? "m" : Nexus.page) + root.list;
+    changed place => {
+        words.at = 0;
+        root.follow();
+    }
+    property <bool> fed: false;
+    focused => {
+        if (!root.fed) {
+            root.fed = true;
+            if (ModsMenu.tabbed) { ModsMenu.refresh(); } else { Nexus.refresh(); }
+            root.follow();
+        }
+    }
+
+    // ---- keys
+    function key(k: string) {
+        if (root.managing) {
+            let has = k == "act" ? ModsMenu.act-text : k == "x" ? ModsMenu.x-text : k == "y" ? ModsMenu.y-text : ModsMenu.start-text;
+            if (has != "") { ModsMenu.act(k); } else if (!root.repeating) { Lco.sound("bump"); }
+        } else {
+            let has = k == "act" ? Nexus.act-text : k == "x" ? Nexus.x-text : k == "y" ? Nexus.y-text : Nexus.start-text;
+            // (the host opens a mod and its files without a sound of its own)
+            if (has != "" && k == "act" && (root.on-mod || (root.browse && !root.browse-bare))) { Lco.sound("accept"); }
+            if (has != "") { Nexus.act(k); } else if (!root.repeating) { Lco.sound("bump"); }
+        }
+    }
+    activate => {
+        if (root.at-lists) { root.at-lists = false; Lco.sound("move"); }
+        else { root.key("act"); }
+    }
+    secondary => { root.key("x"); }
+    tertiary => { root.key("y"); }
+    options => { root.key("start"); }
+    function leave() { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+    back => {
+        if (root.at-lists) { root.at-lists = false; Lco.sound("back"); }
+        else if (root.managing && ModsMenu.locked) { ModsMenu.act("cancel"); }
+        else if (root.managing || root.browse) { root.leave(); }
+        else { Lco.sound("back"); Nexus.act("back"); }
+    }
+    function to-lists() {
+        if (root.lists.length > 1 && !root.repeating) { root.at-lists = true; Lco.sound("move"); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    function vertical(d: int) {
+        if (root.at-lists) {
+            if (d > 0 && (root.browse ? root.mods.length : root.items.length) > 0) { root.at-lists = false; Lco.sound("move"); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+        } else if (root.managing) {
+            if (ModsMenu.locked) { ModsMenu.act(d < 0 ? "up" : "down"); }
+            else if (root.items.length == 0 || (d < 0 && manage.current == 0)) { root.to-lists(); }
+            else { manage.step(d, root.repeating); }
+        } else if (root.browse) {
+            if (root.mods.length == 0 || (d < 0 && cells.line == 0)) { root.to-lists(); }
+            else if (!cells.step(0, d) && !root.repeating) { Lco.sound("bump"); }
+        } else if (root.on-files) {
+            files.step(d, root.repeating);
+        } else {
+            words.scroll(d);
+        }
+    }
+    up => { root.vertical(-1); }
+    down => { root.vertical(1); }
+    function sideways(d: int) {
+        if (root.at-lists) {
+            let to = root.list + d;
+            if (to >= 0 && to < root.lists.length) { Lco.sound("tab"); root.set-list(to); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+        } else if (root.browse) {
+            if (!cells.step(d, 0) && !root.repeating) { Lco.sound("bump"); }
+        } else if (root.managing && !root.repeating) {
+            if (ModsMenu.locked) { Lco.sound("bump"); } else { root.step-list(d); }
+        }
+    }
+    left => { root.sideways(-1); }
+    right => { root.sideways(1); }
+    shoulder(d) => {
+        if (root.menu) {
+            if (ModsMenu.locked) { if (!root.repeating) { Lco.sound("bump"); } return; }
+            if (ModsMenu.tab + d >= 0 && ModsMenu.tab + d < ModsMenu.tabs.length) { ModsMenu.step-tab(d); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+        }
+        else if (root.browse) { root.step-list(d); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    trigger(d) => {
+        if (root.browse) {
+            if (root.mods.length == 0) { if (!root.repeating) { Lco.sound("bump"); } return; }
+            let to = d > 0 ? root.mods.length - 1 : 0;
+            if (to == cells.current) { Lco.sound("bump"); return; }
+            root.at-lists = false;
+            cells.jump(to);
+            Nexus.select(to);
+            Lco.sound("move");
+        } else if (root.managing) {
+            if (!ModsMenu.locked) { root.at-lists = false; manage.end(d > 0); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+        } else if (root.on-files) {
+            files.end(d > 0);
+        } else {
+            words.scroll(d * 3);
+        }
+    }
+    wheel(d) => {
+        if (!(root.managing && ModsMenu.locked)) { root.at-lists = false; root.vertical(d); }
+    }
+
+    // ======== the head: Browse and Manage, the lists under them
+    if root.menu : main := Tabs {
+        x: Look.ox + 99 * Look.u - self.lead;
+        y: Look.oy + 150 * Look.u;
+        width: 900 * Look.u + 2 * self.lead;
+        count: ModsMenu.tabs.length;
+        name(i) => { return ModsMenu.tabs[i]; }
+        current: ModsMenu.tab;
+        opacity: ModsMenu.locked ? 0.4 : 1;
+        pressed(i) => { if (!ModsMenu.locked) { ModsMenu.set-tab(i); } }
+    }
+    if root.browse || root.managing : Tabs {
+        x: Look.ox + 99 * Look.u - self.lead;
+        y: Look.oy + (root.menu ? 220 : 160) * Look.u;
+        width: 980 * Look.u + 2 * self.lead;
+        count: root.lists.length;
+        name(i) => { return root.menu ? root.lists[i] : Lco.tr(root.lists[i]); }
+        current: root.list;
+        size: 26;
+        apart: 56;
+        signs: !root.menu;
+        on: root.at-lists;
+        opacity: ModsMenu.locked ? 0.4 : 1;
+        pressed(i) => { if (!ModsMenu.locked) { root.set-list(i); } }
+    }
+    // who is signed in
+    if root.browse : T {
+        x: Look.ox + 1100 * Look.u; y: Look.oy + 80 * Look.u; width: 648 * Look.u; height: 48 * Look.u;
+        text: Nexus.account-line; size: 24; color: Look.ink-3; horizontal-alignment: right;
+    }
+    // what the list shows, and where in it
+    if root.browse || root.managing : T {
+        x: Look.ox + 1100 * Look.u; y: Look.oy + (root.menu ? 228 : 168) * Look.u; width: 648 * Look.u; height: 48 * Look.u;
+        text: root.managing ? ModsMenu.count-text + (ModsMenu.count-text != "" && ModsMenu.position-text != "" ? " \u{b7} " : "") + ModsMenu.position-text
+            : (Nexus.query != "" ? "\u{201c}" + Nexus.query + "\u{201d} \u{b7} " : "") + (Nexus.sort-text != "" ? Nexus.sort-text + " \u{b7} " : "") + (Nexus.position-text != "" ? Nexus.position-text : Nexus.count-text);
+        size: 24; color: Look.ink-3; horizontal-alignment: right;
+        visible: !root.browse-bare && !root.manage-bare;
+    }
+    if root.browse-waits || root.manage-waits : Working { x: Look.ox + 460 * Look.u; y: Look.oy + 450 * Look.u; width: 1000 * Look.u; }
+
+    // ======== Browse: three cards in a line
+    cells := Cells {
+        x: 0px; y: Look.oy + (root.menu ? 296 : 236) * Look.u; width: parent.width; height: parent.height - self.y;
+        visible: root.browse;
+        count: root.mods.length;
+        columns: 3; cell-w: 504; gap: 32; gap-y: 16; foot: 70;
+        // two whole lines stand above the prompts, so the pictures are a little lower under the two rows of the menu
+        property <float> picture: root.menu ? 240 : 272;
+        cell-h: self.picture + 88;
+        moved(i) => { Nexus.select(i); }
+        for k in cells.slots : card := Rectangle {
+            property <int> i: cells.base + k;
+            property <NexusMod> m: root.mods[self.i];
+            property <bool> here: !root.at-lists && self.i == cells.current;
+            x: cells.left-of(self.i); y: cells.top-of(self.i);
+            width: 504 * Look.u; height: cells.cell-h * Look.u;
+            // a line below the fold shows its pictures only: the prompts stand where its words would be
+            property <bool> words: cells.y + self.y + (cells.picture + 84) * Look.u <= Look.oy + 1000 * Look.u;
+            Cover {
+                x: 0px; y: 0px; width: parent.width; height: cells.picture * Look.u; corner: 12; sign-size: 72;
+                source: card.m.art; has: card.m.has-art;
+                if card.m.adult : Chip { x: 14 * Look.u; y: 14 * Look.u; text: "18"; size: 22; }
+            }
+            Rectangle { x: 0px; y: 0px; width: parent.width; height: cells.picture * Look.u; Ring { on: card.here; corner: 12; } }
+            T { x: 4 * Look.u; y: (cells.picture + 10) * Look.u; width: parent.width - 8 * Look.u; height: 40 * Look.u; visible: card.words; text: card.m.name; size: 28; color: card.here ? Look.ink : Look.ink-2; }
+            T {
+                x: 4 * Look.u; y: (cells.picture + 50) * Look.u; width: parent.width - 8 * Look.u; height: 34 * Look.u;
+                visible: card.words;
+                text: card.m.by + (card.m.by != "" && card.m.stats-text != "" ? " \u{b7} " : "") + card.m.stats-text;
+                size: 24; color: Look.ink-3;
+            }
+            Touch {
+                came => { if (card.i != cells.current) { cells.jump(card.i); Nexus.select(card.i); } root.at-lists = false; }
+                clicked => { if (card.i != cells.current) { cells.jump(card.i); Nexus.select(card.i); } root.at-lists = false; root.key("act"); }
+                scroll-event(e) => { root.wheel(e.delta-y > 0 ? -1 : 1); return accept; }
+            }
+        }
+    }
+    if root.browse && Nexus.loading-more : Busy { x: Look.ox + 120 * Look.u; y: Look.oy + 1010 * Look.u; size: 36; }
+
+    // ======== one mod
+    property <NexusMod> it: Nexus.mod;
+    if root.on-mod : Rectangle {
+        Cover {
+            x: Look.ox + 172 * Look.u; y: Look.oy + 190 * Look.u; width: 760 * Look.u; height: 428 * Look.u; corner: 12; sign-size: 120;
+            source: Nexus.mod-art; has: Nexus.mod-has-art;
+            if root.it.adult : Chip { x: 18 * Look.u; y: 18 * Look.u; text: "18"; size: 22; }
+        }
+        Facts { x: Look.ox + 172 * Look.u; y: Look.oy + 650 * Look.u; width: 760 * Look.u; facts: Nexus.mod-facts; pitch: 76; }
+    }
+    if root.on-mod : VerticalLayout {
+        x: Look.ox + 990 * Look.u; y: Look.oy + 180 * Look.u; width: 758 * Look.u; height: 800 * Look.u;
+        spacing: 14 * Look.u;
+        alignment: start;
+        Lines { text: root.it.name; size: 45; max-height: 130 * Look.u; overflow: elide; }
+        T { text: Nexus.subtitle; size: 26; color: Look.ink-3; height: 36 * Look.u; }
+        if Nexus.act-text != "" : Rectangle {
+            height: 92 * Look.u;
+            Pill { x: 0px; y: 12 * Look.u; width: 476 * Look.u; text: Nexus.act-text; on: true; pressed => { root.key("act"); } }
+        }
+        if Nexus.x-text != "" || Nexus.start-text != "" || Nexus.y-text != "" : HorizontalLayout {
+            alignment: start;
+            spacing: 16 * Look.u;
+            if Nexus.x-text != "" : Pill { text: Nexus.x-text; least: 200; tall: 64; size: 26; pressed => { root.key("x"); } }
+            if Nexus.y-text != "" : Pill { text: Nexus.y-text; least: 200; tall: 64; size: 26; pressed => { root.key("y"); } }
+            if Nexus.start-text != "" : Pill { text: Nexus.start-text; least: 200; tall: 64; size: 26; pressed => { root.key("start"); } }
+        }
+        // the bare offer is a row of Options; only a state of it stands on the page
+        if Nexus.endorse-text != "" && Nexus.endorse-text != "Endorse" : T { text: Nexus.endorse-text; size: 24; color: Nexus.endorse-text == "Endorsed" ? Look.good : Look.ink-3; height: 34 * Look.u; }
+        if Nexus.mod-tags != "" : T { text: Nexus.mod-tags; size: 24; color: Look.ink-3; height: 34 * Look.u; }
+        if Nexus.mod-note != "" : Lines { text: Nexus.mod-note; size: 26; color: Look.warn; }
+        if Nexus.state == "failed" && Nexus.state-text != "" : Lines { text: Nexus.state-text; size: 26; color: Look.danger; }
+        if Nexus.state == "loading" : Rectangle { height: 60 * Look.u; Busy { x: 0px; size: 44; } }
+    }
+    // the words, in what the rest leaves
+    words := Rectangle {
+        property <float> at: 0;
+        property <float> top: 480 + (Nexus.act-text != "" ? 50 : 0) + (Nexus.mod-note != "" ? 60 : 0) + (Nexus.endorse-text != "" && Nexus.endorse-text != "Endorse" ? 30 : 0) + (Nexus.mod-tags != "" ? 40 : 0);
+        // whole lines only (38 is the pitch of words this size), so none is cut at the bottom
+        property <float> room: Math.floor((980 - self.top) / 38) * 38 + 2;
+        function scroll(d: int) {
+            let most = Math.max(0, text.preferred-height / Look.u - self.room);
+            let to = Math.clamp(self.at + d * 152, 0, most);
+            if (to != self.at) { Lco.sound("scroll"); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+            self.at = to;
+        }
+        animate at { duration: Motion.dur(160); easing: ease-out; }
+        visible: root.on-mod;
+        x: Look.ox + 990 * Look.u; y: Look.oy + self.top * Look.u; width: 758 * Look.u; height: self.room * Look.u;
+        clip: true;
+        text := Lines { x: 0px; y: -words.at * Look.u; width: parent.width - 24 * Look.u; height: self.preferred-height; text: Nexus.mod-text; size: 28; color: Look.ink-2; overflow: clip; }
+        Rectangle {
+            property <float> part: Math.min(1, words.height / Math.max(1px, text.preferred-height));
+            visible: self.part < 1;
+            x: parent.width - 6 * Look.u;
+            y: (words.height - self.height) * Math.clamp(words.at * Look.u / Math.max(1px, text.preferred-height - words.height), 0, 1);
+            width: 6 * Look.u;
+            height: words.height * self.part;
+            border-radius: self.width / 2;
+            background: #ffffff66;
+        }
+        TouchArea { scroll-event(e) => { words.scroll(e.delta-y > 0 ? -1 : 1); return accept; } }
+    }
+
+    // ======== its files
+    property <[NexusFile]> found: Nexus.files;
+    property <NexusFile> file: root.found[files.current];
+    files := RowList {
+        x: Look.ox + 160 * Look.u; y: Look.oy + 188 * Look.u; width: 800 * Look.u; height: 784 * Look.u;
+        visible: root.on-files;
+        count: root.found.length;
+        line(i) => {
+            let f = root.found[i];
+            return f.kind == "head"
+                ? { kind: "head", text: f.name + (f.number-text != "" ? " \u{b7} " + f.number-text : "") }
+                : { text: f.name, under: f.side-text, off: f.state == "failed", icon: f.primary ? "star" : "file" };
+        }
+        moved(i) => { Nexus.select-file(i); }
+        chosen => { root.key("act"); }
+        options => { root.key("start"); }
+    }
+    if root.on-files && root.found.length == 0 : Rectangle {
+        if Nexus.state == "loading" : Working { x: Look.ox + 460 * Look.u; y: Look.oy + 450 * Look.u; width: 1000 * Look.u; }
+        if Nexus.state != "loading" : Lines {
+            x: Look.ox + 460 * Look.u; y: Look.oy + 450 * Look.u; width: 1000 * Look.u; height: self.preferred-height;
+            text: Nexus.state == "failed" ? Nexus.state-text : Nexus.files-note; size: 36; horizontal-alignment: center;
+        }
+    }
+    if root.on-files && root.found.length > 0 : VerticalLayout {
+        x: Look.ox + 1040 * Look.u; y: Look.oy + 200 * Look.u; width: 708 * Look.u; height: 760 * Look.u;
+        spacing: 14 * Look.u;
+        alignment: start;
+        T { text: root.file.category + (root.file.primary ? " \u{b7} " + Lco.tr("Main file") : ""); size: 24; color: Look.ink-3; height: 34 * Look.u; }
+        Lines { text: root.file.name; size: 36; max-height: 150 * Look.u; overflow: elide; }
+        T { text: (root.file.version != "" ? Lco.tr("Version") + " " + root.file.version + " \u{b7} " : "") + root.file.size-text; size: 26; color: Look.ink-2; height: 36 * Look.u; }
+        if root.file.when-text != "" : T { text: root.file.when-text; size: 26; color: Look.ink-3; height: 36 * Look.u; }
+        if root.file.side-text != "" && root.file.state != "" : T { text: root.file.side-text; size: 26; color: root.file.state == "failed" ? Look.danger : Look.good; height: 36 * Look.u; }
+        if root.file.detail != "" : Lines { text: root.file.detail; size: 28; color: Look.ink-2; max-height: 260 * Look.u; overflow: elide; }
+        Lines { text: Nexus.files-note; size: 24; color: Look.ink-3; }
+    }
+    if root.on-files && Nexus.file-position-text != "" : T {
+        x: Look.ox + 1100 * Look.u; y: Look.oy + 80 * Look.u; width: 648 * Look.u; height: 48 * Look.u;
+        text: Nexus.file-position-text; size: 24; color: Look.ink-3; horizontal-alignment: right;
+    }
+
+    // ======== Manage
+    manage := RowList {
+        x: Look.ox + 160 * Look.u; y: Look.oy + root.from * Look.u; width: 800 * Look.u; height: (980 - root.from) * Look.u;
+        visible: root.managing;
+        count: root.items.length;
+        on: !root.at-lists;
+        line(i) => {
+            let r = root.items[i];
+            let name = (r.number != "" ? r.number + "   " : "") + r.name;
+            return r.progress >= 0 ? { kind: "bar", text: name, value: r.value, level: r.progress }
+                : r.switched > 0 ? { kind: "switch", text: name, on: r.switched == 2 }
+                : { text: name, value: r.value };
+        }
+        moved(i) => { if (!ModsMenu.locked) { ModsMenu.select(i); } else { self.jump(Math.max(0, root.row-cursor)); } }
+        chosen => { root.at-lists = false; root.key("act"); }
+        options => { root.key("start"); }
+    }
+    // a row is carried: it lifts, with the ways it can go
+    if root.managing && ModsMenu.locked : Rectangle {
+        x: manage.x; y: manage.y + manage.at * Look.u; width: manage.width; height: manage.pitch * Look.u;
+        background: #ffffff1f;
+        border-radius: 12 * Look.u;
+        Icon { x: parent.width + 12 * Look.u; y: parent.height / 2 - self.height; name: "chevron-up"; size: 32; }
+        Icon { x: parent.width + 12 * Look.u; y: parent.height / 2; name: "chevron-down"; size: 32; }
+    }
+    if root.managing && root.items.length > 0 : VerticalLayout {
+        x: Look.ox + 1040 * Look.u; y: Look.oy + root.from * Look.u; width: 708 * Look.u; height: (980 - root.from) * Look.u;
+        spacing: 16 * Look.u;
+        alignment: start;
+        Lines { text: ModsMenu.head; size: 36; max-height: 100 * Look.u; overflow: elide; }
+        if ModsMenu.facts.length > 0 : Facts { facts: ModsMenu.facts; pitch: 76; }
+        if ModsMenu.percent-text != "" : HorizontalLayout {
+            height: 70 * Look.u;
+            spacing: 24 * Look.u;
+            T { text: ModsMenu.percent-text; size: 54; }
+            VerticalLayout { alignment: center; horizontal-stretch: 1; Bar { value: ModsMenu.progress; } }
+        }
+        if ModsMenu.left-text != "" || ModsMenu.right-text != "" : T { text: ModsMenu.left-text + (ModsMenu.left-text != "" && ModsMenu.right-text != "" ? " \u{b7} " : "") + ModsMenu.right-text; size: 24; color: Look.ink-3; height: 34 * Look.u; }
+        if ModsMenu.note != "" : Lines { text: ModsMenu.note; size: 26; color: Look.ink-2; max-height: 190 * Look.u; overflow: elide; }
+        if ModsMenu.notice != "" : Lines { text: ModsMenu.notice; size: 26; color: Look.warn; max-height: 150 * Look.u; overflow: elide; }
+        if ModsMenu.busy : T { text: ModsMenu.busy-text; size: 26; height: 36 * Look.u; }
+        if ModsMenu.busy : Bar { value: ModsMenu.busy-progress; }
+        if !ModsMenu.busy && ModsMenu.foot != "" : Lines { text: ModsMenu.foot; size: 24; color: Look.ink-3; }
+    }
+}

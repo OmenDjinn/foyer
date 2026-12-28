@@ -1,0 +1,3106 @@
+{
+ "version": 1,
+ "rows": [
+  {
+   "id": "body",
+   "label": "Body",
+   "choices": [
+    {
+     "id": "a",
+     "label": "First",
+     "body": "a"
+    },
+    {
+     "id": "b",
+     "label": "Second",
+     "body": "b"
+    }
+   ]
+  },
+  {
+   "id": "height",
+   "label": "Height",
+   "usual": "usual",
+   "choices": [
+    {
+     "id": "small",
+     "label": "Small",
+     "tall": 0.94
+    },
+    {
+     "id": "usual",
+     "label": "Usual",
+     "tall": 1.0
+    },
+    {
+     "id": "tall",
+     "label": "Tall",
+     "tall": 1.05
+    }
+   ]
+  },
+  {
+   "id": "width",
+   "label": "Build",
+   "usual": "usual",
+   "choices": [
+    {
+     "id": "slim",
+     "label": "Slim",
+     "wide": 0.95
+    },
+    {
+     "id": "usual",
+     "label": "Usual",
+     "wide": 1.0
+    },
+    {
+     "id": "broad",
+     "label": "Broad",
+     "wide": 1.06
+    }
+   ]
+  },
+  {
+   "id": "head",
+   "label": "Head",
+   "usual": "usual",
+   "choices": [
+    {
+     "id": "small",
+     "label": "Small",
+     "head": 0.95
+    },
+    {
+     "id": "usual",
+     "label": "Usual",
+     "head": 1.0
+    },
+    {
+     "id": "large",
+     "label": "Large",
+     "head": 1.05
+    }
+   ]
+  },
+  {
+   "id": "skin",
+   "label": "Skin",
+   "slot": "skin",
+   "usual": "3",
+   "choices": [
+    {
+     "id": "1",
+     "label": "Tone 1",
+     "colors": {
+      "skin": "#f2cdb4"
+     }
+    },
+    {
+     "id": "2",
+     "label": "Tone 2",
+     "colors": {
+      "skin": "#e8b898"
+     }
+    },
+    {
+     "id": "3",
+     "label": "Tone 3",
+     "colors": {
+      "skin": "#dba380"
+     }
+    },
+    {
+     "id": "4",
+     "label": "Tone 4",
+     "colors": {
+      "skin": "#cc8f6a"
+     }
+    },
+    {
+     "id": "5",
+     "label": "Tone 5",
+     "colors": {
+      "skin": "#b97b55"
+     }
+    },
+    {
+     "id": "6",
+     "label": "Tone 6",
+     "colors": {
+      "skin": "#a16642"
+     }
+    },
+    {
+     "id": "7",
+     "label": "Tone 7",
+     "colors": {
+      "skin": "#885233"
+     }
+    },
+    {
+     "id": "8",
+     "label": "Tone 8",
+     "colors": {
+      "skin": "#6f4028"
+     }
+    },
+    {
+     "id": "9",
+     "label": "Tone 9",
+     "colors": {
+      "skin": "#553020"
+     }
+    },
+    {
+     "id": "10",
+     "label": "Tone 10",
+     "colors": {
+      "skin": "#3d2218"
+     }
+    }
+   ]
+  },
+  {
+   "id": "hair",
+   "label": "Hair",
+   "usual": "part",
+   "choices": [
+    {
+     "id": "crop",
+     "label": "Crop",
+     "parts": [
+      "hair:crop"
+     ]
+    },
+    {
+     "id": "messy",
+     "label": "Messy",
+     "parts": [
+      "hair:messy"
+     ]
+    },
+    {
+     "id": "part",
+     "label": "Parted",
+     "parts": [
+      "hair:part"
+     ]
+    },
+    {
+     "id": "sweep",
+     "label": "Swept back",
+     "parts": [
+      "hair:sweep"
+     ]
+    },
+    {
+     "id": "buzz",
+     "label": "Short",
+     "parts": [
+      "hair:buzz"
+     ]
+    },
+    {
+     "id": "curls",
+     "label": "Curls",
+     "parts": [
+      "hair:curls"
+     ]
+    },
+    {
+     "id": "pixie",
+     "label": "Pixie",
+     "parts": [
+      "hair:pixie"
+     ]
+    },
+    {
+     "id": "bob",
+     "label": "Bob",
+     "parts": [
+      "hair:bob"
+     ]
+    },
+    {
+     "id": "long",
+     "label": "Long",
+     "parts": [
+      "hair:long"
+     ]
+    },
+    {
+     "id": "tail",
+     "label": "Ponytail",
+     "parts": [
+      "hair:tail"
+     ]
+    },
+    {
+     "id": "bun",
+     "label": "Bun",
+     "parts": [
+      "hair:bun"
+     ]
+    },
+    {
+     "id": "puffs",
+     "label": "Puffs",
+     "parts": [
+      "hair:puffs"
+     ]
+    },
+    {
+     "id": "braid",
+     "label": "Plait",
+     "parts": [
+      "hair:braid"
+     ]
+    },
+    {
+     "id": "waves",
+     "label": "Waves",
+     "parts": [
+      "hair:waves"
+     ]
+    },
+    {
+     "id": "afro",
+     "label": "Afro",
+     "parts": [
+      "hair:afro"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hair-color",
+   "label": "Hair colour",
+   "slot": "hair",
+   "usual": "dark-brown",
+   "choices": [
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "hair": "#1c1613",
+      "brows": "#140f0d"
+     }
+    },
+    {
+     "id": "dark-brown",
+     "label": "Dark brown",
+     "colors": {
+      "hair": "#331f13",
+      "brows": "#24160d"
+     }
+    },
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "hair": "#5a3a22",
+      "brows": "#402918"
+     }
+    },
+    {
+     "id": "light-brown",
+     "label": "Light brown",
+     "colors": {
+      "hair": "#7d5230",
+      "brows": "#5a3b22"
+     }
+    },
+    {
+     "id": "sandy",
+     "label": "Sandy",
+     "colors": {
+      "hair": "#a8743e",
+      "brows": "#78532c"
+     }
+    },
+    {
+     "id": "blond",
+     "label": "Blond",
+     "colors": {
+      "hair": "#cfa45e",
+      "brows": "#957643"
+     }
+    },
+    {
+     "id": "light-blond",
+     "label": "Light blond",
+     "colors": {
+      "hair": "#e6cd95",
+      "brows": "#a5936b"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "hair": "#8c3b1e",
+      "brows": "#642a15"
+     }
+    },
+    {
+     "id": "copper",
+     "label": "Copper",
+     "colors": {
+      "hair": "#b5622c",
+      "brows": "#82461f"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "hair": "#8f8b85",
+      "brows": "#66645f"
+     }
+    },
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "hair": "#e4e1da",
+      "brows": "#a4a29c"
+     }
+    },
+    {
+     "id": "blue",
+     "label": "Blue",
+     "colors": {
+      "hair": "#34537f",
+      "brows": "#253b5b"
+     }
+    }
+   ]
+  },
+  {
+   "id": "hat",
+   "label": "Hat",
+   "usual": "none",
+   "choices": [
+    {
+     "id": "none",
+     "label": "None"
+    },
+    {
+     "id": "cap",
+     "label": "Cap",
+     "parts": [
+      "hat:cap"
+     ]
+    },
+    {
+     "id": "beanie",
+     "label": "Beanie",
+     "parts": [
+      "hat:beanie"
+     ]
+    },
+    {
+     "id": "bucket",
+     "label": "Bucket hat",
+     "parts": [
+      "hat:bucket"
+     ]
+    },
+    {
+     "id": "helmet",
+     "label": "Space helmet",
+     "parts": [
+      "hat:helmet"
+     ]
+    },
+    {
+     "id": "tricorn",
+     "label": "Tricorn",
+     "parts": [
+      "hat:tricorn"
+     ]
+    },
+    {
+     "id": "ninja",
+     "label": "Ninja mask",
+     "parts": [
+      "hat:ninja"
+     ]
+    },
+    {
+     "id": "crown",
+     "label": "Crown",
+     "parts": [
+      "hat:crown"
+     ]
+    },
+    {
+     "id": "party",
+     "label": "Party hat",
+     "parts": [
+      "hat:party"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hat-color",
+   "label": "Hat colour",
+   "slot": "hat",
+   "usual": "navy",
+   "choices": [
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "hat": "#2f4a6b",
+      "hat2": "#e0d8c8"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "hat": "#26282c",
+      "hat2": "#d9d7d1"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "hat": "#b0382f",
+      "hat2": "#f0ece3"
+     }
+    },
+    {
+     "id": "forest",
+     "label": "Forest",
+     "colors": {
+      "hat": "#3d6a43",
+      "hat2": "#e6e2cc"
+     }
+    },
+    {
+     "id": "mustard",
+     "label": "Mustard",
+     "colors": {
+      "hat": "#d9ac35",
+      "hat2": "#3a3226"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "hat": "#70757c",
+      "hat2": "#e4e2dc"
+     }
+    },
+    {
+     "id": "cream",
+     "label": "Cream",
+     "colors": {
+      "hat": "#e6dcc4",
+      "hat2": "#8a3a2c"
+     }
+    }
+   ]
+  },
+  {
+   "id": "hat-trim",
+   "label": "Hat second colour",
+   "slot": "hat2",
+   "usual": "matching",
+   "choices": [
+    {
+     "id": "matching",
+     "label": "Matching"
+    },
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "hat2": "#efece6"
+     }
+    },
+    {
+     "id": "cream",
+     "label": "Cream",
+     "colors": {
+      "hat2": "#e6dcc4"
+     }
+    },
+    {
+     "id": "light-grey",
+     "label": "Light grey",
+     "colors": {
+      "hat2": "#b9bcc0"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "hat2": "#70757c"
+     }
+    },
+    {
+     "id": "dark-grey",
+     "label": "Dark grey",
+     "colors": {
+      "hat2": "#3a3d42"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "hat2": "#26282c"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "hat2": "#b0382f"
+     }
+    },
+    {
+     "id": "yellow",
+     "label": "Yellow",
+     "colors": {
+      "hat2": "#d9ac35"
+     }
+    },
+    {
+     "id": "green",
+     "label": "Green",
+     "colors": {
+      "hat2": "#4d7f45"
+     }
+    },
+    {
+     "id": "blue",
+     "label": "Blue",
+     "colors": {
+      "hat2": "#2e66a3"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "hat2": "#26365a"
+     }
+    },
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "hat2": "#6f4a30"
+     }
+    }
+   ]
+  },
+  {
+   "id": "eyes",
+   "label": "Eyes",
+   "choices": [
+    {
+     "id": "calm",
+     "label": "Calm",
+     "parts": [
+      "eyes:calm"
+     ]
+    },
+    {
+     "id": "bright",
+     "label": "Bright",
+     "parts": [
+      "eyes:bright"
+     ]
+    },
+    {
+     "id": "narrow",
+     "label": "Narrow",
+     "parts": [
+      "eyes:narrow"
+     ]
+    },
+    {
+     "id": "soft",
+     "label": "Soft",
+     "parts": [
+      "eyes:soft"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "brows",
+   "label": "Brows",
+   "choices": [
+    {
+     "id": "straight",
+     "label": "Straight",
+     "parts": [
+      "brows:straight"
+     ]
+    },
+    {
+     "id": "arched",
+     "label": "Arched",
+     "parts": [
+      "brows:arched"
+     ]
+    },
+    {
+     "id": "bushy",
+     "label": "Bushy",
+     "parts": [
+      "brows:bushy"
+     ]
+    },
+    {
+     "id": "slim",
+     "label": "Slim",
+     "parts": [
+      "brows:slim"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mouth",
+   "label": "Mouth",
+   "choices": [
+    {
+     "id": "plain",
+     "label": "Plain",
+     "parts": [
+      "mouth:plain"
+     ]
+    },
+    {
+     "id": "full",
+     "label": "Full",
+     "parts": [
+      "mouth:full"
+     ]
+    },
+    {
+     "id": "wide",
+     "label": "Wide",
+     "parts": [
+      "mouth:wide"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "nose",
+   "label": "Nose",
+   "usual": "usual",
+   "choices": [
+    {
+     "id": "usual",
+     "label": "Usual"
+    },
+    {
+     "id": "small",
+     "label": "Small",
+     "bones": {
+      "shapeNose": {
+       "scale": [
+        0.88,
+        0.9,
+        0.84
+       ]
+      }
+     }
+    },
+    {
+     "id": "long",
+     "label": "Long",
+     "bones": {
+      "shapeNose": {
+       "scale": [
+        0.92,
+        1.17,
+        1.08
+       ],
+       "move": [
+        0,
+        -0.002,
+        0.001
+       ]
+      }
+     }
+    },
+    {
+     "id": "broad",
+     "label": "Broad",
+     "bones": {
+      "shapeNose": {
+       "scale": [
+        1.36,
+        0.98,
+        0.98
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ears",
+   "label": "Ears",
+   "usual": "usual",
+   "choices": [
+    {
+     "id": "usual",
+     "label": "Usual"
+    },
+    {
+     "id": "small",
+     "label": "Small",
+     "bones": {
+      "shapeEarLeft": {
+       "scale": [
+        0.84,
+        0.84,
+        0.84
+       ]
+      },
+      "shapeEarRight": {
+       "scale": [
+        0.84,
+        0.84,
+        0.84
+       ]
+      }
+     }
+    },
+    {
+     "id": "large",
+     "label": "Large",
+     "bones": {
+      "shapeEarLeft": {
+       "scale": [
+        1.18,
+        1.18,
+        1.14
+       ]
+      },
+      "shapeEarRight": {
+       "scale": [
+        1.18,
+        1.18,
+        1.14
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "face-shape",
+   "label": "Face",
+   "usual": "soft",
+   "choices": [
+    {
+     "id": "soft",
+     "label": "Soft"
+    },
+    {
+     "id": "square",
+     "label": "Square",
+     "bones": {
+      "shapeJawLeft": {
+       "move": [
+        0.011,
+        -0.006,
+        0
+       ]
+      },
+      "shapeJawRight": {
+       "move": [
+        -0.011,
+        -0.006,
+        0
+       ]
+      },
+      "shapeChin": {
+       "scale": [
+        1.34,
+        1,
+        1
+       ]
+      },
+      "shapeCheekLeft": {
+       "move": [
+        -0.003,
+        0,
+        0
+       ]
+      },
+      "shapeCheekRight": {
+       "move": [
+        0.003,
+        0,
+        0
+       ]
+      }
+     }
+    },
+    {
+     "id": "long",
+     "label": "Long",
+     "bones": {
+      "shapeJawLeft": {
+       "move": [
+        -0.011,
+        0.002,
+        0
+       ]
+      },
+      "shapeJawRight": {
+       "move": [
+        0.011,
+        0.002,
+        0
+       ]
+      },
+      "shapeChin": {
+       "scale": [
+        0.82,
+        1,
+        1.04
+       ],
+       "move": [
+        0,
+        -0.012,
+        0.002
+       ]
+      },
+      "shapeCheekLeft": {
+       "move": [
+        -0.004,
+        0.002,
+        0
+       ]
+      },
+      "shapeCheekRight": {
+       "move": [
+        0.004,
+        0.002,
+        0
+       ]
+      }
+     }
+    },
+    {
+     "id": "round",
+     "label": "Round",
+     "bones": {
+      "shapeCheekLeft": {
+       "move": [
+        0.0085,
+        -0.004,
+        0.002
+       ]
+      },
+      "shapeCheekRight": {
+       "move": [
+        -0.0085,
+        -0.004,
+        0.002
+       ]
+      },
+      "shapeJawLeft": {
+       "move": [
+        0.003,
+        0.007,
+        0.002
+       ]
+      },
+      "shapeJawRight": {
+       "move": [
+        -0.003,
+        0.007,
+        0.002
+       ]
+      },
+      "shapeChin": {
+       "scale": [
+        1.1,
+        1,
+        0.96
+       ],
+       "move": [
+        0,
+        0.006,
+        0
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "marks",
+   "label": "Marks",
+   "choices": [
+    {
+     "id": "none",
+     "label": "None"
+    },
+    {
+     "id": "stubble",
+     "label": "Stubble",
+     "parts": [
+      "mark:stubble"
+     ],
+     "with": "a"
+    },
+    {
+     "id": "beard",
+     "label": "Beard",
+     "parts": [
+      "mark:beard"
+     ],
+     "with": "a"
+    },
+    {
+     "id": "goatee",
+     "label": "Goatee",
+     "parts": [
+      "mark:goatee"
+     ],
+     "with": "a"
+    },
+    {
+     "id": "moustache",
+     "label": "Moustache",
+     "parts": [
+      "mark:moustache"
+     ],
+     "with": "a"
+    },
+    {
+     "id": "lines",
+     "label": "Lines",
+     "parts": [
+      "mark:lines"
+     ]
+    },
+    {
+     "id": "wrinkles",
+     "label": "Wrinkles",
+     "parts": [
+      "mark:wrinkles"
+     ]
+    },
+    {
+     "id": "freckles",
+     "label": "Freckles",
+     "parts": [
+      "mark:freckles"
+     ]
+    },
+    {
+     "id": "beard-lines",
+     "label": "Beard and lines",
+     "parts": [
+      "mark:beard",
+      "mark:lines"
+     ],
+     "with": "a"
+    }
+   ],
+   "usual": "none"
+  },
+  {
+   "id": "outfit",
+   "label": "Costume",
+   "usual": "none",
+   "choices": [
+    {
+     "id": "none",
+     "label": "None"
+    },
+    {
+     "id": "dress",
+     "label": "Dress",
+     "parts": [
+      "outfit:dress"
+     ],
+     "bones": {
+      "skirtBall": {
+       "move": [
+        0.0,
+        -0.12,
+        -0.15
+       ]
+      }
+     },
+     "with": "b"
+    },
+    {
+     "id": "jumpsuit",
+     "label": "Jumpsuit",
+     "parts": [
+      "outfit:jumpsuit"
+     ]
+    },
+    {
+     "id": "robe",
+     "label": "Robe",
+     "parts": [
+      "outfit:robe"
+     ]
+    },
+    {
+     "id": "astronaut",
+     "label": "Astronaut",
+     "parts": [
+      "outfit:astronaut"
+     ]
+    },
+    {
+     "id": "pirate",
+     "label": "Pirate",
+     "parts": [
+      "outfit:pirate"
+     ],
+     "bones": {
+      "skirtBall": {
+       "move": [
+        0.0,
+        -0.12,
+        -0.15
+       ]
+      }
+     }
+    },
+    {
+     "id": "ninja",
+     "label": "Ninja",
+     "parts": [
+      "outfit:ninja"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "outfit-color",
+   "label": "Costume colour",
+   "slot": "outfit",
+   "usual": "usual",
+   "choices": [
+    {
+     "id": "usual",
+     "label": "Usual"
+    },
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "outfit": "#efece6",
+      "outfit2": "#3a4657"
+     }
+    },
+    {
+     "id": "light-grey",
+     "label": "Light grey",
+     "colors": {
+      "outfit": "#b9bcc0",
+      "outfit2": "#43484f"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "outfit": "#70757c",
+      "outfit2": "#e4e2dc"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "outfit": "#26282c",
+      "outfit2": "#d9d7d1"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "outfit": "#b0382f",
+      "outfit2": "#f0ece3"
+     }
+    },
+    {
+     "id": "orange",
+     "label": "Orange",
+     "colors": {
+      "outfit": "#cf6f2a",
+      "outfit2": "#f3eadb"
+     }
+    },
+    {
+     "id": "yellow",
+     "label": "Yellow",
+     "colors": {
+      "outfit": "#d9ac35",
+      "outfit2": "#4a3a22"
+     }
+    },
+    {
+     "id": "green",
+     "label": "Green",
+     "colors": {
+      "outfit": "#4d7f45",
+      "outfit2": "#eee9dc"
+     }
+    },
+    {
+     "id": "teal",
+     "label": "Teal",
+     "colors": {
+      "outfit": "#2f7f80",
+      "outfit2": "#e9ece4"
+     }
+    },
+    {
+     "id": "blue",
+     "label": "Blue",
+     "colors": {
+      "outfit": "#2e66a3",
+      "outfit2": "#efece6"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "outfit": "#26365a",
+      "outfit2": "#d8d4c8"
+     }
+    },
+    {
+     "id": "purple",
+     "label": "Purple",
+     "colors": {
+      "outfit": "#62468c",
+      "outfit2": "#e8e2ea"
+     }
+    },
+    {
+     "id": "pink",
+     "label": "Pink",
+     "colors": {
+      "outfit": "#c9718f",
+      "outfit2": "#f6ecee"
+     }
+    },
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "outfit": "#6f4a30",
+      "outfit2": "#e6d9c4"
+     }
+    },
+    {
+     "id": "sand",
+     "label": "Sand",
+     "colors": {
+      "outfit": "#c7ad82",
+      "outfit2": "#57452d"
+     }
+    },
+    {
+     "id": "olive",
+     "label": "Olive",
+     "colors": {
+      "outfit": "#6a6a3b",
+      "outfit2": "#e6e2cc"
+     }
+    }
+   ]
+  },
+  {
+   "id": "outfit-trim",
+   "label": "Costume second colour",
+   "slot": "outfit2",
+   "usual": "matching",
+   "choices": [
+    {
+     "id": "matching",
+     "label": "Matching"
+    },
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "outfit2": "#efece6"
+     }
+    },
+    {
+     "id": "cream",
+     "label": "Cream",
+     "colors": {
+      "outfit2": "#e6dcc4"
+     }
+    },
+    {
+     "id": "light-grey",
+     "label": "Light grey",
+     "colors": {
+      "outfit2": "#b9bcc0"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "outfit2": "#70757c"
+     }
+    },
+    {
+     "id": "dark-grey",
+     "label": "Dark grey",
+     "colors": {
+      "outfit2": "#3a3d42"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "outfit2": "#26282c"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "outfit2": "#b0382f"
+     }
+    },
+    {
+     "id": "yellow",
+     "label": "Yellow",
+     "colors": {
+      "outfit2": "#d9ac35"
+     }
+    },
+    {
+     "id": "green",
+     "label": "Green",
+     "colors": {
+      "outfit2": "#4d7f45"
+     }
+    },
+    {
+     "id": "blue",
+     "label": "Blue",
+     "colors": {
+      "outfit2": "#2e66a3"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "outfit2": "#26365a"
+     }
+    },
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "outfit2": "#6f4a30"
+     }
+    }
+   ]
+  },
+  {
+   "id": "top",
+   "label": "Top",
+   "usual": "hoodie",
+   "choices": [
+    {
+     "id": "tee",
+     "label": "T-shirt",
+     "parts": [
+      "top:tee"
+     ]
+    },
+    {
+     "id": "team",
+     "label": "Baseball shirt",
+     "parts": [
+      "top:team"
+     ]
+    },
+    {
+     "id": "longsleeve",
+     "label": "Long sleeves",
+     "parts": [
+      "top:longsleeve"
+     ]
+    },
+    {
+     "id": "hoodie",
+     "label": "Hoodie",
+     "parts": [
+      "top:hoodie"
+     ]
+    },
+    {
+     "id": "jacket",
+     "label": "Jacket",
+     "parts": [
+      "top:jacket"
+     ]
+    },
+    {
+     "id": "shirt",
+     "label": "Shirt",
+     "parts": [
+      "top:shirt"
+     ]
+    },
+    {
+     "id": "puffer",
+     "label": "Puffer jacket",
+     "parts": [
+      "top:puffer"
+     ]
+    },
+    {
+     "id": "vest",
+     "label": "Padded vest",
+     "parts": [
+      "top:vest"
+     ]
+    },
+    {
+     "id": "varsity",
+     "label": "Varsity jacket",
+     "parts": [
+      "top:varsity"
+     ]
+    },
+    {
+     "id": "cardigan",
+     "label": "Cardigan",
+     "parts": [
+      "top:cardigan"
+     ]
+    },
+    {
+     "id": "tank",
+     "label": "Tank top",
+     "parts": [
+      "top:tank"
+     ]
+    },
+    {
+     "id": "hood",
+     "label": "Hoodie, hood up",
+     "parts": [
+      "top:hood"
+     ]
+    },
+    {
+     "id": "poncho",
+     "label": "Poncho",
+     "parts": [
+      "top:poncho"
+     ],
+     "bones": {
+      "leftElbowBall": {
+       "move": [
+        -0.2,
+        0.0,
+        0.15
+       ]
+      },
+      "rightElbowBall": {
+       "move": [
+        0.2,
+        0.0,
+        0.15
+       ]
+      },
+      "chestBar": {
+       "move": [
+        0.0,
+        0.0,
+        0.03
+       ]
+      },
+      "spineBar": {
+       "move": [
+        0.0,
+        0.0,
+        0.03
+       ]
+      },
+      "hipsBar": {
+       "move": [
+        0.0,
+        0.0,
+        0.03
+       ]
+      },
+      "swCapeR0": {
+       "move": [
+        0.0,
+        0.0,
+        0.03
+       ]
+      },
+      "swCapeM0": {
+       "move": [
+        0.0,
+        0.0,
+        0.03
+       ]
+      },
+      "swCapeL0": {
+       "move": [
+        0.0,
+        0.0,
+        0.03
+       ]
+      }
+     }
+    },
+    {
+     "id": "trench",
+     "label": "Trench coat",
+     "parts": [
+      "top:trench"
+     ]
+    },
+    {
+     "id": "fan",
+     "label": "Fan T-shirt",
+     "parts": [
+      "top:fan"
+     ]
+    },
+    {
+     "id": "blockhoodie",
+     "label": "Block hoodie",
+     "parts": [
+      "top:blockhoodie"
+     ]
+    },
+    {
+     "id": "paneljacket",
+     "label": "Panel jacket",
+     "parts": [
+      "top:paneljacket"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "top-color",
+   "label": "Top colour",
+   "slot": "top",
+   "usual": "blue",
+   "choices": [
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "top": "#efece6",
+      "top2": "#3a4657"
+     }
+    },
+    {
+     "id": "light-grey",
+     "label": "Light grey",
+     "colors": {
+      "top": "#b9bcc0",
+      "top2": "#43484f"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "top": "#70757c",
+      "top2": "#e4e2dc"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "top": "#26282c",
+      "top2": "#d9d7d1"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "top": "#b0382f",
+      "top2": "#f0ece3"
+     }
+    },
+    {
+     "id": "orange",
+     "label": "Orange",
+     "colors": {
+      "top": "#cf6f2a",
+      "top2": "#f3eadb"
+     }
+    },
+    {
+     "id": "yellow",
+     "label": "Yellow",
+     "colors": {
+      "top": "#d9ac35",
+      "top2": "#4a3a22"
+     }
+    },
+    {
+     "id": "green",
+     "label": "Green",
+     "colors": {
+      "top": "#4d7f45",
+      "top2": "#eee9dc"
+     }
+    },
+    {
+     "id": "teal",
+     "label": "Teal",
+     "colors": {
+      "top": "#2f7f80",
+      "top2": "#e9ece4"
+     }
+    },
+    {
+     "id": "blue",
+     "label": "Blue",
+     "colors": {
+      "top": "#2e66a3",
+      "top2": "#efece6"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "top": "#26365a",
+      "top2": "#d8d4c8"
+     }
+    },
+    {
+     "id": "purple",
+     "label": "Purple",
+     "colors": {
+      "top": "#62468c",
+      "top2": "#e8e2ea"
+     }
+    },
+    {
+     "id": "pink",
+     "label": "Pink",
+     "colors": {
+      "top": "#c9718f",
+      "top2": "#f6ecee"
+     }
+    },
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "top": "#6f4a30",
+      "top2": "#e6d9c4"
+     }
+    },
+    {
+     "id": "sand",
+     "label": "Sand",
+     "colors": {
+      "top": "#c7ad82",
+      "top2": "#57452d"
+     }
+    },
+    {
+     "id": "olive",
+     "label": "Olive",
+     "colors": {
+      "top": "#6a6a3b",
+      "top2": "#e6e2cc"
+     }
+    }
+   ]
+  },
+  {
+   "id": "top-trim",
+   "label": "Top second colour",
+   "slot": "top2",
+   "usual": "matching",
+   "choices": [
+    {
+     "id": "matching",
+     "label": "Matching"
+    },
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "top2": "#efece6"
+     }
+    },
+    {
+     "id": "cream",
+     "label": "Cream",
+     "colors": {
+      "top2": "#e6dcc4"
+     }
+    },
+    {
+     "id": "light-grey",
+     "label": "Light grey",
+     "colors": {
+      "top2": "#b9bcc0"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "top2": "#70757c"
+     }
+    },
+    {
+     "id": "dark-grey",
+     "label": "Dark grey",
+     "colors": {
+      "top2": "#3a3d42"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "top2": "#26282c"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "top2": "#b0382f"
+     }
+    },
+    {
+     "id": "yellow",
+     "label": "Yellow",
+     "colors": {
+      "top2": "#d9ac35"
+     }
+    },
+    {
+     "id": "green",
+     "label": "Green",
+     "colors": {
+      "top2": "#4d7f45"
+     }
+    },
+    {
+     "id": "blue",
+     "label": "Blue",
+     "colors": {
+      "top2": "#2e66a3"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "top2": "#26365a"
+     }
+    },
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "top2": "#6f4a30"
+     }
+    }
+   ]
+  },
+  {
+   "id": "top-pattern",
+   "label": "Top pattern",
+   "usual": "plain",
+   "choices": [
+    {
+     "id": "plain",
+     "label": "Plain"
+    },
+    {
+     "id": "stripes",
+     "label": "Stripes",
+     "pattern": {
+      "top": "stripes"
+     }
+    },
+    {
+     "id": "hoops",
+     "label": "Hoops",
+     "pattern": {
+      "top": "hoops"
+     }
+    },
+    {
+     "id": "checks",
+     "label": "Checks",
+     "pattern": {
+      "top": "checks"
+     }
+    },
+    {
+     "id": "dots",
+     "label": "Dots",
+     "pattern": {
+      "top": "dots"
+     }
+    },
+    {
+     "id": "camo",
+     "label": "Camo",
+     "pattern": {
+      "top": "camo"
+     }
+    }
+   ]
+  },
+  {
+   "id": "print",
+   "label": "Print",
+   "usual": "usual",
+   "on": [
+    "top:tee",
+    "top:tank",
+    "top:longsleeve",
+    "top:hoodie",
+    "top:hood",
+    "top:blockhoodie"
+   ],
+   "choices": [
+    {
+     "id": "usual",
+     "label": "Usual"
+    },
+    {
+     "id": "none",
+     "label": "None"
+    },
+    {
+     "id": "peak",
+     "label": "Mountain",
+     "uv": {
+      "print.chest": [
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "id": "arrows",
+     "label": "Arrows",
+     "uv": {
+      "print.chest": [
+       0.2,
+       0.0
+      ]
+     }
+    },
+    {
+     "id": "wave",
+     "label": "Waves",
+     "uv": {
+      "print.chest": [
+       0.4,
+       0.0
+      ]
+     }
+    },
+    {
+     "id": "seven",
+     "label": "Seven",
+     "uv": {
+      "print.chest": [
+       0.6,
+       0.0
+      ]
+     }
+    },
+    {
+     "id": "star",
+     "label": "Star",
+     "uv": {
+      "print.chest": [
+       0.8,
+       0.0
+      ]
+     }
+    },
+    {
+     "id": "leaf",
+     "label": "Leaf",
+     "uv": {
+      "print.chest": [
+       0.0,
+       0.25
+      ]
+     }
+    },
+    {
+     "id": "stripe",
+     "label": "Stripe",
+     "uv": {
+      "print.chest": [
+       0.2,
+       0.25
+      ]
+     }
+    },
+    {
+     "id": "sun",
+     "label": "Sun",
+     "uv": {
+      "print.chest": [
+       0.4,
+       0.25
+      ]
+     }
+    },
+    {
+     "id": "pad",
+     "label": "Game controller",
+     "uv": {
+      "print.chest": [
+       0.6,
+       0.25
+      ]
+     }
+    },
+    {
+     "id": "ghost",
+     "label": "Ghost",
+     "uv": {
+      "print.chest": [
+       0.8,
+       0.25
+      ]
+     }
+    },
+    {
+     "id": "cat",
+     "label": "Cat",
+     "uv": {
+      "print.chest": [
+       0.0,
+       0.5
+      ]
+     }
+    },
+    {
+     "id": "bolt",
+     "label": "Lightning",
+     "uv": {
+      "print.chest": [
+       0.2,
+       0.5
+      ]
+     }
+    },
+    {
+     "id": "heart",
+     "label": "Pixel heart",
+     "uv": {
+      "print.chest": [
+       0.4,
+       0.5
+      ]
+     }
+    },
+    {
+     "id": "rocket",
+     "label": "Rocket",
+     "uv": {
+      "print.chest": [
+       0.6,
+       0.5
+      ]
+     }
+    },
+    {
+     "id": "crown",
+     "label": "Crown",
+     "uv": {
+      "print.chest": [
+       0.8,
+       0.5
+      ]
+     }
+    },
+    {
+     "id": "dpad",
+     "label": "D-pad",
+     "uv": {
+      "print.chest": [
+       0.0,
+       0.75
+      ]
+     }
+    },
+    {
+     "id": "paw",
+     "label": "Paw",
+     "uv": {
+      "print.chest": [
+       0.2,
+       0.75
+      ]
+     }
+    },
+    {
+     "id": "planet",
+     "label": "Planet",
+     "uv": {
+      "print.chest": [
+       0.4,
+       0.75
+      ]
+     }
+    },
+    {
+     "id": "smile",
+     "label": "Smile",
+     "uv": {
+      "print.chest": [
+       0.6,
+       0.75
+      ]
+     }
+    },
+    {
+     "id": "flame",
+     "label": "Flame",
+     "uv": {
+      "print.chest": [
+       0.8,
+       0.75
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "bottom",
+   "label": "Bottom",
+   "usual": "jeans",
+   "choices": [
+    {
+     "id": "jeans",
+     "label": "Jeans",
+     "parts": [
+      "bottom:jeans"
+     ]
+    },
+    {
+     "id": "joggers",
+     "label": "Joggers",
+     "parts": [
+      "bottom:joggers"
+     ]
+    },
+    {
+     "id": "shorts",
+     "label": "Shorts",
+     "parts": [
+      "bottom:shorts"
+     ]
+    },
+    {
+     "id": "skirt",
+     "label": "Skirt",
+     "parts": [
+      "bottom:skirt"
+     ],
+     "bones": {
+      "skirtBall": {
+       "move": [
+        0.0,
+        -0.12,
+        -0.15
+       ]
+      }
+     },
+     "with": "b"
+    },
+    {
+     "id": "cargo",
+     "label": "Cargo trousers",
+     "parts": [
+      "bottom:cargo"
+     ]
+    },
+    {
+     "id": "overalls",
+     "label": "Overalls",
+     "parts": [
+      "bottom:overalls"
+     ]
+    },
+    {
+     "id": "longskirt",
+     "label": "Long skirt",
+     "parts": [
+      "bottom:longskirt"
+     ],
+     "with": "b"
+    }
+   ]
+  },
+  {
+   "id": "bottom-color",
+   "label": "Bottom colour",
+   "slot": "bottom",
+   "usual": "denim",
+   "choices": [
+    {
+     "id": "denim",
+     "label": "Denim",
+     "colors": {
+      "bottom": "#2a3449",
+      "bottom2": "#3f4b64"
+     }
+    },
+    {
+     "id": "light-denim",
+     "label": "Light denim",
+     "colors": {
+      "bottom": "#5f7899",
+      "bottom2": "#8298b3"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "bottom": "#232428",
+      "bottom2": "#34363b"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "bottom": "#63676d",
+      "bottom2": "#7d8187"
+     }
+    },
+    {
+     "id": "light-grey",
+     "label": "Light grey",
+     "colors": {
+      "bottom": "#a6a9ad",
+      "bottom2": "#bdbfc2"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "bottom": "#26324d",
+      "bottom2": "#37456a"
+     }
+    },
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "bottom": "#5c4330",
+      "bottom2": "#735642"
+     }
+    },
+    {
+     "id": "sand",
+     "label": "Sand",
+     "colors": {
+      "bottom": "#b79c72",
+      "bottom2": "#caaf86"
+     }
+    },
+    {
+     "id": "olive",
+     "label": "Olive",
+     "colors": {
+      "bottom": "#55572f",
+      "bottom2": "#6c6e42"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "bottom": "#8a2f2a",
+      "bottom2": "#a5463f"
+     }
+    },
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "bottom": "#e6e3dc",
+      "bottom2": "#cfccc4"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bottom-trim",
+   "label": "Bottom second colour",
+   "slot": "bottom2",
+   "usual": "matching",
+   "choices": [
+    {
+     "id": "matching",
+     "label": "Matching"
+    },
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "bottom2": "#efece6"
+     }
+    },
+    {
+     "id": "cream",
+     "label": "Cream",
+     "colors": {
+      "bottom2": "#e6dcc4"
+     }
+    },
+    {
+     "id": "light-grey",
+     "label": "Light grey",
+     "colors": {
+      "bottom2": "#b9bcc0"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "bottom2": "#70757c"
+     }
+    },
+    {
+     "id": "dark-grey",
+     "label": "Dark grey",
+     "colors": {
+      "bottom2": "#3a3d42"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "bottom2": "#26282c"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "bottom2": "#b0382f"
+     }
+    },
+    {
+     "id": "yellow",
+     "label": "Yellow",
+     "colors": {
+      "bottom2": "#d9ac35"
+     }
+    },
+    {
+     "id": "green",
+     "label": "Green",
+     "colors": {
+      "bottom2": "#4d7f45"
+     }
+    },
+    {
+     "id": "blue",
+     "label": "Blue",
+     "colors": {
+      "bottom2": "#2e66a3"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "bottom2": "#26365a"
+     }
+    },
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "bottom2": "#6f4a30"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bottom-pattern",
+   "label": "Bottom pattern",
+   "usual": "plain",
+   "choices": [
+    {
+     "id": "plain",
+     "label": "Plain"
+    },
+    {
+     "id": "stripes",
+     "label": "Stripes",
+     "pattern": {
+      "bottom": "stripes"
+     }
+    },
+    {
+     "id": "hoops",
+     "label": "Hoops",
+     "pattern": {
+      "bottom": "hoops"
+     }
+    },
+    {
+     "id": "checks",
+     "label": "Checks",
+     "pattern": {
+      "bottom": "checks"
+     }
+    },
+    {
+     "id": "dots",
+     "label": "Dots",
+     "pattern": {
+      "bottom": "dots"
+     }
+    },
+    {
+     "id": "camo",
+     "label": "Camo",
+     "pattern": {
+      "bottom": "camo"
+     }
+    }
+   ]
+  },
+  {
+   "id": "shoes",
+   "label": "Shoes",
+   "usual": "boots",
+   "choices": [
+    {
+     "id": "sneakers",
+     "label": "Sneakers",
+     "parts": [
+      "shoes:sneakers"
+     ]
+    },
+    {
+     "id": "boots",
+     "label": "Boots",
+     "parts": [
+      "shoes:boots"
+     ]
+    },
+    {
+     "id": "loafers",
+     "label": "Loafers",
+     "parts": [
+      "shoes:loafers"
+     ]
+    },
+    {
+     "id": "hightops",
+     "label": "High-tops",
+     "parts": [
+      "shoes:hightops"
+     ]
+    },
+    {
+     "id": "sandals",
+     "label": "Sandals",
+     "parts": [
+      "shoes:sandals"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shoe-color",
+   "label": "Shoe colour",
+   "slot": "shoe",
+   "usual": "usual",
+   "choices": [
+    {
+     "id": "usual",
+     "label": "Usual"
+    },
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "shoe": "#7b4a29",
+      "shoe2": "#c79d6a",
+      "shoe3": "#2a2018"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "shoe": "#25262a",
+      "shoe2": "#6b6d73",
+      "shoe3": "#101012"
+     }
+    },
+    {
+     "id": "tan",
+     "label": "Tan",
+     "colors": {
+      "shoe": "#9a6b3c",
+      "shoe2": "#d2b184",
+      "shoe3": "#3b2a1c"
+     }
+    },
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "shoe": "#e8e6e0",
+      "shoe2": "#d6d4cc",
+      "shoe3": "#6d6b66"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "shoe": "#26365a",
+      "shoe2": "#e6e0d0",
+      "shoe3": "#2a2c30"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "shoe": "#a9352e",
+      "shoe2": "#ece6da",
+      "shoe3": "#2a2220"
+     }
+    },
+    {
+     "id": "green",
+     "label": "Green",
+     "colors": {
+      "shoe": "#3d6a43",
+      "shoe2": "#e6dcc4",
+      "shoe3": "#2a2c30"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "shoe": "#70757c",
+      "shoe2": "#e4e2dc",
+      "shoe3": "#2a2c30"
+     }
+    }
+   ]
+  },
+  {
+   "id": "scarf",
+   "label": "Scarf",
+   "usual": "none",
+   "choices": [
+    {
+     "id": "none",
+     "label": "None"
+    },
+    {
+     "id": "wrap",
+     "label": "Scarf",
+     "parts": [
+      "scarf:wrap"
+     ]
+    },
+    {
+     "id": "stripes",
+     "label": "Striped scarf",
+     "parts": [
+      "scarf:stripes"
+     ]
+    },
+    {
+     "id": "cape",
+     "label": "Cape",
+     "parts": [
+      "scarf:cape"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "scarf-color",
+   "label": "Scarf colour",
+   "slot": "scarf",
+   "usual": "red",
+   "choices": [
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "scarf": "#b0382f",
+      "scarf2": "#e6e0d0"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "scarf": "#26365a",
+      "scarf2": "#d9a82e"
+     }
+    },
+    {
+     "id": "forest",
+     "label": "Forest",
+     "colors": {
+      "scarf": "#3d6a43",
+      "scarf2": "#e6dcc4"
+     }
+    },
+    {
+     "id": "mustard",
+     "label": "Mustard",
+     "colors": {
+      "scarf": "#d9ac35",
+      "scarf2": "#3a3226"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "scarf": "#70757c",
+      "scarf2": "#e4e2dc"
+     }
+    },
+    {
+     "id": "plum",
+     "label": "Plum",
+     "colors": {
+      "scarf": "#62468c",
+      "scarf2": "#e8e2ea"
+     }
+    },
+    {
+     "id": "gold",
+     "label": "Gold",
+     "colors": {
+      "scarf": "#ffbe2e",
+      "scarf2": "#fff3cf"
+     }
+    }
+   ]
+  },
+  {
+   "id": "scarf-trim",
+   "label": "Scarf second colour",
+   "slot": "scarf2",
+   "usual": "matching",
+   "choices": [
+    {
+     "id": "matching",
+     "label": "Matching"
+    },
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "scarf2": "#efece6"
+     }
+    },
+    {
+     "id": "cream",
+     "label": "Cream",
+     "colors": {
+      "scarf2": "#e6dcc4"
+     }
+    },
+    {
+     "id": "light-grey",
+     "label": "Light grey",
+     "colors": {
+      "scarf2": "#b9bcc0"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "scarf2": "#70757c"
+     }
+    },
+    {
+     "id": "dark-grey",
+     "label": "Dark grey",
+     "colors": {
+      "scarf2": "#3a3d42"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "scarf2": "#26282c"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "scarf2": "#b0382f"
+     }
+    },
+    {
+     "id": "yellow",
+     "label": "Yellow",
+     "colors": {
+      "scarf2": "#d9ac35"
+     }
+    },
+    {
+     "id": "green",
+     "label": "Green",
+     "colors": {
+      "scarf2": "#4d7f45"
+     }
+    },
+    {
+     "id": "blue",
+     "label": "Blue",
+     "colors": {
+      "scarf2": "#2e66a3"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "scarf2": "#26365a"
+     }
+    },
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "scarf2": "#6f4a30"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bag",
+   "label": "Bag",
+   "usual": "none",
+   "choices": [
+    {
+     "id": "none",
+     "label": "None"
+    },
+    {
+     "id": "satchel",
+     "label": "Satchel",
+     "parts": [
+      "bag:satchel"
+     ],
+     "bones": {
+      "bagBall": {
+       "move": [
+        0.0,
+        0.0,
+        -0.125
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "bag-color",
+   "label": "Bag colour",
+   "slot": "bag",
+   "usual": "brown",
+   "choices": [
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "bag": "#78512f",
+      "bag2": "#382a1e"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "bag": "#26282c",
+      "bag2": "#4a4c52"
+     }
+    },
+    {
+     "id": "olive",
+     "label": "Olive",
+     "colors": {
+      "bag": "#6a6a3b",
+      "bag2": "#3a3a20"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "bag": "#26365a",
+      "bag2": "#3f4b64"
+     }
+    },
+    {
+     "id": "tan",
+     "label": "Tan",
+     "colors": {
+      "bag": "#c7ad82",
+      "bag2": "#7a5a38"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "bag": "#8a2f2a",
+      "bag2": "#3a1a18"
+     }
+    }
+   ]
+  },
+  {
+   "id": "bag-trim",
+   "label": "Bag second colour",
+   "slot": "bag2",
+   "usual": "matching",
+   "choices": [
+    {
+     "id": "matching",
+     "label": "Matching"
+    },
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "bag2": "#efece6"
+     }
+    },
+    {
+     "id": "cream",
+     "label": "Cream",
+     "colors": {
+      "bag2": "#e6dcc4"
+     }
+    },
+    {
+     "id": "light-grey",
+     "label": "Light grey",
+     "colors": {
+      "bag2": "#b9bcc0"
+     }
+    },
+    {
+     "id": "grey",
+     "label": "Grey",
+     "colors": {
+      "bag2": "#70757c"
+     }
+    },
+    {
+     "id": "dark-grey",
+     "label": "Dark grey",
+     "colors": {
+      "bag2": "#3a3d42"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "bag2": "#26282c"
+     }
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "bag2": "#b0382f"
+     }
+    },
+    {
+     "id": "yellow",
+     "label": "Yellow",
+     "colors": {
+      "bag2": "#d9ac35"
+     }
+    },
+    {
+     "id": "green",
+     "label": "Green",
+     "colors": {
+      "bag2": "#4d7f45"
+     }
+    },
+    {
+     "id": "blue",
+     "label": "Blue",
+     "colors": {
+      "bag2": "#2e66a3"
+     }
+    },
+    {
+     "id": "navy",
+     "label": "Navy",
+     "colors": {
+      "bag2": "#26365a"
+     }
+    },
+    {
+     "id": "brown",
+     "label": "Brown",
+     "colors": {
+      "bag2": "#6f4a30"
+     }
+    }
+   ]
+  },
+  {
+   "id": "prop",
+   "label": "Held item",
+   "usual": "none",
+   "choices": [
+    {
+     "id": "none",
+     "label": "None"
+    },
+    {
+     "id": "controller",
+     "label": "Game controller",
+     "parts": [
+      "prop:controller"
+     ]
+    },
+    {
+     "id": "mug",
+     "label": "Mug",
+     "parts": [
+      "prop:mug"
+     ]
+    },
+    {
+     "id": "plush",
+     "label": "Plush toy",
+     "parts": [
+      "prop:plush"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "prop-color",
+   "label": "Held item colour",
+   "slot": "prop",
+   "usual": "usual",
+   "choices": [
+    {
+     "id": "usual",
+     "label": "Usual"
+    },
+    {
+     "id": "red",
+     "label": "Red",
+     "colors": {
+      "prop": "#c23b32",
+      "prop2": "#f2ead8"
+     }
+    },
+    {
+     "id": "orange",
+     "label": "Orange",
+     "colors": {
+      "prop": "#e08a3a",
+      "prop2": "#fbeed2"
+     }
+    },
+    {
+     "id": "yellow",
+     "label": "Yellow",
+     "colors": {
+      "prop": "#e6bf45",
+      "prop2": "#6b4b2a"
+     }
+    },
+    {
+     "id": "green",
+     "label": "Green",
+     "colors": {
+      "prop": "#4f9a5b",
+      "prop2": "#eef0da"
+     }
+    },
+    {
+     "id": "teal",
+     "label": "Teal",
+     "colors": {
+      "prop": "#3a9a94",
+      "prop2": "#f1e7d0"
+     }
+    },
+    {
+     "id": "blue",
+     "label": "Blue",
+     "colors": {
+      "prop": "#3f74c4",
+      "prop2": "#e9eef6"
+     }
+    },
+    {
+     "id": "purple",
+     "label": "Purple",
+     "colors": {
+      "prop": "#7e5bb0",
+      "prop2": "#efe4f4"
+     }
+    },
+    {
+     "id": "pink",
+     "label": "Pink",
+     "colors": {
+      "prop": "#e48bab",
+      "prop2": "#fdf0ee"
+     }
+    },
+    {
+     "id": "black",
+     "label": "Black",
+     "colors": {
+      "prop": "#2c2e33",
+      "prop2": "#b5463c"
+     }
+    },
+    {
+     "id": "white",
+     "label": "White",
+     "colors": {
+      "prop": "#f0ede4",
+      "prop2": "#7d8ea3"
+     }
+    },
+    {
+     "id": "gold",
+     "label": "Gold",
+     "colors": {
+      "prop": "#d4a437",
+      "prop2": "#fff1c0"
+     }
+    }
+   ]
+  },
+  {
+   "id": "glasses",
+   "label": "Glasses",
+   "choices": [
+    {
+     "id": "none",
+     "label": "None"
+    },
+    {
+     "id": "glasses",
+     "label": "Glasses",
+     "parts": [
+      "extra:glasses"
+     ]
+    },
+    {
+     "id": "headphones",
+     "label": "Headphones",
+     "parts": [
+      "extra:headphones"
+     ]
+    },
+    {
+     "id": "both",
+     "label": "Both",
+     "parts": [
+      "extra:glasses",
+      "extra:headphones"
+     ]
+    }
+   ]
+  }
+ ],
+ "faces": [
+  "smile",
+  "grin",
+  "smirk",
+  "soft",
+  "teeth"
+ ],
+ "stands": [
+  "idle",
+  "idle-m",
+  "idle-2",
+  "idle-2-m",
+  "idle-3",
+  "idle-3-m"
+ ],
+ "slots": [
+  "bag",
+  "bag2",
+  "bottom",
+  "bottom2",
+  "brows",
+  "extra",
+  "extra2",
+  "eyes",
+  "hair",
+  "hat",
+  "hat2",
+  "hat3",
+  "hat4",
+  "hat5",
+  "outfit",
+  "outfit2",
+  "outfit3",
+  "outfit4",
+  "outfit5",
+  "prop",
+  "prop2",
+  "scarf",
+  "scarf2",
+  "shoe",
+  "shoe2",
+  "shoe3",
+  "skin",
+  "top",
+  "top2"
+ ],
+ "kits": [
+  [
+   {
+    "extra": "#c9a24a",
+    "extra2": "#d8d0bc"
+   },
+   {
+    "extra": "#e0c070",
+    "extra2": "#e6dcc8"
+   },
+   {
+    "extra": "#f0a030",
+    "extra2": "#26282e"
+   }
+  ],
+  [
+   {
+    "eyes": "#4a6a80"
+   },
+   {
+    "eyes": "#3a2416"
+   },
+   {
+    "eyes": "#4a5a4a"
+   },
+   {
+    "eyes": "#2c1c16"
+   },
+   {
+    "eyes": "#33200f"
+   },
+   {
+    "eyes": "#3f6a4a"
+   },
+   {
+    "eyes": "#4a6a8a"
+   },
+   {
+    "eyes": "#2a180e"
+   },
+   {
+    "eyes": "#5a4a22"
+   },
+   {
+    "eyes": "#5a7a96"
+   },
+   {
+    "eyes": "#34537f"
+   },
+   {
+    "eyes": "#54361f"
+   },
+   {
+    "eyes": "#2f1d12"
+   },
+   {
+    "eyes": "#8a5c22"
+   },
+   {
+    "eyes": "#4f6b3a"
+   },
+   {
+    "eyes": "#3f7f7a"
+   },
+   {
+    "eyes": "#3f6ea8"
+   },
+   {
+    "eyes": "#6f8fae"
+   },
+   {
+    "eyes": "#6b6f76"
+   }
+  ]
+ ]
+}

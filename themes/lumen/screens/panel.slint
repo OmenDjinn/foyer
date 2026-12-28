@@ -1,0 +1,158 @@
+// A page an extension fills: its rows under each other in one column. Links and buttons are pressed like any row.
+import { Lco, Panels, Panel, PanelRow, Motion } from "@lco/api.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Beam } from "../components/list.slint";
+import { Bar, Chip, Touch } from "../components/parts.slint";
+
+export component Screen inherits Sheet {
+    route: "panel";
+    property <Panel> it: Panels.page[0];
+    property <[PanelRow]> rows: root.it.rows;
+    property <int> count: root.rows.length;
+    property <int> current;
+    // design pixels the column has gone up
+    property <float> scroll;
+    property <duration> glide;
+    animate scroll { duration: root.glide; easing: ease-out; }
+    property <float> view-tall: 790;
+    property <float> total: column.preferred-height / Look.u;
+    property <float> most: Math.max(0, root.total - root.view-tall);
+    // the mouse does not scroll what it points at
+    property <bool> by-mouse;
+    zone: root.count > 0 ? "page" : "note";
+    own-shoulder: true;
+    title: root.it.title != "" ? root.it.title : Lco.tr("Panel");
+    line: root.it.byline;
+    nothing: root.count == 0 ? Lco.tr("Nothing to show.") : "";
+
+    pure function solid(i: int) -> bool {
+        return i >= 0 && i < root.count && root.rows[i].kind != "heading" && root.rows[i].kind != "divider";
+    }
+    function see(y: float, h: float) {
+        if (root.by-mouse) { return; }
+        let first = root.current <= 0 || (root.current == 1 && !root.solid(0)) || (root.current == 2 && !root.solid(0) && !root.solid(1));
+        let want = first ? 0
+            : y - 90 < root.scroll ? y - 90
+            : y + h + 90 > root.scroll + root.view-tall ? y + h + 90 - root.view-tall
+            : root.scroll;
+        root.scroll = Math.clamp(want, 0, root.most);
+    }
+    function to(i: int, d: duration) { root.by-mouse = false; root.glide = d; root.current = i; }
+    function step(d: int) {
+        let a = root.current + d;
+        let b = root.solid(a) ? a : root.solid(a + d) ? a + d : root.solid(a + 2 * d) ? a + 2 * d : -1;
+        if (b >= 0) { root.to(b, Motion.dur(200)); Lco.sound("scroll"); return; }
+        // what stands above the first row or under the last one comes into view
+        root.glide = Motion.dur(200);
+        let edge = d < 0 ? 0 : root.most;
+        if (root.scroll != edge) { root.scroll = edge; Lco.sound("scroll"); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    function jump-to(i: int, d: int) {
+        let a = Math.clamp(i, 0, Math.max(0, root.count - 1));
+        let b = root.solid(a) ? a : root.solid(a - d) ? a - d : root.solid(a + d) ? a + d : root.current;
+        if (b == root.current) { Lco.sound("bump"); return; }
+        root.to(b, Motion.dur(250));
+        Lco.sound("scroll");
+    }
+    function first() {
+        root.current = root.solid(0) ? 0 : root.solid(1) ? 1 : root.solid(2) ? 2 : 0;
+        root.glide = 0ms;
+        root.scroll = 0;
+    }
+    function act() {
+        if (root.count == 0) { return; }
+        let r = root.rows[root.current];
+        if (r.pressable) { Panels.activate(root.it.id, r.id); }
+    }
+
+    Rectangle {
+        visible: root.count > 0;
+        y: Look.oy + 182 * Look.u;
+        height: root.view-tall * Look.u;
+        width: root.width;
+        clip: true;
+        column := VerticalLayout {
+            x: Look.ox + 414 * Look.u;
+            y: -root.scroll * Look.u;
+            width: 1091 * Look.u;
+            height: self.preferred-height;
+            alignment: start;
+            for r[i] in root.rows : row := Rectangle {
+                property <bool> here: i == root.current;
+                property <bool> press: r.kind == "link" || r.kind == "button";
+                property <bool> words: r.kind == "text" || (r.kind != "heading" && r.kind != "divider" && r.kind != "bar" && r.kind != "kv" && r.kind != "chip" && r.kind != "image" && !self.press);
+                property <color> ink: self.press && !r.enabled ? Look.ink-4 : Look.ink;
+                // label and value stand beside each other when both are there
+                property <string> head: r.label != "" ? r.label : r.shown;
+                property <string> value: r.label != "" ? r.shown : "";
+                property <length> top: self.y;
+                height: r.kind == "heading" ? 76 * Look.u
+                    : r.kind == "divider" ? 34 * Look.u
+                    : r.kind == "image" ? 320 * Look.u
+                    : self.words ? Math.max(84 * Look.u, said.preferred-height + (r.label != "" ? 74 : 40) * Look.u)
+                    : 84 * Look.u;
+                Beam { width: parent.width; height: parent.height; on: row.here; }
+                if r.kind == "heading" : T { x: 24 * Look.u; y: parent.height - self.height - 8 * Look.u; width: parent.width - 48 * Look.u; height: 40 * Look.u; text: row.head; size: 26; bold: 500; color: Look.ink-3; }
+                if r.kind == "divider" : Rectangle { x: 24 * Look.u; y: (parent.height - self.height) / 2; width: parent.width - 48 * Look.u; height: 2 * Look.u; background: Look.line; }
+                if row.words && r.label != "" : T { x: 24 * Look.u; y: 14 * Look.u; width: parent.width - 48 * Look.u; height: 42 * Look.u; text: r.label; size: 30; }
+                said := Lines {
+                    x: 24 * Look.u;
+                    y: r.label != "" ? 60 * Look.u : 20 * Look.u;
+                    width: 1043 * Look.u;
+                    visible: row.words;
+                    text: row.words ? r.shown : "";
+                    size: 26;
+                    color: r.label != "" ? Look.ink-2 : Look.ink;
+                }
+                if r.kind == "kv" || r.kind == "chip" || r.kind == "bar" || row.press : T {
+                    x: 24 * Look.u;
+                    width: (row.press ? 640 : r.kind == "bar" ? 440 : 480) * Look.u;
+                    height: parent.height;
+                    text: row.head;
+                    size: 30;
+                    color: row.ink;
+                }
+                if r.kind == "kv" || row.press : T {
+                    x: parent.width - self.width - (row.press ? 72 : 24) * Look.u;
+                    width: Math.min(self.preferred-width, (row.press ? 330 : 540) * Look.u);
+                    height: parent.height;
+                    text: row.value;
+                    size: 26;
+                    color: row.press && !r.enabled ? Look.ink-4 : Look.ink-2;
+                }
+                if row.press : Icon { x: parent.width - self.width - 24 * Look.u; y: (parent.height - self.height) / 2; name: "chevron-right"; size: 30; ink: row.ink; }
+                if r.kind == "bar" : Bar { x: 490 * Look.u; y: (parent.height - self.height) / 2; width: 400 * Look.u; value: r.max > 0 ? r.num / r.max : 0; ink: r.has-color ? r.color : Look.ink; }
+                if r.kind == "bar" : T { x: parent.width - self.width - 24 * Look.u; width: Math.min(self.preferred-width, 160 * Look.u); height: parent.height; text: r.shown; size: 26; color: Look.ink-2; }
+                if r.kind == "chip" && row.value != "" : Chip { x: parent.width - self.width - 24 * Look.u; y: (parent.height - self.height) / 2; text: row.value; plate: r.has-color ? r.color : Look.ink; }
+                if r.kind == "image" : Image { x: 24 * Look.u; y: 14 * Look.u; width: parent.width - 48 * Look.u; height: (r.label != "" ? 250 : 292) * Look.u; source: r.image; image-fit: contain; }
+                if r.kind == "image" && r.label != "" : T { x: 24 * Look.u; y: 272 * Look.u; width: parent.width - 48 * Look.u; height: 36 * Look.u; text: r.label; size: 24; color: Look.ink-3; horizontal-alignment: center; }
+                if r.kind != "heading" && r.kind != "divider" : Touch {
+                    mouse-cursor: row.press && r.enabled ? MouseCursor.pointer : MouseCursor.default;
+                    came => { root.by-mouse = true; root.current = i; }
+                    clicked => { root.by-mouse = true; root.current = i; root.act(); }
+                }
+                changed here => { if (self.here) { root.see(self.y / Look.u, self.height / Look.u); } }
+                changed top => { if (self.here) { root.see(self.y / Look.u, self.height / Look.u); } }
+            }
+        }
+    }
+    // there is more
+    if root.count > 0 && root.scroll > 1 : Icon { x: Look.ox + 936 * Look.u; y: Look.oy + 148 * Look.u; name: "chevron-up"; size: 30; ink: Look.ink-3; }
+    if root.count > 0 && root.scroll < root.most - 1 : Icon { x: Look.ox + 936 * Look.u; y: Look.oy + 974 * Look.u; name: "chevron-down"; size: 30; ink: Look.ink-3; }
+
+    up => { root.step(-1); }
+    down => { root.step(1); }
+    wheel(d) => {
+        root.glide = Motion.dur(160);
+        root.scroll = Math.clamp(root.scroll + d * 120, 0, root.most);
+    }
+    shoulder(d) => { root.jump-to(root.current + d * 7, d); }
+    trigger(d) => { root.jump-to(d > 0 ? root.count - 1 : 0, d > 0 ? 1 : -1); }
+    activate => { if (root.rows[root.current].pressable) { root.act(); } else if (!root.repeating) { Lco.sound("bump"); } }
+    init => { root.first(); }
+    changed count => { root.first(); }
+}

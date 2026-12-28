@@ -1,0 +1,177 @@
+// The rows of the Shaders and Performance pages: a big square picture, a name, a grey line under it, one quiet word or number at
+// the right. It moves like the theme's RowList (whose picture is too small for these two pages), and only rows in sight exist.
+import { Lco, Motion } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+import { Icon } from "icon.slint";
+import { Beam } from "list.slint";
+import { Touch } from "parts.slint";
+
+export struct Row {
+    /// a word over a group; the cursor passes it by
+    head: bool,
+    title: string,
+    second: string,
+    /// at the right
+    side: string,
+    side-ink: color,
+    art: image,
+    has-art: bool,
+    initial: string,
+    /// the picture is a made one: the letter is drawn over it
+    generated: bool,
+    dim: bool,
+    /// a small disc before the side word
+    has-dot: bool,
+    dot: color,
+    /// it is picked (a mark), or how many of it are (a number)
+    check: bool,
+    badge: string,
+}
+
+/// The square picture of a row or of the game in front.
+export component Square inherits Rectangle {
+    in property <image> art;
+    in property <bool> has-art;
+    in property <bool> generated;
+    in property <string> initial;
+    in property <float> corner: 6;
+    in property <float> letter: 34;
+    border-radius: root.corner * Look.u;
+    clip: true;
+    background: Look.panel-flat;
+    if root.has-art : Image { width: 100%; height: 100%; source: root.art; image-fit: cover; }
+    if !root.has-art || root.generated : T {
+        width: 100%; height: 100%; horizontal-alignment: center; text: root.initial; size: root.letter; color: Look.ink-2;
+    }
+}
+
+export component MachineRows inherits Rectangle {
+    in property <int> count;
+    pure callback line(int) -> Row;
+    in property <bool> on: true;
+    /// the keys are beside it: the row in front stays bright, the others go dim
+    in property <bool> rest: false;
+    in property <float> pitch: 112;
+    in property <float> cover: 80;
+    in-out property <int> current;
+    callback moved(int);
+    callback chosen();
+    callback options();
+    out property <int> fit: Math.max(1, Math.floor(root.height / Look.u / root.pitch + 0.02));
+
+    property <int> top;
+    property <duration> glide;
+    property <float> scroll: root.top;
+    animate scroll { duration: root.glide; easing: ease-out; }
+    property <int> slots: Math.min(root.count, root.fit + 2);
+    property <int> base: Math.clamp(Math.floor(root.scroll + 0.001), 0, Math.max(0, root.count - root.slots));
+
+    pure function solid(i: int) -> bool { return i >= 0 && i < root.count && !root.line(i).head; }
+    function place() {
+        let last = Math.max(0, root.count - root.fit);
+        if (root.fit < 3) { root.top = Math.clamp(root.current, 0, last); }
+        else if (root.current - 1 < root.top) { root.top = Math.clamp(root.current - 1, 0, last); }
+        else if (root.current + 2 > root.top + root.fit) { root.top = Math.clamp(root.current + 2 - root.fit, 0, last); }
+        else if (root.top > last) { root.top = last; }
+    }
+    function to(i: int, glide: duration) { root.glide = glide; root.current = i; root.place(); root.moved(i); }
+    public function step(d: int, held: bool) {
+        let a = root.current + d;
+        let b = root.solid(a) ? a : root.solid(a + d) ? a + d : -1;
+        if (b < 0) {
+            if (d < 0 && root.top > 0) { root.glide = Motion.dur(180); root.top = 0; }
+            if (!held) { Lco.sound("bump"); }
+        } else {
+            root.to(b, Motion.dur(180));
+            Lco.sound("scroll");
+        }
+    }
+    public function end(last: bool) {
+        let a = last ? root.count - 1 : 0;
+        let d = last ? -1 : 1;
+        let b = root.solid(a) ? a : root.solid(a + d) ? a + d : root.current;
+        if (b == root.current) { Lco.sound("bump"); } else { root.to(b, Motion.dur(220)); Lco.sound("scroll"); }
+    }
+    public function jump(i: int) {
+        let a = Math.clamp(i, 0, Math.max(0, root.count - 1));
+        root.glide = 0ms;
+        root.current = root.solid(a) ? a : root.solid(a + 1) ? a + 1 : a;
+        root.top = Math.clamp(root.top, Math.max(0, root.current - root.fit + 1), Math.max(0, root.current));
+        root.place();
+    }
+    changed count => { if (root.count > 0) { root.jump(root.current); } }
+
+    property <bool> turn;
+    property <int> at-a;
+    property <int> at-b;
+    changed current => { root.turn = !root.turn; if (root.turn) { root.at-a = root.current; } else { root.at-b = root.current; } }
+    init => { root.turn = true; root.at-a = root.current; root.place(); }
+
+    clip: true;
+    Beam { visible: root.count > 0; y: (root.at-a - root.scroll) * root.pitch * Look.u; height: root.pitch * Look.u; on: root.on && root.turn; }
+    Beam { visible: root.count > 0; y: (root.at-b - root.scroll) * root.pitch * Look.u; height: root.pitch * Look.u; on: root.on && !root.turn; }
+    for k in root.slots : r := Rectangle {
+        property <int> i: root.base + k;
+        property <Row> d: root.line(self.i);
+        property <float> down: self.i - root.scroll;
+        property <bool> here: self.i == root.current;
+        y: self.down * root.pitch * Look.u;
+        height: root.pitch * Look.u;
+        opacity: Math.clamp(Math.min(self.down + 1, root.fit - self.down), 0, 1) * (root.rest && !self.here ? 0.45 : 1);
+        visible: self.opacity > 0;
+        if !r.d.head && r.down > 0.5 && !root.line(r.i - 1).head : Rectangle { x: 20 * Look.u; y: 0px; width: root.width - 40 * Look.u; height: 2 * Look.u; background: Look.line; }
+        if r.d.head : T {
+            x: 20 * Look.u; y: parent.height - self.height - 10 * Look.u; width: root.width - 40 * Look.u - count.width; height: 36 * Look.u; text: r.d.title; size: 24; color: Look.ink-3;
+        }
+        count := T {
+            x: root.width - self.width - 20 * Look.u; y: parent.height - self.height - 10 * Look.u; width: self.preferred-width; height: 36 * Look.u;
+            visible: r.d.head; text: r.d.side; size: 24; color: Look.ink-3;
+        }
+        if !r.d.head : Square {
+            x: 16 * Look.u; y: (parent.height - self.height) / 2; width: root.cover * Look.u; height: self.width;
+            art: r.d.art; has-art: r.d.has-art; initial: r.d.initial; generated: r.d.generated; opacity: r.d.dim ? 0.45 : 1;
+        }
+        side := T {
+            x: root.width - self.width - 20 * Look.u;
+            width: Math.min(self.preferred-width, 190 * Look.u);
+            height: 100%;
+            visible: !r.d.head && r.d.side != "";
+            text: r.d.side;
+            size: 24;
+            color: r.d.side-ink;
+            horizontal-alignment: right;
+        }
+        property <length> tail: (side.visible ? side.width + 16 * Look.u : 0px) + (r.d.has-dot ? 28 * Look.u : 0px) + (r.d.check || r.d.badge != "" ? 46 * Look.u : 0px);
+        if !r.d.head && r.d.has-dot : Rectangle {
+            x: root.width - 20 * Look.u - (side.visible ? side.width + 14 * Look.u : 0px) - self.width; y: (parent.height - self.height) / 2;
+            width: 14 * Look.u; height: self.width; border-radius: self.width / 2; background: r.d.dot;
+        }
+        if !r.d.head && (r.d.check || r.d.badge != "") : Rectangle {
+            x: root.width - 20 * Look.u - (side.visible ? side.width + 14 * Look.u : 0px) - (r.d.has-dot ? 28 * Look.u : 0px) - self.width; y: (parent.height - self.height) / 2;
+            width: 34 * Look.u; height: self.width; border-radius: self.width / 2; background: #ffffff;
+            if r.d.check : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "check"; size: 24; ink: Look.night; }
+            if !r.d.check : T { width: 100%; height: 100%; horizontal-alignment: center; text: r.d.badge; size: 24; bold: 500; color: Look.night; }
+        }
+        words := T {
+            x: (root.cover + 34) * Look.u;
+            y: r.d.second != "" ? parent.height / 2 - self.height + 4 * Look.u : (parent.height - self.height) / 2;
+            width: Math.max(0px, root.width - self.x - r.tail - 20 * Look.u);
+            height: 44 * Look.u;
+            visible: !r.d.head;
+            text: r.d.title;
+            size: 30;
+            color: r.d.dim ? Look.ink-3 : Look.ink;
+        }
+        if !r.d.head && r.d.second != "" : T {
+            x: words.x; y: parent.height / 2 + 4 * Look.u; width: words.width; height: 34 * Look.u; text: r.d.second; size: 24; color: Look.ink-3;
+        }
+        if !r.d.head : Touch {
+            came => { if (root.on && r.i != root.current) { root.to(r.i, 0ms); } }
+            clicked => { if (r.i != root.current) { root.to(r.i, 0ms); } root.chosen(); }
+            pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { if (r.i != root.current) { root.to(r.i, 0ms); } root.options(); } }
+        }
+    }
+    if root.top > 0 && root.count > root.fit : Icon { x: (root.width - self.width) / 2; y: -2 * Look.u; name: "chevron-up"; size: 26; ink: Look.ink-3; }
+    if root.top + root.fit < root.count : Icon { x: (root.width - self.width) / 2; y: root.fit * root.pitch * Look.u - self.height + 2 * Look.u; name: "chevron-down"; size: 26; ink: Look.ink-3; }
+}

@@ -1,0 +1,27 @@
+[package]
+name = "lco-org"
+description = "The organizing brain both hosts share: the query engine (the Library list under a filter, facets, badges, counts) and the rule helpers. No UI code, no Slint."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+lco-api.workspace = true
+lco-base.workspace = true
+lco-core.workspace = true
+lco-rules.workspace = true
+lco-state.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[features]
+# the scratch category writer that lco-ui's tests use
+test-util = []
+
+[dev-dependencies]
+tempfile.workspace = true
+rusqlite.workspace = true

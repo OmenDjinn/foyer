@@ -1,0 +1,12 @@
+// A menu of a menu: a tall page.
+import { Actions, Library } from "@lco/api.slint";
+import { TallMenu } from "../components/tall.slint";
+
+export component Screen inherits TallMenu {
+    layer: "submenu";
+    title: Actions.menu-title;
+    items: Actions.menu;
+    invoked(id) => {
+        Actions.invoke-menu(id);
+    }
+}

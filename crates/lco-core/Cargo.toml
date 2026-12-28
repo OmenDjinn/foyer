@@ -1,0 +1,47 @@
+[package]
+name = "lco-core"
+description = "Lutris access for lutris-console: paths, library, media, launch, tracker, stop, config. No UI code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+lco-base.workspace = true
+# NFC for the category name rules (D19); the same crate lco-base's fold uses
+icu_normalizer.workspace = true
+rusqlite.workspace = true
+nix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+toml_edit.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# the overwritten-edit watch (D55): the whole-file sha256 and the D40 mask
+sha2.workspace = true
+# the thumbnails of the captures (captures.rs): decode a screenshot, make a small jpeg
+image.workspace = true
+regex.workspace = true
+# the env of a Lutris game from its YAML files (lutris_env), for the Steam launch wrapper; the same pin as lco-media
+serde_yaml = "=0.9.34"
+# the picture-in-picture player (preview.rs): the memfd ring and the helper process
+libc.workspace = true
+memmap2.workspace = true
+
+[[bin]]
+# the Steam launch wrapper the lutris-console Millennium plugin puts in front of a Steam game (steam_env)
+name = "lco-steam-env"
+path = "src/bin/lco-steam-env.rs"
+
+[dev-dependencies]
+# the test-mode table of spec 4.9 uses the one environment rule, lco_desktop::fakes_required_with
+lco-desktop.workspace = true
+# core_playtime_unit: the hours Lutris writes, through h3's set_lutris_baseline, into the `play` view
+lco-state.workspace = true
+tempfile.workspace = true
+# preview.rs's test runs the helper (lco_fpv::main) inside the test binary; lco-fpv depends on no lco crate
+lco-fpv.workspace = true

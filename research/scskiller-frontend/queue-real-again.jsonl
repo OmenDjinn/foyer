@@ -1,0 +1,15 @@
+# > remove steam:1000001
+{"event":"queue","running":true,"items":[]}
+# > add steam:1000001
+# > resume
+# > start
+{"event":"queue","running":true,"items":[{"game":"steam:1000001","stage":"Waiting","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":172.0982631,"text":"","note":null,"error":null,"started_at":null}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000001","stage":"Saving","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":null,"text":"Saving the driver's cache, 0 s","note":"0 s","error":null,"started_at":"2026-12-28T00:00:00+00:00"}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000001","stage":"Warming","done":1106,"total":56467,"failed":0,"per_second":142.48799551520966,"eta_seconds":388.5309762,"text":"1106/56467 (0 failed, 29 skipped: not in this install) 142/s","note":null,"error":null,"started_at":"2026-12-28T00:00:00+00:00"}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000001","stage":"Saving","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":null,"text":"Saving the driver's cache, 1 s, 1 MB written","note":"1 s, 1 MB written","error":null,"started_at":"2026-12-28T00:00:00+00:00"}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000001","stage":"Warming","done":1130,"total":56467,"failed":0,"per_second":128.94983471427005,"eta_seconds":429.1358738,"text":"1130/56467 (0 failed, 29 skipped: not in this install) 129/s","note":null,"error":null,"started_at":"2026-12-28T00:00:00+00:00"}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000001","stage":"Finishing","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":null,"text":"Finishing up, 0 s","note":"0 s","error":null,"started_at":"2026-12-28T00:00:00+00:00"}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000001","stage":"Stopped","done":1100,"total":56467,"failed":0,"per_second":119.50105961046371,"eta_seconds":463.3180674,"text":"1100/56467 (0 failed, 29 skipped: not in this install) 120/s - 29 skipped (Steam's download names shaders it doesn't include)","note":"29 skipped (Steam's download names shaders it doesn't include)","error":null,"started_at":"2026-12-28T00:00:00+00:00"}]}
+# > start
+{"event":"queue","running":true,"items":[{"game":"steam:1000001","stage":"Waiting","done":1100,"total":56467,"failed":0,"per_second":119.50105961046371,"eta_seconds":463.3180674,"text":"1100/56467 (0 failed, 29 skipped: not in this install) 120/s","note":null,"error":null,"started_at":"2026-12-28T00:00:00+00:00"}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000001","stage":"Indexing","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":172.0982631,"text":"","note":null,"error":null,"started_at":"2026-12-28T00:00:00+00:00"}]}

@@ -1,0 +1,162 @@
+// Your figures, a row of cards: the one in use, the looks the user made and saved before (newest first), the files of the user's own, a new one, a file. The row, its law
+// and its places are those of the dashboard, the figures' places those of the profile panel. A on the one in use = the editor, on another = take it.
+import { Avatar, AvatarCard, Nav, Lco, Motion, Profile } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { DepthRow, RowSlot } from "@lco/shelf.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Figure } from "@lco/figure.slint";
+import { CardFace, PanelShadow } from "../components/cards.slint";
+import { TextName } from "../components/text.slint";
+import { Counter } from "../components/counter.slint";
+import { Doors } from "../components/doors.slint";
+import { Footing } from "../components/stand.slint";
+import { Comes } from "../components/comes.slint";
+import { Look, Test } from "../components/look.slint";
+
+export component Screen inherits Page {
+    route: "home";
+    page: "figures";
+    zone: "cards";
+    own-shoulder: true;
+    own-search: true;
+    /// the row is `Avatar.cards` (the host makes it: the figure in use, the files, the looks made, new, past, a file)
+    property <float> at: row.position;
+    changed at => { Test.row = root.at; }
+    property <float> t-in: doors.t-in;
+    property <float> t-out: doors.t-out;
+    property <bool> dealt: false;
+    property <bool> folded: false;
+    changed t-in => { if (!root.leaving && root.t-in >= 75) { root.deal(); } }
+    function deal() { if (!root.dealt) { root.dealt = true; row.deal-out(); } }
+    /// a key that needs the page ends its way in
+    function wake() { if (!root.dealt) { doors.finish(); root.deal(); } }
+    changed t-out => { if (root.leaving && root.t-out >= 3 && !root.folded) { root.folded = true; row.fold(); } }
+    // B was pressed while the editor was still coming: the cards come out again
+    property <int> turns: doors.turns;
+    changed turns => { if (root.folded) { root.folded = false; root.dealt = false; } }
+    // pushed: the figures come after their panels, 16 frames each, the front one 22 frames after its panel stands (+69), the others 50
+    come := Timeline { length: 2260ms; scale: Motion.scale; }
+    property <int> came: 0;
+    pure function there(i: int) -> float { return doors.how != "push" || !come.running ? 1 : i == root.came ? come.at(Look.frames(91), Look.frames(107)) : come.at(Look.frames(119), Look.frames(135)); }
+    property <bool> begun: false;
+    focused => {
+        if (root.begun) { return; }
+        root.begun = true;
+        row.jump(doors.how == "pop" || doors.how == "none" ? Nav.recall("figures/card") : 0);
+        root.came = row.current;
+        root.dealt = doors.how == "none";
+        if (!root.dealt) { row.folded(); come.play(); }
+    }
+    doors := Doors { leaving: root.leaving; panel: true; }
+    // the title stands where the active channel's name stands on the dashboard, and turns like it
+    pure function go(t: float) -> float { return Math.clamp((t - 22.9) * 7.77, 0, 90); }
+    pure function arrives(t: float) -> float { return Math.clamp(60.9 - t * 10.3, 0, 90); }
+    property <angle> turn: root.leaving && doors.t-out > 0 ? root.go(doors.t-out) * 1deg : doors.how == "none" ? 0deg
+        : doors.how == "pop" ? Math.min(doors.broke > 0 ? root.go(doors.broke) : 90, root.arrives(doors.t-in - 46)) * 1deg : root.arrives(doors.t-in - 47) * 1deg;
+    Rectangle {
+        x: 98 * Lco.px; y: 172.7 * Lco.px; width: 900 * Lco.px; height: 56 * Lco.px;
+        visible: root.turn < 80deg;
+        opacity: Math.clamp(1.25 - root.turn / 50deg, 0, 1);
+        transform-origin: { x: 0px, y: 44 * Lco.px };
+        transform-rotation-y: root.turn;
+        transform-perspective: 1003 * Lco.px;
+        TextName { baseline: 44.1 * Lco.px; text: Lco.tr("Your avatars"); width: Math.min(self.text-width, 860 * Lco.px); }
+    }
+    comes := Comes { moving: row.moving; }
+    row := DepthRow {
+        count: Avatar.cards.length;
+        front-x: 96 * Lco.px; front-y: 248.1 * Lco.px; panel-w: 420 * Lco.px; panel-h: 320 * Lco.px; pitch: 418.31 * Lco.px; vanish-x: 1728.5 * Lco.px; vanish-y: 380.7 * Lco.px;
+        eye: 1003 * Lco.px; eye-x: 640 * Lco.px; view-w: Look.w; accel: Look.row-accel; brake: Look.row-brake; end-speed: Look.row-end; lead: Look.row-lead; scale: Motion.scale;
+        fade-rate: 0.71; fade-power: 2; dim-rate: 0.71; deal-each: 100ms; deal-rate: 11.3;
+        moved(i) => { comes.turned(i < row.position); Lco.sound("row-step"); Nav.remember("figures/card", i); }
+    }
+    Rectangle {
+        for r in row.slots : s := RowSlot {
+            r: r; first: row.first; slots: row.slots; count: row.count; chosen: self.i == row.current; label: self.card.label;
+            property <float> n: row.n-of(self.i);
+            property <AvatarCard> card: self.i < Avatar.cards.length ? Avatar.cards[self.i] : Avatar.cards[0];
+            property <bool> shows: self.card.kind == "me" || self.card.kind == "file";
+            // the door, as in the dashboard's row (row.slint): above 0 like a slate, below 0 a panel that goes or comes back
+            property <angle> turn: self.i == row.current ? doors.door : 0deg;
+            property <float> swing: self.i == row.current ? doors.strength : 1;
+            property <float> dark: self.i == row.current ? 1 - doors.light : 0;
+            property <float> light: comes.light(row.dim-of(self.n), self.n) * (1 - self.dark);
+            z: -self.i; visible: row.shown(self.i) && self.swing > 0;
+            x: row.x-of(self.n) + (self.turn > 0deg ? 128.3 * Lco.px * Math.sin(self.turn) : 0px); y: row.front-y; width: row.panel-w; height: row.panel-h;
+            transform-origin: { x: self.turn < 0deg ? -128.5 * Lco.px : 0px, y: 0px }; transform-rotation-y: self.turn;
+            transform-translate-z: row.z-of(self.n) - (self.turn > 0deg ? 128.3 * Lco.px * (1 - Math.cos(self.turn)) : 0px); transform-perspective: row.eye;
+            transform-perspective-origin: { x: row.eye-x - self.x, y: (self.turn != 0deg ? 360 * Lco.px : row.vanish-y) - self.y };
+            clicked => { if (s.i == row.current) { root.activate(); } else { row.go(s.i); } }
+            Rectangle {
+                opacity: comes.strength(row.strength-of(s.i), s.n) * s.swing;
+                PanelShadow { }
+                Rectangle {
+                    x: 0px; y: 0px;
+                    reflection-height: Test.faces ? 0px : 57 * Lco.px; reflection-opacity: 0.195;
+                    Rectangle {
+                        x: 0px; y: 0px;
+                        cache-rendering-hint: true;
+                        CardFace {
+                            kind: s.card.kind; label: s.card.label; line: Lco.tr(s.card.line);
+                            number: s.card.number; number-key: s.card.number-key;
+                        }
+                    }
+                    // its portrait moves, so it stands beside the cached face
+                    if !Test.faces && s.shows : Rectangle {
+                        x: 18.65 * Lco.px; y: 91.9 * Lco.px; width: 64 * Lco.px; height: 64 * Lco.px;
+                        background: @linear-gradient(180deg, #e9eff2 0%, #c3ced5 55%, #93a3ad 100%);
+                        Image { width: 100%; height: 100%; image-fit: cover; source: s.card.kind == "me" && Profile.has-picture ? Profile.picture : Avatar.frame("portrait " + s.i, s.card.figure, "head", 64 * Lco.px); }
+                    }
+                    if s.light < 1 && !Test.faces : Rectangle { x: 0px; y: 0px; border-radius: 6 * Lco.px; background: black.with-alpha(1 - s.light); }
+                }
+            }
+            // the figure, 49.5 px in front of its panel, as in the dashboard's row; when a panel leaves, its figure fades slower and does not darken
+            if Look.figures && !Test.faces && s.card.kind == "past" && s.card.figure != "" : Rectangle {
+                // only the card in front looks up and takes notice (the past cards share one place)
+                property <bool> front: s.i == row.current && !row.moving;
+                // a card already in front when it is made says so too (`changed` is not told the first value)
+                init => { if (self.front) { Avatar.gaze("card past", 0, 0.9, true); Avatar.notice("card past", "focus"); } }
+                changed front => {
+                    Avatar.gaze("card past", 0, 0.9, self.front);
+                    if (self.front) { Avatar.notice("card past", "focus"); }
+                }
+                x: 0px; y: 0px;
+                opacity: comes.strength(row.strength-of(s.i), s.n) * s.swing * (s.light < 1 ? s.light : 1);
+                Figure { place: "card past"; figure: s.card.figure; center-x: 318.4 * Lco.px; feet-y: 296 * Lco.px; body: 262 * Lco.px; outline: #0a3a6a; }
+            }
+            if Look.figures && !Test.faces && s.shows : Rectangle {
+                // the figure of the chosen card perks up when the card comes to the front
+                property <bool> front: s.i == row.current && !row.moving;
+                init => { if (self.front) { Avatar.gaze("card " + s.i, 0, 0.9, true); Avatar.notice("card " + s.i, "focus"); } }
+                changed front => {
+                    // and looks out toward the viewer a little while it is the chosen one
+                    Avatar.gaze("card " + s.i, 0, 0.9, self.front);
+                    if (self.front) { Avatar.notice("card " + s.i, "focus"); }
+                }
+                property <length> vx: 640 * Lco.px - s.x;
+                property <float> m: (1003 + 346 * s.n) / (1003 + 346 * s.n - 49.5);
+                x: 0px; y: 0px;
+                opacity: root.there(s.i) * s.swing * (s.n < 0 ? Math.max(0, 1 + 0.71 * s.n) : row.strength-of(s.i));
+                transform-origin: { x: self.vx, y: 132.6 * Lco.px };
+                transform-scale: self.m / 1.05191;
+                Figure { place: "card " + s.i; figure: s.card.figure; center-x: parent.vx + (360.3 * Lco.px - parent.vx) * 1.05191; feet-y: Footing.feet(361.9 * Lco.px, 397 * Lco.px); body: Footing.body(397 * Lco.px); outline: #061a22; }
+            }
+        }
+    }
+    Counter { at: Math.round(row.position); count: row.count; strength: root.leaving ? 1 - doors.out-at(3, 11) : doors.how == "none" ? 1 : Math.max(doors.still(3, 11), doors.in-at(69, 75)); }
+    function step(d: int) { root.wake(); if (!row.step(d) && !root.repeating) { Lco.sound("row-step"); } }
+    left => { root.step(-1); }
+    right => { root.step(1); }
+    wheel(d) => { root.wake(); row.step(d); }
+    shoulder(d) => { root.wake(); row.go(row.current + 5 * d); }
+    trigger(d) => { root.wake(); row.go(d < 0 ? 0 : row.count - 1); }
+    activate => {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (row.current >= Avatar.cards.length) { return; }
+        // read first: the host may put new cards while it answers
+        let chosen = Avatar.cards[row.current].action == "choose";
+        Avatar.activate-card(Avatar.cards[row.current].id);
+        if (chosen) { row.go(0); }
+    }
+}

@@ -1,0 +1,24 @@
+# tests/gate/step_files.txt: the paths each step of tests/check-all.sh reads beyond `check` (spec 10.7: "every step
+# that reads a path a merge owns is in that merge's row"). One line per step: `<step>: <path>...`; a path that ends
+# in `/` is a folder. tests/lint/partial_steps.sh joins this file with the `owns` lines of tests/gate/partial.txt:
+# a merge that owns a path a step reads must have that step in its row. Kept by e2e-gate (12.1).
+# Not listed: check, lint, lint-partial and helper-test (every partial gate runs them), ids (the full gate only),
+# bench (its ids run through merge-ids at the rules and ui merges), release (a profile of what check builds;
+# install-test builds it), check-docs-strict and api-doc (docs/, PLAN.md, README.md, themes/lco/api.slint and
+# scripts/ are the lead's, merged by no row).
+# e2e-phase4 lists the runner, lib.sh, lockdb.py and the scripts' folder, and since the e2e merge brought the row's
+# scripts (e2e row contract note 5) what they run and read: the app's crates that the flows go through (ui, core,
+# state, rules), the helper (Properties saves), base (the theme the scripts drive), tests/e2e/run.sh (the Play and
+# Stop step) and tests/e2e/focus-client/ (the libei injector of e2e_confirm_real_keyboard).
+# e2e-phase6a (docs/phase6a-spec.md section 5) runs the app through tests/e2e/phase4.sh's runner with the phase 6a
+# scripts and test themes; it lists no crate: the phase 4 merges whose crates it reads are past when phase 6a merges
+# (the host, last, runs make check-all), and the phase 6a merges have no partial gate.
+# Every step runs through tests/check-all.sh and the Makefile and most through tests/bench/run-hidden.sh: those
+# are the gate's, so the gate's own row has every step.
+run-hidden-test: Makefile tests/check-all.sh tests/bench/
+nested-activate: Makefile tests/check-all.sh tests/bench/ crates/lco-desktop/ tests/e2e/focus-client/
+input-idle: Makefile tests/check-all.sh tests/bench/ tests/input-idle.sh crates/lco-input/
+theme-check: Makefile tests/check-all.sh crates/lco-themes/ themes/ scripts/audit-assets.py
+install-test: Makefile tests/check-all.sh tests/bench/ tests/fixture/ scripts/install.sh tests/install-test.sh helper/ crates/lco-ui/src/main.rs crates/lco-core/
+core-readback: Makefile tests/check-all.sh tests/fixture/ crates/lco-core/ crates/lco-core/tests/readback.sh
+core-integration: Makefile tests/check-all.sh tests/bench/ tests/fixture/ tests/integration-core/ crates/lco-core/ crates/lco-state/ crates/lco-ui/src/identity.rs crates/lco-ui/src/cli_cats.rs

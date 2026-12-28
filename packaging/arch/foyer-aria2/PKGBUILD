@@ -1,0 +1,40 @@
+# Maintainer: OmenDjinn
+# The engine of Foyer's Downloads page: aria2 1.37.0 with a steady speed limit and no shared connection between two names of
+# one server (upstream issue 2073). It lies alone in Foyer's own folder; the distribution's aria2 is left alone.
+pkgname=foyer-aria2
+pkgver=1.37.0
+pkgrel=2
+_commit=bb72cbc3c421afd30569c7a1e4492da2cf787739
+pkgdesc="Download engine of Foyer's Downloads page (patched aria2)"
+arch=(x86_64)
+url='https://github.com/aria2/aria2' # what it is based on; the source of our changes is in the release of Foyer
+license=('GPL-2.0-or-later WITH cryptsetup-OpenSSL-exception')
+depends=(ca-certificates expat glibc libgcc libstdc++ openssl)
+makedepends=(git lld)
+options=(!debug)
+# FOYER_ARIA2_GIT: a clone on this PC to build from (build.sh). It is needed: the address after it is not public
+source=("aria2::git+${FOYER_ARIA2_GIT:-https://github.com/OmenDjinn/aria2.git}#commit=$_commit"
+        openssl4.patch)
+sha256sums=('SKIP' 'SKIP')
+
+prepare() {
+  # a checkout gives files random times and make would then run autotools again: one time for all
+  mkdir -p src-$pkgver
+  git -C aria2 archive "$_commit" | tar -x -C src-$pkgver
+  patch -d src-$pkgver -p1 < openssl4.patch
+}
+
+build() {
+  cd src-$pkgver
+  # the options of Varia's build, which this engine takes turns with
+  ./configure --prefix=/usr --without-libxml2 --without-sqlite3 --without-appletls --without-gnutls --without-libgmp \
+    --without-libnettle --without-libgcrypt --without-libssh2 --without-cppunit --without-libz --without-libcunit \
+    --without-libcares --without-libaria2 --disable-nls --with-openssl --disable-ftp
+  make
+}
+
+package() {
+  cd src-$pkgver
+  install -Dm755 src/aria2c "$pkgdir/usr/lib/lutris-console/aria2c/aria2c"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" COPYING LICENSE.OpenSSL
+}

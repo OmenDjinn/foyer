@@ -1,0 +1,219 @@
+// What one button of the pad does: the plain answers at the left, at the right a button of the pad or a key and a
+// mouse button, the way the host lists them (FormRow.choices). The page hands the keys on to move() and the rest.
+import { FormRow, Lco, Motion } from "@lco/api.slint";
+import { Panel } from "sheet.slint";
+import { Look } from "look.slint";
+import { T, Lines } from "type.slint";
+import { Ring } from "ring.slint";
+import { Icon, PadKey } from "icon.slint";
+import { Touch } from "parts.slint";
+import { PadKeys } from "pad-keys.slint";
+
+export component PadPicker inherits Rectangle {
+    in property <FormRow> entry;
+    /// A on a button of the pad, a key or a plain answer
+    callback pick(string);
+    /// together: a key added to or taken from the keys held at once
+    callback toggle(string);
+    callback close();
+
+    private property <[string]> names: ["a", "b", "x", "y", "lb", "rb", "lt", "rt", "up", "down", "left", "right", "ls", "rs", "back", "start"];
+    private property <[string]> says: ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Left stick", "Right stick", "Select", "Start"];
+    private property <[string]> signs: ["a", "b", "x", "y", "lb", "rb", "lt", "rt", "dpad", "dpad", "dpad", "dpad", "l3", "r3", "select", "start"];
+
+    /// "strip" or "grid"
+    property <string> area: "strip";
+    property <int> tab;
+    property <int> sp;
+    property <int> ps;
+    property <int> kf;
+    out property <bool> together;
+    property <string> chosen: root.entry.selected >= 0 && root.entry.selected < root.entry.choices.length ? root.entry.choices[root.entry.selected].id : "";
+    property <bool> has-pad: root.entry.pad-mask != 0;
+    /// with no plain answers the right half stands in the middle
+    property <float> lead: root.plains > 0 ? 500 : 271;
+    property <int> plains: root.entry.plain-count;
+    property <int> top: Math.clamp(root.sp - 4, 0, Math.max(0, root.plains - 8));
+
+    pure function avail(i: int) -> bool { return i >= 0 && i < 16 && Math.mod(Math.floor(root.entry.pad-mask / Math.pow(2, i)), 2) >= 1; }
+    pure function has(id: string) -> bool {
+        if (root.chosen == id) { return true; }
+        if (!root.chosen.starts-with("chord:")) { return false; }
+        return ("+" + root.chosen.replace-all("chord:", "") + "+").replace-all("+" + id + "+", "") != "+" + root.chosen.replace-all("chord:", "") + "+";
+    }
+
+    public function open() {
+        let slot = root.entry.selected >= 0 && root.entry.selected < root.entry.choices.length ? root.entry.choices[root.entry.selected].slot : -1;
+        let keyed = root.chosen.starts-with("key:") || root.chosen.starts-with("mouse:") || root.chosen.starts-with("chord:");
+        root.together = root.entry.together && root.chosen.starts-with("chord:");
+        root.tab = root.has-pad && !keyed ? 0 : 1;
+        root.kf = keyed && for-keys.found >= 0 ? for-keys.found : 39;
+        root.ps = root.avail(slot) ? slot : root.avail(0) ? 0 : root.avail(1) ? 1 : 2;
+        root.sp = Math.max(0, root.entry.plain-at);
+        root.area = root.entry.plain-at >= 0 && !keyed && slot < 0 ? "strip" : "grid";
+    }
+    // which key stands for the value in force
+    for-keys := HorizontalLayout {
+        visible: false;
+        out property <int> found: Math.round(self.preferred-width / 1px) - 1;
+        spacing: 0px;
+        padding: 0px;
+        for id[k] in PadKeys.ids : Rectangle { width: id == root.chosen ? (k + 1) * 1px : 0px; height: 0px; }
+    }
+
+    function sound() { Lco.sound("move"); }
+    function bump(held: bool) { if (!held) { Lco.sound("bump"); } }
+    public function move(dx: int, dy: int, held: bool) {
+        if (root.area == "strip") {
+            if (dy != 0 && root.sp + dy >= 0 && root.sp + dy < root.plains) { root.sp += dy; root.sound(); }
+            else if (dx > 0) { root.area = "grid"; root.sound(); }
+            else { root.bump(held); }
+        } else if (root.tab == 0) {
+            let col = Math.mod(root.ps, 4);
+            if (dx != 0) {
+                let a = col + dx >= 0 && col + dx < 4 && root.avail(root.ps + dx) ? root.ps + dx
+                    : col + 2 * dx >= 0 && col + 2 * dx < 4 && root.avail(root.ps + 2 * dx) ? root.ps + 2 * dx : -1;
+                if (a >= 0) { root.ps = a; root.sound(); }
+                else if (dx < 0 && root.plains > 0) { root.area = "strip"; root.sound(); }
+                else { root.bump(held); }
+            } else {
+                let t = root.ps + 4 * dy;
+                let a = root.avail(t) ? t : root.avail(t + 1) && Math.mod(t, 4) < 3 ? t + 1 : root.avail(t - 1) && Math.mod(t, 4) > 0 ? t - 1 : -1;
+                if (a >= 0) { root.ps = a; root.sound(); } else { root.bump(held); }
+            }
+        } else {
+            let n = dx < 0 ? PadKeys.left[root.kf] : dx > 0 ? PadKeys.right[root.kf] : dy < 0 ? PadKeys.up[root.kf] : PadKeys.down[root.kf];
+            if (n >= 0) { root.kf = n; root.sound(); }
+            else if (dx < 0 && root.plains > 0) { root.area = "strip"; root.sound(); }
+            else { root.bump(held); }
+        }
+    }
+    public function other-tab(d: int) {
+        let t = d < 0 ? 0 : 1;
+        if (t == root.tab || (t == 0 && !root.has-pad)) { Lco.sound("bump"); return; }
+        root.tab = t;
+        root.area = "grid";
+        Lco.sound("tab");
+    }
+    public function flip() {
+        if (!root.entry.together) { Lco.sound("bump"); return; }
+        root.together = !root.together;
+        if (root.together) { root.tab = 1; root.area = "grid"; }
+        Lco.sound("tab");
+    }
+    function choose-key(k: int) {
+        if (root.together && !PadKeys.ids[k].starts-with("mouse:")) { root.toggle(PadKeys.ids[k]); Lco.sound("tab"); }
+        else { root.pick(PadKeys.ids[k]); }
+    }
+    public function act() {
+        if (root.area == "strip") {
+            if (root.entry.choices[root.sp].enabled) { root.pick(root.entry.choices[root.sp].id); } else { Lco.sound("bump"); }
+        } else if (root.tab == 0) {
+            if (root.avail(root.ps)) { root.pick("pad:" + root.names[root.ps]); }
+        } else { root.choose-key(root.kf); }
+    }
+
+    // ---- the picture, in design pixels from the window's corner
+    TouchArea { clicked => { root.close(); } }
+    Rectangle {
+        x: Look.ox + 99 * Look.u;
+        y: Look.oy + 150 * Look.u;
+        width: 1722 * Look.u;
+        height: 836 * Look.u;
+        Panel { width: 100%; height: 100%; }
+
+        if root.entry.glyph != "" && root.entry.glyph != "pad" && root.entry.glyph != "motion" : PadKey {
+            x: 40 * Look.u; y: 36 * Look.u; size: 44;
+            glyph: root.entry.glyph == "back" ? "select" : root.entry.glyph == "ls" ? "l3" : root.entry.glyph == "rs" ? "r3" : root.entry.glyph;
+        }
+        if root.entry.glyph == "pad" : Icon { x: 40 * Look.u; y: 36 * Look.u; name: "gamepad"; size: 44; }
+        T { x: (root.entry.glyph != "" ? 104 : 40) * Look.u; y: 26 * Look.u; width: 700 * Look.u; height: 64 * Look.u; text: root.entry.label; size: 36; }
+        T {
+            x: 820 * Look.u; y: 26 * Look.u; width: 860 * Look.u; height: 64 * Look.u; horizontal-alignment: right;
+            text: root.entry.shown; size: 26; color: Look.ink-3;
+        }
+
+        // the plain answers
+        for i in Math.min(8, root.plains) : Rectangle {
+            property <int> n: i + root.top;
+            property <bool> on: root.area == "strip" && root.sp == self.n;
+            x: 24 * Look.u; y: (120 + i * 78) * Look.u; width: 420 * Look.u; height: 74 * Look.u;
+            border-radius: 6 * Look.u;
+            background: self.on ? Look.glass : transparent;
+            Ring { on: parent.on; corner: 6; }
+            T {
+                x: 24 * Look.u; y: 0px; width: parent.width - 90 * Look.u; height: parent.height;
+                text: root.entry.choices[parent.n].label; size: 28;
+                color: root.entry.choices[parent.n].enabled ? Look.ink : Look.ink-4;
+            }
+            if root.chosen == root.entry.choices[self.n].id : Icon { x: parent.width - 52 * Look.u; y: 22 * Look.u; name: "check"; size: 30; }
+            Touch { clicked => { root.area = "strip"; root.sp = parent.n; root.act(); } came => { root.area = "strip"; root.sp = parent.n; } }
+        }
+        if root.area == "strip" && !root.entry.choices[root.sp].enabled && root.entry.choices[root.sp].detail != "" : Lines {
+            x: 40 * Look.u; y: 752 * Look.u; width: 400 * Look.u; height: 66 * Look.u; size: 22; color: Look.ink-3;
+            text: root.entry.choices[root.sp].detail;
+        }
+        if root.plains > 0 : Rectangle { x: 464 * Look.u; y: 120 * Look.u; width: 2px; height: 680 * Look.u; background: Look.line; }
+
+        // the two sets of answers
+        for name[t] in [Lco.tr("Buttons of the pad"), Lco.tr("Keyboard and mouse")] : Rectangle {
+            visible: t == 1 || root.has-pad;
+            x: (root.lead + (root.has-pad ? t * 380 : 410 - 380 * (1 - t))) * Look.u; y: 112 * Look.u; width: 360 * Look.u; height: 64 * Look.u;
+            border-radius: self.height / 2;
+            background: root.tab == t ? Look.ink : Look.glass;
+            T {
+                width: parent.width; height: parent.height; horizontal-alignment: center;
+                text: name; size: 26; bold: 500; color: root.tab == t ? Look.dark : Look.ink-2;
+            }
+            Touch { clicked => { root.other-tab(t == 0 ? -1 : 1); } }
+        }
+        if root.has-pad : PadKey { x: (root.lead + 768) * Look.u; y: 128 * Look.u; glyph: "lb"; size: 30; }
+        if root.has-pad : PadKey { x: (root.lead + 840) * Look.u; y: 128 * Look.u; glyph: "rb"; size: 30; }
+
+        if root.tab == 0 : Rectangle {
+            x: root.lead * Look.u; y: 220 * Look.u; width: 1180 * Look.u; height: 480 * Look.u;
+            for name[i] in root.names : Rectangle {
+                property <bool> free: root.avail(i);
+                property <bool> on: root.area == "grid" && root.ps == i;
+                x: Math.mod(i, 4) * 294 * Look.u; y: Math.floor(i / 4) * 118 * Look.u; width: 278 * Look.u; height: 100 * Look.u;
+                border-radius: 8 * Look.u;
+                background: self.on ? Look.glass : #ffffff0a;
+                opacity: self.free ? 1 : 0.25;
+                Ring { on: parent.on; corner: 8; }
+                key := PadKey { x: 24 * Look.u; y: (parent.height - self.height) / 2; glyph: root.signs[i]; size: 38; }
+                T { x: 92 * Look.u; y: 0px; width: parent.width - 104 * Look.u; height: parent.height; text: Lco.tr(root.says[i]); size: 24; }
+                if root.chosen == "pad:" + name : Icon { x: parent.width - 34 * Look.u; y: 8 * Look.u; name: "check"; size: 26; }
+                if self.free : Touch { clicked => { root.area = "grid"; root.ps = i; root.act(); } came => { root.area = "grid"; root.ps = i; } }
+            }
+        }
+        if root.tab == 1 : Rectangle {
+            property <float> unit: 52.4;
+            x: root.lead * Look.u; y: 216 * Look.u; width: 1180 * Look.u; height: 420 * Look.u;
+            for id[k] in PadKeys.ids : Rectangle {
+                property <bool> on: root.area == "grid" && root.kf == k;
+                property <bool> held: root.has(id);
+                x: PadKeys.x[k] * parent.unit * Look.u; y: PadKeys.y[k] * parent.unit * Look.u;
+                width: (PadKeys.w[k] * parent.unit - 4) * Look.u; height: (PadKeys.h[k] * parent.unit - 4) * Look.u;
+                border-radius: 6 * Look.u;
+                background: self.held ? Look.ink : self.on ? Look.glass : #ffffff10;
+                Ring { on: parent.on; corner: 6; }
+                // the caps that fill a key of one unit stay at the size they were drawn for, whatever the text size
+                T { width: parent.width; height: parent.height; horizontal-alignment: center; text: PadKeys.caps[k]; size: PadKeys.caps[k] == "Num" || PadKeys.caps[k] == "Menu" || PadKeys.caps[k] == "PgU" || PadKeys.caps[k] == "PgD" ? 22 / Look.fs : 22; bold: 500; color: parent.held ? Look.dark : Look.ink; overflow: clip; letter-spacing: PadKeys.caps[k] == "Num" ? -1.2 * Look.u : 0px; }
+                Touch { clicked => { root.area = "grid"; root.kf = k; root.choose-key(k); } came => { root.area = "grid"; root.kf = k; } }
+            }
+        }
+
+        // keys held at once
+        if root.entry.together : Rectangle {
+            x: root.lead * Look.u; y: 744 * Look.u; width: 1180 * Look.u; height: 64 * Look.u;
+            PadKey { x: 0px; y: 17 * Look.u; glyph: "y"; size: 30; }
+            T {
+                x: 46 * Look.u; y: 0px; width: parent.width - 46 * Look.u; height: parent.height; size: 24;
+                color: root.together ? Look.ink : Look.ink-3;
+                text: root.together ? Lco.tr("Together: on. A adds or takes away a key") + (root.chosen.starts-with("chord:") ? ": " + root.entry.shown : "")
+                    : Lco.tr("Together: choose keys to hold at once");
+            }
+            Touch { clicked => { root.flip(); } }
+        }
+    }
+}

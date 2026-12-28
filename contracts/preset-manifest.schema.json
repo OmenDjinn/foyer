@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lutrisconsole.invalid/contracts/preset-manifest.schema.json",
+  "title": "Foyer plugin manifest (preset)",
+  "description": "manifest.json at the root of a preset or plugin folder. The same fields serve every plugin type; only 'preset' exists in api_version 1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "version", "api_version", "type", "permissions", "entry"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$", "description": "Unique id, also the folder name."},
+    "name": {"type": "string", "minLength": 1, "maxLength": 80},
+    "version": {"type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$", "description": "Semantic version of the preset."},
+    "api_version": {"type": "integer", "minimum": 1, "description": "Plugin API the manifest targets. The console refuses higher numbers than it supports."},
+    "type": {"enum": ["preset", "panel", "settings-page", "library-source", "backend"], "description": "Only 'preset' is loadable in api_version 1; the rest are reserved for plugins v1 (phase 7)."},
+    "description": {"type": "string", "maxLength": 500},
+    "permissions": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "Capabilities the plugin asks for. Must be empty for presets."},
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Files relative to the manifest folder. No absolute paths, no '..'.",
+      "properties": {
+        "tokens": {"$ref": "#/$defs/relpath", "description": "A file validating against tokens.schema.json (the 'tokens' part is what counts)."},
+        "css": {"type": "array", "items": {"$ref": "#/$defs/relpath"}, "description": "Extra stylesheets."},
+        "layout": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Built-in layout id, e.g. 'grid' or 'hero-shelf'."},
+        "fonts": {"type": "array", "items": {"$ref": "#/$defs/relpath"}},
+        "sounds": {"type": "object", "propertyNames": {"pattern": "^[a-z0-9-]+$"}, "additionalProperties": {"$ref": "#/$defs/relpath"}, "description": "Sound event name to file (focus, select, back, error, toggle, open, close)."},
+        "glyphs": {"type": "string", "pattern": "^[a-z0-9-]+$", "description": "Glyph set id or folder name."},
+        "backgrounds": {"type": "object", "propertyNames": {"pattern": "^[a-z0-9-]+$"}, "additionalProperties": {"$ref": "#/$defs/relpath"}, "description": "Background name (home, library, game) to image."}
+      },
+      "required": ["tokens"]
+    },
+    "credits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["what", "author", "license"],
+        "properties": {
+          "what": {"type": "string"},
+          "author": {"type": "string"},
+          "license": {"type": "string", "description": "SPDX id where possible."},
+          "url": {"type": "string"}
+        }
+      }
+    },
+    "license": {"type": "string", "minLength": 1, "description": "SPDX licence id of the preset itself."},
+    "authors": {"type": "array", "items": {"type": "string"}},
+    "homepage": {"type": "string"},
+    "options": {
+      "type": "array",
+      "description": "User-tunable options shown on the Appearance page, each bound to one token.",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "label", "type", "token", "on", "off"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+              "label": {"type": "string"},
+              "type": {"const": "toggle"},
+              "token": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "Token name from tokens.schema.json."},
+              "on": {"type": "string", "minLength": 1},
+              "off": {"type": "string", "minLength": 1},
+              "default": {"type": "boolean"}
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "label", "type", "token", "min", "max", "step", "unit"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+              "label": {"type": "string"},
+              "type": {"const": "slider"},
+              "token": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+              "min": {"type": "number"},
+              "max": {"type": "number"},
+              "step": {"type": "number", "exclusiveMinimum": 0},
+              "unit": {"type": "string", "description": "Appended to the number to make the CSS value, e.g. 'px', 'ms' or ''."},
+              "default": {"type": "number"}
+            }
+          }
+        ]
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"type": {"const": "preset"}}}, "then": {"properties": {"permissions": {"maxItems": 0}}}}
+  ],
+  "$defs": {
+    "relpath": {"type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$", "description": "Relative path, forward slashes, no '..'."}
+  }
+}

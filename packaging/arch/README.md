@@ -1,0 +1,38 @@
+# Arch and CachyOS packages
+
+| Package | What it is |
+|---|---|
+| `foyer` | The console, its theme, the theme checker, the Steam launch wrapper and the Steam add-on |
+| `foyer-lutris` | Lutris 0.5.23 with the low-memory changes. Takes the place of `lutris`; the library and settings stay |
+| `foyer-recorder` | The patched gpu-screen-recorder of the Share tab, with its own screen-reading helper. The distribution's one can stay |
+| `foyer-aria2` | The patched aria2 of the Downloads page. The distribution's one can stay |
+| `foyer-steamgrid` | lutris-steamgrid: wide art, logos, large covers and the picture chooser, from SteamGridDB with the user's own key |
+| `foyer-inputplumber` | Optional. The patched InputPlumber of the controller pages. Takes the place of `inputplumber` |
+| `foyer-presentmon` | Optional. presentmon-linux: frame limits, recordings of frame times, the readout over games |
+
+`foyer` needs all of them but the two optional ones, so installing it brings them. The Cyberpunk mods extension is not in it: people download
+it separately.
+
+Build them all, without root and without changing the system:
+
+    packaging/arch/build.sh OUT_DIR
+
+`FOYER_LUTRIS_CLONE`, `FOYER_RECORDER_CLONE`, `FOYER_ARIA2_CLONE`, `FOYER_STEAMGRID_CLONE` and `FOYER_INPUTPLUMBER_CLONE` name a
+clone on this PC to build from instead of the public source. Only the Lutris one is public in the state used here, so the others
+are needed. The source of each changed program goes out with a release of Foyer (`scripts/source-archives.py`). `FOYER_PRESENTMON_CLONE` names a folder whose files are packed as they are, committed or not.
+
+- The build runs in a sandbox at `/build` with settings for any 64-bit PC (`makepkg.conf`), so no path or processor setting of
+  the building PC gets in. Programs are linked with lld: GNU ld marks them for the processor of the building system.
+- `build.sh` takes `.BUILDINFO` out of each package (it lists every program of the builder's PC) and ends with
+  `packaging/check-clean.sh` over it: no such list, no program that needs more than plain x86-64, no path of a PC.
+- A program in `/usr/bin` reads its files from `/usr/share/lutris-console` and `/usr/lib/lutris-console`; one in
+  `~/.local/bin` (from `scripts/install.sh`) reads the ones in the home folder. Both can be installed
+  (`crates/lco-base/src/installed.rs`).
+- A package never touches a home folder. The Steam add-on is put into Millennium per user with
+  `/usr/share/lutris-console/scripts/install-steam-plugin.sh`, the SteamGrid menu into Lutris with
+  `/usr/lib/lutris-steamgrid/install.sh`.
+- `foyer-inputplumber` does not start its service by itself: `sudo systemctl enable --now inputplumber`. From then on it takes
+  care of every pad.
+- The recorder links to FFmpeg: build it again when the distribution's FFmpeg gets a new major version.
+
+Not done yet: signing, the package repository, a release tag as the source of `foyer`.

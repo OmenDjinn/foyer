@@ -1,0 +1,76 @@
+// Golden theme for the members theme API 1.22 added (the leftover words the host makes: Rules.match-text, RuleNode.line,
+// ManagedItem.side-text, NewsItem.byline, Library.sort-index, Facet.chosen-text, FormRow.head-text, Game.side-lines, ArtItem.byline, ...).
+// Like _golden-api121 it is not a design: the part below the marker is generated and reads every member added after 1.21.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Diagnostic as T_Diagnostic, Game as T_Game, GameDetail as T_GameDetail, Collection as T_Collection, FacetValue as T_FacetValue, Facet as T_Facet, Pair as T_Pair, FormRow as T_FormRow, Preset as T_Preset, ManagedItem as T_ManagedItem, RuleNode as T_RuleNode, ExtensionInfo as T_ExtensionInfo, NewsItem as T_NewsItem, ArtItem as T_ArtItem, Library as G_Library, Presets as G_Presets, Rules as G_Rules, Music as G_Music, Profile as G_Profile, GamePage as G_GamePage } from "@lco/api.slint";
+component GoldenMembers122 inherits Rectangle {
+    property <T_Diagnostic> s-Diagnostic;
+    property <string> f0: s-Diagnostic.line-text;
+    property <T_Game> s-Game;
+    property <string> f1: s-Game.side-lines;
+    property <T_GameDetail> s-GameDetail;
+    property <string> f2: s-GameDetail.side-lines;
+    property <T_Collection> s-Collection;
+    property <string> f3: s-Collection.side-text;
+    property <T_FacetValue> s-FacetValue;
+    property <string> f4: s-FacetValue.shown-label;
+    property <string> f5: s-FacetValue.count-text;
+    property <T_Facet> s-Facet;
+    property <string> f6: s-Facet.chosen-text;
+    property <string> f7: s-Facet.from-text;
+    property <string> f8: s-Facet.to-text;
+    property <float> f9: s-Facet.min-down;
+    property <float> f10: s-Facet.min-up;
+    property <float> f11: s-Facet.max-down;
+    property <float> f12: s-Facet.max-up;
+    property <T_Pair> s-Pair;
+    property <string> f13: s-Pair.line;
+    property <T_FormRow> s-FormRow;
+    property <string> f14: s-FormRow.head-text;
+    property <T_Preset> s-Preset;
+    property <string> f15: s-Preset.count-text;
+    property <T_ManagedItem> s-ManagedItem;
+    property <string> f16: s-ManagedItem.side-text;
+    property <T_RuleNode> s-RuleNode;
+    property <string> f17: s-RuleNode.mode-text;
+    property <string> f18: s-RuleNode.next-mode;
+    property <string> f19: s-RuleNode.line;
+    property <T_ExtensionInfo> s-ExtensionInfo;
+    property <string> f20: s-ExtensionInfo.title-text;
+    property <T_NewsItem> s-NewsItem;
+    property <string> f21: s-NewsItem.byline;
+    property <string> f22: s-NewsItem.second;
+    property <string> f23: s-NewsItem.flag-text;
+    property <T_ArtItem> s-ArtItem;
+    property <string> f24: s-ArtItem.byline;
+    property <string> p25: G_Library.sort-dir-text;
+    property <int> p26: G_Library.sort-index;
+    property <int> p27: G_Library.group-index;
+    property <string> p28: G_Presets.overwrite-text;
+    property <string> p29: G_Rules.match-text;
+    property <string> p30: G_Rules.title-text;
+    property <string> p31: G_Rules.sort-text;
+    property <string> p32: G_Rules.limit-text;
+    property <string> p33: G_Music.byline;
+    property <string> p34: G_Profile.first-fact-line;
+    property <string> p35: G_GamePage.fresh-text;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api122";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers122 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

@@ -1,0 +1,163 @@
+// The simple menu over a game (docs/overlay-api.md, "The v3 style API"): only drawn when the guide of this theme cannot be. It stands alone:
+// nothing of the app's library may be imported here. Lengths are n * px, n pixels of a 1920 x 1080 window.
+import "../fonts/NotoSans-Light.ttf";
+import "../fonts/NotoSans-Medium.ttf";
+import "../fonts/NotoSans-Bold.ttf";
+
+component Words inherits Text {
+    font-family: "Noto Sans";
+    font-weight: 300;
+    color: #ffffff;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+/// A button of the pad: a light disc or plate with its letter. `name` is the button that does the thing, drawn as what the pad in hand
+/// (`look`) has printed on it: on a pad whose buttons are exchanged, A is the one marked B and X the one marked Y.
+component Key inherits Rectangle {
+    in property <length> px;
+    in property <string> name;
+    in property <string> look;
+    property <bool> signs: root.look == "playstation" || root.look == "playstation-swapped";
+    property <bool> swapped: root.look == "playstation-swapped" || root.look == "nintendo";
+    property <bool> wide: root.name == "pages";
+    property <bool> dots: root.look == "universal" && !root.wide && root.name != "start";
+    property <string> mark: !root.swapped ? root.name : root.name == "a" ? "b" : root.name == "b" ? "a" : root.name == "x" ? "y" : root.name == "y" ? "x" : root.name;
+    width: root.wide ? words.preferred-width + 20 * root.px : 32 * root.px;
+    height: 32 * root.px;
+    border-radius: root.wide ? 9 * root.px : self.height / 2;
+    background: #ffffff;
+    words := Words {
+        width: parent.width; height: parent.height; color: #0a0d13; font-weight: 700; font-size: 22 * root.px; horizontal-alignment: center;
+        text: root.wide ? (root.signs ? "L1 R1" : "LB RB") : !root.signs ? root.mark.to-uppercase()
+            : root.mark == "a" ? "\u{2715}" : root.mark == "b" ? "\u{25cb}" : root.mark == "x" ? "\u{25a1}" : "\u{25b3}";
+        visible: root.name != "start" && !root.dots;
+    }
+    // "universal": the four buttons as they lie on the pad, the one that is meant filled
+    if root.dots : Rectangle {
+        for k[i] in ["y", "b", "a", "x"] : Rectangle {
+            property <bool> meant: k == root.name;
+            width: (self.meant ? 10 : 6) * root.px; height: self.width; border-radius: self.width / 2;
+            x: (16 + (i == 1 ? 8 : i == 3 ? -8 : 0)) * root.px - self.width / 2;
+            y: (16 + (i == 0 ? -8 : i == 2 ? 8 : 0)) * root.px - self.height / 2;
+            background: self.meant ? #0a0d13 : #0a0d135c;
+        }
+    }
+    // the menu button of every pad: three lines, not a word in a disc
+    if root.name == "start" : Path {
+        x: 8 * root.px; y: 8 * root.px; width: 16 * root.px; height: 16 * root.px; viewbox-width: 16; viewbox-height: 16;
+        stroke: #0a0d13; stroke-width: 2.2 * root.px;
+        commands: "M 1 3 L 15 3 M 1 8 L 15 8 M 1 13 L 15 13";
+    }
+}
+
+/// One of the three small buttons of a pad: down, up, make it rumble.
+component Knob inherits Rectangle {
+    in property <length> px;
+    in property <int> kind;
+    in property <bool> live;
+    in property <bool> lit;
+    callback pressed();
+    width: 52 * root.px;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: root.lit ? #ffffff : #ffffff29;
+    opacity: root.live || root.lit ? 1 : 0.35;
+    Path {
+        x: 16 * root.px; y: 16 * root.px; width: 20 * root.px; height: 20 * root.px; viewbox-width: 20; viewbox-height: 20;
+        stroke: root.lit ? #0a0d13 : #ffffff; stroke-width: 2.4 * root.px;
+        commands: root.kind == 1 ? "M 3 7 L 10 14 L 17 7" : root.kind == 2 ? "M 3 13 L 10 6 L 17 13" : "M 2 7 L 2 13 M 7 3 L 7 17 M 13 3 L 13 17 M 18 7 L 18 13";
+    }
+    TouchArea { clicked => { if (root.live) { root.pressed(); } } }
+}
+
+export component LumenOverlay inherits Window {
+    in property <string> game-title;
+    in property <[{id: string, label: string, enabled: bool, detail: string, off: bool, pad: bool, wireless: bool,
+        slot: int, up: bool, down: bool, ident: bool, family: string}]> items;
+    in property <string> page;
+    in property <string> heading;
+    in property <string> hint;
+    in property <[{key: string, text: string}]> legend;
+    in property <string> note;
+    in-out property <int> current: 0;
+    in-out property <int> cell: 0;
+    /// the look of the pad last used, on every page: "xbox", "playstation", "playstation-swapped", "nintendo" or "universal"
+    in property <string> glyphs: "xbox";
+    in property <bool> open: true;
+    in property <int> pressed: -1;
+    in property <string> status;
+    in property <string> clock;
+    out property <duration> close-time: 160ms;
+    callback activate(int);
+    callback activate-cell(int, int);
+    callback dismiss();
+
+    title: root.game-title;
+    background: transparent;
+    default-font-family: "Noto Sans";
+
+    property <length> px: Math.min(root.height / 1080, root.width / 1920);
+    property <float> part: root.open ? 1 : 0;
+    animate part { duration: root.open ? 220ms : 160ms; easing: ease-out; }
+    property <int> n: root.items.length;
+    // up to eight rows at their full height, more of them closer together (one line of words needs 44)
+    property <length> pitch: Math.clamp(700 * root.px / Math.max(1, root.n), 46 * root.px, 86 * root.px);
+    property <length> foot: 1010 * root.px + (root.height - 1080 * root.px) / 2;
+    property <bool> has-cur: root.current >= 0 && root.current < root.n;
+    property <int> chip: root.page == "controllers" && root.has-cur && root.items[root.current].pad ? root.cell : 0;
+
+    Rectangle {
+        opacity: root.part;
+        Rectangle { background: #000005; opacity: 0.42; }
+        Rectangle { y: root.height / 2; height: root.height / 2; background: @linear-gradient(180deg, #00000500 0%, #000005c0 60%, #000005f0 100%); }
+        TouchArea { clicked => { root.dismiss(); } }
+        Words { x: root.width - 89 * root.px - self.width; y: 33 * root.px; width: 200 * root.px; height: 60 * root.px; text: root.clock; font-size: 36 * root.px; horizontal-alignment: right; }
+
+        plate := Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: root.foot - 72 * root.px - self.height + 32 * root.px * (1 - root.part);
+            width: 860 * root.px;
+            height: 98 * root.px + root.pitch * root.n + 10 * root.px;
+            border-radius: 12 * root.px;
+            background: @linear-gradient(45deg, #24282c 0%, #171b21 55%, #15191f 100%);
+            TouchArea { }
+            Words { x: 34 * root.px; y: 28 * root.px; width: parent.width - 68 * root.px; height: 42 * root.px; text: root.heading != "" ? root.heading : root.game-title; font-size: 26 * root.px; color: #ffffff8c; }
+            Rectangle { x: 24 * root.px; y: 96 * root.px; width: parent.width - 48 * root.px; height: 2 * root.px; background: #ffffff14; }
+            for it[i] in root.items : row := Rectangle {
+                property <bool> here: i == root.current;
+                property <length> knobs: !it.pad ? 0px : (it.slot > 0 ? 3 * 64 + 8 : 72) * root.px;
+                x: 8 * root.px; y: 98 * root.px + root.pitch * i; width: parent.width - 16 * root.px; height: root.pitch;
+                opacity: root.pressed == i ? 0.7 : 1;
+                if row.here : Rectangle {
+                    border-radius: 6 * root.px; background: #ffffff24; border-color: #ffffff; border-width: root.chip == 0 ? 3 * root.px : 0px;
+                }
+                TouchArea { enabled: it.enabled; clicked => { root.activate(i); } }
+                if it.slot > 0 : Words { x: 22 * root.px; width: 30 * root.px; height: parent.height; text: it.slot; font-size: 30 * root.px; font-weight: 500; opacity: it.pad ? 1 : 0.4; }
+                Words {
+                    x: (it.slot > 0 || it.pad ? 72 : 26) * root.px; height: parent.height;
+                    width: Math.max(0px, parent.width - self.x - row.knobs - (side.text != "" ? side.width + 20 * root.px : 0px) - 24 * root.px);
+                    text: it.label; font-size: 30 * root.px; opacity: !it.enabled ? 0.35 : it.off ? 0.55 : 1;
+                }
+                side := Words {
+                    x: parent.width - row.knobs - 24 * root.px - self.width; width: Math.min(self.preferred-width, 0.45 * parent.width); height: parent.height;
+                    text: it.slot > 0 && it.pad ? "" : it.detail; font-size: 26 * root.px; color: #ffffffa6; horizontal-alignment: right;
+                }
+                if it.pad && it.slot > 0 : Knob { x: parent.width - 3 * 64 * root.px; y: (parent.height - self.height) / 2; px: root.px; kind: 1; live: it.down; lit: row.here && root.chip == 1; pressed => { root.activate-cell(i, 1); } }
+                if it.pad && it.slot > 0 : Knob { x: parent.width - 2 * 64 * root.px; y: (parent.height - self.height) / 2; px: root.px; kind: 2; live: it.up; lit: row.here && root.chip == 2; pressed => { root.activate-cell(i, 2); } }
+                if it.pad : Knob { x: parent.width - 64 * root.px; y: (parent.height - self.height) / 2; px: root.px; kind: 3; live: it.ident; lit: row.here && root.chip == 3; pressed => { root.activate-cell(i, 3); } }
+            }
+        }
+        // what the keys do, or what just happened
+        if root.status != "" : Words { x: (parent.width - self.width) / 2; y: root.foot - 40 * root.px; width: 1400 * root.px; height: 40 * root.px; text: root.status; font-size: 26 * root.px; horizontal-alignment: center; }
+        if root.status == "" : HorizontalLayout {
+            x: (parent.width - self.width) / 2; y: root.foot - 40 * root.px; width: self.preferred-width; height: 40 * root.px; spacing: 34 * root.px;
+            for e in root.legend : HorizontalLayout {
+                spacing: 12 * root.px;
+                VerticalLayout { alignment: center; Key { px: root.px; name: e.key; look: root.glyphs; } }
+                Words { text: e.text; font-size: 26 * root.px; font-weight: 500; }
+            }
+        }
+        if root.status == "" && root.note != "" : Words { x: (parent.width - self.width) / 2; y: root.foot + 8 * root.px; width: 1400 * root.px; height: 36 * root.px; text: root.note; font-size: 24 * root.px; color: #ffffffa6; horizontal-alignment: center; }
+    }
+}

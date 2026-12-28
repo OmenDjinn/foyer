@@ -1,0 +1,215 @@
+// DRAFT of the theme API 1.2 additions (phase 4 spec, section 7.1, revision 3). Not the real api.slint.
+// ADDITIVE IN SHAPE: new fields, structs, globals and callbacks only. THE 1.1 CALLS MARKED YES IN THE SPEC 7.1 TABLE CHANGE BEHAVIOUR (a safety gate; no count is kept):
+// Library.rename-collection (opens text-entry), Library.delete-collection (asks) and Library.toggle-facet (two-state; no handler in
+// phase 3), which did nothing in phase 3, and Forms.save when a command-like key is dirty (asks). Dialog.respond (ignored for host confirmations),
+// Extensions.respond-consent (ignored), Extensions.set-enabled(id, true) (opens the app's consent window) and the dialogs ext-consent,
+// ext-remove, an extension action's confirm and host.ui.prompt confirm ALREADY behave so at de0bbb8 (hardening, 3dd17a2).
+// Library.tabs also has new content (no runner tabs). None of this is gated on Lco.api-minor.
+// Plain text on purpose: `/* ...1.1... */` marks where the existing fields of a struct stay; new
+// fields always go at the END of a struct. The lead merges this into themes/lco/api.slint in M0
+// and sets Lco.api-minor = 2 and Lco.features += "organizing".
+//
+// MERGE RULES (verified: merging this draft literally broke `lco-theme check`, see spec section 7):
+//  1. Declare `Pair` BEFORE `FormRow`. Slint 1.19 rejects a struct used before its declaration
+//     ("Unknown type 'Pair'"). (`DiffRow` and the `DialogSpec` additions are gone in revision 3: the app draws the
+//     confirmation itself, spec D67.)
+//  2. A struct literal that omits a new field gets the type's default (verified), so a 1.1 theme and
+//     `_golden-api1` compile unchanged. Hidden M0 test: merge, compile base and `_golden-api1`.
+//
+// NO NEW ROUTES AND NO NEW LAYERS. The organizer pages are route `categories` with params
+// "organizer:<kind>" (kind = tags|statuses|fields); the rule editor is route `categories` with
+// params "rules:<playlist id or new>". A 1.1 theme already draws `categories`; the host serves the base
+// theme's screen for the params it does not know (7.3).
+//
+// DEFAULTS RULE. Every new field is inert at its Slint default. '' means: menu-state "normal",
+// empty-reason "none", Facet.mode "any", FacetValue.state "follows `active`" (Rust always sets BOTH
+// `state` and `active`; "exclude" is drawn as active = false so a 1.1 theme never shows an exclude as
+// included). A count is two fields: `count` and `has-count` (false = not computed yet: draw an em dash).
+//
+// New Nav.zone values: filter-sections filter-oneof filter-range filter-values presets group-header manage-list rule-tree
+//   props-pages props-rows picker-multi osk-suggestions (ten names) and `empty` (a list with no games; `top` is the
+//   existing name of the strip zone). Nav.zone (1.1, in-out) is the ONE channel: the theme writes it, Rust reads it
+//   after every input event it sees and at each push (no Nav.report-zone, spec 7.1).
+// New FormRow.kind values (open): rating date longtext pairs tags status. New Collection.kind: tag status.
+// THEME MANIFEST (theme.toml, not api.slint): a theme that overrides screens/categories.slint and declares
+//   api minor 2 must carry  [screens] params = ["organizer", "rules"]  (7.3). Rust treats a 1.2 theme
+//   without it like a 1.1 theme for those pages.
+// New TextEntry layout value (open): date.
+// Colour tokens are an OPEN vocabulary of strings (neutral red orange yellow green teal blue purple
+// pink grey are the ones Rust uses). A theme maps the ones it likes with Params or a [[palette]] entry;
+// every other token goes through Lco.token-color, which Rust answers with a neutral colour.
+
+export struct Pair     { id: string, key: string, value: string, secret: bool, secret-set: bool, error: string,
+                         inherited: bool, source: string /* "system"|"runner"|"default"|"" */ }
+
+export struct Choice   { /* ...1.1... */ mixed: bool, color: color, has-color: bool, count: int, has-count: bool }
+export struct Badge    { /* ...1.1: key, label, icon, kind, tone, progress, value... */ importance: int,
+                         scope: string /* "tile"|"page"|"both" ('' = both) */,
+                         color-token: string, source: string, description: string }
+// Field has no 1.2 member (the write-at-once edit on the game page was cut, spec 6.2)
+export struct Collection { /* ...1.1... */ pinned: bool, builtin: bool /* shipped by the app: All, Favourites, Recent, Hidden */,
+                         smart: bool, summary: string, color-token: string, has-count: bool }
+export struct Section  { /* ...1.1: id, title, subtitle, kind, games, count, more */ collapsed: bool, color-token: string,
+                         icon: string, field: string, value: string }
+export struct FacetValue { /* ...1.1... */ state: string /* ""|"off"|"include"|"exclude" */, color: color, has-color: bool,
+                         unknown: bool,    // the Unknown row: Rust sets it on the LAST row of every facet, value = "" (a real value is never empty);
+                                           // Library.cycle-facet(field, "") toggles it. A ranged facet's `values` holds exactly this one row.
+                         has-count: bool } // false = the count is not computed yet: draw an em dash, never "no games"
+export struct Facet    { /* ...1.1... */ mode: string /* ""|"any"|"all" */, group: string, searchable: bool, icon: string }
+export struct FilterChip { /* ...1.1... */ field: string, negated: bool }
+export struct NavRoot  { /* ...1.1... */ count: int, has-count: bool }
+export struct FormRow  { /* ...1.1... */ inherited: bool, inherited-from: string /* "runner"|"system"|"default"|"" */,
+                         default-text: string, pairs: [Pair],
+                         unset: bool }   // true = the value is unknown (an Organize row nobody set): an em dash and no control position, never Off or 0; false = known (default)
+export struct Form     { /* ...1.1... */ page-icons: [string], save-label: string,
+                         page-ids: [string] /* parallel to `pages`: launch|runner|system|advanced|organize. Rust owns the current page id and
+                         recomputes `page` (the index of the current id in the CURRENT list) whenever the list changes (6.2) */ }
+// Hint is unchanged in 1.2 (Hint.action and theme-bound hint glyphs are Later, 1.3; D50).
+// DialogSpec and Dialog are exactly 1.1 (revision 3): confirmations that Rust owns are drawn by the app, not by a theme (spec 4.4, D67).
+
+export struct Preset   { id: string, name: string, summary: string, count: int, has-count: bool, builtin: bool /* always false in phase 4 */,
+                         active: bool }
+export struct ManagedItem { id: string, label: string, detail: string, count: int, has-count: bool,
+                         color-token: string, builtin: bool, can-rename: bool, can-delete: bool, can-move: bool,
+                         flag: bool, flag-label: string, summary: string, error: string }
+export struct RuleNode { id: string, depth: int, kind: string /* "group"|"leaf" */, mode: string /* all|any|none */,
+                         field: string, field-label: string, op: string, op-label: string,
+                         value-kind: string /* text|number|date|bool|enum|tag|status|category|range|duration|list|days|none */,
+                         value-text: string,   // DISPLAY ONLY, formatted by Rust in the app's display locale (phase 4: English, `.` as the decimal mark); a theme never parses it or sends it back
+                         value-num: float,     // the single number, if any. List, range and age values are shown as text ("Wine, Linux",
+                                               // "5 to 20 hours", "365 days"); a value is edited only through Rules.edit-value (6.10)
+                         error: string,     // blocks Save
+                         missing: bool,     // field, tag, status or category no longer exists: greyed, does not block
+                         warning: string,   // wrong op or value shape for the type: the node never matches (5.6)
+                         hint: string }     // the D38 text on a `none` group and the "unknown values" hint
+
+export global Presets {                          // the Presets section of the filter panel only (D13)
+    in property <[Preset]> items;                // not tabs in phase 4 (quick presets are Later, 1.3)
+    in property <string> active-id;
+    in property <bool> dirty;                    // the current filter differs from the active preset
+    callback apply(string);  callback save-new();
+    callback save-as-playlist();                 // "Save as playlist" (spec 6.7, AP-9): Rust opens text-entry (owner create:playlist), then the rule editor with the current rule
+    callback overwrite(string);                  // A on the first row "Save changes to <preset>" while `dirty` (spec 6.7): one write, same id and name
+    callback rename(string); callback delete(string);   // delete: the app's confirmation window (D34, D67)
+}
+
+export global Manage {                           // one editor for tags, statuses, custom fields
+    in property <string> kind;                   // tags|statuses|fields (categories and playlists: collection menu, below)
+    in property <string> title;
+    in property <[ManagedItem]> items;
+    in property <int> selected: 0;
+    in property <bool> can-add;
+    in property <string> add-label;
+    callback add();  callback rename(string);  callback delete(string);   // delete: the app's confirmation window (D34, D67)
+    callback move(string, int);                  // statuses and custom fields (can-move)
+    callback set-flag(string, bool);             // the pointer's way to a row's own flag control; same write as managed.toggle-flag
+    callback edit(string);                       // A on a row: Rust opens that row's menu (kind "managed")
+    callback done();                             // a theme's own Done control; does what B does
+}
+
+export global Rules {                            // the rule editor (route "categories", params "rules:<id>")
+    in property <string> name;
+    in property <[RuleNode]> nodes;              // nodes[0] is always the root group (kind "group", depth 0, id "root")
+    in property <int> match-count: -1;           // -1 while computing (draw an em dash)
+    in property <string> sentence;               // "All of: Runner is Wine or Linux; ..."
+    in property <[Choice]> fields;               // Choice.detail = namespace, for grouping
+    in property <string> sort;                   // current sort key ("" = playlist default)
+    in property <[Choice]> sorts;                // sortable fields (the editor lists all; Library.sorts lists only those with a known value, v2-3)
+    in property <int> limit;                     // 0 = no limit
+    in property <bool> dirty;  in property <bool> can-save;  in property <string> error;
+    // Arguments: <parent> = group node id ("" = the root group); <node> = RuleNode.id.
+    callback add-rule(string /* parent */);
+    callback add-group(string /* parent */, string /* mode: all|any|none */);
+    callback remove(string /* node */);
+    callback pick-field(string /* node */);      // opens the field Picker for that leaf (owner "rules-field")
+    callback pick-op(string /* node */);         // owner "rules-op"
+    callback edit-value(string /* node */);      // owner "rules-value": picker, text-entry or number, by value-kind
+    callback set-mode(string /* node */, string /* all|any|none */);
+    callback edit-sort();   // A on the Sort row: Rust opens a Picker (owner "rules-sort") over `sorts`
+    callback edit-limit();  // A on the Limit row: Rust opens the TextEntry (layout "number", owner "rules-limit", 0 to 5000)
+    callback set-name();  callback save();  callback cancel();
+    // The pickers field -> operator -> value are ONE edit: nothing is applied until the last accept, and B in
+    // any of the three closes the whole chain and leaves the node as it was (6.10, D58).
+}
+
+// Library
+in property <string> empty-reason;               // ""|none|no-games|filtered-out|empty-category|no-hidden|playlist-empty|offline
+in property <string> empty-action;               // action id offered in the empty state; the `empty` zone's A runs it with Actions.invoke(id, ""); `library.clear-filters` when filtered-out
+in property <string> empty-note;                 // a second line under the empty-state text ("N Steam games have no playtime yet."); '' = none
+in property <string> selected-section;           // the id of the section that holds the selected game; '' when group-by is none (Rust sets it, 6.8)
+// view-kind: all | favourites | recent | hidden | category | playlist; view-id = the collection id for the last two.
+callback select-in(string /* section id */, string /* game key */);   // grouped views: the same key can be in several sections
+callback select-tab-id(string /* Collection.id of the tab */);        // themes use this one; select-tab(int) stays for 1.1 (D58)
+// Library.tabs and Nav.roots are two separate lists with separate callbacks (select-tab-id / Nav.go). A look
+// decides which one LB/RB drive (7.4). Rust clears a filter applied from a preset when the route leaves the
+// library family (library, collection, hidden, search, game, details, properties, and categories with params rules:*).
+// Group modes: the groupable registry fields with at least one known value (v2-3); number, duration and rating fields are "ranges" (Choice.detail = "ranges", 5.7).
+callback toggle-group(string /* section id: collapse or expand */);
+// toggle-facet(string, string) of 1.1 is kept for 1.1 themes: off or include only (spec 7.1); new themes call cycle-facet.
+callback cycle-facet(string, string);  callback set-facet-mode(string, string);   // set-facet-mode(field, "any"|"all")
+callback search-facet(string);  callback clear-facet(string);
+// ONE PATH PER OPERATION. A collection's rename and delete go through the collection menu:
+// Actions.invoke-on("collection.rename" | "collection.delete", "collection", <collection id>) (signature: action, target kind, target id). The 1.1 callbacks
+// Library.rename-collection(string id), delete-collection(string id) and move-collection are KEPT, but two
+// BEHAVIOUR CHANGES (deliberate exception to p3 5.7, 7.1): rename-collection carries only the id (it never could
+// carry a name), so Rust opens the text-entry layer for "collection.rename"; delete-collection no longer
+// deletes by itself: it opens the app's confirmation window (drawn by the app, so it works for a 1.1 theme too, D67). In phase 3 both had no handler and did nothing; in 1.2 they work for the first time.
+// A new theme should not use them. Manage is not used for
+// categories or playlists. There is no Library.set-pinned.
+// Library.groups: when group-by != "none", Section.games is authoritative; Library.games is then the
+// de-duplicated union of the sections' games in view order. A collapsed section keeps `count` and has
+// an empty `games`. Library.select-key(key) picks the FIRST occurrence; select-in picks a section.
+// Nav.remember / recall stay as in 1.1 (an int index, for lists with no sections). In a grouped view Rust remembers
+// (section id, key) from select-in and sets Library.selected-section; the theme restores focus from selected-section and
+// selected.game.key. Each section keeps one persistent model (spec 7.1). Section.start is NOT part of 1.2.
+
+// Actions
+in property <string> menu-state;                 // ""|"normal"|"running"|"hidden"  ('' = normal)
+// menu-target-kind (open): game | collection | section | none (1.1) and managed | rule-node | pair | preset | undo (1.2; `undo` = the menu of the `empty` zone: Undo rows only, newest first, at most three, spec 6.0 rule 5); every kind that can follow a delete ends with an `undo` row while one is pending.
+// The target is pinned when the menu opens (r10-AN-8). Action ids per kind, group "organize":
+//   game:       game.play game.stop game.favourite game.categories game.remove-from-category game.tags
+//               game.status game.hide game.unhide game.properties game.details undo
+//   collection: collection.rename collection.delete collection.edit-rules (playlists) collection.pin ("Show on tab strip")
+//   pair:       pair.override pair.disable pair.remove pair.edit-key   (target id = Pair.id; reached with Y on a pairs row)
+//   global:     library.clear-filters (run by the `empty` zone's A)
+//   none (no menu): collection.new, run as Actions.invoke-on("collection.new", "none", "category" | "playlist") (AP-9): Rust opens
+//               text-entry with owner create:category or create:playlist (new values of the open string TextEntry.owner)
+//   undo:       undo (Undo rows only, at most three; the `empty` zone's Menu while an undo is pending)
+// ActionItem.group gets the value `undo`: the Undo rows are the LAST rows of a menu, after a divider, newest first, at most three
+// (6.0 rule 5); a row's id is `undo:<token>`, and `undo` alone means the newest.
+//   managed:    managed.rename managed.delete managed.move-up managed.move-down
+//   rule-node:  rule.add-rule rule.add-group rule.set-mode rule.delete
+// TextEntry
+in property <[Choice]> suggestions;  in property <bool> multiline;  in property <string> hint;
+callback pick-suggestion(string /* Choice.id */);
+// Pad path (6.0): Up from the top key row enters zone osk-suggestions (A picks, B returns to the keys).
+// multiline: Return inserts a newline, Menu commits. Layout "date" keys: 0-9, "-", backspace, "Today".
+// Forms (index-free: a row's pairs are replaced in place by Rust, so a Pair has an id)
+callback add-pair(string /* row */);
+callback remove-pair(string /* row */, string /* pair id */);
+callback edit-pair(string /* row */, string /* pair id */, string /* "key"|"value" */);
+callback override-pair(string /* row */, string /* inherited pair id: copy it into this game's file */);
+callback disable-pair(string /* row */, string /* inherited pair id: write '' here to switch it off */);
+callback set-page-id(string /* Form.page-ids entry */);   // next to the 1.1 Forms.set-page(int), which maps through the latest pushed list
+// Lutris option type -> FormRow.kind (the helper returns the type; Rust maps it): label=info, string=text, command_line=text,
+//   bool=toggle, range=slider, choice=choice (picker above 8 choices, owner props-choice), choice_with_entry|choice_with_search=choice
+//   (+ an "Other..." row), file|directory=path, multiple_file=longtext, mapping=pairs, anything else=readonly (spec 7.1).
+// Edit callbacks per new FormRow.kind: rating -> Forms.step; date -> Forms.activate + TextEntry layout "date";
+// longtext -> Forms.activate + TextEntry.multiline; tags and status -> Forms.activate opens a Picker (owner
+// "form:organize:<row>", which returns the value to the form and writes nothing; spec 6.0, 7.1); pairs -> add-pair, edit-pair, remove-pair, override-pair, disable-pair.
+// Dialog: unchanged from 1.1. The confirmations that Rust owns (D34) are NOT a Dialog: they are drawn by the app (ConfirmScreen in
+// host.slint) and have no theme API (spec 4.4, D67). The theme-drawn Dialog still serves Stop, Exit, Power and "Keep this theme?".
+// Picker: for owner "add-to-category", done and cancel both just close (every A already wrote).
+// Choice.id = "new" is the "New category..." row. A list is rewritten by Rust after every write, so themes call
+// the id versions; the int versions stay for 1.1 themes (D58):
+callback pick-id(string /* Choice.id */);
+callback toggle-id(string /* Choice.id */);
+// The three rules-* pickers are shown one after the other; B in any of them closes the whole chain (above).
+// Nav.zone (1.1, in-out) is the one channel for the focused zone: the theme WRITES it when its focus moves between zones and Rust
+// reads it (no callback). There is no Nav.report-zone (spec 7.1, D82).
+// Extensions (r13-XW-3, r21-HB-2): a durable banner for a host that is off or a state.db that was recovered.
+in property <string> host-state: "on";     // "on" | "off" | "recovered" | "read-only"; "" counts as "on"
+in property <string> host-note;            // one line: why, or where the recovered copy is; draw it as a banner when not empty
+// "No extensions are installed" may be shown only when host-state is "on".
+// Lco
+pure callback token-color(string) -> color;      // neutral colour for a token the theme did not map

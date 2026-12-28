@@ -1,0 +1,34 @@
+[package]
+name = "lco-rules"
+description = "The rule language of lutris-console (phase 4 spec section 5): the field registry, the validator, the compiler to fixed SQL templates with bound values, and the query connection with its temp tables. No UI code, no Slint."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+lco-base.workspace = true
+lco-state.workspace = true
+# functions: fold, lco_date_start, lco_date_end and the play masking; collation: LCO_NAT; hooks: the
+# progress handler of the 250 ms query budget (5.4)
+rusqlite = { workspace = true, features = ["functions", "collation", "hooks"] }
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# Local calendar days and their midnights from the system zone database (5.2 "Dates"): jiff reads
+# /usr/share/zoneinfo and TZ, handles daylight saving, and lets tests pick a zone without touching
+# the process environment. Unlicense OR MIT. Only the system database, no bundled copy.
+jiff = { version = "=0.2.18", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+# the seeded generator of rules_compile_params_only and the reference-model fixture (in the lock already)
+fastrand = "=2.5.0"
+
+# bench_rules_5000 (spec 5.9, 9, 10.6): its own main with the harness contract of tests/bench/bench.sh
+[[bench]]
+name = "bench_rules_5000"
+harness = false

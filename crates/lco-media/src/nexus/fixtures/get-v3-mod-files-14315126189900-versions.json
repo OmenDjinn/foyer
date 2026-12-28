@@ -1,0 +1,3 @@
+{"data":{"versions":[
+{"id":"14315126189901","file":{"id":"14315126189900","name":"CET Debug Symbols"},"position":"1","game_scoped_id":"192276","name":"CET-1.39.2-symbols.zip","version":"1.39.2","category":"optional","uploaded_at":"2026-12-17T01:51:00Z","manifest_url":"","is_primary":false,"supports_mod_managers":false,"security_scan_status":"cleared","size_in_bytes":12000000,"stats":{"downloads":3000,"unique_downloads":2500},"description":"For crash reports only."}
+]}}

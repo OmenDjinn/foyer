@@ -1,0 +1,86 @@
+// The very wide picture of the game in front, behind the horizon of the dashboard: the floor, the sign on it and its ripples lie over it. The app says
+// which one and when (Scenery.art); here it comes, goes, and turns into the next one.
+import { Motion, Scenery } from "@lco/api.slint";
+import { Ease, Timeline } from "@lco/motion.slint";
+import { Behind, Look, NxeLogoSpot, NxeLogoGeometry, Spot } from "look.slint";
+
+component LogoImage inherits Image {
+    in property <NxeLogoSpot> place;
+    property <Spot> spot: NxeLogoGeometry.spot(root.place, root.source.width, root.source.height);
+    x: root.spot.x - NxeLogoGeometry.edge * root.spot.scale;
+    y: root.spot.y - NxeLogoGeometry.edge * root.spot.scale;
+    width: root.source.width * NxeLogoGeometry.unit * root.spot.scale;
+    height: root.source.height * NxeLogoGeometry.unit * root.spot.scale;
+    image-fit: fill;
+}
+
+/// The game's logo on it. Where nobody chose another place, it stands at the bottom left on one line for every game: right of the names, above the row.
+/// The one that goes stays where it was.
+component Logo inherits Rectangle {
+    property <float> strength: !come.running ? root.goal : root.from + (root.goal - root.from) * Ease.smooth(come.t / come.length);
+    property <float> goal: 0;
+    property <float> from: 0;
+    property <bool> on: Scenery.has-logo;
+    changed on => { root.from = root.strength; root.goal = root.on ? 1 : 0; come.play(); }
+    init => { root.one = Scenery.logo; root.place-one = root.place; root.seen = Scenery.logo-revision; root.goal = root.on ? 1 : 0; }
+    come := Timeline { length: 317ms; scale: Motion.scale; }
+    property <image> one;
+    property <image> two;
+    property <NxeLogoSpot> place: Behind.editing ? Behind.edit : { pin: Scenery.logo-place.pin, x: Scenery.logo-place.x, y: Scenery.logo-place.y, ax: Scenery.logo-place.ax, ay: Scenery.logo-place.ay, size: Scenery.logo-place.size };
+    property <NxeLogoSpot> place-one;
+    property <NxeLogoSpot> place-two;
+    property <bool> second: false;
+    property <int> gen: Scenery.logo-revision;
+    property <int> seen;
+    changed gen => {
+        root.second = !root.second;
+        if (root.second) { root.two = Scenery.logo; root.place-two = root.place; } else { root.one = Scenery.logo; root.place-one = root.place; }
+        root.seen = Scenery.logo-revision;
+        if (root.strength > 0) { swap.play(); } else { swap.rewind(); }
+    }
+    // a place that comes with a new logo is not the old one's
+    changed place => { if (Scenery.logo-revision == root.seen) { if (root.second) { root.place-two = root.place; } else { root.place-one = root.place; } } }
+    swap := Timeline { length: 317ms; scale: Motion.scale; }
+    property <float> part: !swap.running ? 1 : Ease.smooth(swap.t / swap.length);
+    property <float> upper: root.second ? root.part : 1 - root.part;
+    visible: root.strength > 0;
+    // a logo has gaps: one goes while the other comes
+    if root.strength > 0 && root.upper < 1 : LogoImage { source: root.one; place: root.place-one; opacity: root.strength * (1 - root.upper); }
+    if root.strength > 0 && root.upper > 0 : LogoImage { source: root.two; place: root.place-two; opacity: root.strength * root.upper; }
+}
+
+export component Hero inherits Rectangle {
+    /// 0 to 1
+    out property <float> strength: !come.running ? root.goal : root.from + (root.goal - root.from) * Ease.smooth(come.t / come.length);
+    property <float> goal: 0;
+    property <float> from: 0;
+    property <bool> on: Scenery.has-art;
+    changed on => { root.from = root.strength; root.goal = root.on ? 1 : 0; come.play(); }
+    init => { root.one = Scenery.art; root.goal = root.on ? 1 : 0; }
+    come := Timeline { length: 317ms; scale: Motion.scale; }
+    // ---- two places: the next picture goes into the one behind, so each is handed to the graphics card once
+    property <image> one;
+    property <image> two;
+    property <bool> second: false;
+    property <int> gen: Scenery.art-revision;
+    changed gen => {
+        root.second = !root.second;
+        if (root.second) { root.two = Scenery.art; } else { root.one = Scenery.art; }
+        if (root.strength > 0) { swap.play(); } else { swap.rewind(); }
+    }
+    swap := Timeline { length: 317ms; scale: Motion.scale; }
+    property <float> part: !swap.running ? 1 : Ease.smooth(swap.t / swap.length);
+    property <float> upper: root.second ? root.part : 1 - root.part;
+    // as far down as the horizon's ends (419 of 720), and a little more
+    x: 0px; y: 0px; width: Look.w; height: 0.586 * Look.h;
+    clip: true;
+    visible: root.strength > 0;
+    opacity: root.strength;
+    if root.strength > 0 && root.upper < 1 : Image { width: 100%; height: 100%; image-fit: cover; source: root.one; }
+    if root.strength > 0 && root.upper > 0 : Image { width: 100%; height: 100%; image-fit: cover; source: root.two; opacity: root.upper; }
+    // the names at the left and the profile at the top right stay readable on any picture, and the light of the horizon stays
+    if root.strength > 0 : Rectangle { background: @linear-gradient(90deg, #000000a6 0%, #0000008c 14%, #00000052 30%, #00000000 52%); }
+    if root.strength > 0 : Rectangle { x: root.width / 2; width: root.width / 2; background: @linear-gradient(244deg, #00000099 0%, #00000059 22%, #00000000 46%); }
+    if root.strength > 0 : Rectangle { y: 0.78 * root.height; height: 0.22 * root.height; background: @linear-gradient(180deg, #dfe7ec00 0%, #dfe7ec2e 60%, #dfe7ec66 100%); }
+    if root.strength > 0 : Logo { }
+}

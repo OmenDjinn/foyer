@@ -1,0 +1,158 @@
+use super::*;
+use std::os::unix::fs::PermissionsExt;
+use std::sync::mpsc;
+use std::time::Duration;
+
+struct Dir(PathBuf);
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+fn dir(name: &str) -> Dir {
+    let d = std::env::temp_dir().join(format!("lco-choose-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).expect("a folder");
+    Dir(d)
+}
+fn game() -> Game {
+    Game {
+        id: 12,
+        slug: "hades".into(),
+        name: "Hades".into(),
+        service: "steam".into(),
+        appid: "1145360".into(),
+    }
+}
+fn start(d: &Path, text: &str) -> (Chooser, mpsc::Receiver<(u64, String)>) {
+    let path = d.join("program");
+    std::fs::write(&path, text).expect("a script");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+    let (tx, rx) = mpsc::channel();
+    let dirs = Dirs {
+        thumbs: d.join("small"),
+        heroes: d.join("heroes"),
+        logos: d.join("logos"),
+        originals: d.join("originals"),
+    };
+    let c = Chooser::new(dirs, Program { path, cache: None }, move |no, s| {
+        let t = match s {
+            Said::Small(id, p) => format!("small {id} {}x{}", p.width(), p.height()),
+            s => format!("{s:?}"),
+        };
+        let _ = tx.send((no, t));
+    });
+    (c, rx)
+}
+fn next(rx: &mpsc::Receiver<(u64, String)>) -> (u64, String) {
+    rx.recv_timeout(Duration::from_secs(20)).expect("an answer")
+}
+const LIST: Want = Want::List {
+    kind: "hero",
+    page: 0,
+};
+
+#[test]
+fn a_list_and_its_small_pictures() {
+    let d = dir("list");
+    image::RgbImage::from_pixel(64, 21, image::Rgb([200, 10, 20]))
+        .save(d.0.join("p.jpg"))
+        .expect("a picture");
+    let here = d.0.display();
+    let (c, rx) = start(
+        &d.0,
+        &format!(
+            r#"#!/bin/sh
+echo "$@" > {here}/args
+read line; echo "$line" > {here}/asked
+cp {here}/p.jpg {here}/small/hero-7.jpg
+echo '{{"n":1,"items":[{{"id":7,"by":"someone","style":"alternate","width":1920,"height":620}},{{"no":1}}],"now":7,"chosen":true,"more":true}}'
+echo '{{"n":1,"pic":7,"file":"{here}/small/hero-7.jpg"}}'
+echo '{{"n":1,"pic":8,"file":"{here}/p.jpg"}}'
+echo not json
+read line
+echo '{{"n":2,"error":"key"}}'
+read line
+"#
+        ),
+    );
+    assert_eq!(c.ask(&game(), &LIST), Some(1));
+    let (no, t) = next(&rx);
+    assert_eq!(no, 1);
+    assert!(t.contains("now: Some(7), chosen: true, more: true"), "{t}");
+    assert!(
+        t.contains(r#"by: "someone""#) && t.contains("width: 1920"),
+        "{t}"
+    );
+    assert_eq!(next(&rx), (1, "small 7 64x21".into()));
+    // a file that is not in the folder is not read: the next answer is the next wish's
+    assert_eq!(c.ask(&game(), &Want::Auto), Some(2));
+    assert_eq!(next(&rx), (2, "NoKey".into()));
+    let asked = std::fs::read_to_string(d.0.join("asked")).expect("asked");
+    let v: serde_json::Value = serde_json::from_str(&asked).expect("json");
+    let want = serde_json::json!({"n": 1, "do": "list", "kind": "hero", "page": 0, "game":
+        {"id": "12", "slug": "hades", "name": "Hades", "service": "steam", "appid": "1145360"}});
+    assert_eq!(v, want);
+    let args = std::fs::read_to_string(d.0.join("args")).expect("args");
+    assert!(args.starts_with("--kind choose --out "), "{args}");
+    assert!(args.contains("--width 2560 --heroes ") && args.contains("--logo-width 1280"));
+}
+#[test]
+fn a_change_is_told_and_goes_on_without_us() {
+    let d = dir("change");
+    let here = d.0.display();
+    let (c, rx) = start(
+        &d.0,
+        &format!(
+            r#"#!/bin/sh
+read line
+echo '{{"n":1,"done":true,"none":["logo"]}}'
+read line
+echo '{{"n":2,"error":"game"}}'
+read line
+cat > /dev/null
+sleep 0.3
+echo "$line" > {here}/made.part; mv {here}/made.part {here}/made
+"#
+        ),
+    );
+    let pick = Want::Use {
+        kind: "cover",
+        pick: 5,
+    };
+    c.ask(&game(), &pick);
+    assert_eq!(next(&rx), (1, r#"Done(["logo"])"#.into()));
+    c.ask(&game(), &Want::Auto);
+    assert_eq!(next(&rx), (2, "NoGame".into()));
+    c.ask(&game(), &Want::Reset(Some("cover")));
+    drop(c);
+    let until = std::time::Instant::now() + Duration::from_secs(20);
+    while !d.0.join("made").exists() && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let made = std::fs::read_to_string(d.0.join("made")).expect("it was made");
+    assert!(made.contains(r#""do":"reset""#) && made.contains(r#""kind":"cover""#));
+    // and nobody is told, who has left
+    assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+}
+#[test]
+fn one_that_ends_is_started_again() {
+    let d = dir("ends");
+    let (c, rx) = start(&d.0, "#!/bin/sh\nread line\n");
+    assert!(c.ask(&game(), &LIST).is_some());
+    assert!(next(&rx).1.contains("has ended"));
+    assert!(c.ask(&game(), &LIST).is_some());
+    assert!(next(&rx).1.contains("has ended"));
+}
+#[test]
+fn one_that_is_not_there() {
+    let d = dir("none");
+    let (c, _rx) = start(&d.0, "");
+    std::fs::remove_file(d.0.join("program")).expect("gone");
+    assert_eq!(c.ask(&game(), &LIST), None);
+}
+#[test]
+fn every_section_has_its_name() {
+    assert_eq!(label("logo"), "Icon");
+    assert_eq!(KINDS.map(|k| k.0), ["hero", "wide", "logo", "cover"]);
+}

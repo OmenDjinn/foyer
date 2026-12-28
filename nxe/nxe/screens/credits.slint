@@ -1,0 +1,22 @@
+// Part "pages": the pages that nothing leads to today (memo 1.2, 7.2 a: the app has no data for them) are a big panel with one sentence: NotePage.
+import { Lco } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { BigPanel } from "../components/big.slint";
+import { TextPage } from "../components/text.slint";
+import { Doors } from "../components/doors.slint";
+import { PageName } from "library.slint";
+
+export component NotePage inherits Page {
+    in property <string> title;
+    in property <string> text;
+    zone: "note";
+    own-search: true;
+    doors := Doors { leaving: root.leaving; fades: true; }
+    PageName { how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: root.title; }
+    BigPanel {
+        strength: doors.fade;
+        TextPage { text: root.text; }
+    }
+}
+
+export component Screen inherits NotePage { route: "credits"; title: Lco.tr("About this theme"); text: Lco.tr("Pictures, pictograms and sounds are our own. The typeface is Titillium Web (SIL Open Font License)."); }

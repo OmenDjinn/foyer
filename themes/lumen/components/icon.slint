@@ -1,0 +1,79 @@
+// Signs, and the pictures of the pad's buttons.
+import { Lco, Input } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+
+/// A sign by the name the app gives it (icons/<name>.svg), or by a name of ours.
+export component Icon inherits Image {
+    in property <string> name;
+    in property <float> size: 32;
+    in property <brush> ink: Look.ink;
+    width: root.size * Look.u;
+    height: root.size * Look.u;
+    source: root.name == "" ? Lco.icon("dots") : Lco.icon(root.name);
+    visible: root.name != "";
+    colorize: root.ink;
+    image-fit: contain;
+}
+
+/// A button of the pad: a light disc with its letter, a plate for the shoulders, a sign for the rest. `face` is the letter the app gives a
+/// prompt (Hint.face); without it the letter follows the pad. The look "universal" has four dots instead of a letter.
+export component PadKey inherits Rectangle {
+    in property <string> glyph;
+    in property <string> face;
+    in property <float> size: 28;
+    in property <color> plate: Look.ink;
+    in property <color> ink: Look.dark;
+    property <bool> letter: root.glyph == "a" || root.glyph == "b" || root.glyph == "x" || root.glyph == "y";
+    property <bool> nintendo: Input.pad-family == "nintendo";
+    property <bool> shapes: Input.pad-family == "playstation" || Input.pad-family == "playstation-swapped";
+    property <bool> swapped: Input.pad-family == "playstation-swapped";
+    property <bool> named: root.glyph.starts-with("key-");
+    property <bool> dots: root.letter && root.face == "" && Input.pad-family == "universal";
+    property <string> word: root.face != "" ? root.face
+        : root.shapes ? (root.glyph == (root.swapped ? "b" : "a") ? "\u{2715}" : root.glyph == (root.swapped ? "a" : "b") ? "\u{25cb}"
+            : root.glyph == (root.swapped ? "y" : "x") ? "\u{25a1}" : root.glyph == (root.swapped ? "x" : "y") ? "\u{25b3}" : root.plain)
+        : root.nintendo ? (root.glyph == "a" ? "B" : root.glyph == "b" ? "A" : root.glyph == "x" ? "Y" : root.glyph == "y" ? "X" : root.plain)
+        : root.plain;
+    // "nintendo" is a pad whose four letters are exchanged: its shoulders are called as before
+    property <string> plain: root.glyph == "lb" ? (root.shapes ? "L1" : "LB") : root.glyph == "rb" ? (root.shapes ? "R1" : "RB")
+        : root.glyph == "lt" ? (root.shapes ? "L2" : "LT") : root.glyph == "rt" ? (root.shapes ? "R2" : "RT")
+        : root.glyph == "lb+rb" ? (root.shapes ? "L1 R1" : "LB RB") : root.glyph == "lt+rt" ? (root.shapes ? "L2 R2" : "LT RT")
+        : root.glyph == "l3" ? (root.shapes ? "L3" : "LS") : root.glyph == "r3" ? (root.shapes ? "R3" : "RS")
+        : root.glyph.to-uppercase();
+    property <string> sign: root.glyph == "start" ? "options" : root.glyph == "select" ? "copy" : root.glyph == "guide" ? "home"
+        : root.glyph == "dpad" || root.glyph == "dpad-h" || root.glyph == "dpad-v" ? "dpad" : root.glyph == "stick" ? "stick-left" : "";
+    width: root.sign != "" || root.letter ? root.size * Look.u : Math.max(root.size * Look.u, text.preferred-width + 0.6 * root.size * Look.u);
+    height: root.size * Look.u;
+    border-radius: root.letter || root.sign != "" ? self.height / 2 : 0.28 * self.height;
+    background: root.plate;
+    text := T {
+        visible: root.sign == "" && !root.dots;
+        width: parent.width;
+        height: parent.height;
+        text: root.word;
+        color: root.ink;
+        bold: 700;
+        horizontal-alignment: center;
+        overflow: clip;
+        // a letter on its disc is a sign, not a word to read: it has no floor
+        font-size: (root.letter ? 0.68 : 0.6) * root.size * Look.u;
+    }
+    // the four buttons as they lie on the pad, the one that is meant filled
+    if root.dots : Rectangle {
+        for k[i] in ["y", "b", "a", "x"] : Rectangle {
+            property <bool> meant: k == root.glyph;
+            width: (self.meant ? 0.32 : 0.2) * root.size * Look.u; height: self.width; border-radius: self.width / 2;
+            x: parent.width / 2 + (i == 1 ? 0.25 : i == 3 ? -0.25 : 0) * root.size * Look.u - self.width / 2;
+            y: parent.height / 2 + (i == 0 ? -0.25 : i == 2 ? 0.25 : 0) * root.size * Look.u - self.height / 2;
+            background: self.meant ? root.ink : root.ink.with-alpha(0.36);
+        }
+    }
+    if root.sign != "" : Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: root.sign;
+        size: 0.66 * root.size;
+        ink: root.ink;
+    }
+}

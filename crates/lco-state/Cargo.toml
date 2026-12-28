@@ -1,0 +1,26 @@
+[package]
+name = "lco-state"
+description = "state.db for lutris-console: migrations, stable game identity, tags, statuses, overrides, custom fields, sessions, presets, playlists, extension state. No UI code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+lco-base.workspace = true
+# NFC of names (D19), the same normaliser lco-base's fold uses
+icu_normalizer.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# tests/home.rs reads a real-shaped pga.db with lco-core's Library (lco-core does not depend on
+# lco-state, so this adds no cycle; production code keeps depending on lco-base only, 12.1)
+lco-core.workspace = true
+tempfile.workspace = true

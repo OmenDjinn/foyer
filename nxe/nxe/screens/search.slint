@@ -1,0 +1,66 @@
+// Part "pages": search (memo 1.2): a light field as in the keyboard, the results as the rows of a list with the column of the chosen one.
+import { Search, Game, Nav, Lco, Library, Input } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { BigPanel } from "../components/big.slint";
+import { Bar } from "../components/bar.slint";
+import { RowList } from "../components/list.slint";
+import { PageHeader, TextDialog, TextBody } from "../components/text.slint";
+import { Doors } from "../components/doors.slint";
+import { PageName, GameFacts } from "library.slint";
+import { GameColumn } from "collection.slint";
+
+export component Screen inherits Page {
+    route: "search";
+    zone: root.on-field ? "field" : "results";
+    own-back: true;
+    own-shoulder: true;
+    own-search: root.on-field;
+    /// the field has the keys; without a result it always has
+    property <bool> up-there: false;
+    property <bool> on-field: root.up-there || Search.results.length == 0;
+    property <Game> now: Search.results[list.current];
+    property <string> query: Search.query;
+    changed query => { list.jump(0); root.take(); }
+    doors := Doors { leaving: root.leaving; fades: true; }
+    PageName { text: "Search"; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; }
+    BigPanel {
+        strength: doors.fade;
+        if root.on-field : Bar { x: 205.2 * Lco.px; y: 119.2 * Lco.px; width: 562.8 * Lco.px; height: 55 * Lco.px; strength: doors.bar; down: Input.down == "a"; }
+        Rectangle {
+            x: 210.2 * Lco.px; y: 124.2 * Lco.px; width: 552.8 * Lco.px; height: 45 * Lco.px; border-radius: 2 * Lco.px; background: #dad9e0;
+            Rectangle { x: 0px; y: 0px; width: 100%; height: 8 * Lco.px; background: @linear-gradient(180deg, #00000048, #00000000); }
+            TextDialog { x: 10 * Lco.px; baseline: 32.7 * Lco.px; text: Search.query == "" ? "Search" : Search.query; color: Search.query == "" ? #7d8288 : #17161b; width: Math.min(self.text-width, 530 * Lco.px); }
+            TouchArea { clicked => { root.up-there = true; root.act(); } }
+        }
+        list := RowList {
+            active: !root.on-field; two: true; count: Search.results.length;
+            row-of(i) => { let g = Search.results[i]; return { text: g.name, second: g.second-line, second-value: g.hours-text, picture: g.tile, has-picture: true }; }
+            bar-x: 210.2 * Lco.px; bar-w: 552.8 * Lco.px; first-y: 187 * Lco.px; ink-x: 304.2 * Lco.px; picture-x: 226 * Lco.px; fit: 5; cap: 16.6 * Lco.px; spacing: 0.032;
+            bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 742.4 * Lco.px; arrow-y: 569 * Lco.px; counter-right: 698.5 * Lco.px;
+            moved => { Lco.sound("list-click"); root.take(); }
+            chosen => { root.up-there = false; root.act(); }
+            options => { root.up-there = false; root.options(); }
+        }
+        if Search.results.length > 0 : GameColumn { game: root.now; }
+        if Search.results.length == 0 : TextBody { x: 217.3 * Lco.px; baseline: 214.5 * Lco.px; shadow: #00000059; width: 520 * Lco.px; text: Search.empty-text; }
+    }
+    PageHeader { opacity: doors.fade; text: Search.count-text; }
+    function take() { if (Search.results.length > 0) { Library.select-key(Search.results[list.current].key); } }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function act() {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (root.on-field) { Search.begin(""); } else { Nav.go("game", root.now.key); }
+    }
+    function to-field(on: bool) { if (root.up-there != on && Search.results.length > 0) { root.up-there = on; Lco.sound("list-click"); } }
+    focused => { root.take(); }
+    up => { root.wake(); if (root.on-field) { return; } if (list.current == 0) { if (!root.repeating) { root.to-field(true); } } else { list.step(-1, root.repeating); } }
+    down => { root.wake(); if (root.on-field) { root.to-field(false); } else { list.step(1, root.repeating); } }
+    wheel(d) => { root.wake(); if (!root.on-field) { list.step(d, true); } }
+    shoulder(d) => { root.wake(); if (!root.on-field) { list.page(d); } }
+    trigger(d) => { root.wake(); if (!root.on-field) { list.end(d > 0); } }
+    activate => { root.act(); }
+    options => { if (!root.on-field) { Nav.open-layer("context-menu", root.now.key); } }
+    back => { Search.cancel(); }
+}

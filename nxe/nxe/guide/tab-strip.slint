@@ -1,0 +1,123 @@
+// The web browser's tab strip (API 1.20, `Browser.strip`): a row of the browser's tabs at the top, over the page, drawn by the overlay
+// while it waits (no overlay up, `Browser.open` false). Y shows and hides it. LB and RB bring the tab before or after to the front, so
+// their discs stand at the ends; while Y is held (`Browser.strip-held`) they go back and forward instead, and a Back and a Forward sign
+// stand by them (the tabs dim). Nothing in it is pressed: the pointer goes through to the page.
+// The tabs look as on the bar (web-bar.slint): the tab in front lighter, with the green line under it.
+import { Lco, Browser, BrowserTab } from "@lco/api.slint";
+import { Icons } from "../components/icons.slint";
+import { TextKey } from "../components/text.slint";
+import { Disc } from "../components/prompts.slint";
+import { Calm } from "../components/calm.slint";
+
+/// A tab of the strip: a dark cap, its title, the sound sign when it plays.
+component StripTab inherits Rectangle {
+    in property <BrowserTab> tab;
+    border-radius: 4.4 * Lco.px;
+    background: root.tab.active ? #3d4859 : #2b2e39;
+    border-width: 1.3 * Lco.px;
+    border-color: root.tab.active ? #7c8a9c : #46515f;
+    accessible-role: AccessibleRole.tab;
+    accessible-label: root.tab.title;
+    TextKey {
+        x: 12 * Lco.px; baseline: 24 * Lco.px; cap: 14.5 * Lco.px; spacing: 0.02; text: root.tab.title;
+        color: root.tab.loading ? #aab3c0 : #e7ebf2; width: Math.min(self.text-width, parent.width - (root.tab.audible ? 42 : 22) * Lco.px);
+    }
+    if root.tab.audible : Image { x: parent.width - 28 * Lco.px; y: 9 * Lco.px; width: 17 * Lco.px; height: 17 * Lco.px; source: Icons.flat("sound"); colorize: #d6dae2; }
+    if root.tab.active : Rectangle { x: 10 * Lco.px; y: parent.height - 5 * Lco.px; width: parent.width - 20 * Lco.px; height: 2 * Lco.px; background: #8fd16a; }
+}
+
+/// A small chevron: more tabs that side, out of view.
+component More inherits Path {
+    in property <bool> right;
+    viewbox-width: 24; viewbox-height: 24;
+    stroke: #c9ced8; stroke-width: 2 * Lco.px; fill: transparent;
+    commands: root.right ? "M9 5 L16 12 L9 19" : "M15 5 L8 12 L15 19";
+}
+
+/// Back or Forward while Y is held: a chevron on a dark cap, as the bar's own buttons.
+component Step inherits Rectangle {
+    in property <bool> right;
+    in property <bool> works;
+    border-radius: 4.4 * Lco.px;
+    background: #2b2e39;
+    border-width: 1.3 * Lco.px;
+    border-color: #46515f;
+    accessible-role: text;
+    accessible-label: root.right ? Lco.tr("Forward") : Lco.tr("Back");
+    Path {
+        x: 4 * Lco.px; y: 4 * Lco.px; width: parent.width - 8 * Lco.px; height: parent.height - 8 * Lco.px;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: #e3e7ee; stroke-width: 2.4 * Lco.px; fill: transparent;
+        commands: root.right ? "M9 5 L16 12 L9 19" : "M15 5 L8 12 L15 19";
+        opacity: root.works ? 1 : 0.42;
+    }
+}
+
+export component TabStrip inherits Rectangle {
+    /// the strip stands (`Browser.strip` while the bar is closed)
+    in property <bool> shown;
+    /// Y is held: LB and RB go back and forward, not to the tab before or after
+    in property <bool> held;
+    property <[BrowserTab]> list: Browser.tabs;
+    property <int> n: root.list.length;
+    property <int> front: Browser.active-index;
+    property <int> in-view: 5;
+    /// the first tab in view: the tab in front in the middle where it can be
+    property <int> first: Math.max(0, Math.min(root.n - root.in-view, root.front - 2));
+    property <int> seen: Math.max(0, Math.min(root.in-view, root.n - root.first));
+    // the plate, as wide as the tabs in view (five: 980), in the middle, and the tabs on it
+    property <length> chip-step: 176 * Lco.px;
+    // each end: the disc (12 to 36), then the More chevron or, Y held, the Back or Forward sign (40 to 66)
+    property <length> edge: 74 * Lco.px;
+    property <length> plate-w: root.seen > 0 ? 2 * root.edge + root.seen * root.chip-step - 8 * Lco.px : 1020 * Lco.px;
+    animate plate-w { duration: 150ms * Calm.scale; easing: ease-in-out; }
+    property <length> plate-x: (root.width - root.plate-w) / 2;
+    property <length> plate-y: 16 * Lco.px;
+    property <length> plate-h: 52 * Lco.px;
+    property <length> chip-w: 168 * Lco.px;
+    property <length> chip-h: 34 * Lco.px;
+    // in and out with the motion setting
+    property <float> f: root.shown ? 1 : 0;
+    animate f { duration: (root.shown ? 160ms : 220ms) * Calm.scale; easing: root.shown ? ease-out : ease-in; }
+    property <float> h: root.shown && root.held ? 1 : 0;
+    animate h { duration: 120ms * Calm.scale; easing: ease-in-out; }
+    visible: root.f > 0;
+    Rectangle {
+        x: root.plate-x; y: root.plate-y - 10 * Lco.px * (1 - root.f); width: root.plate-w; height: root.plate-h;
+        opacity: root.f;
+        border-radius: 6 * Lco.px;
+        background: #161a21e8;
+        border-width: 1.3 * Lco.px;
+        border-color: #3a4350;
+        drop-shadow-blur: 14 * Lco.px; drop-shadow-color: #00000070; drop-shadow-offset-y: 3 * Lco.px;
+        accessible-role: tab-list;
+        accessible-label: Lco.tr("Tabs");
+        if root.n == 0 && Browser.note != "" : TextKey { x: root.edge; baseline: 32 * Lco.px; cap: 14.5 * Lco.px; color: #ffd6c8; text: Browser.note; width: Math.min(self.text-width, 860 * Lco.px); }
+        for t[i] in root.list : StripTab {
+            x: root.edge + (i - root.first) * root.chip-step; y: (root.plate-h - root.chip-h) / 2; width: root.chip-w; height: root.chip-h;
+            visible: i >= root.first && i < root.first + root.in-view;
+            opacity: 1 - 0.45 * root.h;
+            tab: t;
+        }
+        if root.first > 0 : More { x: 44 * Lco.px; y: (root.plate-h - self.height) / 2; width: 16 * Lco.px; height: 16 * Lco.px; opacity: 1 - root.h; }
+        if root.first + root.seen < root.n : More { x: root.plate-w - 60 * Lco.px; y: (root.plate-h - self.height) / 2; width: 16 * Lco.px; height: 16 * Lco.px; right: true; opacity: 1 - root.h; }
+        // Y held: Back and Forward by the discs, the one that cannot be done now faint
+        if root.h > 0 : Step {
+            x: 40 * Lco.px; y: (root.plate-h - self.height) / 2; width: 26 * Lco.px; height: 26 * Lco.px; works: Browser.can-back;
+            opacity: root.h;
+        }
+        if root.h > 0 : Step {
+            x: root.plate-w - 66 * Lco.px; y: (root.plate-h - self.height) / 2; width: 26 * Lco.px; height: 26 * Lco.px; works: Browser.can-forward; right: true;
+            opacity: root.h;
+        }
+        // LB and RB at the ends while there are tabs: the one that has no tab (or, Y held, no page) that side faint
+        if root.n > 0 : Disc {
+            x: 12 * Lco.px; y: (root.plate-h - self.height) / 2; r: 12 * Lco.px; glyph: "lb"; overlay: true;
+            opacity: (1 - root.h) * (root.front > 0 ? 1 : 0.38) + root.h * (Browser.can-back ? 1 : 0.38);
+        }
+        if root.n > 0 : Disc {
+            x: root.plate-w - 12 * Lco.px - self.width; y: (root.plate-h - self.height) / 2; r: 12 * Lco.px; glyph: "rb"; overlay: true;
+            opacity: (1 - root.h) * (root.front >= 0 && root.front < root.n - 1 ? 1 : 0.38) + root.h * (Browser.can-forward ? 1 : 0.38);
+        }
+    }
+}

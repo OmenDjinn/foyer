@@ -1,0 +1,1079 @@
+// The guide: a row of cards with what is going on now, and a bar of controls under it. One view for two hosts: the console wraps it in a page
+// (screens/main-menu.slint), the overlay process draws it over a running game and drives it through the public functions below.
+//
+// Three levels: the cards (0), the bar under them (1), and what stands over them (2): the panel of a control, or a card that was opened.
+// Up and down go from one to the other; B goes back one level, and from the first two it closes the guide.
+//
+// Everything on the bar is a row the host has: the player's rows (Home first), the two lists of games, Share while a game runs, the rows of the
+// system. The rows that end something stand together under the last control. So a row the host adds one day has its place here, too.
+// Two controls are the guide's own: Notifications, what came by itself (`Toasts.history`), and Music, while a player on this computer has a
+// song loaded (its card in `GuideMenu.cards`).
+//
+// What the overlay asks of a view (`GuideView` in docs/overlay-api.md): the properties and functions under "the contract". The host has the rows of
+// "Volume and brightness" and of "Save gameplay" (`GuideMenu.menu-id`), the captures (`Captures`), the browser's bar (`Browser`) and the pages
+// of the controllers (`page-items`); in every key function these are asked first.
+import { ActionItem, Actions, Browser, Captures, Game, GuideCard, GuideMenu, Input, Lco, Library, Motion, Nav, Params, Session, TextEntry, ToastItem, Toasts } from "@lco/api.slint";
+import { Look, Clock } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Line, RowList } from "../components/list.slint";
+import { DoorArt } from "../components/door-art.slint";
+import { Here } from "../components/state.slint";
+import { Hand, Keys, Signs } from "bits.slint";
+import { Board } from "board.slint";
+import { Deck, OpenCard } from "deck.slint";
+import { GuidePage, PageRow } from "pages.slint";
+import { Player, Song } from "player.slint";
+import { Acts, Grown, Shelf } from "shelf.slint";
+import { Spot, Strip } from "strip.slint";
+import { Tiles } from "switcher.slint";
+import { TabStrip, WebBar } from "web.slint";
+import { System } from "@lco/api.slint";
+
+export { PageRow }
+
+export component GuideView inherits Rectangle {
+    // ---- the contract
+    /// the guide has the keys (the console: its layer is in front; the overlay: it is open)
+    in property <bool> on-top: true;
+    /// the console: something else stands in front of the guide (a question, a game's menu): it is still drawn
+    in property <bool> held: false;
+    /// the console builds the view in the moment it opens: false until it has been drawn once, or it would be there without having come
+    in property <bool> built: true;
+    /// the key that came now is a repeat of the one held down
+    in property <bool> repeating: false;
+    /// a page of the host in place of the rest, "" = none
+    in property <string> sub: "";
+    in property <[PageRow]> page-items;
+    in property <int> page-current: 0;
+    in property <int> page-cell: 0;
+    in property <int> page-pressed: -1;
+    in property <string> page-heading;
+    in property <string> page-note;
+    in property <string> page-family: "xbox";
+    /// names of tabs, drawn and turned by the host: this guide has no such tabs, so it asks for none (`names`)
+    in property <[image]> word-images;
+    in property <[image]> side-words;
+    callback page-activate(int);
+    callback page-activate-cell(int, int);
+    callback page-pointed(int);
+    out property <[string]> names: [];
+    /// where the keys are, in the host's lists: the place in `GuideMenu.tab-kinds`, the row there, its id (a card's id, a game's key)
+    out property <int> tab: Math.max(0, root.tab-of(root.tab-kind));
+    out property <int> cur-row: root.level == 0 || root.panel == "card" || root.panel == "music" ? 0 : root.level == 1 ? root.spot-row(root.spot)
+        : root.panel == "power" ? root.n-system - root.n-power + list.current : root.panel == "levels" ? root.levels-at : root.panel == "volume" ? root.volume-at
+        : root.panel == "quick" ? root.find-player("quick") : list.current;
+    out property <string> cur-id: root.level == 0 ? root.card-id : root.level == 1 ? root.host-id(root.spot)
+        : root.panel == "card" ? (root.card-row < root.front-card.rows.length ? root.front-card.rows[root.card-row].id : root.card-id)
+        : root.panel == "music" ? (root.card-row < root.song.rows.length ? root.song.rows[root.card-row].id : "")
+        : root.on-shelf ? "" : root.row-id-in(root.panel, list.current);
+    /// what the prompts of the console go by
+    out property <string> zone-name: Browser.open ? web.zone : root.level == 0 ? "guide-card" : root.level == 1 ? "guide"
+        : root.panel == "card" ? (root.front-card.rows.length > 0 ? "guide-menu" : "guide-read") : root.panel == "quick" ? (root.quick-count(root.shelf-at) > 0 ? "quick" : "quick-none")
+        : root.panel == "levels" || root.panel == "volume" ? (root.hot-row.glyph != "a" ? "guide-menu-level" : root.hot-row.checked ? "guide-menu-unmute" : "guide-menu-switch")
+        : root.panel == "save" || root.panel == "power" || root.panel == "music" ? "guide-menu" : root.panel == "notices" ? (list.current < root.n-lead || root.told(list.current).action != "" ? "guide-list" : "guide-read") : root.on-now ? "guide-list-now" : "guide-list";
+    /// B belongs to the view now
+    out property <bool> own-back: root.level == 2 || Browser.open || root.grown || root.small-id != "";
+    out property <bool> there: root.part > 0;
+
+    /// the keys came here: the guide starts at its beginning when it was closed before
+    public function enter() { if (Lco.overlay || !root.known) { root.begin(); } root.known = true; }
+    /// begin on a tab and a row of the host's lists
+    public function open-on(t: int, r: int) {
+        let kind = t >= 0 && t < GuideMenu.tab-kinds.length ? GuideMenu.tab-kinds[t] : "";
+        // (the card of the captures, or a notice about one, was taken in the open guide: Share comes over it, and B leads back there)
+        if (kind == "share" && !root.still && root.panel != "share") { root.to-share(); root.go-row(r); return; }
+        root.begin();
+        if (kind == "games" || kind == "favourites") { root.to-spot(root.spot-of("#" + kind)); root.show(kind); root.go-row(root.place-of(kind, r)); }
+        else if (kind == "share") { root.to-spot(root.spot-of("#share")); root.show("share"); root.go-row(r); }
+        else if (kind == "system") {
+            // (the host asks for the first row when it means the rows that end something)
+            if (root.n-power > 0 && (r <= 0 || r >= root.n-system - root.n-power)) { root.to-spot(root.spot-of("#power")); root.show("power"); root.go-row(Math.max(0, r - root.n-system + root.n-power)); }
+            else { root.level = 1; root.to-spot(root.spot-of(GuideMenu.system[r].id)); }
+        }
+        else if (kind == "player" && r > 0) { root.level = 1; root.to-spot(root.spot-of(root.player-id(r))); }
+    }
+    /// the id of row `i` of a tab ("" without such a row)
+    public pure function id-at(t: int, i: int) -> string {
+        let kind = t >= 0 && t < GuideMenu.tab-kinds.length ? GuideMenu.tab-kinds[t] : "";
+        return i < 0 ? "" : kind == "favourites" ? (i < Library.favourites.length ? Library.favourites[i].key : "") : kind == "games" ? (i < Library.recent.length ? Library.recent[i].key : "")
+            : kind == "player" ? root.player-id(i) : kind == "share" ? (i < GuideMenu.share.length ? GuideMenu.share[i].id : "") : kind == "system" ? (i < root.n-system ? GuideMenu.system[i].id : "") : "";
+    }
+    public pure function row-id(t: int, i: int) -> string {
+        let kind = t >= 0 && t < GuideMenu.tab-kinds.length ? GuideMenu.tab-kinds[t] : "";
+        return kind == "favourites" || kind == "games" ? "" : root.id-at(t, i);
+    }
+
+    // ---- where the keys are
+    property <int> level: 0;
+    property <int> card: 0;
+    property <string> card-id;
+    property <int> card-row: 0;
+    property <int> spot: 0;
+    property <string> spot-id;
+    /// what stands over the bar: "" | "card" | "games" | "favourites" | "quick" | "share" | "save" | "levels" | "volume" | "power" | "notices" | "music"
+    property <string> panel: "";
+    property <bool> on-shelf: false;
+    /// no key came yet since the guide opened: what changes now is there at once, it does not move
+    property <bool> still: true;
+    property <bool> known: false;
+    property <string> top: Nav.layer;
+    changed top => { if (Nav.layer == "none") { root.known = false; } }
+
+    function begin() {
+        root.still = true;
+        root.panel = "";
+        root.on-shelf = false;
+        root.card = 0;
+        root.card-row = 0;
+        root.card-id = root.n-cards > 0 ? GuideMenu.cards[0].id : "";
+        root.level = root.n-cards > 0 ? 0 : 1;
+        // the bar begins on the game that runs, else on its first control
+        root.to-spot(Math.max(0, root.spot-of("nav.resume")));
+        // a notice is still on the screen: the guide opens with Notifications in front, one press from it
+        if (Toasts.items.length > 0 && root.n-told > 0 && Toasts.items[0].head == Toasts.history[0].head && Toasts.items[0].text == Toasts.history[0].text) {
+            root.level = 1;
+            root.to-spot(root.b-notices);
+        }
+        root.shelf-at = 2;
+        root.quick-places = [0, 0, 0];
+        // (it may have been closed while Share stood over something)
+        root.viewed = false;
+        root.again = -1;
+        opened.resume = 0px;
+        root.go-row(0);
+        Hand.forget();
+    }
+    /// a key came
+    function wake() { root.still = false; root.again = -1; }
+
+    // ---- the tabs of the host: what each is, never its number
+    pure function tab-of(kind: string) -> int {
+        let k = GuideMenu.tab-kinds;
+        return k.length > 0 && k[0] == kind ? 0 : k.length > 1 && k[1] == kind ? 1 : k.length > 2 && k[2] == kind ? 2 : k.length > 3 && k[3] == kind ? 3
+            : k.length > 4 && k[4] == kind ? 4 : k.length > 5 && k[5] == kind ? 5 : -1;
+    }
+    property <string> tab-kind: root.level == 0 || root.panel == "card" || root.panel == "quick" || root.panel == "volume" || root.panel == "music" ? "player"
+        : root.level == 1 ? (root.what(root.spot) == "power" ? "system" : root.what(root.spot)) : root.panel == "save" ? "share" : root.panel == "levels" || root.panel == "power" ? "system" : root.panel;
+
+    // ---- the cards
+    property <int> n-cards: GuideMenu.cards.length;
+    property <GuideCard> front-card: root.card < root.n-cards ? GuideMenu.cards[root.card] : { progress: -1 };
+    pure function is-card(i: int, id: string) -> bool { return i < GuideMenu.cards.length && GuideMenu.cards[i].id == id; }
+    pure function captures-at(id: string) -> int {
+        return root.is-card(0, id) ? 0 : root.is-card(1, id) ? 1 : root.is-card(2, id) ? 2 : root.is-card(3, id) ? 3 : root.is-card(4, id) ? 4 : root.is-card(5, id) ? 5
+            : root.is-card(6, id) ? 6 : root.is-card(7, id) ? 7 : root.is-card(8, id) ? 8 : root.is-card(9, id) ? 9 : root.is-card(10, id) ? 10 : root.is-card(11, id) ? 11
+            : root.is-card(12, id) ? 12 : root.is-card(13, id) ? 13 : root.is-card(14, id) ? 14 : root.is-card(15, id) ? 15 : -1;
+    }
+    // cards come and go while the guide is open: the cursor stays on its card
+    property <string> card-now: root.front-card.id;
+    changed card-now => { root.cards-again(); }
+    changed n-cards => { root.cards-again(); }
+    function cards-again() {
+        if (root.n-cards == 0) {
+            if (root.panel == "card") { root.panel = ""; root.level = 1; }
+            if (root.level == 0) { root.level = 1; }
+            root.card = 0;
+            root.card-id = "";
+            return;
+        }
+        // they came after the guide had opened, and nobody has touched it yet: it stands on the first
+        if (root.still && root.panel == "") {
+            root.card = 0;
+            root.card-id = GuideMenu.cards[0].id;
+            root.level = 0;
+            return;
+        }
+        let at = root.card-id == "" ? -1 : root.captures-at(root.card-id);
+        if (at >= 0) { root.card = at; return; }
+        if (root.panel == "card") { root.panel = ""; root.level = 0; }
+        root.card = Math.min(root.card, root.n-cards - 1);
+        root.card-id = GuideMenu.cards[root.card].id;
+    }
+    // ---- the song: its card in the row, and the same under its own control of the bar
+    property <int> song-at: root.captures-at("music");
+    property <GuideCard> song: root.song-at >= 0 ? GuideMenu.cards[root.song-at] : { progress: -1 };
+    /// the three buttons of the player have the keys: they stand side by side
+    property <bool> tuned: root.level == 2 && (root.panel == "music" || (root.panel == "card" && root.front-card.kind == "music"));
+    function song-step(d: int) {
+        let to = Song.beside(root.song, root.card-row, d);
+        if (to < 0) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        root.card-row = to;
+        Lco.sound("scroll");
+    }
+    function take-song(i: int) {
+        if (i < 0 || i >= root.song.rows.length) { return; }
+        if (Lco.overlay) { Lco.sound("accept-layer"); }
+        Actions.invoke(root.song.rows[i].id, "");
+    }
+
+    pure function opens(c: GuideCard) -> bool { return c.rows.length > 0 || c.text != ""; }
+    function take-card() {
+        if (root.card >= root.n-cards) { return; }
+        if (root.opens(root.front-card)) {
+            root.card-row = root.front-card.kind == "music" ? Math.max(0, Song.row(root.front-card, 1)) : 0;
+            root.panel = "card";
+            root.level = 2;
+            Lco.sound("page-in");
+        } else if (root.front-card.action != "") {
+            if (Lco.overlay) { Lco.sound("accept-layer"); }
+            Actions.invoke(root.front-card.action, root.front-card.key);
+        }
+    }
+    function take-card-row(i: int) {
+        if (i < 0 || i >= root.front-card.rows.length) { return; }
+        if (Lco.overlay) { Lco.sound("accept-layer"); }
+        Actions.invoke(root.front-card.rows[i].id, root.front-card.key);
+    }
+
+    // ---- the bar, in the order of such a console: Home, what runs (and its end), what was played, what came by itself, favourites, Share, the
+    // song, the sound, the controllers, the other rows of the system, the person, and one control for the rows that end something. (The
+    // game's own volume stands in the sound panel)
+    property <int> n-player: GuideMenu.player.length;
+    property <int> n-system: GuideMenu.system.length;
+    pure function player-id(i: int) -> string { return i >= 0 && i < GuideMenu.player.length ? GuideMenu.player[i].id : ""; }
+    pure function find-player(id: string) -> int {
+        return root.player-id(0) == id ? 0 : root.player-id(1) == id ? 1 : root.player-id(2) == id ? 2 : root.player-id(3) == id ? 3 : root.player-id(4) == id ? 4
+            : root.player-id(5) == id ? 5 : root.player-id(6) == id ? 6 : root.player-id(7) == id ? 7 : root.player-id(8) == id ? 8 : root.player-id(9) == id ? 9
+            : root.player-id(10) == id ? 10 : root.player-id(11) == id ? 11 : root.player-id(12) == id ? 12 : root.player-id(13) == id ? 13 : root.player-id(14) == id ? 14
+            : root.player-id(15) == id ? 15 : root.player-id(16) == id ? 16 : root.player-id(17) == id ? 17 : root.player-id(18) == id ? 18 : root.player-id(19) == id ? 19
+            : root.player-id(20) == id ? 20 : root.player-id(21) == id ? 21 : root.player-id(22) == id ? 22 : root.player-id(23) == id ? 23 : -1;
+    }
+    property <int> home-at: root.find-player("nav.home");
+    property <int> pads-at: root.find-player("nav.controllers");
+    property <int> person-at: root.find-player("nav.profile");
+    property <int> volume-at: root.find-player("hot.game-volume");
+    pure function system-id(i: int) -> string { return i >= 0 && i < GuideMenu.system.length ? GuideMenu.system[i].id : ""; }
+    property <int> levels-at: root.system-id(0) == "hot.levels" ? 0 : root.system-id(1) == "hot.levels" ? 1 : root.system-id(2) == "hot.levels" ? 2 : -1;
+    /// the row of the player's tab the bar leaves out
+    property <int> skip-at: root.levels-at >= 0 ? root.volume-at : -1;
+    // (the row that ends the console itself is flagged, its group is another)
+    pure function ends(i: int) -> bool { return i >= 0 && (GuideMenu.system[i].group == "power" || GuideMenu.system[i].quit); }
+    /// how many rows at the end of the system's end something
+    property <int> n-power: !root.ends(root.n-system - 1) ? 0 : !root.ends(root.n-system - 2) ? 1 : !root.ends(root.n-system - 3) ? 2 : !root.ends(root.n-system - 4) ? 3
+        : !root.ends(root.n-system - 5) ? 4 : !root.ends(root.n-system - 6) ? 5 : !root.ends(root.n-system - 7) ? 6 : 7;
+    // the four rows of the player's tab that have a place of their own, by where they stand there (999: there is no such row). The others
+    // keep the host's order and come right after Home
+    pure function one(at: int) -> int { return at >= 0 ? 1 : 0; }
+    pure function far(at: int) -> int { return at >= 0 ? at : 999; }
+    property <int> own-a: Math.min(root.far(root.home-at), root.far(root.skip-at));
+    property <int> own-b: Math.max(root.far(root.home-at), root.far(root.skip-at));
+    property <int> own-c: Math.min(root.far(root.pads-at), root.far(root.person-at));
+    property <int> own-d: Math.max(root.far(root.pads-at), root.far(root.person-at));
+    property <int> own-1: Math.min(root.own-a, root.own-c);
+    property <int> own-2: Math.min(Math.max(root.own-a, root.own-c), Math.min(root.own-b, root.own-d));
+    property <int> own-3: Math.max(Math.max(root.own-a, root.own-c), Math.min(root.own-b, root.own-d));
+    property <int> own-4: Math.max(root.own-b, root.own-d);
+    pure function other(i: int) -> int {
+        let a = i >= root.own-1 ? i + 1 : i;
+        let b = a >= root.own-2 ? a + 1 : a;
+        let c = b >= root.own-3 ? b + 1 : b;
+        return c >= root.own-4 ? c + 1 : c;
+    }
+    // where each begins
+    property <int> b-others: root.one(root.home-at);
+    property <int> b-games: root.b-others + root.n-player - root.one(root.home-at) - root.one(root.skip-at) - root.one(root.pads-at) - root.one(root.person-at);
+    property <int> b-notices: root.b-games + root.one(root.tab-of("games"));
+    property <int> b-favourites: root.b-notices + 1;
+    property <int> b-share: root.b-favourites + root.one(root.tab-of("favourites"));
+    property <int> b-music: root.b-share + root.one(root.tab-of("share"));
+    property <int> b-levels: root.b-music + root.one(root.song-at);
+    property <int> b-pads: root.b-levels + root.one(root.levels-at);
+    property <int> b-system: root.b-pads + root.one(root.pads-at);
+    property <int> b-person: root.b-system + root.n-system - root.n-power - root.one(root.levels-at);
+    property <int> b-power: root.b-person + root.one(root.person-at);
+    property <int> n-bar: root.b-power + (root.n-power > 0 ? 1 : 0);
+    pure function what(k: int) -> string {
+        return k < 0 || k >= root.n-bar ? "" : k < root.b-games ? "player" : k < root.b-notices ? "games" : k < root.b-favourites ? "notices" : k < root.b-share ? "favourites" : k < root.b-music ? "share"
+            : k < root.b-levels ? "music" : k < root.b-pads ? "system" : k < root.b-system ? "player" : k < root.b-person ? "system" : k < root.b-power ? "player" : "power";
+    }
+    /// the row of the player's tab on place `k`, and that of the system's
+    pure function player-at(k: int) -> int {
+        return k < root.b-others ? root.home-at : k < root.b-games ? root.other(k - root.b-others) : k < root.b-system ? root.pads-at : root.person-at;
+    }
+    pure function system-at(k: int) -> int {
+        let i = k - root.b-system;
+        return k < root.b-pads ? root.levels-at : root.levels-at >= 0 && i >= root.levels-at ? i + 1 : i;
+    }
+    /// the row of place `k` in its tab
+    pure function spot-row(k: int) -> int {
+        return root.what(k) == "player" ? root.player-at(k) : root.what(k) == "system" ? root.system-at(k) : root.what(k) == "power" ? root.n-system - root.n-power : 0;
+    }
+    pure function host-row(k: int) -> ActionItem { return root.what(k) == "player" ? GuideMenu.player[root.player-at(k)] : GuideMenu.system[root.system-at(k)]; }
+    pure function host-id(k: int) -> string { return root.what(k) == "player" ? root.player-id(root.player-at(k)) : root.what(k) == "system" ? root.system-id(root.system-at(k)) : ""; }
+    pure function id-of(k: int) -> string { return root.what(k) == "" ? "" : root.what(k) == "player" || root.what(k) == "system" ? root.host-id(k) : "#" + root.what(k); }
+    pure function spot-of(id: string) -> int {
+        return root.id-of(0) == id ? 0 : root.id-of(1) == id ? 1 : root.id-of(2) == id ? 2 : root.id-of(3) == id ? 3 : root.id-of(4) == id ? 4 : root.id-of(5) == id ? 5
+            : root.id-of(6) == id ? 6 : root.id-of(7) == id ? 7 : root.id-of(8) == id ? 8 : root.id-of(9) == id ? 9 : root.id-of(10) == id ? 10 : root.id-of(11) == id ? 11
+            : root.id-of(12) == id ? 12 : root.id-of(13) == id ? 13 : root.id-of(14) == id ? 14 : root.id-of(15) == id ? 15 : root.id-of(16) == id ? 16 : root.id-of(17) == id ? 17
+            : root.id-of(18) == id ? 18 : root.id-of(19) == id ? 19 : root.id-of(20) == id ? 20 : root.id-of(21) == id ? 21 : root.id-of(22) == id ? 22 : root.id-of(23) == id ? 23
+            : root.id-of(24) == id ? 24 : root.id-of(25) == id ? 25 : root.id-of(26) == id ? 26 : root.id-of(27) == id ? 27 : -1;
+    }
+    function to-spot(k: int) {
+        if (k < 0 || k >= root.n-bar) { return; }
+        root.spot = k;
+        root.spot-id = root.id-of(k);
+    }
+    // rows come and go while the guide is open: the cursor stays on its control
+    property <string> spot-now: root.id-of(root.spot);
+    changed spot-now => {
+        if (root.spot-now == root.spot-id) { return; }
+        let at = root.spot-id == "" ? -1 : root.spot-of(root.spot-id);
+        if (at >= 0) { root.spot = at; return; }
+        // the control has gone, and with it what stood over it
+        if (root.level == 2 && root.panel != "card") { root.panel = ""; root.level = 1; root.viewed = false; }
+        root.spot = Math.max(0, Math.min(root.spot, root.n-bar - 1));
+        root.spot-id = root.id-of(root.spot);
+    }
+    pure function name-of-tab(kind: string) -> string { return root.tab-of(kind) >= 0 && root.tab-of(kind) < GuideMenu.tab-list.length ? GuideMenu.tab-list[root.tab-of(kind)] : ""; }
+    pure function drawn(k: int) -> Spot {
+        let w = root.what(k);
+        return w == "games" ? { label: root.name-of-tab("games"), icon: "switcher" } : w == "favourites" ? { label: root.name-of-tab("favourites"), icon: "favourites" }
+            : w == "notices" ? { label: Lco.tr("Notifications"), icon: "bell", dot: Toasts.unseen > 0 }
+            : w == "music" ? { label: Lco.tr("Music"), icon: "music" }
+            : w == "share" ? { label: root.name-of-tab("share"), icon: "captures" } : w == "power" ? { label: Lco.tr("Power"), icon: "power" }
+            // (one that is off says why: "Controllers · IP is off")
+            : { label: root.host-row(k).label + (!root.host-row(k).enabled && root.host-row(k).hint != "" ? " \u{b7} " + root.host-row(k).hint : ""), icon: Signs.of(root.host-row(k).id, root.host-row(k).icon), off: !root.host-row(k).enabled, tile: root.host-row(k).id == "nav.resume" && Session.has-running,
+                letter: Signs.of(root.host-row(k).id, root.host-row(k).icon) == "more" ? Signs.letter(root.host-row(k).label) : "" };
+    }
+    function take-spot(k: int) {
+        let w = root.what(k);
+        if (w == "") { return; }
+        if (w != "player" && w != "system") { root.show(w); Lco.sound(w == "power" ? "open" : "page-in"); return; }
+        let r = root.host-row(k);
+        if (!r.enabled) { Lco.sound("bump"); return; }
+        if (r.group == "quick") { root.show("quick"); root.go-row(root.quick-places[root.shelf-at]); Lco.sound("page-in"); }
+        else if (r.group == "hot") { root.show("volume"); Lco.sound("page-in"); }
+        else {
+            // (the host sounds for a row of its own in the console; the panel of the volume comes like every other panel, the host is silent then)
+            if (r.id == "hot.levels") { Lco.sound("page-in"); } else if (Lco.overlay) { Lco.sound("accept-layer"); }
+            Actions.invoke(r.id, "");
+        }
+    }
+
+    // ---- the panel over a control
+    // Share was opened from another place of the guide (by Select, or by its card): when it closes again the cursor is back there, in the card
+    // or the panel that was open, too
+    property <bool> viewed: false;
+    property <int> view-level;
+    property <string> view-spot;
+    property <string> view-panel;
+    property <string> view-card;
+    /// the row, what it was, and the first row that was seen; in a card how far its words had been read
+    property <int> view-row;
+    property <string> view-id;
+    property <int> view-top;
+    property <length> view-read;
+    /// the rows of "Volume and brightness" were asked for again: the row to go to when they come, -1 = they were not
+    property <int> again: -1;
+    function to-share() {
+        let panel = root.level == 2 ? root.panel : "";
+        let level = root.level == 0 || root.panel == "card" ? 0 : 1;
+        let row = panel == "card" || panel == "music" ? root.card-row : list.current;
+        let spot = root.spot-id;
+        root.view-id = root.id-in(panel, list.current);
+        root.view-top = list.top;
+        root.view-read = opened.read-to;
+        root.to-spot(root.spot-of("#share"));
+        root.show("share");
+        root.viewed = true;
+        root.view-level = level;
+        root.view-spot = spot;
+        root.view-panel = panel;
+        root.view-card = root.card-id;
+        root.view-row = row;
+    }
+    function show(kind: string) {
+        if (kind != "save") { root.viewed = false; }
+        root.panel = kind;
+        root.level = 2;
+        root.on-shelf = false;
+        root.hold = false;
+        root.go-row(0);
+        if (kind == "music") { root.card-row = Math.max(0, Song.row(root.song, 1)); }
+        // it opens on the newest; the switch and "Clear" stand above
+        if (kind == "notices") { root.go-row(root.n-lead); Toasts.seen(); }
+    }
+    // ---- what came by itself, the newest first: "Do not disturb" and, with something to clear, "Clear" stand before it
+    property <int> n-told: Toasts.history.length;
+    property <int> n-lead: root.n-told > 0 ? 2 : 1;
+    pure function told(i: int) -> ToastItem { return Toasts.history[i - root.n-lead]; }
+    function take-told(i: int) {
+        if (i >= root.n-lead && root.told(i).action == "") { if (!root.repeating) { Lco.sound("bump"); } return; }
+        if (Lco.overlay) { Lco.sound("accept-layer"); }
+        if (i == 0) { Toasts.set-quiet(!Toasts.quiet); }
+        else if (i < root.n-lead) { Toasts.forget(); root.go-row(0); }
+        else { Actions.invoke(root.told(i).action, root.told(i).key); }
+    }
+    function shut() {
+        root.level = root.panel == "card" ? 0 : 1;
+        root.panel = "";
+        root.on-shelf = false;
+        if (!root.viewed) { return; }
+        root.viewed = false;
+        root.level = root.view-level;
+        let k = root.spot-of(root.view-spot);
+        root.to-spot(Math.max(0, k));
+        // the card, or the control, may have gone meanwhile
+        if (root.view-panel == "" || (root.view-panel == "card" ? root.card-id != root.view-card || !root.opens(root.front-card) : k < 0)) { return; }
+        // (the host has closed the rows of "Volume and brightness": it opens them again, see `small-id`)
+        if (root.view-panel == "levels") { root.again = root.view-row; Actions.invoke("hot.levels", ""); return; }
+        root.panel = root.view-panel;
+        root.level = 2;
+        if (root.panel == "card") { opened.resume = root.view-read; }
+        if (root.panel == "card" || root.panel == "music") { root.card-row = root.view-row; return; }
+        // (another notice may have come, a game may have ended)
+        let at = root.near(root.panel, root.view-id, root.view-row);
+        let row = at < 0 ? root.view-row : at;
+        list.back-to(row, root.view-top + row - root.view-row);
+        root.note-row();
+        if (root.panel == "notices") { Toasts.seen(); }
+    }
+    // what is drawn stays the same while the panel goes
+    property <string> kept;
+    changed panel => { if (root.panel != "" && root.panel != "card") { root.kept = root.panel; } }
+    property <string> seen: root.panel != "" && root.panel != "card" ? root.panel : root.kept;
+    pure function count-of(kind: string) -> int {
+        return kind == "games" ? Library.recent.length : kind == "favourites" ? Library.favourites.length : kind == "quick" ? root.quick-count(root.shelf-at)
+            : kind == "share" ? GuideMenu.share.length : kind == "save" ? GuideMenu.menu-items.length
+            : kind == "levels" ? GuideMenu.menu-items.length + (root.skip-at >= 0 ? 1 : 0) : kind == "volume" ? (root.volume-at >= 0 ? 1 : 0) : kind == "power" ? root.n-power : kind == "notices" ? root.n-lead + root.n-told : 0;
+    }
+    pure function row-in(kind: string, i: int) -> ActionItem {
+        return kind == "share" ? GuideMenu.share[i] : kind == "power" ? GuideMenu.system[root.n-system - root.n-power + i]
+            : kind == "volume" || (kind == "levels" && i >= GuideMenu.menu-items.length) ? GuideMenu.player[root.volume-at] : GuideMenu.menu-items[i];
+    }
+    pure function is-games(kind: string) -> bool { return kind == "games" || kind == "favourites" || kind == "quick"; }
+    pure function game-in(kind: string, i: int) -> Game {
+        return kind == "games" ? Library.recent[root.row-of(kind, i)] : kind == "favourites" ? Library.favourites[root.row-of(kind, i)] : root.quick-game(root.shelf-at, i);
+    }
+    // In the two lists the game that runs is shown first; the others keep the host's order.
+    property <string> running-key: Session.has-running && root.find-player("nav.resume") >= 0 ? Session.primary.key : "";
+    pure function game-key(kind: string, r: int) -> string {
+        return kind == "games" ? (r < Library.recent.length ? Library.recent[r].key : "") : r < Library.favourites.length ? Library.favourites[r].key : "";
+    }
+    pure function running-row(kind: string) -> int {
+        let k = root.running-key;
+        return k == "" ? -1 : root.game-key(kind, 0) == k ? 0 : root.game-key(kind, 1) == k ? 1 : root.game-key(kind, 2) == k ? 2 : root.game-key(kind, 3) == k ? 3
+            : root.game-key(kind, 4) == k ? 4 : root.game-key(kind, 5) == k ? 5 : root.game-key(kind, 6) == k ? 6 : root.game-key(kind, 7) == k ? 7
+            : root.game-key(kind, 8) == k ? 8 : root.game-key(kind, 9) == k ? 9 : root.game-key(kind, 10) == k ? 10 : root.game-key(kind, 11) == k ? 11 : -1;
+    }
+    property <int> running-recent: root.running-row("games");
+    property <int> running-favourite: root.running-row("favourites");
+    /// the host's row on place `i` of a list
+    pure function row-of(kind: string, i: int) -> int {
+        let r = kind == "games" ? root.running-recent : root.running-favourite;
+        return r < 0 || i > r ? i : i == 0 ? r : i - 1;
+    }
+    /// the place of the host's row `r`
+    pure function place-of(kind: string, r: int) -> int {
+        let n = kind == "games" ? root.running-recent : root.running-favourite;
+        return n < 0 || r > n ? r : r == n ? 0 : r + 1;
+    }
+    /// this game is the one that runs: A goes back to it, X asks whether it is to be closed
+    /// what runs is this app of the Media tab, not a game
+    property <string> app: Session.has-running && DoorArt.has(Session.primary.key) ? Session.primary.key : "";
+    pure function runs(kind: string, i: int) -> bool { return Session.has-running && root.find-player("nav.resume") >= 0 && root.game-in(kind, i).key == Session.primary.key; }
+    property <bool> on-now: root.level == 2 && !root.on-shelf && (root.panel == "games" || root.panel == "favourites") && list.current < root.count-of(root.panel) && root.runs(root.panel, list.current)
+        && root.find-player("nav.quit-game") >= 0;
+    pure function row-id-in(kind: string, i: int) -> string {
+        return i < 0 || i >= root.count-of(kind) || kind == "notices" ? "" : root.is-games(kind) ? root.game-in(kind, i).key : root.row-in(kind, i).id;
+    }
+    pure function line-of(kind: string, i: int) -> Line {
+        if (kind == "notices") {
+            if (i == 0) { return { text: Lco.tr("Do not disturb"), icon: "moon", kind: "switch", on: Toasts.quiet }; }
+            if (i < root.n-lead) { return { text: Lco.tr("Clear"), icon: "trash" }; }
+            let t = root.told(i);
+            return { text: t.head != "" ? t.head : t.text, under: t.head != "" ? t.text : "", value: t.when-text, picture: t.picture, has-picture: t.has-picture,
+                icon: Signs.told(t.kind) };
+        }
+        if (root.is-games(kind)) {
+            let g = root.game-in(kind, i);
+            return { text: g.name, value: root.runs(kind, i) ? Lco.tr("Playing now") : g.hours-text, picture: g.tile, has-picture: true };
+        }
+        let r = root.row-in(kind, i);
+        return { text: r.label, value: r.hint, icon: Signs.of(r.id, r.icon), kind: r.group == "hot" ? "bar" : "", level: r.level, off: !r.enabled, danger: r.danger };
+    }
+    property <string> panel-title: root.seen == "share" && Captures.count > 0 ? Lco.tr("Recently created") : root.seen == "quick" ? GuideMenu.quick-head : root.seen == "save" ? root.share-word("share.save") : root.seen == "levels" ? GuideMenu.system[root.levels-at].label
+        : root.seen == "music" ? Lco.tr("Music") : root.seen == "volume" ? GuideMenu.player[root.volume-at].label : root.seen == "power" ? Lco.tr("Power") : root.seen == "notices" ? Lco.tr("Notifications") : root.name-of-tab(root.seen);
+    pure function share-word(id: string) -> string {
+        return GuideMenu.share.length > 0 && GuideMenu.share[0].id == id ? GuideMenu.share[0].label : GuideMenu.share.length > 1 && GuideMenu.share[1].id == id ? GuideMenu.share[1].label
+            : GuideMenu.share.length > 2 && GuideMenu.share[2].id == id ? GuideMenu.share[2].label : root.name-of-tab("share");
+    }
+    property <string> nothing: root.seen == "quick" ? GuideMenu.shelf-empty[root.shelf-at] : root.is-games(root.seen) && root.tab-of(root.seen) >= 0 ? GuideMenu.tab-empty[root.tab-of(root.seen)] : "";
+    // a list can change under the cursor (another notice comes, a game starts or ends): it stays on its row
+    property <string> list-id;
+    property <string> list-now: root.level == 2 && !root.on-shelf ? root.id-in(root.panel, list.current) : "";
+    changed list-now => {
+        if (root.level != 2 || root.on-shelf || root.list-now == root.list-id) { return; }
+        let at = root.near(root.panel, root.list-id, list.current);
+        if (at >= 0) { list.jump(at); } else { root.note-row(); }
+    }
+    function note-row() { root.list-id = root.id-in(root.panel, list.current); }
+    /// the cursor goes to row `i` at once
+    function go-row(i: int) { list.jump(i); root.note-row(); }
+    /// what row `i` of a list is, the notices too
+    pure function id-in(kind: string, i: int) -> string {
+        return kind != "notices" ? root.row-id-in(kind, i) : i < 0 || i >= root.n-lead + root.n-told ? "" : i == 0 ? "#quiet" : i < root.n-lead ? "#clear" : root.told(i).id;
+    }
+    /// where the row stands now that stood on place `i`; -1: not near there, nor among the first 32 (that is every notice there can be)
+    pure function near(kind: string, id: string, i: int) -> int {
+        return id == "" ? -1 : Math.max(root.of-eight(kind, id, i - 3), root.of-eight(kind, id, 0), root.of-eight(kind, id, 8), root.of-eight(kind, id, 16), root.of-eight(kind, id, 24));
+    }
+    pure function of-eight(kind: string, id: string, i: int) -> int {
+        return root.id-in(kind, i) == id ? i : root.id-in(kind, i + 1) == id ? i + 1 : root.id-in(kind, i + 2) == id ? i + 2 : root.id-in(kind, i + 3) == id ? i + 3
+            : root.id-in(kind, i + 4) == id ? i + 4 : root.id-in(kind, i + 5) == id ? i + 5 : root.id-in(kind, i + 6) == id ? i + 6 : root.id-in(kind, i + 7) == id ? i + 7 : -1;
+    }
+
+    function take-row(i: int) {
+        if (i < 0 || i >= root.count-of(root.panel)) { return; }
+        if (root.panel == "notices") { root.take-told(i); return; }
+        if (root.is-games(root.panel)) {
+            let key = root.game-in(root.panel, i).key;
+            if (Lco.overlay) { Lco.sound("accept-layer"); }
+            if (root.runs(root.panel, i)) { Actions.invoke("nav.resume", ""); return; }
+            if (Lco.overlay) { Nav.close-layer(); }
+            // the shelf of all games starts one, the two lists open its page
+            if (root.panel == "quick") { Session.launch(key, ""); } else { Nav.go("game", key); }
+            // (the console closes the guide with either, and it is heard once; it is still there when nothing came of it)
+            if (!Lco.overlay && Nav.layer == "main-menu") { Nav.close-layer(); }
+            return;
+        }
+        let r = root.row-in(root.panel, i);
+        // a value is only switched, and only when its glyph says so
+        if (!r.enabled || (r.group == "hot" && r.glyph != "a")) { Lco.sound("bump"); return; }
+        if (Lco.overlay) { Lco.sound("accept-layer"); }
+        Actions.invoke(r.id, "");
+    }
+    // ---- a value that is changed where the row stands: the host has it and its steps
+    property <ActionItem> hot-row: root.level == 2 && (root.panel == "levels" || root.panel == "volume") ? root.row-in(root.panel, list.current) : { };
+    /// a held key steps a value only when the hold began on it
+    property <bool> hold: false;
+    function nudge(d: int) {
+        if (!root.hot-row.enabled || (root.repeating && !root.hold)) { return; }
+        root.hold = true;
+        GuideMenu.nudge(root.hot-row.id, d);
+        Lco.sound("row-step");
+    }
+
+    // ---- the rows the host opens under a row of its own: "Volume and brightness", the lengths of "Save gameplay"
+    property <string> small-id: GuideMenu.menu-id;
+    pure function can(i: int) -> bool { return i < GuideMenu.menu-items.length && GuideMenu.menu-items[i].enabled; }
+    pure function first-small() -> int { return root.can(0) ? 0 : root.can(1) ? 1 : root.can(2) ? 2 : root.can(3) ? 3 : root.can(4) ? 4 : root.can(5) ? 5 : root.can(6) ? 6 : 0; }
+    changed small-id => {
+        if (root.small-id == "") {
+            if (root.panel == "levels") { root.shut(); }
+            else if (root.panel == "save") { root.panel = "share"; root.go-row(root.save-at); }
+            return;
+        }
+        // under another layer it is not the guide's: "More options" of a game's menu
+        if (!root.on-top) { return; }
+        if (root.small-id == "hot.levels" && root.level == 1 && root.spot-id == "hot.levels") {
+            root.show("levels");
+            // (B, or Select once more, led back into them)
+            if (root.again >= 0) { root.go-row(root.again); root.again = -1; }
+        }
+        else if (root.small-id == "share.save" && root.panel == "share" && !root.on-shelf) {
+            root.save-at = list.current;
+            root.show("save");
+            root.go-row(root.first-small());
+            // (over a game the press on the row has sounded)
+            if (!Lco.overlay) { Lco.sound("page-in"); }
+        }
+        // the place was left before the rows came
+        else { GuideMenu.menu-close(); }
+    }
+    property <int> save-at;
+
+    // ---- all games, to start one (only in the console): the last played, the favourites, what the library shows
+    property <int> shelf-at: 2;
+    property <[int]> quick-places: [0, 0, 0];
+    pure function quick-count(s: int) -> int { return s == 0 ? Library.recent.length : s == 1 ? Library.favourites.length : Library.games.length; }
+    pure function quick-game(s: int, i: int) -> Game { return s == 0 ? Library.recent[i] : s == 1 ? Library.favourites[i] : Library.games[i]; }
+    function to-shelf(s: int) {
+        if (s < 0 || s > 2) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        root.quick-places[root.shelf-at] = list.current;
+        root.shelf-at = s;
+        root.go-row(root.quick-places[s]);
+        Lco.sound("tab");
+    }
+
+    // ---- the captures (over a game)
+    property <bool> shelf-ok: root.panel == "share" && Captures.count > 0;
+    property <int> n-captures: Captures.count;
+    changed n-captures => { if (root.n-captures == 0) { root.on-shelf = false; } }
+    property <bool> grown: Captures.preview-id != "";
+    // a grown one belongs to the Share panel: however that was left, it is told to close with all that is open in it
+    property <bool> grown-left: root.grown && root.panel != "share";
+    changed grown-left => { if (root.grown-left) { Captures.act("away"); } }
+    property <bool> cuts: root.grown && Captures.trim-state != "";
+    property <int> menu-at;
+    property <bool> menu-open: Captures.menu-open;
+    changed menu-open => { root.menu-at = 0; }
+    function menu-step(d: int) {
+        let to = root.menu-at + d;
+        if (to >= 0 && to < Captures.menu.length) { root.menu-at = to; Lco.sound("scroll"); } else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    // (for what is done with a capture the host is silent in the console, too: the sounds are said here, but for the question before it is
+    // deleted, which comes with one)
+    function menu-take(i: int) {
+        if (i < 0 || i >= Captures.menu.length || !Captures.menu[i].enabled) { root.no-use(); return; }
+        if (Lco.overlay || Captures.menu[i].id != "delete") { Lco.sound("accept-layer"); }
+        Captures.act("menu:" + Captures.menu[i].id);
+    }
+    function grow() { Lco.sound("accept-layer"); Captures.act("open"); }
+    pure function signed(key: string) -> bool { return Signs.tells(Captures.preview-hints, key); }
+    pure function last(d: int) -> bool { return Captures.cursor + d < 0 || Captures.cursor + d >= Captures.count; }
+    /// the clip goes no further that way. (The step is asked for all the same, it only does not sound like one.)
+    pure function no-further(d: int) -> bool { return d < 0 ? Captures.preview-at-start : Captures.preview-at-end; }
+    function to-capture(d: int) {
+        // while a clip is cut these are its pictures
+        if (root.cuts ? !root.signed("lb+rb") : root.last(d)) { root.no-use(); return; }
+        if (root.cuts && root.no-further(d)) { root.no-use(); } else { Lco.sound(root.cuts ? "row-step" : "move"); }
+        Captures.nudge(d);
+    }
+    // back and on in the clip; over a screenshot, where there is nothing to play, the capture before or after it (the host sees to that)
+    function skip(d: int) {
+        let still = !root.cuts && !root.signed("a");
+        if (!root.signed("dpad-h") || (still && root.last(d))) { root.no-use(); return; }
+        if (root.no-further(d)) { root.no-use(); } else { Lco.sound(still ? "move" : "row-step"); }
+        Captures.act(d < 0 ? "rewind" : "forward");
+    }
+    /// a press that has no use here says so, once
+    function no-use() { if (!root.repeating) { Lco.sound("bump"); } }
+
+    // ---- the keys
+    function to-card(i: int) {
+        if (i < 0 || i >= root.n-cards) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        root.card = i;
+        root.card-id = GuideMenu.cards[i].id;
+        Lco.sound("move");
+    }
+    function along(d: int) {
+        if (root.spot + d < 0 || root.spot + d >= root.n-bar) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        root.to-spot(root.spot + d);
+        Lco.sound("move");
+    }
+    function side(d: int) {
+        if (root.level == 0) { root.to-card(root.card + d); }
+        else if (root.level == 1) { root.along(d); }
+        else if (root.tuned) { root.song-step(d); }
+        else if (root.on-shelf) { root.to-capture(d); }
+        else if (root.panel == "levels" || root.panel == "volume") { root.nudge(d); }
+        else if (root.panel == "quick") { root.to-shelf(root.shelf-at + d); }
+        else if (root.tiled || root.panel == "share") { list.step(d, root.repeating); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    public function key-up() {
+        root.wake();
+        if (root.grown) { if (Captures.menu-open) { root.menu-step(-1); } else { root.no-use(); } return; }
+        if (Browser.open) { web.key-up(); return; }
+        root.hold = false;
+        if (root.tuned) { if (!root.repeating) { Lco.sound("bump"); } }
+        else if (root.level == 2) {
+            if (root.panel == "card") { root.card-step(-1); }
+            else if (root.panel == "share") {
+                // the pictures stand over the buttons
+                if (!root.on-shelf && root.shelf-ok) { root.on-shelf = true; Lco.sound("scroll"); } else if (!root.repeating) { Lco.sound("bump"); }
+            }
+            else if (root.tiled) { if (!root.repeating) { Lco.sound("bump"); } }
+            else { list.step(-1, root.repeating); }
+        } else if (root.level == 1 && root.n-cards > 0) { root.level = 0; Lco.sound("move"); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    public function key-down() {
+        root.wake();
+        if (root.grown) { if (Captures.menu-open) { root.menu-step(1); } else { root.no-use(); } return; }
+        if (Browser.open) { web.key-down(); return; }
+        root.hold = false;
+        if (root.tuned) { if (!root.repeating) { Lco.sound("bump"); } }
+        else if (root.level == 2) {
+            if (root.panel == "card") { root.card-step(1); }
+            else if (root.panel == "share") {
+                if (root.on-shelf) { root.on-shelf = false; Lco.sound("scroll"); } else if (!root.repeating) { Lco.sound("bump"); }
+            }
+            else if (root.tiled) { if (!root.repeating) { Lco.sound("bump"); } }
+            else { list.step(1, root.repeating); }
+        } else if (root.level == 0) { root.level = 1; Lco.sound("move"); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    function card-step(d: int) {
+        let n = root.front-card.rows.length;
+        if (n == 0) { if (opened.read(d)) { Lco.sound("scroll"); } else if (!root.repeating) { Lco.sound("bump"); } return; }
+        if (root.card-row + d < 0 || root.card-row + d >= n) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        root.card-row += d;
+        Lco.sound("scroll");
+    }
+    public function key-left() {
+        root.wake();
+        if (root.grown) { root.skip(-1); return; }
+        if (Browser.open) { web.key-left(); return; }
+        root.side(-1);
+    }
+    public function key-right() {
+        root.wake();
+        if (root.grown) { root.skip(1); return; }
+        if (Browser.open) { web.key-right(); return; }
+        root.side(1);
+    }
+    /// LB and RB: the control before or after, from its panel too; over a grown capture the one before or after it
+    public function key-shoulder(d: int) {
+        root.wake();
+        if (root.grown) { if (!Captures.menu-open) { root.to-capture(d); } else { root.no-use(); } return; }
+        if (Browser.open) { return; }
+        if (root.small-id != "") { root.no-use(); return; }
+        if (root.level == 0) { root.to-card(root.card + d); }
+        else if (root.panel == "quick") { root.to-shelf(root.shelf-at + d); }
+        else if (root.panel == "card") { if (opened.read(d * 4)) { Lco.sound("scroll"); } else if (!root.repeating) { Lco.sound("bump"); } }
+        else { root.viewed = false; if (root.level == 2) { root.shut(); } root.along(d); }
+    }
+    /// LT and RT: the first and the last card, and a screenful of a long list
+    public function key-trigger(d: int) {
+        root.wake();
+        if (Browser.open) { return; }
+        let end = d < 0 ? 0 : root.n-cards - 1;
+        if (!root.grown && root.level == 2 && root.panel != "card" && !root.on-shelf && !root.tuned) { list.page(d); }
+        else if (!root.grown && root.level == 0 && root.n-cards > 0 && root.card != end) { root.to-card(end); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    public function key-wheel(d: int) {
+        root.wake();
+        if (root.grown || Browser.open) { return; }
+        if (root.level == 2) { if (root.panel == "card") { opened.read(d); } else if (root.panel != "share" && !root.tuned) { list.step(d, true); } }
+        else if (root.level == 0) { if (root.card + d >= 0 && root.card + d < root.n-cards) { root.to-card(root.card + d); } }
+        else if (root.spot + d >= 0 && root.spot + d < root.n-bar) { root.along(d); }
+    }
+    public function key-activate() {
+        root.wake();
+        if (root.grown) {
+            if (Captures.menu-open) { root.menu-take(root.menu-at); }
+            else if (root.signed("a")) { Lco.sound("accept-layer"); Captures.act("toggle"); }
+            else { root.no-use(); }
+            return;
+        }
+        if (Browser.open) { web.key-activate(); return; }
+        if (root.level == 0) { root.take-card(); }
+        else if (root.level == 1) { root.take-spot(root.spot); }
+        else if (root.tuned) { root.take-song(root.card-row); }
+        else if (root.panel == "card") { root.take-card-row(root.card-row); }
+        else if (root.on-shelf) { root.grow(); }
+        else { root.take-row(list.current); }
+    }
+    /// X and Y do what a sign says they do, and nothing where none does: a stray press never takes the player out of the game. X: in the shelf
+    /// of all games the game's menu; on the game that runs, to close it
+    public function key-secondary() {
+        root.wake();
+        if (root.cuts) { if (root.signed("x")) { Lco.sound("row-step"); Captures.act("edge"); } else { root.no-use(); } return; }
+        if (Browser.open && !root.grown) { web.key-close-tab(); return; }
+        if (!root.grown && root.panel == "quick" && list.current < root.quick-count(root.shelf-at)) {
+            // (in the middle, with the game's name over it: the place a page has said before is not that of this one)
+            Here.asked();
+            Nav.open-layer("context-menu", root.quick-game(root.shelf-at, list.current).key);
+            return;
+        }
+        if (!root.grown && root.on-now) { if (Lco.overlay) { Lco.sound("accept-layer"); } Actions.invoke("nav.quit-game", ""); return; }
+        if (!root.repeating) { Lco.sound("bump"); }
+    }
+    /// Y plays the cut that is made of a clip
+    public function key-tertiary() {
+        root.wake();
+        if (root.cuts) { if (root.signed("y")) { Lco.sound("accept-layer"); Captures.act("play"); } else { root.no-use(); } return; }
+        if (!root.repeating) { Lco.sound("bump"); }
+    }
+    public function key-back() {
+        root.wake();
+        if (root.grown) { Lco.sound("back-layer"); Captures.act(Captures.menu-open ? "menu-close" : "close"); return; }
+        if (Browser.open) { Browser.close(); return; }
+        if (root.level != 2) { return; }
+        Lco.sound("back-layer");
+        if (root.small-id != "") { GuideMenu.menu-close(); } else { root.shut(); }
+    }
+    /// Select (View, Create, Share): the panel of Share from anywhere in the guide, and the same press closes it again
+    public function key-view() {
+        root.wake();
+        if (root.grown) { root.no-use(); return; }
+        if (Browser.open) { return; }
+        if (root.spot-of("#share") < 0) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        // (from the lengths of Save gameplay, too: only B goes back from there to Share)
+        if (root.panel == "share" || root.panel == "save") {
+            Lco.sound("back-layer");
+            // (first: shut() may ask for the rows of "Volume and brightness" again)
+            if (root.small-id != "") { GuideMenu.menu-close(); }
+            root.shut();
+            return;
+        }
+        if (root.small-id != "") { GuideMenu.menu-close(); }
+        root.to-share();
+        Lco.sound("page-in");
+    }
+    public function key-options() {
+        root.wake();
+        if (root.grown) {
+            if (Captures.menu-open) { Lco.sound("back-layer"); Captures.act("menu-close"); }
+            else if (root.signed("start")) { Lco.sound("accept-layer"); Captures.act("menu"); }
+            else { root.no-use(); }
+            return;
+        }
+        if (Browser.open) { Browser.close(); } else { Nav.close-layer(); }
+    }
+
+    // ---- what is drawn
+    property <length> u: Look.u;
+    // over a game nobody else turns the clock: the light round the card in front needs no more than this
+    Timer {
+        interval: 50ms;
+        running: Lco.overlay && root.up && !root.paged && !root.grown && !Motion.reduced && !Look.contrast && Params.flag("ring-light");
+        triggered => { Clock.t += 0.05; }
+    }
+    // (measured) it fades in and out where it stands and rises by a hand's breadth; only the card in front grows, and the shade takes its time
+    property <bool> up: root.built && (root.on-top || root.held) && !Browser.open;
+    property <float> part: root.up ? 1 : 0;
+    animate part { duration: Motion.dur(root.up ? 100 : 110); easing: root.up ? ease-out : linear; }
+    property <float> swell: root.up ? 1 : 0;
+    animate swell { duration: Motion.dur(250); easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    property <float> dim: root.up ? 1 : 0;
+    animate dim { duration: root.up ? Motion.dur(200) : 0ms; delay: root.up ? 0ms : Motion.dur(120); easing: ease-out; }
+    /// how far it still is under its place
+    property <length> under: 14 * root.u * (1 - root.part);
+    property <bool> paged: root.sub != "";
+    /// a panel stands over the bar
+    property <bool> panelled: root.paged || (root.level == 2 && root.panel != "card");
+    /// the panel is the row of large pictures (the two lists of games)
+    property <bool> tiled: root.panel == "games" || root.panel == "favourites";
+    property <bool> tiles-seen: root.seen == "games" || root.seen == "favourites";
+
+    all := Rectangle {
+        visible: root.part > 0;
+        opacity: root.part;
+        // (measured) a game stays as it is between two dark edges, a page of the console goes dark all over and its upper edge reaches further
+        // down. Whatever opens over the bar darkens nothing more
+        Rectangle {
+            property <length> below: Look.oy + 630 * root.u;
+            x: 0px; y: 0px; width: 100%; height: 100%;
+            opacity: root.dim;
+            if !Lco.overlay : Rectangle { background: #0000058c; }
+            if Look.oy > 0px : Rectangle { x: 0px; y: 0px; width: 100%; height: Look.oy; background: #000005ed; }
+            Rectangle {
+                x: 0px; y: Look.oy; width: 100%; height: (Lco.overlay ? 240 : 340) * root.u;
+                background: Lco.overlay ? @linear-gradient(180deg, #000005ed 0%, #000005de 8.3%, #000005c4 25%, #00000594 41.7%, #0000055d 58.3%, #0000052d 75%, #00000509 91.7%, #00000500 100%)
+                    : @linear-gradient(180deg, #000005ed 0%, #000005e3 29.4%, #000005c9 41.2%, #0000059c 52.9%, #0000056b 64.7%, #00000536 76.5%, #00000516 88.2%, #00000500 100%);
+            }
+            Rectangle {
+                x: 0px; y: parent.below; width: 100%; height: 290 * root.u;
+                background: @linear-gradient(180deg, #00000500 0%, #0000050f 10.3%, #0000052f 24.1%, #0000055c 37.9%, #00000590 51.7%, #000005c3 65.5%, #000005e8 79.3%, #000005fa 93.1%, #000005 100%);
+            }
+            Rectangle { x: 0px; y: parent.below + 289 * root.u; width: 100%; height: parent.height - self.y; background: #000005; }
+        }
+        // a press beside everything: back one level, else the guide closes
+        TouchArea { clicked => { if (!root.up || !root.on-top) { return; } if (root.level == 2) { root.key-back(); } else { Nav.close-layer(); } } }
+
+        T { x: Look.ox + 1531 * root.u; y: Look.oy + (63 - 30) * root.u; width: 300 * root.u; height: 60 * root.u; text: System.time-text; size: 36; horizontal-alignment: right; }
+
+        Rectangle {
+            y: root.under;
+            deck := Deck {
+                visible: self.opacity > 0;
+                opacity: root.panelled ? 0 : 1;
+                // (one after the other, as measured: the cards go, then the panel comes, and back the same way. The words of the two never lie on
+                // each other)
+                animate opacity { duration: root.still ? 0ms : Motion.dur(root.panelled ? 75 : 50); delay: root.still || root.panelled ? 0ms : Motion.dur(80); easing: linear; }
+                on: root.level == 0;
+                grow: root.swell;
+                covered: opened.part;
+                current: root.card;
+                open: root.panel == "card";
+                still: root.still;
+                // (it goes with the cards when the guide closes, and at once when something opens over it)
+                word: !root.with-keys && !(Nav.layer == "none" && Params.text("prompts") != "never") ? "" : root.opens(root.front-card) || root.front-card.action != "" ? Lco.tr("Open") : "";
+                pressed(i) => {
+                    root.wake();
+                    if (root.panelled) { return; }
+                    if (root.panel == "card") { root.shut(); return; }
+                    let was = root.level == 0 && root.card == i;
+                    root.level = 0;
+                    if (!was) { root.to-card(i); } else { root.take-card(); }
+                }
+                came(i) => { }
+            }
+            opened := OpenCard {
+                open: root.panel == "card" && !root.paged;
+                still: root.still;
+                c: root.front-card;
+                at: root.card-row;
+                came(i) => { if (root.card-row != i) { root.card-row = i; } }
+                chosen(i) => { root.card-row = i; root.take-card-row(i); }
+            }
+            strip := Strip {
+                count: root.n-bar;
+                spot(k) => { return root.drawn(k); }
+                current: root.spot;
+                on: root.level == 1 && !root.paged;
+                rest: root.panelled;
+                still: root.still;
+                tile: Session.primary.tile;
+                app: root.app;
+                bare: Session.primary.tile-generated;
+                // (the opened card reaches down to it, and the keyboard has its signs there)
+                property <bool> covered: (root.panel == "card" && !root.paged) || TextEntry.active;
+                visible: self.opacity > 0;
+                opacity: self.covered ? 0 : 1;
+                animate opacity { duration: root.still ? 0ms : Motion.dur(self.covered ? 100 : 50); delay: root.still || self.covered ? 0ms : Motion.dur(80); easing: linear; }
+                came(k) => { if (root.level == 1 && !root.paged && root.spot != k) { root.wake(); root.to-spot(k); } }
+                pressed(k) => {
+                    root.wake();
+                    // (only B leads out of a page of the host)
+                    if (root.paged) { Lco.sound("bump"); return; }
+                    root.viewed = false;
+                    if (root.level == 2) {
+                        // the control of the panel that is open closes it again
+                        let own = root.spot == k && root.panel != "card";
+                        if (root.small-id != "") { GuideMenu.menu-close(); }
+                        root.shut();
+                        if (own) { Lco.sound("back-layer"); return; }
+                    }
+                    root.level = 1;
+                    root.to-spot(k);
+                    root.take-spot(k);
+                }
+            }
+            board := Board {
+                open: root.level == 2 && root.panel != "card" && !root.paged;
+                still: root.still;
+                mid: strip.mid(root.spot);
+                title: root.panel-title;
+                line: root.seen == "quick" && GuideMenu.shelves.length > root.shelf-at ? GuideMenu.shelves[root.shelf-at].label : "";
+                turns: root.seen == "quick";
+                turn(d) => { root.wake(); root.to-shelf(root.shelf-at + d); }
+                wide: root.board-wide;
+                tall: root.seen == "music" ? player.tall : root.tiles-seen ? tiles.tall : root.seen == "share" ? 14 + shelf.tall + acts.tall : root.rows-tall + 10 + (root.seen == "notices" && root.n-told == 0 ? 98 : 0);
+                foot: root.with-keys;
+                tiles := Tiles {
+                    visible: root.tiles-seen;
+                    x: 0px;
+                    y: 98 * root.u;
+                    width: parent.width;
+                    height: self.tall * root.u;
+                    count: root.tiles-seen ? root.count-of(root.seen) : 0;
+                    game(i) => { return root.game-in(root.seen, i); }
+                    running(i) => { return root.runs(root.seen, i); }
+                    uptime: Session.has-running ? Session.primary.uptime-text : "";
+                    current: list.current;
+                    on: root.level == 2;
+                    still: root.still;
+                    came(i) => { if (root.tiled && list.current != i) { root.wake(); root.go-row(i); } }
+                    pressed(i) => { if (root.tiled) { root.wake(); root.go-row(i); root.take-row(i); } }
+                }
+                list := RowList {
+                    visible: !root.tiles-seen && root.seen != "share" && root.seen != "music";
+                    x: 8 * root.u;
+                    y: 98 * root.u;
+                    width: parent.width - 16 * root.u;
+                    height: root.rows-tall * root.u;
+                    inset: 26;
+                    count: root.count-of(root.seen);
+                    line(i) => { return root.line-of(root.seen, i); }
+                    on: root.level == 2 && !root.on-shelf;
+                    moved(i) => { root.wake(); root.on-shelf = false; root.note-row(); }
+                    chosen => { root.on-shelf = false; root.take-row(self.current); }
+                }
+                if root.seen == "notices" && root.n-told == 0 : T { x: 34 * root.u; y: 196 * root.u; width: parent.width - 68 * root.u; height: 98 * root.u; text: Lco.tr("Nothing new"); size: 28; color: Look.ink-2; horizontal-alignment: center; }
+                if root.nothing != "" && root.count-of(root.seen) == 0 : T { x: 34 * root.u; y: 98 * root.u; width: parent.width - 68 * root.u; height: (root.tiles-seen ? 140 : 98) * root.u; text: root.nothing; size: 28; color: Look.ink-2; }
+                player := Player {
+                    visible: root.seen == "music";
+                    x: 0px;
+                    y: 98 * root.u;
+                    beside: true;
+                    c: root.song;
+                    at: root.card-row;
+                    on: root.panel == "music" && root.level == 2;
+                    still: root.still;
+                    came(i) => { if (root.panel == "music") { root.wake(); root.card-row = i; } }
+                    chosen(i) => { if (root.panel == "music") { root.wake(); root.card-row = i; root.take-song(i); } }
+                }
+                shelf := Shelf {
+                    visible: root.seen == "share";
+                    x: 0px;
+                    y: 112 * root.u;
+                    width: parent.width;
+                    height: self.tall * root.u;
+                    lit: root.on-shelf && root.level == 2;
+                    card: root.capture-card;
+                    came(i) => { if (root.shelf-ok && i == Captures.cursor) { root.on-shelf = true; } }
+                    pressed(i) => {
+                        if (!root.shelf-ok) { return; }
+                        root.on-shelf = true;
+                        if (i == Captures.cursor) { root.grow(); } else { root.to-capture(i - Captures.cursor); }
+                    }
+                }
+                acts := Acts {
+                    visible: root.seen == "share";
+                    x: 0px;
+                    y: (112 + shelf.tall) * root.u;
+                    width: parent.width;
+                    height: self.tall * root.u;
+                    rows: GuideMenu.share;
+                    current: list.current;
+                    on: root.level == 2 && !root.on-shelf;
+                    came(i) => { if (root.panel == "share" && (root.on-shelf || list.current != i)) { root.wake(); root.on-shelf = false; root.go-row(i); } }
+                    pressed(i) => { if (root.panel == "share") { root.wake(); root.on-shelf = false; root.go-row(i); root.take-row(i); } }
+                }
+            }
+            sheet := Board {
+                open: root.paged;
+                still: false;
+                foot: root.with-keys;
+                mid: strip.mid(root.spot);
+                title: root.page-heading;
+                tall: page.tall;
+                page := GuidePage {
+                    x: 0px;
+                    y: 98 * root.u;
+                    width: parent.width;
+                    height: self.tall * root.u;
+                    items: root.page-items; current: root.page-current; cell: root.page-cell; pressed: root.page-pressed; note: root.page-note; keys: root.with-keys;
+                    activate(i) => { root.page-activate(i); }
+                    activate-cell(i, c) => { root.page-activate-cell(i, c); }
+                    pointed(i) => { root.page-pointed(i); }
+                }
+            }
+        }
+        // its own line of keys: beside the bar, the console's stands in the pages' place, across the last controls. A panel has them
+        // in its own foot, so that they cover no control
+        if root.with-keys && !root.grown : Keys {
+            // (those of an opened card reach over the last controls: they come once the bar has gone, and those of the bar with it)
+            opacity: root.footed ? (root.paged ? sheet.part : board.part) : root.level == 2 ? Math.clamp((opened.part - 0.85) / 0.13, 0, 1) : strip.opacity;
+            few: root.level != 2 && !root.paged; near: !root.paged && !(root.level == 2 && root.panel == "quick"); x-word: root.on-now ? GuideMenu.player[root.find-player("nav.quit-game")].label : ""; bare: (root.panel == "card" && !root.paged && root.front-card.rows.length == 0) || (root.level == 2 && root.panel == "notices" && root.zone-name == "guide-read") || (root.level == 2 && (root.panel == "games" || root.panel == "favourites") && root.count-of(root.panel) == 0);
+            // (a wireless pad in front has six keys)
+            slim: root.paged && Input.hints.length > 5;
+            right: root.footed ? root.foot-right : 1875;
+            mid: (root.footed ? 858 + board.rise * (1 - (root.paged ? sheet.part : board.part)) : 1010) + root.under / root.u;
+        }
+        Grown {
+            from-x: board.left + shelf.from-x;
+            from-y: board.top + 112 + shelf.from-y;
+            from-w: shelf.from-w;
+            from-h: shelf.from-h;
+            menu-at: root.menu-at;
+            pressed => {
+                if (Captures.menu-open) { Lco.sound("back-layer"); Captures.act("menu-close"); }
+                else if (root.signed(root.cuts ? "y" : "a")) { Lco.sound("accept-layer"); Captures.act(root.cuts ? "play" : "toggle"); }
+            }
+            closed => { Lco.sound("back-layer"); Captures.act("close"); }
+            menu-came(i) => { root.menu-at = i; }
+            menu-pressed(i) => { root.menu-take(i); }
+        }
+        if root.grown : Keys { hints: Captures.preview-hints; at-right: false; mid: 954; pairs: true; }
+    }
+    /// the rows of the panel: as many as leave it below y 81, where a card that stands open ends too; one line of words when there is nothing
+    property <float> rows-tall: 98 * Math.clamp(root.count-of(root.seen), 1, root.with-keys ? 6 : 7);
+    property <float> board-wide: root.tiles-seen ? tiles.wide : root.seen == "share" ? shelf.wide : root.seen == "music" ? player.wide : 782;
+    // the card of the newest capture has the large picture of it
+    pure function is-shot-card(i: int) -> bool { return i < GuideMenu.cards.length && GuideMenu.cards[i].kind == "captures"; }
+    property <int> capture-at: root.is-shot-card(0) ? 0 : root.is-shot-card(1) ? 1 : root.is-shot-card(2) ? 2 : root.is-shot-card(3) ? 3 : root.is-shot-card(4) ? 4 : root.is-shot-card(5) ? 5 : root.is-shot-card(6) ? 6 : root.is-shot-card(7) ? 7 : -1;
+    property <GuideCard> capture-card: GuideMenu.cards[root.capture-at];
+    /// the guide says its keys itself
+    property <bool> footed: root.paged || (root.level == 2 && root.panel != "card");
+    property <float> foot-right: (root.paged ? sheet.left + 782 : board.left + root.board-wide) - 28;
+    property <bool> with-keys: (Lco.overlay || root.on-top) && Params.text("prompts") != "never";
+
+    web := WebBar { x: 0px; y: 0px; width: parent.width; height: parent.height; open: root.on-top && Browser.open && !TextEntry.active; repeating: root.repeating; }
+    TabStrip { x: 0px; y: 0px; width: parent.width; height: parent.height; shown: Browser.strip && !Browser.open; held: Browser.strip-held; }
+}

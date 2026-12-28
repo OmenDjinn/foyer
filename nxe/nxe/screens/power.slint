@@ -1,0 +1,12 @@
+// The power menu: a message box with a question.
+import { Actions, Lco } from "@lco/api.slint";
+import { MenuLayer } from "../components/overlay.slint";
+
+export component Screen inherits MenuLayer {
+    layer: "power";
+    title: Lco.tr("Power");
+    body: Lco.tr("What would you like to do?");
+    question: true;
+    items: Actions.power;
+    invoked(id) => { Actions.invoke(id, ""); }
+}

@@ -1,0 +1,42 @@
+// The guide. A page of the console around the shared `GuideView` (guide/guide-view.slint), which holds its tabs, rows, bar and Quick launch:
+// the same view is drawn over a running game by the overlay process. Left and right change the tab, X opens Search, Y goes home;
+// B, Start and Guide close it. Quick launch is a tall page of all games, in the same layer: B goes back to the guide.
+// A page of the panel (Controller order, `GuidePages.sub` not "") takes the place of the rows: the host fills `GuidePages`, keeps its cursor and takes the keys
+// (`GuidePages.key`), the view's own key handlers know nothing of such a page. B closes the page and not the guide.
+import { GuidePages } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { GuideView } from "../guide/guide-view.slint";
+
+export component Screen inherits Page {
+    layer: "main-menu";
+    zone: gv.zone-name;
+    own-back: gv.own-back || GuidePages.sub != "";
+    own-shoulder: true;
+    out property <bool> there: gv.there;
+    property <bool> sub: GuidePages.sub != "";
+
+    gv := GuideView {
+        width: parent.width; height: parent.height;
+        on-top: root.on-top;
+        repeating: root.repeating;
+        sub: GuidePages.sub; page-items: GuidePages.items; page-current: GuidePages.current; page-cell: GuidePages.cell; page-pressed: GuidePages.pressed ? GuidePages.current : -1;
+        page-heading: GuidePages.heading; page-note: GuidePages.note; page-family: GuidePages.family;
+        page-activate(i) => { GuidePages.activate(i); }
+        page-activate-cell(i, c) => { GuidePages.activate-cell(i, c); }
+        // the view tells the row only; the column stays where the host has it
+        page-pointed(i) => { GuidePages.pointed(i, GuidePages.cell); }
+    }
+    focused => { gv.enter(); }
+    up => { if (root.sub) { GuidePages.key("up"); } else { gv.key-up(); } }
+    down => { if (root.sub) { GuidePages.key("down"); } else { gv.key-down(); } }
+    left => { if (root.sub) { GuidePages.key("left"); } else { gv.key-left(); } }
+    right => { if (root.sub) { GuidePages.key("right"); } else { gv.key-right(); } }
+    shoulder(d) => { if (root.sub) { GuidePages.key(d < 0 ? "lb" : "rb"); } else { gv.key-shoulder(d); } }
+    trigger(d) => { if (!root.sub) { gv.key-trigger(d); } }
+    wheel(d) => { if (!root.sub) { gv.key-wheel(d); } }
+    activate => { if (root.sub) { GuidePages.key("activate"); } else { gv.key-activate(); } }
+    tertiary => { if (root.sub) { GuidePages.key("tertiary"); } else { gv.key-tertiary(); } }
+    secondary => { if (root.sub) { GuidePages.key("secondary"); } else { gv.key-secondary(); } }
+    back => { if (root.sub) { GuidePages.key("back"); } else { gv.key-back(); } }
+    options => { if (root.sub) { GuidePages.key("start"); } else { gv.key-options(); } }
+}

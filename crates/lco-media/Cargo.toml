@@ -1,0 +1,24 @@
+[package]
+name = "lco-media"
+description = "Pictures, facts, news and trailers of the games, and what is made of them (decks, walls): shared by every theme's host."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+lco-base.workspace = true
+lco-core.workspace = true
+lco-ext.workspace = true
+slint.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml = "=0.9.34"
+toml.workspace = true
+image.workspace = true
+libc.workspace = true
+url.workspace = true
+tracing.workspace = true

@@ -1,0 +1,79 @@
+// Golden theme for the members theme API 1.10 added (what NXE kept private and the public file now has: the globals
+// Intro, Intros and Pads, Decks.find and revision, Params.options-of and preview, LogoPlaces.set-at with the anchor
+// of LogoPlace, the subject-* fields of DialogSpec, RunningInfo.tile-generated). Like _golden-api19 it is not a design:
+// the part below the marker is generated and reads every member added after 1.9, so a later 1.x edit that drops or
+// retypes one of them stops this theme from compiling.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Choice as T_Choice, DialogSpec as T_DialogSpec, RunningInfo as T_RunningInfo, LogoPlace as T_LogoPlace, IntroItem as T_IntroItem, PadItem as T_PadItem, Params as G_Params, LogoPlaces as G_LogoPlaces, Decks as G_Decks, Intro as G_Intro, Intros as G_Intros, Pads as G_Pads } from "@lco/api.slint";
+component GoldenMembers110 inherits Rectangle {
+    property <T_DialogSpec> s-DialogSpec;
+    property <string> f0: s-DialogSpec.subject-name;
+    property <image> f1: s-DialogSpec.subject-picture;
+    property <bool> f2: s-DialogSpec.subject-has-picture;
+    property <string> f3: s-DialogSpec.subject-initial;
+    property <T_RunningInfo> s-RunningInfo;
+    property <bool> f4: s-RunningInfo.tile-generated;
+    property <T_LogoPlace> s-LogoPlace;
+    property <int> f5: s-LogoPlace.pin;
+    property <float> f6: s-LogoPlace.ax;
+    property <float> f7: s-LogoPlace.ay;
+    property <T_IntroItem> s-IntroItem;
+    property <string> f8: s-IntroItem.title;
+    property <string> f9: s-IntroItem.by;
+    property <string> f10: s-IntroItem.detail;
+    property <image> f11: s-IntroItem.image;
+    property <bool> f12: s-IntroItem.has-image;
+    property <bool> f13: s-IntroItem.on;
+    property <bool> f14: s-IntroItem.have;
+    property <T_PadItem> s-PadItem;
+    property <string> f15: s-PadItem.id;
+    property <string> f16: s-PadItem.name;
+    property <string> f17: s-PadItem.kind;
+    property <bool> f18: s-PadItem.connected;
+    property <int> f19: s-PadItem.battery;
+    property <[T_Choice]> c20: G_Params.options-of("");
+    property <[T_Choice]> n21: G_Params.options("");
+    property <int> p24: G_Decks.revision;
+    property <int> c25: G_Decks.find("", 0);
+    property <bool> p26: G_Intro.active;
+    property <bool> p27: G_Intro.ready;
+    property <image> p28: G_Intro.frame;
+    property <float> p29: G_Intro.aspect;
+    property <bool> p30: G_Intros.available;
+    property <int> p31: G_Intros.section;
+    property <[T_IntroItem]> p32: G_Intros.items;
+    property <string> p33: G_Intros.note;
+    property <bool> p34: G_Intros.loading;
+    property <bool> p35: G_Intros.busy;
+    property <[T_PadItem]> p41: G_Pads.items;
+    property <bool> p42: G_Pads.managed;
+    property <bool> p43: G_Pads.busy;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Params.preview("", "");
+        G_LogoPlaces.set-at("", 0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        G_Intros.open-section(0);
+        G_Intros.use(0);
+        G_Intros.remove(0);
+        G_Intros.watch(0);
+        G_Intros.seen(0);
+        G_Pads.identify("");
+        G_Pads.move("", 0);
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api110";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers110 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

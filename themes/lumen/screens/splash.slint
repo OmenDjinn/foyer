@@ -1,0 +1,242 @@
+// A game starts: everything of Home goes and the game's wide picture stays. The shade that made words on it readable lifts, from the left to
+// the right, while the picture comes a little nearer, fast at first and then ever slower. Only when the start takes its time does the game's
+// logo come, large and in the middle, with a line at the foot that says what goes on; the picture draws slowly nearer then. B calls it off.
+import { Library, Session, SplashInfo, Motion, Nav, Lco } from "@lco/api.slint";
+import { Page, Ambient } from "@lco/page.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon, PadKey } from "../components/icon.slint";
+import { Touch } from "../components/parts.slint";
+import { DoorArt } from "../components/door-art.slint";
+
+export component Screen inherits Page {
+    route: "splash";
+    zone: "page";
+    own-back: true;
+    own-search: true;
+    back => { Session.cancel-launch(); }
+    // nothing to move among: an edge on every side
+    function edge() { if (!root.repeating) { Lco.sound("bump"); } }
+    up => { root.edge(); }
+    down => { root.edge(); }
+    left => { root.edge(); }
+    right => { root.edge(); }
+
+    // a copy of our own: the host empties its own when the launch is called off, and this page is still going
+    property <SplashInfo> s;
+    property <string> heard: Session.splash.key + "|" + Session.splash.status + "|" + Session.splash.line + (Session.splash.failed ? "|failed" : "") + (Session.splash.active ? "|on" : "")
+        + (Session.splash.has-art ? "|art" : "") + (Session.splash.has-logo ? "|logo" : "");
+    function hear() { if (Session.splash.active || Session.splash.failed || Session.splash.name != "") { root.s = Session.splash; } }
+    changed heard => { root.hear(); }
+    // (read before the first tick: a value nobody has read yet does not travel, it is simply there)
+    property <float> first;
+    init => { root.hear(); root.first = root.near + root.slow + root.come + root.words + root.swept + root.full + root.faint; }
+
+    property <length> u: Look.u;
+    property <string> name: root.s.name != "" ? root.s.name : Library.selected.game.name;
+    // an app is no game of the library: it has the picture of its page in the Media tab
+    property <bool> app: DoorArt.has(root.s.key);
+    property <image> art: root.s.has-art ? root.s.art : root.app ? DoorArt.large(root.s.key) : Library.selected.media.hero;
+    property <bool> wide: root.s.has-art || root.app || Library.selected.media.has-hero;
+    property <bool> has-logo: root.s.has-logo || (!root.app && Library.selected.media.has-logo);
+    property <image> logo: root.s.has-logo ? root.s.logo : Library.selected.media.logo;
+
+    // the picture takes the window as Home fades. Behind Home lies the same one with the same shade: only what follows is seen
+    property <float> come: root.age > 0 && !root.leaving ? 1 : 0;
+    animate come { duration: Motion.dur(root.leaving ? 300 : 200); easing: ease-out; }
+    // the app may still unpack the picture when the page comes (another game stood in front): it fades in then. Only when there is none does the
+    // cover come, faint
+    property <float> full: root.wide ? 1 : 0;
+    animate full { duration: root.begun ? Motion.dur(350) : 0ms; easing: ease-in-out; }
+    property <float> faint: root.begun && !root.wide && Library.selected.media.has-cover ? 1 : 0;
+    animate faint { duration: Motion.dur(400); delay: root.wide ? 0ms : Motion.dur(500); easing: ease-in-out; }
+    // the logo and the line wait: a game that is quick shows neither. What went wrong is said at once (a target of its own, or the way there
+    // would not begin anew)
+    property <float> words: root.age <= 0 || root.leaving ? 0 : root.s.failed ? 0.999 : 1;
+    // (called off, they are gone before Home has its own logo: never two of them)
+    animate words { duration: Motion.dur(root.leaving ? 80 : root.s.failed ? 250 : 600); delay: Motion.dur(root.leaving || root.s.failed ? 0 : 1600); easing: ease-out; }
+    property <bool> begun: false;
+    Timer { interval: 30ms; running: !root.begun; triggered => { root.begun = true; } }
+    // started again while the one that was called off still goes: this very page begins anew
+    property <bool> asked-for: Nav.route == "splash";
+    changed asked-for => { if (root.asked-for) { root.begun = false; } }
+    // the shades (as strong as the stage draws them over a game's picture) go out to the right behind a soft edge, half as wide as the
+    // window: it is over the middle after 280 ms. `lit` is how far the picture is bright, in parts of the width
+    property <float> veil: Math.min(1, 0.75 + 0.5 * Look.veil);
+    property <float> swept: root.begun ? 1 : 0;
+    animate swept { duration: root.begun ? Motion.dur(560) : 0ms; delay: root.begun ? Motion.dur(120) : 0ms; easing: cubic-bezier(0.3, 0.8, 0.4, 0.6); }
+    property <float> lit: 1.5 * root.swept - 0.5;
+    // the shade at the left at `x` of its own width, which is `part` of the window's: as deep as the stage has it, and what the edge leaves
+    property <float> part: Math.min(root.width, Look.ox + 1100 * root.u) / root.width;
+    pure function soft(t: float) -> float { return t * t * (3 - 2 * t); }
+    pure function beside(x: float) -> color {
+        let deep = x < 0.34 ? 0.8 - 0.23 * x : x < 0.68 ? 0.722 - 1.062 * (x - 0.34) : 1.128 * (1 - x);
+        return #04060c.with-alpha(deep * root.soft(Math.clamp((x * root.part - root.lit) / 0.5, 0, 1)));
+    }
+    // nearer by 2.5 % within a second, most of it at once; and from then on slowly, for as long as anybody waits. Called off, the picture goes
+    // back to where Home has it while Home comes
+    property <bool> nears: root.begun && !root.leaving && !Motion.reduced;
+    property <float> near: root.nears ? 1 : 0;
+    animate near { duration: Motion.dur(root.leaving ? 220 : 1100); delay: root.leaving ? 0ms : Motion.dur(120); easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    property <float> slow: root.nears ? 1 : 0;
+    animate slow { duration: Motion.dur(root.leaving ? 220 : 14000); delay: root.leaving ? 0ms : Motion.dur(1300); easing: root.leaving ? cubic-bezier(0.16, 1, 0.3, 1) : ease-in-out-sine; }
+    property <float> zoom: 1 + 0.025 * root.near + 0.05 * root.slow;
+    spin := Ambient { on: !root.s.failed && !root.leaving; fps: 30; }
+
+    // (a picture that fills the window needs no dark under it: that would darken the way from one to the other. A game without one keeps what
+    // Home has behind it until its cover comes)
+    if root.faint > 0 && root.full < 1 : Rectangle { background: Look.night; opacity: root.come * root.faint; }
+    Rectangle {
+        opacity: root.come;
+        clip: true;
+        if root.faint > 0 && root.full < 1 : Image {
+            width: parent.width * root.zoom;
+            height: parent.height * root.zoom;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            source: Library.selected.media.cover;
+            image-fit: cover;
+            opacity: 0.35 * root.faint;
+        }
+        if root.wide : Image {
+            width: parent.width * root.zoom;
+            height: parent.height * root.zoom;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            source: root.art;
+            image-fit: cover;
+            opacity: root.full;
+        }
+        // the shades of the stage (components/stage.slint), as they are when Home goes: the one at the left, and those at the top and the foot
+        if root.swept < 1 : Rectangle {
+            x: 0px;
+            width: root.part * root.width;
+            opacity: root.veil * root.full;
+            background: @linear-gradient(90deg, root.beside(0) 0%, root.beside(0.08) 8%, root.beside(0.17) 17%, root.beside(0.25) 25%, root.beside(0.34) 34%,
+                root.beside(0.42) 42%, root.beside(0.51) 51%, root.beside(0.59) 59%, root.beside(0.68) 68%, root.beside(0.76) 76%, root.beside(0.84) 84%,
+                root.beside(0.92) 92%, root.beside(1) 100%);
+        }
+        if root.swept < 1 : Image {
+            x: root.lit * root.width;
+            y: 0px;
+            width: 1.5 * root.width;
+            height: root.height;
+            source: @image-url("../assets/art/lift.png");
+            image-fit: fill;
+            opacity: root.veil * root.full;
+        }
+    }
+
+    // ---- it takes a moment: the logo, or the name, large in the upper half; it comes nearer with the picture. What goes on stands at the foot
+    Rectangle {
+        opacity: root.words;
+        visible: self.opacity > 0;
+        // (a soft shade behind words, a hint of one behind a logo, and one along the foot: the picture may be light there)
+        Image {
+            x: (root.width - self.width) / 2;
+            y: Look.oy + (348 - 330) * root.u;
+            width: 1500 * root.u;
+            height: 660 * root.u;
+            source: @image-url("../assets/art/mote.png");
+            colorize: Look.night;
+            image-fit: fill;
+            opacity: root.has-logo ? 0.28 : 0.55;
+        }
+        Rectangle {
+            y: root.height - self.height;
+            height: root.height * 0.34;
+            background: @linear-gradient(0deg, #04060ce6 0%, #04060cb3 40%, #04060c00 100%);
+        }
+        // the host's logos carry 60 of empty room on each side
+        if root.has-logo : Image {
+            property <float> lw: Math.max(1, self.source.width - 120);
+            property <float> lh: Math.max(1, self.source.height - 120);
+            property <float> k: Math.min(790 / self.lw, 276 / self.lh) * (1 + 0.05 * root.slow);
+            width: (self.lw + 120) * self.k * root.u;
+            height: (self.lh + 120) * self.k * root.u;
+            x: (root.width - self.width) / 2;
+            y: Look.oy + 348 * root.u - self.height / 2;
+            source: root.logo;
+            image-fit: fill;
+        }
+        probe := Lines { visible: false; width: 100px; text: "x"; size: 72; }
+        if !root.has-logo : Lines {
+            x: (root.width - self.width) / 2;
+            y: Look.oy + 348 * root.u - self.height / 2;
+            width: 1300 * root.u;
+            height: Math.min(self.preferred-height, 3 * probe.preferred-height);
+            horizontal-alignment: center;
+            text: root.name;
+            size: 72;
+        }
+    }
+    Rectangle {
+        opacity: root.words;
+        visible: self.opacity > 0;
+        // one line on the height of the prompts, and above it what is told when it takes long
+        if !root.s.failed : Image {
+            x: Look.ox + 172 * root.u;
+            y: Look.oy + (1029 - 17) * root.u;
+            width: 34 * root.u;
+            height: self.width;
+            source: Lco.icon("busy");
+            colorize: Look.ink-2;
+            transform-origin: { x: self.width / 2, y: self.height / 2 };
+            transform-rotation: spin.t * 300deg;
+        }
+        if !root.s.failed : T {
+            x: Look.ox + 224 * root.u;
+            y: Look.oy + (1029 - 21) * root.u;
+            width: 1100 * root.u;
+            height: 42 * root.u;
+            text: root.s.message != "" ? root.s.message : root.app ? Lco.tr("Opening") : Lco.tr("Starting the game");
+            size: 28;
+            color: Look.ink-2;
+        }
+        // it takes long
+        if !root.s.failed && root.s.line != "" && root.s.line != root.s.message : T {
+            x: Look.ox + 224 * root.u;
+            y: Look.oy + (1029 - 64) * root.u;
+            width: 1100 * root.u;
+            height: 40 * root.u;
+            text: root.s.line;
+            size: 25;
+            color: Look.ink-3;
+        }
+        if root.s.failed : Icon {
+            x: Look.ox + 172 * root.u;
+            y: said.y + 2 * root.u;
+            name: "warning";
+            size: 38;
+            ink: Look.warn;
+        }
+        said := Lines {
+            visible: root.s.failed;
+            x: Look.ox + 228 * root.u;
+            y: Look.oy + 1050 * root.u - self.height;
+            width: 1100 * root.u;
+            height: self.preferred-height;
+            text: root.s.message != "" ? root.s.message : Lco.tr("The game could not be started.");
+            size: 28;
+        }
+    }
+
+    // the prompts of the page: the root draws none here
+    if root.s.can-cancel || root.s.failed || root.s.name == "" : Rectangle {
+        x: Look.ox + 1875 * root.u - self.width;
+        y: Look.oy + 1008 * root.u;
+        width: word.x + word.width;
+        height: 42 * root.u;
+        opacity: root.words;
+        PadKey { x: 0px; y: (parent.height - self.height) / 2; glyph: "b"; }
+        word := T {
+            x: 40 * root.u;
+            width: self.preferred-width;
+            height: parent.height;
+            text: root.s.failed ? Lco.tr("Back") : Lco.tr("Cancel");
+            size: 24;
+            color: Look.ink-2;
+        }
+        Touch { clicked => { Session.cancel-launch(); } }
+    }
+}

@@ -1,0 +1,250 @@
+// The web browser over a game: its bar (Back, Forward, Reload, Home, the address; under them the tabs) and the thin strip of tabs that stands
+// alone while the bar is closed. The browser's state comes from `Browser`; the bar keeps its own cursor and says where it is by `Nav.zone`.
+// The host has the shoulders, the triggers, Y and Start, and the keyboard.
+import { Browser, BrowserTab, Lco, Motion, Nav } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Icon, PadKey } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Keys, Press } from "bits.slint";
+
+component Knob inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> on;
+    in property <bool> works: true;
+    callback pressed();
+    width: 66 * Look.u;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: root.on ? Look.ink : Look.glass;
+    opacity: root.works || root.on ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.pressed(); }
+    Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.icon; size: 32; ink: root.on ? Look.dark : Look.ink; }
+    Ring { on: root.on; corner: 33; }
+    Press { clicked => { root.pressed(); } }
+}
+
+component Tab inherits Rectangle {
+    in property <BrowserTab> t;
+    in property <bool> on;
+    callback pressed();
+    border-radius: 8 * Look.u;
+    background: root.t.active ? #ffffff38 : #ffffff14;
+    accessible-role: tab;
+    accessible-label: root.t.title;
+    accessible-action-default => { root.pressed(); }
+    T { x: 18 * Look.u; width: parent.width - (root.t.audible ? 66 : 36) * Look.u; height: parent.height; text: root.t.title; size: 24; bold: root.t.active ? 500 : 300; color: root.t.loading ? Look.ink-3 : Look.ink; }
+    if root.t.audible : Icon { x: parent.width - 42 * Look.u; y: (parent.height - self.height) / 2; name: "sound"; size: 26; ink: Look.ink-2; }
+    if root.t.active : Rectangle { x: 14 * Look.u; y: parent.height - 5 * Look.u; width: parent.width - 28 * Look.u; height: 3 * Look.u; border-radius: self.height / 2; background: Look.ink; }
+    Ring { on: root.on; corner: 8; }
+    Press { clicked => { root.pressed(); } }
+}
+
+export component WebBar inherits Rectangle {
+    in property <bool> open;
+    in property <bool> still;
+    /// 0 = Back, Forward, Reload, Home, address (place 0 to 4); 1 = the tabs, then New tab (its place is the number of tabs)
+    out property <int> line: 0;
+    out property <int> place: 4;
+    /// the first tab in view (five are)
+    out property <int> first: 0;
+    out property <string> zone: root.line == 0 ? (root.place < 4 ? "browser-buttons" : "browser-address") : root.place < root.n ? "browser-tab" : "browser-new-tab";
+    property <[BrowserTab]> list: Browser.tabs;
+    property <int> n: root.list.length;
+    property <int> in-view: 5;
+    property <int> shown: Math.max(0, Math.min(root.in-view, root.n - root.first));
+    property <int> front: Browser.active-index;
+    // the tab that has the cursor ("" on the line above and on New tab): the cursor stays on it when the tabs change
+    property <string> on-id;
+
+    public function start() { root.line = 0; root.place = 4; root.first = 0; root.see(); root.went(false); }
+    // a press that does nothing is heard once; a held key says nothing at the end
+    in property <bool> repeating;
+    function miss() { if (!root.repeating) { Lco.sound("bump"); } }
+    public function key-up() { if (root.line == 1) { root.place = root.across(); root.line = 0; root.see(); root.went(true); } else { root.miss(); } }
+    public function key-down() { if (root.line == 0 && Browser.connected) { root.place = root.across(); root.line = 1; root.see(); root.went(true); } else { root.miss(); } }
+    public function key-left() { if (root.place > 0) { root.place -= 1; root.see(); root.went(true); } else { root.miss(); } }
+    public function key-right() { if ((root.line == 0 && root.place < 4) || (root.line == 1 && root.place < root.n)) { root.place += 1; root.see(); root.went(true); } else { root.miss(); } }
+    public function key-activate() {
+        if (root.line == 0) {
+            if (root.place == 0) { Browser.back(); }
+            else if (root.place == 1) { Browser.forward(); }
+            else if (root.place == 2) { if (Browser.loading) { Browser.stop(); } else { Browser.reload(); } }
+            else if (root.place == 3) { Browser.home(); }
+            else { Browser.edit-url(); }
+        } else if (root.place < root.n) { Browser.tab-select(root.list[root.place].id); }
+        else { Browser.tab-new(); }
+    }
+    public function key-close-tab() { if (root.line == 1 && root.place < root.n) { Browser.tab-close(root.list[root.place].id); } else { root.miss(); } }
+    function pick(l: int, p: int) { root.line = l; root.place = p; root.went(false); root.key-activate(); }
+    function went(sound: bool) {
+        root.on-id = root.line == 1 && root.place < root.n ? root.list[root.place].id : "";
+        if (Browser.open) { Nav.zone = root.zone; }
+        if (sound) { Lco.sound("move"); }
+    }
+    // the tab with the cursor, or (on the line above) the tab in front, in view
+    function see() {
+        let at = root.line == 1 ? Math.min(root.place, root.n) : Math.max(0, root.front);
+        if (at < root.first) { root.first = at; }
+        else if (at >= root.first + root.in-view) { root.first = at + 1 - root.in-view; }
+        root.first = Math.max(0, Math.min(root.first, root.n - root.in-view));
+    }
+    // the nearest thing on the other line, by the middle of both
+    pure function button-mid(p: int) -> float { return p < 4 ? 67 + 82 * p : 896; }
+    pure function tab-mid(i: int) -> float { return 34 + 252 * i + 121; }
+    function across() -> int {
+        if (root.line == 0) { return root.first + Math.clamp(Math.round((root.button-mid(root.place) - 155) / 252), 0, root.shown); }
+        let at = root.tab-mid(root.place - root.first);
+        return at >= 400 ? 4 : Math.clamp(Math.round((at - 67) / 82), 0, 3);
+    }
+    changed open => { if (root.open && root.on-id == "" && root.line == 0) { root.went(false); } }
+    property <bool> up: Browser.open;
+    changed up => { if (root.up) { root.start(); } }
+    changed front => {
+        if (root.line == 1 && root.front >= 0) { root.place = root.front; root.went(false); }
+        root.see();
+    }
+    changed list => {
+        if (!Browser.connected) { root.line = 0; }
+        if (root.line == 1) {
+            if (root.on-id == "") { root.place = root.n; }
+            else if (root.place < root.n && root.list[root.place].id == root.on-id) { }
+            else if (root.place > 0 && root.place - 1 < root.n && root.list[root.place - 1].id == root.on-id) { root.place -= 1; }
+            else if (root.place + 1 < root.n && root.list[root.place + 1].id == root.on-id) { root.place += 1; }
+            else { root.place = Math.min(root.place, root.n); }
+        }
+        root.see();
+        root.went(false);
+    }
+
+    property <length> u: Look.u;
+    property <float> part: root.open ? 1 : 0;
+    animate part { duration: root.still ? 0ms : Motion.dur(root.open ? 220 : 160); easing: ease-out; }
+    visible: root.part > 0;
+    opacity: root.part;
+    Rectangle { x: 0px; y: 0px; width: 100%; height: 520 * root.u; background: @linear-gradient(180deg, #04060ce6 0%, #04060c99 55%, #04060c00 100%); }
+    if root.open : TouchArea { clicked => { Browser.close(); } }
+    T { x: Look.ox + 226 * root.u; y: Look.oy + (34 - 16 * (1 - root.part)) * root.u; width: 1400 * root.u; height: 44 * root.u; text: Browser.title; size: 28; }
+    plate := Rectangle {
+        x: Look.ox + 192 * root.u;
+        y: Look.oy + (92 - 24 * (1 - root.part)) * root.u;
+        width: 1536 * root.u;
+        height: 216 * root.u;
+        border-radius: Look.corner * root.u;
+        background: Look.panel;
+        border-width: Look.edge-w; border-color: Look.edge;
+        TouchArea { }
+        for name[k] in ["chevron-left", "chevron-right", Browser.loading ? "close" : "refresh", "home"] : Knob {
+            x: (34 + 82 * k) * root.u; y: 26 * root.u;
+            icon: name;
+            label: k == 0 ? Lco.tr("Back") : k == 1 ? Lco.tr("Forward") : k == 2 ? (Browser.loading ? Lco.tr("Stop") : Lco.tr("Reload")) : Lco.tr("Home");
+            on: root.line == 0 && root.place == k;
+            works: k == 0 ? Browser.can-back : k == 1 ? Browser.can-forward : Browser.connected;
+            pressed => { root.pick(0, k); }
+        }
+        address := Rectangle {
+            x: 372 * root.u; y: 26 * root.u; width: 1130 * root.u; height: 66 * root.u;
+            property <bool> on: root.line == 0 && root.place == 4;
+            property <bool> safe: Browser.secure == "https";
+            border-radius: self.height / 2;
+            background: #ffffff1f;
+            accessible-role: text-input;
+            accessible-label: Lco.tr("Address");
+            accessible-value: Browser.url;
+            accessible-action-default => { root.pick(0, 4); }
+            if address.safe : Icon { x: 26 * root.u; y: (parent.height - self.height) / 2; name: "lock"; size: 26; ink: Look.good; }
+            T {
+                x: (address.safe ? 64 : 30) * root.u; width: parent.width - self.x - (Browser.zoom-text != "" ? 150 : 30) * root.u; height: parent.height;
+                text: Browser.url; size: 26; color: Look.ink-2;
+            }
+            if Browser.loading : Rectangle {
+                x: 34 * root.u; y: parent.height - 5 * root.u; width: parent.width - 68 * root.u; height: 3 * root.u; border-radius: self.height / 2; background: #ffffff1f;
+                Rectangle { x: 0px; width: parent.width * Math.clamp(Browser.progress, 0.04, 1); border-radius: self.height / 2; background: Look.ink; }
+            }
+            Ring { on: address.on; corner: 33; }
+            Press { clicked => { root.pick(0, 4); } }
+            // the page's size, when it is not the usual one: a press puts it back
+            if Browser.zoom-text != "" : Rectangle {
+                x: parent.width - self.width - 12 * root.u; y: 11 * root.u; width: 118 * root.u; height: 44 * root.u; border-radius: self.height / 2; background: Look.glass;
+                accessible-role: button;
+                accessible-label: Lco.tr("Zoom");
+                accessible-value: Browser.zoom-text;
+                accessible-action-default => { Browser.zoom-step(0); }
+                T { width: parent.width; height: parent.height; text: Browser.zoom-text; size: 24; horizontal-alignment: center; }
+                Press { clicked => { Browser.zoom-step(0); } }
+            }
+        }
+        if Browser.note != "" : T { x: 38 * root.u; y: 122 * root.u; width: 1460 * root.u; height: 60 * root.u; text: Browser.note; size: 26; color: Look.warn; }
+        if Browser.note == "" && root.first > 0 : Icon { x: 8 * root.u; y: 140 * root.u; name: "chevron-left"; size: 24; ink: Look.ink-3; }
+        if Browser.note == "" && root.first + root.shown < root.n : Icon { x: 1504 * root.u; y: 140 * root.u; name: "chevron-right"; size: 24; ink: Look.ink-3; }
+        for t[i] in Browser.note == "" ? root.list : [] : Tab {
+            x: (34 + 252 * (i - root.first)) * root.u; y: 122 * root.u; width: 242 * root.u; height: 60 * root.u;
+            visible: i >= root.first && i < root.first + root.in-view;
+            t: t;
+            on: root.line == 1 && root.place == i;
+            pressed => { root.pick(1, i); }
+        }
+        if Browser.note == "" : more := Rectangle {
+            property <bool> on: root.line == 1 && root.place == root.n;
+            x: (34 + 252 * root.shown) * root.u; y: 122 * root.u; width: 1502 * root.u - self.x; height: 60 * root.u;
+            border-radius: 8 * root.u;
+            background: #ffffff14;
+            accessible-role: button;
+            accessible-label: Lco.tr("New tab");
+            accessible-action-default => { root.pick(1, root.n); }
+            Icon { x: 18 * root.u; y: (parent.height - self.height) / 2; name: "plus"; size: 26; }
+            T { x: 56 * root.u; width: parent.width - 68 * root.u; height: parent.height; text: Lco.tr("New tab"); size: 24; }
+            Ring { on: more.on; corner: 8; }
+            Press { clicked => { root.pick(1, root.n); } }
+        }
+    }
+    if root.open : Keys { right: 1704; mid: 352; slab: true; pairs: true; }
+}
+
+/// The tabs alone, at the top, while the bar is closed. Y shows and hides it (the host); while Y is held the shoulders go back and forward.
+export component TabStrip inherits Rectangle {
+    in property <bool> shown;
+    in property <bool> held;
+    property <length> u: Look.u;
+    property <[BrowserTab]> list: Browser.tabs;
+    property <int> n: root.list.length;
+    property <int> front: Browser.active-index;
+    // the tab in front stands in the middle where it can
+    property <int> first: Math.max(0, Math.min(root.n - 5, root.front - 2));
+    property <int> seen: Math.max(0, Math.min(5, root.n - root.first));
+    property <float> wide: root.seen > 0 ? 2 * 124 + root.seen * 264 - 12 : 1530;
+    property <float> f: root.shown ? 1 : 0;
+    animate f { duration: Motion.dur(root.shown ? 180 : 160); easing: ease-out; }
+    visible: root.f > 0;
+    Rectangle {
+        x: (root.width - self.width) / 2; y: (24 - 16 * (1 - root.f)) * root.u; width: root.wide * root.u; height: 78 * root.u;
+        opacity: root.f;
+        border-radius: Look.corner * root.u;
+        background: Look.panel;
+        border-width: Look.edge-w; border-color: Look.edge;
+        accessible-role: tab-list;
+        accessible-label: Lco.tr("Tabs");
+        if root.n == 0 && Browser.note != "" : T { x: 124 * root.u; width: 1280 * root.u; height: parent.height; text: Browser.note; size: 26; color: Look.warn; }
+        for t[i] in root.list : Tab {
+            x: (124 + 264 * (i - root.first)) * root.u; y: 12 * root.u; width: 252 * root.u; height: 54 * root.u;
+            visible: i >= root.first && i < root.first + 5;
+            opacity: root.held ? 0.5 : 1;
+            t: t;
+        }
+        for side in root.n > 0 ? [0, 1] : [] : Rectangle {
+            property <bool> last: side == 1;
+            property <bool> works: root.held ? (self.last ? Browser.can-forward : Browser.can-back) : self.last ? root.front >= 0 && root.front < root.n - 1 : root.front > 0;
+            x: self.last ? parent.width - 124 * root.u : 0px; width: 124 * root.u; height: parent.height;
+            opacity: self.works ? 1 : 0.38;
+            PadKey { x: parent.last ? parent.width - self.width - 14 * root.u : 14 * root.u; y: (parent.height - self.height) / 2; glyph: parent.last ? "rb" : "lb"; size: 30; }
+            Icon {
+                visible: root.held || (parent.last ? root.first + root.seen < root.n : root.first > 0);
+                x: parent.last ? 14 * root.u : parent.width - self.width - 14 * root.u; y: (parent.height - self.height) / 2;
+                name: parent.last ? "chevron-right" : "chevron-left"; size: 26; ink: root.held ? Look.ink : Look.ink-3;
+            }
+        }
+    }
+}

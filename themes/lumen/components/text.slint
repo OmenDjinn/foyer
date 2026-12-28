@@ -1,0 +1,23 @@
+// One line of text set by its baseline and the height of its capitals: what the host asks a theme for when it draws names of tabs itself
+// (guide/guide-view.slint has no such tabs, so nothing of Lumen's own uses this).
+import { Lco } from "@lco/api.slint";
+
+export global Type {
+    /// a font of the user's own stands in for the theme's: this theme never thickens a letter by itself
+    out property <bool> own: true;
+}
+
+export component TextGuide inherits Text {
+    in property <length> baseline;
+    in property <length> cap: 17 * Lco.px;
+    in property <float> spacing: 0;
+    in property <float> embolden: 0;
+    out property <length> text-width: self.preferred-width;
+    font-family: "Noto Sans";
+    font-weight: 300;
+    // Noto Sans: capitals 0.714 of the size, 1.069 of it from the top of the line to the baseline
+    font-size: Math.max(Lco.min-text(), root.cap / 0.714);
+    letter-spacing: root.spacing * self.font-size;
+    y: root.baseline - 1.069 * self.font-size;
+    overflow: elide;
+}

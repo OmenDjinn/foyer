@@ -1,0 +1,287 @@
+// The captures of the running game: the newest large with the others beside it in the Share panel, and one of them grown over the game with its menu and its film to cut.
+// Both only draw `Captures`; the guide has the keys, the host does the work.
+import { ActionItem, CaptureItem, Captures, Gallery, GuideCard, Lco, Motion } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Beam } from "../components/list.slint";
+import { Press, Signs } from "bits.slint";
+
+/// How long a clip is, on a dark plate.
+component Length inherits Rectangle {
+    in property <string> text;
+    width: words.preferred-width + 44 * Look.u;
+    height: 32 * Look.u;
+    border-radius: 6 * Look.u;
+    background: #04060cc8;
+    Icon { x: 8 * Look.u; y: (parent.height - self.height) / 2; name: "play"; size: 18; }
+    words := T { x: 32 * Look.u; width: self.preferred-width; height: parent.height; text: root.text; size: 24; bold: 500; }
+}
+
+/// One capture of the strip beside the large one.
+component Small inherits Rectangle {
+    in property <CaptureItem> item;
+    in property <bool> on;
+    callback pressed();
+    callback came();
+    property <length> u: Look.u;
+    accessible-role: list-item;
+    accessible-label: root.item.title + " " + root.item.when-text + " " + root.item.line;
+    accessible-item-selected: root.on;
+    accessible-action-default => { root.pressed(); }
+    Rectangle {
+        border-radius: 8 * root.u; clip: true; background: #000000;
+        if root.item.has-thumb : Image { width: 100%; height: 100%; source: root.item.thumb; image-fit: cover; }
+        if !root.item.has-thumb : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.item.kind == "clip" ? "clip" : "image"; size: 48; ink: Look.ink-4; }
+        if root.item.length-text != "" : Length { x: parent.width - self.width - 8 * root.u; y: parent.height - self.height - 8 * root.u; text: root.item.length-text; }
+    }
+    Ring { on: root.on; corner: 8; }
+    Press { clicked => { root.pressed(); } came => { root.came(); } }
+}
+
+/// "Recently created": the newest capture large (520 x 292), the ones before it in a strip of two beside it, and a line that names the one
+/// in front. Over a game the large picture is the captures card's wide one, made at this size; until it is there (a capture that was made
+/// just now) the small one fills the frame, so that nothing in the panel moves when the sharp one comes.
+export component Shelf inherits Rectangle {
+    in property <bool> lit;
+    /// the guide's card of the newest capture
+    in property <GuideCard> card;
+    callback pressed(int);
+    callback came(int);
+    property <length> u: Look.u;
+    property <float> big-w: 520;
+    property <float> content: Captures.count > 1 ? root.big-w + 16 + 234 : root.big-w;
+    // wider with Larger text, so that the three buttons under it keep their words
+    out property <float> wide: Math.max(782 * Math.max(1, Look.fs), root.content + 48);
+    property <float> big-x: (root.wide - root.content) / 2;
+    property <float> side-x: root.big-x + root.big-w + 16;
+    property <int> first: Math.clamp(Captures.cursor - 1, 1, Math.max(1, Captures.count - 2));
+    property <CaptureItem> newest: Captures.items[0];
+    property <CaptureItem> front: Captures.items[root.lit ? Captures.cursor : 0];
+    property <bool> big-on: root.lit && Captures.cursor == 0;
+    property <bool> small-front: root.lit && Captures.cursor > 0;
+    /// where the picture in front stands and how large, from this corner: the grown one comes out of it
+    out property <float> from-x: root.small-front ? root.side-x : root.big-x;
+    out property <float> from-y: root.small-front ? (Captures.cursor - root.first) * 160 : 0;
+    out property <float> from-w: root.small-front ? 234 : root.big-w;
+    out property <float> from-h: root.small-front ? 132 : 292;
+    /// how tall it is, in design pixels
+    out property <float> tall: Captures.count > 0 ? 356 : Captures.empty-text != "" ? 122 : 0;
+    // the list and the card come by two ways: the card may still be of the capture before this one
+    property <bool> fresh: root.newest.id != "" && root.newest.id == root.card.capture;
+    property <int> source: root.fresh && root.card.has-wide ? 1 : !Lco.overlay && Gallery.latest.length > 0 && Gallery.latest[0].has-thumb ? 2 : root.newest.has-thumb ? 3 : 0;
+    if Captures.count == 0 && Captures.empty-text != "" : T { x: 34 * root.u; y: 28 * root.u; width: parent.width - 68 * root.u; height: 40 * root.u; text: Captures.empty-text; size: 28; color: Look.ink-2; horizontal-alignment: center; }
+    if Captures.count > 0 : Rectangle {
+        x: root.big-x * root.u; y: 0px; width: root.big-w * root.u; height: 292 * root.u;
+        accessible-role: list-item;
+        accessible-label: root.newest.title + " " + root.newest.when-text + " " + root.newest.line;
+        accessible-item-selected: root.big-on;
+        accessible-action-default => { root.pressed(0); }
+        Rectangle {
+            border-radius: 10 * root.u; clip: true; background: #000000;
+            if root.source == 1 : Image { width: 100%; height: 100%; source: root.card.wide; image-fit: cover; }
+            if root.source == 2 : Image { width: 100%; height: 100%; source: Gallery.latest[0].thumb; image-fit: cover; }
+            if root.source == 3 : Image { width: 100%; height: 100%; source: root.newest.thumb; image-fit: cover; }
+            if root.source == 0 : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.newest.kind == "clip" ? "clip" : "image"; size: 96; ink: Look.ink-4; }
+            if root.newest.length-text != "" : Length { x: parent.width - self.width - 12 * root.u; y: parent.height - self.height - 12 * root.u; text: root.newest.length-text; }
+        }
+        Ring { on: root.big-on; corner: 10; }
+        Press { clicked => { root.pressed(0); } came => { root.came(0); } }
+    }
+    if Captures.count > 1 : Small {
+        x: root.side-x * root.u; y: 0px; width: 234 * root.u; height: 132 * root.u;
+        item: Captures.items[root.first];
+        on: root.lit && Captures.cursor == root.first;
+        pressed => { root.pressed(root.first); }
+        came => { root.came(root.first); }
+    }
+    if Captures.count > root.first + 1 : Small {
+        x: root.side-x * root.u; y: 160 * root.u; width: 234 * root.u; height: 132 * root.u;
+        item: Captures.items[root.first + 1];
+        on: root.lit && Captures.cursor == root.first + 1;
+        pressed => { root.pressed(root.first + 1); }
+        came => { root.came(root.first + 1); }
+    }
+    if Captures.count > 0 : T {
+        x: root.big-x * root.u; y: 304 * root.u; width: root.content * root.u; height: 34 * root.u;
+        text: root.front.title == "" ? root.front.when-text : root.front.title + "  ·  " + root.front.when-text;
+        size: 24; color: root.lit ? Look.ink : Look.ink-3;
+    }
+}
+
+/// The three things to do about captures, as large buttons in one line.
+export component Acts inherits Rectangle {
+    in property <[ActionItem]> rows;
+    in property <int> current;
+    in property <bool> on;
+    callback pressed(int);
+    callback came(int);
+    property <length> u: Look.u;
+    property <float> each: (root.width / root.u - 48 - 16 * (root.rows.length - 1)) / Math.max(1, root.rows.length);
+    out property <float> tall: 168;
+    for row[i] in root.rows : Rectangle {
+        property <bool> here: root.on && i == root.current;
+        property <color> ink: !row.enabled ? Look.ink-4 : Look.ink;
+        x: (24 + i * (root.each + 16)) * root.u; y: 0px; width: root.each * root.u; height: 152 * root.u;
+        accessible-role: button;
+        accessible-label: row.label + " " + row.hint;
+        accessible-item-selected: self.here;
+        accessible-action-default => { root.pressed(i); }
+        Rectangle { border-radius: Look.corner * root.u; background: parent.here ? Look.glass : Look.line; }
+        Icon { x: (parent.width - self.width) / 2; y: 20 * root.u; name: Signs.of(row.id, row.icon); size: 48; ink: parent.ink; }
+        T { x: 6 * root.u; y: (row.hint != "" ? 78 : 90) * root.u; width: parent.width - 12 * root.u; height: 36 * root.u; text: row.label; size: 26; color: parent.ink; horizontal-alignment: center; }
+        if row.hint != "" : T { x: 6 * root.u; y: 112 * root.u; width: parent.width - 12 * root.u; height: 30 * root.u; text: row.hint; size: 22; color: Look.ink-3; horizontal-alignment: center; }
+        Ring { on: parent.here; corner: Look.corner; }
+        Press { clicked => { root.pressed(i); } came => { root.came(i); } }
+    }
+}
+
+/// A few choices with a head, over a grown capture. A choice may say more on a second line.
+component Choices inherits Rectangle {
+    in property <string> title;
+    in property <[ActionItem]> rows;
+    in property <int> at;
+    callback came(int);
+    callback chosen(int);
+    property <length> u: Look.u;
+    property <bool> told: root.rows.length > 0 && root.rows[0].hint != "";
+    property <float> pitch: root.told ? 104 : 78;
+    width: 620 * root.u;
+    height: (92 + root.pitch * root.rows.length) * root.u;
+    border-radius: Look.corner * root.u;
+    background: Look.panel;
+    border-width: Look.edge-w; border-color: Look.edge;
+    TouchArea { }
+    T { x: 34 * root.u; y: 22 * root.u; width: parent.width - 68 * root.u; height: 42 * root.u; text: root.title; size: 26; color: Look.ink-3; }
+    for row[i] in root.rows : Rectangle {
+        x: 8 * root.u; y: (80 + root.pitch * i) * root.u; width: parent.width - 16 * root.u; height: root.pitch * root.u;
+        accessible-role: list-item;
+        accessible-label: row.label + ". " + row.hint;
+        accessible-item-selected: i == root.at;
+        accessible-action-default => { root.chosen(i); }
+        Beam { on: i == root.at; }
+        T {
+            x: 26 * root.u; y: row.hint != "" ? 14 * root.u : 0px; width: parent.width - 52 * root.u; height: row.hint != "" ? 42 * root.u : parent.height;
+            text: row.label; size: 30; color: !row.enabled ? Look.ink-4 : row.danger ? Look.danger : Look.ink;
+        }
+        if row.hint != "" : T { x: 26 * root.u; y: 56 * root.u; width: parent.width - 52 * root.u; height: 34 * root.u; text: row.hint; size: 24; color: Look.ink-3; }
+        Press { clicked => { root.chosen(i); } came => { root.came(i); } }
+    }
+}
+
+/// A clip that is cut: its pictures from the first to the last, where it is now, and the part that is kept in a frame. The words and every
+/// number are the host's.
+component Film inherits Rectangle {
+    property <length> u: Look.u;
+    property <string> state: Captures.trim-state;
+    property <length> film-x: 48 * root.u;
+    property <length> film-w: root.width - 96 * root.u;
+    // twelve pictures of 16:9 side by side
+    property <length> film-h: root.film-w * 0.046875;
+    property <length> film-y: root.height - 44 * root.u - root.film-h;
+    property <bool> chosen: root.state != "start";
+    pure function place(v: float) -> length { return root.film-x + root.film-w * Math.clamp(v, 0, 1); }
+    accessible-role: progress-indicator;
+    accessible-label: Captures.trim-title + ". " + Captures.trim-start-text + ". " + Captures.trim-end-text;
+    accessible-value: Math.round(Captures.preview-progress * 100);
+    height: 210 * root.u;
+    background: @linear-gradient(180deg, #04060c00 0%, #04060cb8 34%, #04060ce6 100%);
+    T { x: root.film-x; y: root.film-y - 54 * root.u; width: self.preferred-width; height: 42 * root.u; text: Captures.trim-start-text; size: 26; }
+    T { x: (parent.width - self.width) / 2; y: root.film-y - 54 * root.u; width: self.preferred-width; height: 42 * root.u; text: Captures.trim-title; size: 26; bold: 500; }
+    T { x: parent.width - root.film-x - self.width; y: root.film-y - 54 * root.u; width: self.preferred-width; height: 42 * root.u; text: Captures.trim-end-text; size: 26; }
+    Rectangle { x: root.film-x; y: root.film-y; width: root.film-w; height: root.film-h; background: Look.glass; }
+    if Captures.trim-has-strip : Image { x: root.film-x; y: root.film-y; width: root.film-w; height: root.film-h; source: Captures.trim-strip; image-fit: fill; }
+    if root.chosen && Captures.trim-from > 0 : Rectangle { x: root.film-x; y: root.film-y; width: root.place(Captures.trim-from) - root.film-x; height: root.film-h; background: #04060cc0; }
+    if root.chosen && Captures.trim-to < 1 : Rectangle { x: root.place(Captures.trim-to); y: root.film-y; width: root.film-x + root.film-w - self.x; height: root.film-h; background: #04060cc0; }
+    // the frame lies round the part, so that its sides stand where it begins and ends
+    if root.chosen : Rectangle {
+        x: root.place(Captures.trim-from) - 8 * root.u; y: root.film-y - 4 * root.u; height: root.film-h + 8 * root.u;
+        width: root.place(Captures.trim-to) - root.place(Captures.trim-from) + 16 * root.u;
+        border-width: 4 * root.u; border-radius: 6 * root.u; border-color: #ffffff;
+        Rectangle { x: 0px; width: 8 * root.u; border-radius: 4 * root.u; background: #ffffff; }
+        Rectangle { x: parent.width - self.width; width: 8 * root.u; border-radius: 4 * root.u; background: #ffffff; }
+    }
+    if root.state != "saving" : Rectangle {
+        x: root.place(Captures.preview-progress) - 3 * root.u; y: root.film-y - 14 * root.u; width: 6 * root.u; height: root.film-h + 28 * root.u;
+        border-radius: 3 * root.u; background: Look.accent;
+    }
+}
+
+/// A capture, grown out of its card to three quarters of the screen: 1440 x 810, the size the host makes its pictures in. Its prompts stand
+/// under it.
+export component Grown inherits Rectangle {
+    /// the picture it comes out of, on the stage, in design pixels
+    in property <float> from-x;
+    in property <float> from-y;
+    in property <float> from-w;
+    in property <float> from-h;
+    in property <int> menu-at;
+    in property <bool> still;
+    callback pressed();
+    callback closed();
+    callback menu-came(int);
+    callback menu-pressed(int);
+    property <length> u: Look.u;
+    property <bool> open: Captures.preview-id != "";
+    out property <float> part: root.open ? 1 : 0;
+    animate part { duration: Motion.dur(200); easing: ease-out; }
+    // the last picture stays while the box goes back: the host has taken it away by then
+    property <image> kept;
+    property <bool> kept-has;
+    property <image> now: Captures.preview-image;
+    property <bool> has: Captures.preview-has-image;
+    // until the picture comes, the host shows the small one of the card. Six times as large it is all steps: it goes dark while the box grows
+    pure function small(p: image) -> bool {
+        return Captures.cursor >= 0 && Captures.cursor < Captures.count && p.width == Captures.items[Captures.cursor].thumb.width && p.height == Captures.items[Captures.cursor].thumb.height;
+    }
+    property <bool> kept-small;
+    property <bool> stand-in: root.open ? root.small(root.now) : root.kept-small;
+    property <float> clear: root.stand-in ? 0 : 1;
+    animate clear { duration: Motion.dur(140); easing: ease-out; }
+    function keep() { if (root.open) { root.kept = root.now; root.kept-has = root.has; root.kept-small = root.small(root.now); } }
+    changed now => { root.keep(); }
+    changed has => { root.keep(); }
+    changed open => { root.keep(); }
+    property <bool> cut: root.open && Captures.trim-state != "";
+    visible: root.part > 0;
+    if root.open : TouchArea { clicked => { root.closed(); } }
+    // the bar goes away while a capture is large: its row of keys would stand right on it (the ground there is this black)
+    Rectangle { x: 0px; y: Look.oy + 976 * root.u; width: parent.width; height: parent.height - self.y; background: #000005; opacity: root.part; }
+    Rectangle {
+        x: Look.ox + (root.from-x + (240 - root.from-x) * root.part) * root.u;
+        y: Look.oy + (root.from-y + (93 - root.from-y) * root.part) * root.u;
+        width: (root.from-w + (1440 - root.from-w) * root.part) * root.u;
+        height: (root.from-h + (810 - root.from-h) * root.part) * root.u;
+        background: #000000;
+        clip: true;
+        accessible-role: image;
+        accessible-label: Captures.preview-note != "" ? Captures.preview-note : Captures.menu-title;
+        if root.open ? root.has : root.kept-has : Image {
+            width: 100%; height: 100%; source: root.open ? root.now : root.kept; image-fit: contain;
+            opacity: root.stand-in ? 1 - root.part : root.clear;
+        }
+        TouchArea { clicked => { root.pressed(); } }
+        if root.open && Captures.preview-note != "" : Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: note.preferred-width + 64 * root.u; height: 76 * root.u;
+            border-radius: self.height / 2; background: #04060cd0;
+            note := T { width: parent.width; height: parent.height; text: Captures.preview-note; size: 28; horizontal-alignment: center; }
+        }
+        if root.open && Captures.preview-time-text != "" && !Captures.menu-open && !root.cut : Rectangle {
+            x: parent.width - self.width - 24 * root.u; y: parent.height - self.height - 28 * root.u; width: time.preferred-width + 32 * root.u; height: 44 * root.u;
+            border-radius: 8 * root.u; background: #04060cc8;
+            time := T { width: parent.width; height: parent.height; text: Captures.preview-time-text; size: 26; horizontal-alignment: center; }
+        }
+        if root.open && Captures.preview-time-text != "" && !root.cut : Rectangle {
+            x: 0px; y: parent.height - self.height; width: parent.width; height: 6 * root.u; background: Look.track;
+            Rectangle { x: 0px; width: parent.width * Math.clamp(Captures.preview-progress, 0, 1); background: Look.ink; }
+        }
+        if root.cut : Film { x: 0px; y: parent.height - self.height; width: parent.width; }
+        if root.open && Captures.menu-open : Choices {
+            x: (parent.width - self.width) / 2; y: root.cut ? (parent.height - self.height) * 0.45 : parent.height - self.height - 40 * root.u;
+            title: Captures.menu-title; rows: Captures.menu; at: root.menu-at;
+            came(i) => { root.menu-came(i); }
+            chosen(i) => { root.menu-pressed(i); }
+        }
+    }
+}

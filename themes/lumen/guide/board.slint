@@ -1,0 +1,57 @@
+// The panel that stands over a control of the bar: a head with its name, and what the control has under it.
+import { Lco, Motion } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { PadKey } from "../components/icon.slint";
+
+export component Board inherits Rectangle {
+    in property <bool> open;
+    in property <bool> still;
+    in property <string> title;
+    /// at the right of the head, grey
+    in property <string> line;
+    /// the shoulder keys change that line: they stand on both sides of it
+    in property <bool> turns;
+    callback turn(int);
+    /// the middle of its control
+    in property <float> mid: 960;
+    /// how tall what it holds is, in design pixels, without the head
+    in property <float> tall;
+    /// its width in design pixels, and whether it has a foot for the prompts
+    in property <float> wide: 782;
+    in property <bool> foot;
+    // (measured) the cards behind it are gone first, then it comes, quickly; it goes before they are back
+    out property <float> part: root.open ? 1 : 0;
+    animate part { duration: root.still ? 0ms : Motion.dur(root.open ? 90 : 80); delay: root.still || !root.open ? 0ms : Motion.dur(60); easing: root.open ? ease-out : linear; }
+    /// it rises by so much as it comes, in design pixels
+    out property <float> rise: 15;
+    property <length> u: Look.u;
+    out property <float> left: Math.clamp(root.mid - root.wide / 2, 84, Math.max(84, 1920 - 84 - root.wide));
+    out property <float> top: 890 - 98 - root.tall - (root.foot ? 64 : 0);
+    x: Look.ox + root.left * root.u;
+    y: Look.oy + (root.top + root.rise * (1 - root.part)) * root.u;
+    width: root.wide * root.u;
+    height: (98 + root.tall + (root.foot ? 64 : 0)) * root.u;
+    // (no animation of the height: what it holds stands at its full place at once and would hang out below)
+    visible: root.part > 0;
+    opacity: root.part;
+    border-radius: Look.corner * root.u;
+    background: Look.panel;
+    border-width: Look.edge-w; border-color: Look.edge;
+    // a press on it is no press beside it
+    TouchArea { }
+    head := T {
+        x: 34 * root.u; y: 28 * root.u; width: Math.min(self.preferred-width, parent.width - 68 * root.u); height: 42 * root.u; text: root.title; size: 26; color: Look.ink-3;
+    }
+    if root.line != "" : HorizontalLayout {
+        x: head.x + head.width + 40 * root.u; y: 28 * root.u; width: Math.max(0px, parent.width - self.x - 34 * root.u); height: 42 * root.u;
+        alignment: end;
+        spacing: 14 * root.u;
+        if root.turns : VerticalLayout { alignment: center; PadKey { glyph: "lb"; size: 26; plate: #ffffff40; ink: Look.ink; TouchArea { clicked => { root.turn(-1); } } } }
+        T { text: root.line; size: 24; color: Look.ink-2; }
+        if root.turns : VerticalLayout { alignment: center; PadKey { glyph: "rb"; size: 26; plate: #ffffff40; ink: Look.ink; TouchArea { clicked => { root.turn(1); } } } }
+    }
+    Rectangle { x: 24 * root.u; y: 96 * root.u; width: parent.width - 48 * root.u; height: 2 * root.u; background: Look.line; }
+    if root.foot : Rectangle { x: 24 * root.u; y: parent.height - 65 * root.u; width: parent.width - 48 * root.u; height: 2 * root.u; background: Look.line; }
+    @children
+}

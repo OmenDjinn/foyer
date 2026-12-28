@@ -1,0 +1,3939 @@
+Slint 1.19.0 as Lutris Console uses it: the whole difference between the released crates i-slint-core,
+i-slint-compiler, i-slint-renderer-skia and slint-interpreter and the folder vendor/slint (vendor/README.md says how
+it is kept). Changed on 29 and 30 November and 2, 10, 16 and 20 December 2026.
+
+1. Perspective, masks and reflections. Nine new properties of every element: transform-rotation-x,
+   transform-rotation-y, transform-translate-z, transform-perspective, transform-perspective-origin, opacity-mask,
+   reflection-height, reflection-offset and reflection-opacity. Nothing that Slint has changes: without these, every
+   pixel stays as it was.
+2. The animation clock has fractions of a millisecond. animation-tick() and the progress of `animate` are made from
+   the nanoseconds that the clock keeps, no longer from whole milliseconds: at 240 Hz the steps of a move were
+   4 4 4 4 4 5 ms long. Files: i-slint-core/animations.rs, properties/properties_animations.rs, properties/ffi.rs.
+
+3. The interpreter reads a theme's code in place (slint-interpreter). The release copies whole expression trees for every
+   binding of every new instance and for every function call, copies a struct with all its fields for every read and
+   builds the table of an item's properties for every property it reads. A theme's values, its order of evaluation and its
+   pictures are the same with and without this.
+   a. A function's body is read where it is and not copied for every call (eval.rs, public_api.rs).
+   b. A binding, a callback, a change handler, a timer, a condition and a model keep the place of their expression in the
+      compilation unit (`ExprAt`) and not a copy of the whole tree for every instance (bindings.rs).
+   c. `item_geometry` reads the expression in place and makes no struct when the expression is one; the four numbers are
+      evaluated in the order the struct would have (item_tree_vtable.rs).
+   d. `Struct` is an `Rc` of its fields, copied when somebody writes to it, with a fast hash (api.rs, json.rs, lib.rs,
+      ffi.rs); the default of a struct type is made once, but not when it holds a model somebody could write to (eval.rs).
+      What is never equal to itself (0/0, 1/0, a texture) is not equal to itself in a struct either. A Struct must not be
+      filled with names that a stranger chose: the hash has no secret.
+   e. Numbers first in `binary_op` (eval.rs).
+   f. A property is read through borrowed instances; the types of a call's arguments are looked up, not copied (eval.rs).
+   g. The local variables of a block are a list and not a map, from 48 on a list with a map (eval.rs).
+   h. The table of an item's properties is made once for each kind of item and thread (item_holder.rs). It and the
+      defaults of d can be gone when a thread ends: then things are looked up as in the release.
+   i. The tables of an item tree are made once and shared by all its instances (globals.rs, instance.rs).
+4. The renderer keeps what it would make again (i-slint-renderer-skia; a few lines of help in i-slint-core/graphics/image/
+   svg.rs, graphics/image.rs, sharedvector.rs and textlayout/sharedparley/cache.rs).
+   a. A round border that is scaled unevenly is drawn as the area between two round rectangles, which has a shader; as a
+      stroke Skia draws it on the CPU and uploads a texture in every frame (itemrenderer.rs).
+   b. The pixels of an SVG are kept (96 MB) and not only with the item that shows it, when the file is the same one and the
+      picture depends on nothing else (cached_image.rs).
+   c. Skia's cache has 512 MB in a window; what a frame made and nobody used for 10 s is given back, and when nothing was
+      drawn for 5 s the cache goes down to Skia's own limit of 256 MB (wgpu_30_surface.rs).
+   d. A new surface lets go of the shaped texts but not of the trackers the sizes of texts depend on: the release does, and
+      a text that changes after its window was shown keeps its old size (lib.rs).
+   e. The image of pixels a program made (`Image::from_rgba8`, RGBA8 with or without premultiplied alpha, of at least 4096
+      pixels, as many as 64x64, and at most 64 MB) is kept while somebody else holds the pixels, found by their address: an
+      item that is made again shows the same image, which Skia already uploaded, and the pixels are not looked at again
+      (cached_image.rs; 16 December 2026). The release makes a new image for every item, and its first frame uploaded a
+      picture as large as the screen again: the first frame after a game page closed took 6.8 ms, and takes 2.0 ms with
+      this (medians of 9 and 7 walks with 11 closes each). The entry holds the pixels, so their address is no other
+      picture's and they cannot change (who writes to shared pixels gets a copy); it goes when nobody else holds them (the
+      two entries of pixels drawn with and without premultiplied alpha count each other), which the surface looks at every
+      60 frames, every 5 s while it draws and every 30 s after, until nothing is kept (`SharedVector::holders`,
+      wgpu_30_surface.rs). It also goes when it has held the only reference to its image for a second, which the same looks
+      find (`C_SkRefCntBase_unique` of skia-bindings, a dependency of i-slint-renderer-skia now): an item keeps the image
+      it shows, or its tinted copy. While an image lives Skia keeps its texture for it, and only a texture whose image is
+      gone takes the next picture of its size: kept until their pixels went, the 920x430 pictures of a shelf that moves
+      went into 26 new textures in a walk instead of 5 to 8, 0.2 ms each instead of 0.07 to 0.1, and 99 MB of pictures were
+      kept at the end of a walk instead of 15. The first frame after a game page closed takes 2.1 ms (7.3 without the
+      cache, 6 closes each), as the page still shows the pictures it finds again; one the page does not show is uploaded
+      again. A step along a shelf takes 2.3 ms in its first frame, 2.6 without the cache (120 steps each). Only while such
+      a surface lives on the thread is anything kept (`PixelTidier`): with any other surface nothing would let go. At most
+      256 MB and 1000 pictures, which are the program's pixels and not a copy.
+   f. A program can give video memory back while its window is not drawn (a game has the screen):
+      `wgpu_30_surface::purge_gpu_while_away()` lets go of the pixel images nobody else holds, then purges what Skia keeps
+      on the GPU and nothing holds (scratch textures and buffers, the textures of pictures drawn from pixels on the CPU),
+      in every window surface of the thread (each is noted when it is made, offscreen ones are not); the next frame
+      uploads again what it shows. What Slint's own caches hold (cached layers, shadows, tinted copies), the glyph
+      atlases and the shaders stay (wgpu_30_surface.rs; 20 December 2026).
+5. The interpreter keeps none of the compiler's trees beside what it runs (slint-interpreter; 2 December 2026). The
+   release copies the whole tree before the passes and keeps it, the tree after them and its components with every
+   definition, for tools behind the feature internal-highlight, which the project does not use: about 150 MB for NXE.
+   Without that feature nothing is copied, and the tree of the last build waits in a thread-local until
+   `free_compiler_trees()`, the next build or the end of the thread, since freeing it takes about 20 ms
+   (component.rs, lib.rs). `root_component()` needs internal-highlight now (api.rs).
+6. The compiler's trees go piece by piece (i-slint-compiler, slint-interpreter; 10 December 2026). Dropping the waiting
+   tree of 5 at once takes 20 ms, which a frame would feel. `free_some_compiler_trees(budget)` (component.rs, lib.rs) takes
+   the tree apart within a budget of time and says whether something is left, so a host can call it from a timer in slices
+   of half a millisecond: `LoadedDocuments::drop_some_documents` (typeloader.rs) takes one document's elements apart one
+   per step (children first, each `Rc` once), then its pieces (components, the entries of its register with
+   `TypeRegister::forget_one` (typeregister.rs), its exports with `Exports::forget_one` (object_tree.rs), the used types),
+   then the document; the green syntax trees it held are kept until every document is gone and then dropped one node per
+   step, since a whole tree falls in a cascade of up to 7 ms. Nothing of this runs before the host asks. With
+   SLINT_SHRED_WATCH=1 the longest step and what it dropped are printed when the last piece is gone.
+
+Slint is Copyright (c) SixtyFPS GmbH <info@slint.dev> and licensed GPL-3.0-only OR
+LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0. This patch is licensed GPL-3.0-only.
+
+--- a/i-slint-compiler/builtin_elements.rs
++++ b/i-slint-compiler/builtin_elements.rs
+@@ -1054,6 +1054,17 @@
+         in property <percent> transform-scale-x;
+         in property <percent> transform-scale-y;
+         in property <Point> transform-origin;
++        in property <angle> transform-rotation-x;
++        in property <angle> transform-rotation-y;
++        in property <length> transform-translate-z;
++        in property <length> transform-perspective;
++        in property <Point> transform-perspective-origin;
++        in property <brush> opacity-mask;
++        in property <length> reflection-height;
++        in property <length> reflection-offset;
++        in property <float> reflection-opacity;
++        // Set by the compiler when one of the properties above, from transform-rotation-x on, is used
++        in property <bool> in-space;
+     } }
+ 
+     element! {
+--- a/i-slint-compiler/object_tree.rs
++++ b/i-slint-compiler/object_tree.rs
+@@ -1206,6 +1206,10 @@
+ }
+ 
+ impl Bindings {
++    /// How many bindings there are, synthetic ones included.
++    pub fn binding_cell_including_synthetic_count(&self) -> usize {
++        self.0.len()
++    }
+     /// The raw binding cell for `name`, including a synthetic debug hook.
+     ///
+     /// The counterpart of [`Element::binding_cell_including_synthetic`], for code that holds a
+@@ -4136,6 +4140,13 @@
+ }
+ 
+ impl Exports {
++    /// Lets go of the last export: true when there was one (see `TypeLoader::drop_some_documents`).
++    pub fn forget_one(&mut self) -> bool {
++        self.components_or_types.pop().is_some()
++    }
++}
++
++impl Exports {
+     pub fn from_node(
+         doc: &syntax_nodes::Document,
+         inner_components: &[Rc<Component>],
+--- a/i-slint-compiler/passes.rs
++++ b/i-slint-compiler/passes.rs
+@@ -239,6 +239,10 @@
+             &global_type_registry.borrow(),
+             diag,
+         );
++        lower_property_to_element::lower_transform_properties_in_space(
++            component,
++            &global_type_registry.borrow(),
++        );
+         lower_property_to_element::lower_property_to_element(
+             component,
+             core::iter::once("cache-rendering-hint"),
+--- a/i-slint-compiler/passes/inlining.rs
++++ b/i-slint-compiler/passes/inlining.rs
+@@ -1026,6 +1026,7 @@
+             || prop == "opacity"
+             || prop == "cache-rendering-hint"
+             || prop == "visible"
++            || crate::typeregister::TRANSFORM_PROPERTIES_IN_SPACE.contains(&prop.as_str())
+         {
+             return true;
+         }
+--- a/i-slint-compiler/passes/lower_property_to_element.rs
++++ b/i-slint-compiler/passes/lower_property_to_element.rs
+@@ -9,7 +9,10 @@
+ use crate::expression_tree::{BindingExpression, Expression, NamedReference};
+ use crate::langtype::Type;
+ use crate::object_tree::{self, Component, Element, ElementRc};
+-use crate::typeregister::TypeRegister;
++use crate::typeregister::{
++    RESERVED_TRANSFORM_PROPERTIES, TRANSFORM_PROPERTIES_IN_SPACE, TypeRegister,
++    transform_origin_property, transform_perspective_origin_property,
++};
+ use smol_str::{SmolStr, ToSmolStr, format_smolstr};
+ use std::rc::Rc;
+ 
+@@ -26,7 +29,23 @@
+     type_register: &TypeRegister,
+     diag: &mut BuildDiagnostics,
+ ) {
+-    for property_name in property_names.clone() {
++    warn_about_root_element(component, property_names.clone(), diag);
++    lower_property_to_element_if(
++        component,
++        &|e| property_names.clone().any(|property_name| is_property_used(e, property_name)),
++        property_names.clone().chain(extra_properties),
++        default_value_for_extra_properties,
++        element_name,
++        type_register,
++    );
++}
++
++fn warn_about_root_element(
++    component: &Rc<Component>,
++    property_names: impl Iterator<Item = &'static str>,
++    diag: &mut BuildDiagnostics,
++) {
++    for property_name in property_names {
+         if let Some(b) = component.root_element.borrow().binding(property_name) {
+             diag.push_warning(
+                 format!(
+@@ -36,7 +55,16 @@
+             );
+         }
+     }
++}
+ 
++fn lower_property_to_element_if(
++    component: &Rc<Component>,
++    has_property_binding: &dyn Fn(&ElementRc) -> bool,
++    properties: impl Iterator<Item = &'static str> + Clone,
++    default_value_for_extra_properties: Option<&dyn Fn(&ElementRc, &str) -> Option<Expression>>,
++    element_name: &SmolStr,
++    type_register: &TypeRegister,
++) {
+     object_tree::recurse_elem_including_sub_components_no_borrow(component, &(), &mut |elem, _| {
+         if elem.borrow().base_type.to_smolstr() == *element_name {
+             return;
+@@ -48,22 +76,6 @@
+             std::mem::replace(&mut elem.children, new_children)
+         };
+ 
+-        let has_property_binding = |e: &ElementRc| {
+-            property_names.clone().any(|property_name| {
+-                e.borrow()
+-                    .base_type
+-                    .lookup_property(property_name, PropertyLookupMode::ComponentLocal)
+-                    .property_type
+-                    != Type::Invalid
+-                    && (e.borrow().binding(property_name).is_some()
+-                        || e.borrow()
+-                            .property_analysis
+-                            .borrow()
+-                            .get(property_name)
+-                            .is_some_and(|a| a.is_set || a.is_linked))
+-            })
+-        };
+-
+         for mut child in old_children {
+             if child.borrow().repeated.is_some() {
+                 let root_elem = child.borrow().base_type.as_component().root_element.clone();
+@@ -72,7 +84,7 @@
+                         &child,
+                         create_property_element(
+                             &root_elem,
+-                            property_names.clone().chain(extra_properties.clone()),
++                            properties.clone(),
+                             default_value_for_extra_properties,
+                             element_name,
+                             type_register,
+@@ -82,7 +94,7 @@
+             } else if has_property_binding(&child) {
+                 let new_child = create_property_element(
+                     &child,
+-                    property_names.clone().chain(extra_properties.clone()),
++                    properties.clone(),
+                     default_value_for_extra_properties,
+                     element_name,
+                     type_register,
+@@ -97,6 +109,25 @@
+     });
+ }
+ 
++fn is_property_used(e: &ElementRc, property_name: &str) -> bool {
++    e.borrow()
++        .base_type
++        .lookup_property(property_name, PropertyLookupMode::ComponentLocal)
++        .property_type
++        != Type::Invalid
++        && (e.borrow().binding(property_name).is_some()
++            || e.borrow()
++                .property_analysis
++                .borrow()
++                .get(property_name)
++                .is_some_and(|a| a.is_set || a.is_linked))
++}
++
++/// Whether the element turns in space, or has a mask or a reflection.
++fn is_in_space(e: &ElementRc) -> bool {
++    TRANSFORM_PROPERTIES_IN_SPACE.iter().any(|property_name| is_property_used(e, property_name))
++}
++
+ fn create_property_element(
+     child: &ElementRc,
+     properties: impl Iterator<Item = &'static str>,
+@@ -104,7 +135,9 @@
+     element_name: &SmolStr,
+     type_register: &TypeRegister,
+ ) -> ElementRc {
++    let in_space = element_name == "Transform" && is_in_space(child);
+     let bindings = properties
++        .filter(|name| in_space || !TRANSFORM_PROPERTIES_IN_SPACE.contains(name))
+         .map(|property_name| {
+             let property_name = SmolStr::new_static(property_name);
+             let mut bind = BindingExpression::new_two_way(
+@@ -118,6 +151,10 @@
+             }
+             (property_name, bind.into())
+         })
++        .chain(in_space.then(|| {
++            let yes = BindingExpression::from(Expression::BoolLiteral(true));
++            (SmolStr::new_static("in-space"), yes.into())
++        }))
+         .collect();
+ 
+     let element = Element {
+@@ -143,16 +180,44 @@
+         source_location: None,
+     };
+ 
++    let center = || Expression::Struct {
++        ty: transform_origin.1.clone(),
++        values: [
++            (SmolStr::new_static("x"), prop_div_2("width")),
++            (SmolStr::new_static("y"), prop_div_2("height")),
++        ]
++        .into_iter()
++        .collect(),
++    };
++
+     match property_name {
+-        "transform-origin" => Some(Expression::Struct {
+-            ty: transform_origin.1.clone(),
+-            values: [
+-                (SmolStr::new_static("x"), prop_div_2("width")),
+-                (SmolStr::new_static("y"), prop_div_2("height")),
+-            ]
+-            .into_iter()
+-            .collect(),
++        "transform-origin" => Some(center()),
++        // The viewer is in front of the point the element turns around.
++        "transform-perspective-origin" => {
++            if element.borrow().is_binding_set("transform-origin", true) {
++                Some(Expression::PropertyReference(NamedReference::new(
++                    element,
++                    SmolStr::new_static("transform-origin"),
++                )))
++            } else {
++                Some(center())
++            }
++        }
++        // A mask that hides nothing
++        "opacity-mask" => Some(Expression::Cast {
++            from: Box::new(Expression::Cast {
++                from: Box::new(Expression::NumberLiteral(0xffffffffu32 as f64, Default::default())),
++                to: Type::Color,
++            }),
++            to: Type::Brush,
+         }),
++        "reflection-opacity" => Some(Expression::NumberLiteral(1., Default::default())),
++        "transform-rotation-x"
++        | "transform-rotation-y"
++        | "transform-translate-z"
++        | "transform-perspective"
++        | "reflection-height"
++        | "reflection-offset" => Some(Expression::NumberLiteral(0., Default::default())),
+         "transform-scale-x" | "transform-scale-y" => {
+             if element.borrow().is_binding_set("transform-scale", true) {
+                 Some(Expression::PropertyReference(NamedReference::new(
+@@ -169,21 +234,41 @@
+     }
+ }
+ 
+-/// Wrapper around lower_property_to_element for the Transform element
++fn transform_properties() -> impl Iterator<Item = &'static str> + Clone {
++    RESERVED_TRANSFORM_PROPERTIES
++        .iter()
++        .map(|(name, _)| *name)
++        .chain([transform_origin_property().0, transform_perspective_origin_property().0])
++}
++
++/// Wrapper around lower_property_to_element for the Transform element.
++/// This is for those that turn in space, or have a mask or a reflection: they go around the
++/// element's `Layer`, so that `cache-rendering-hint` caches what's turned, and not the result.
++pub fn lower_transform_properties_in_space(component: &Rc<Component>, tr: &TypeRegister) {
++    lower_property_to_element_if(
++        component,
++        &is_in_space,
++        transform_properties(),
++        Some(&|e, prop| transform_property_default_value(e, prop)),
++        &SmolStr::new_static("Transform"),
++        tr,
++    );
++}
++
++/// Wrapper around lower_property_to_element for the other Transform elements
+ pub fn lower_transform_properties(
+     component: &Rc<Component>,
+     tr: &TypeRegister,
+     diag: &mut BuildDiagnostics,
+ ) {
+-    let transform_origin = crate::typeregister::transform_origin_property();
+-
+-    lower_property_to_element(
++    let names = RESERVED_TRANSFORM_PROPERTIES.iter().map(|(name, _)| *name);
++    warn_about_root_element(component, names.clone(), diag);
++    lower_property_to_element_if(
+         component,
+-        crate::typeregister::RESERVED_TRANSFORM_PROPERTIES.iter().map(|(prop_name, _)| *prop_name),
+-        std::iter::once(transform_origin.0),
++        &|e| !is_in_space(e) && names.clone().any(|name| is_property_used(e, name)),
++        transform_properties(),
+         Some(&|e, prop| transform_property_default_value(e, prop)),
+         &SmolStr::new_static("Transform"),
+         tr,
+-        diag,
+     );
+ }
+--- a/i-slint-compiler/typeloader.rs
++++ b/i-slint-compiler/typeloader.rs
+@@ -18,7 +18,7 @@
+ use crate::{CompilerConfiguration, expression_tree};
+ use crate::{element_type, fileaccess, layout, parser};
+ use core::future::Future;
+-use itertools::Itertools;
++use itertools::{Either, Itertools};
+ 
+ #[allow(clippy::large_enum_variant)]
+ enum LoadedDocument {
+@@ -50,6 +50,16 @@
+     /// The dependencies of the currently loaded files.
+     /// Maps all the files that depends directly on the key
+     dependencies: HashMap<SourcePath, HashSet<SourcePath>>,
++    /// The document whose trees are being dropped piece by piece (see [`TypeLoader::drop_some_documents`]), the
++    /// elements still to go, and those seen (as pointers), so that none is stacked twice.
++    shredding: Option<SourcePath>,
++    shred: Vec<object_tree::ElementRc>,
++    shred_seen: HashSet<usize>,
++    /// The syntax trees of the documents being dropped, held so that no element's or component's last
++    /// reference frees a whole tree at once: they go node by node once the documents are gone.
++    shred_green: Vec<rowan::GreenNode>,
++    /// The longest step so far (what, how long), kept only when asked for.
++    shred_watch: Option<(String, core::time::Duration)>,
+ }
+ 
+ #[derive(Debug, Clone)]
+@@ -308,6 +318,11 @@
+                 .collect(),
+             currently_loading: Default::default(),
+             dependencies: Default::default(),
++            shredding: None,
++            shred: Vec::new(),
++            shred_seen: Default::default(),
++            shred_green: Vec::new(),
++            shred_watch: None,
+         })
+     }
+ 
+@@ -1165,6 +1180,192 @@
+         }
+     }
+ 
++    /// Drops the trees of the loaded documents a piece at a time, until `budget` has passed: true while some are
++    /// left. For giving the trees of a finished build back between two frames instead of all at once (about 30 ms
++    /// whole). An element's children are taken from it before it goes, and the roots of the components it uses are
++    /// kept on a stack until their turn, so that no single drop frees more than one element's own things; a
++    /// document itself (its registry, exports and syntax tree) goes once its elements are gone.
++    pub fn drop_some_documents(&mut self, budget: core::time::Duration) -> bool {
++        let start = std::time::Instant::now();
++        let d = &mut self.all_documents;
++        if d.shred_watch.is_none() && std::env::var_os("SLINT_SHRED_WATCH").is_some() {
++            d.shred_watch = Some((String::new(), core::time::Duration::ZERO));
++        }
++        loop {
++            let step_start = std::time::Instant::now();
++            let Some(path) = d.shredding.clone().or_else(|| d.docs.keys().next().cloned()) else {
++                // the documents are gone: their syntax trees go a few nodes at a time, each node's children
++                // kept until their own turn
++                let Some(g) = d.shred_green.pop() else { break };
++                if let Some(w) = d.shred_watch.as_mut() {
++                    w.0 = format!("syntax node {:?} ({} left)", g.kind(), d.shred_green.len());
++                }
++                for c in g.children() {
++                    if let rowan::NodeOrToken::Node(n) = c {
++                        d.shred_green.push(n.to_owned());
++                    }
++                }
++                drop(g);
++                if let Some(w) = d.shred_watch.as_mut() {
++                    let took = step_start.elapsed();
++                    if took > w.1 {
++                        *w = (w.0.clone(), took);
++                    }
++                }
++                if start.elapsed() >= budget {
++                    break;
++                }
++                continue;
++            };
++            if let Some(w) = d.shred_watch.as_mut() {
++                w.0 = if d.shredding.is_none() {
++                    format!("seed {path}")
++                } else if let Some(el) = d.shred.last() {
++                    let e = el.borrow();
++                    format!(
++                        "element {} ({}, {} bindings, {} children left) of {}",
++                        e.id,
++                        e.base_type,
++                        e.bindings.binding_cell_including_synthetic_count(),
++                        d.shred.len(),
++                        path
++                    )
++                } else {
++                    format!("document piece of {path}")
++                };
++            }
++            if d.shredding.is_none() {
++                d.shredding = Some(path.clone());
++                if let Some((LoadedDocument::Document(doc), _)) = d.docs.get(&path) {
++                    if let Some(n) = doc.node.as_ref() {
++                        d.shred_green.push(n.node.green().to_owned());
++                    }
++                    for c in &doc.inner_components {
++                        Self::shred_component(&mut d.shred, &mut d.shred_seen, c);
++                    }
++                    for (_, e) in doc.exports.iter() {
++                        if let Either::Left(c) = e {
++                            Self::shred_component(&mut d.shred, &mut d.shred_seen, c);
++                        }
++                    }
++                    for e in doc.local_registry.all_elements().values() {
++                        if let element_type::ElementType::Component(c) = e {
++                            Self::shred_component(&mut d.shred, &mut d.shred_seen, c);
++                        }
++                    }
++                    let used = doc.used_types.borrow();
++                    for c in used.globals.iter().chain(&used.sub_components) {
++                        Self::shred_component(&mut d.shred, &mut d.shred_seen, c);
++                    }
++                    if let Some(c) = &doc.popup_menu_impl {
++                        Self::shred_component(&mut d.shred, &mut d.shred_seen, c);
++                    }
++                }
++            } else if let Some(el) = d.shred.pop() {
++                {
++                    let mut e = el.borrow_mut();
++                    let kids = std::mem::take(&mut e.children);
++                    for k in kids {
++                        if d.shred_seen.insert(Rc::as_ptr(&k) as *const () as usize) {
++                            d.shred.push(k);
++                        }
++                    }
++                    match &e.base_type {
++                        element_type::ElementType::Component(c)
++                        | element_type::ElementType::Interface(Some(c)) => {
++                            Self::shred_component(&mut d.shred, &mut d.shred_seen, c);
++                        }
++                        _ => {}
++                    }
++                }
++                drop(el);
++            } else if let Some((LoadedDocument::Document(doc), _)) = d.docs.get_mut(&path)
++                && let Some(piece) = Self::shred_document_piece(doc)
++            {
++                // one piece of the document itself went
++                if let Some(w) = d.shred_watch.as_mut() {
++                    w.0 = format!("{piece} of {path}");
++                }
++            } else {
++                d.docs.remove(&path);
++                d.dependencies.remove(&path);
++                d.shredding = None;
++                d.shred_seen.clear();
++            }
++            if let Some(w) = d.shred_watch.as_mut() {
++                let took = step_start.elapsed();
++                if took > w.1 {
++                    *w = (w.0.clone(), took);
++                }
++            }
++            if start.elapsed() >= budget {
++                break;
++            }
++        }
++        !d.docs.is_empty() || !d.shred_green.is_empty()
++    }
++
++    /// Lets go of one piece of a document whose elements are gone: its syntax tree, then its components, its
++    /// registry's entries, its exports, the types it uses and its popup menu, one at a time. False once bare.
++    fn shred_document_piece(doc: &mut Document) -> Option<&'static str> {
++        if doc.node.take().is_some() {
++            return Some("syntax tree");
++        }
++        if doc.inner_components.pop().is_some() {
++            return Some("inner component");
++        }
++        if doc.local_registry.forget_one() {
++            return Some("registry entry");
++        }
++        if doc.exports.forget_one() {
++            return Some("export");
++        }
++        {
++            let mut used = doc.used_types.borrow_mut();
++            if used.globals.pop().is_some() {
++                return Some("used global");
++            }
++            if used.sub_components.pop().is_some() {
++                return Some("used sub-component");
++            }
++        }
++        doc.popup_menu_impl.take().is_some().then_some("popup menu")
++    }
++
++    /// The longest single step of [`Self::drop_some_documents`] so far, when the watch was asked for
++    /// (`SLINT_SHRED_WATCH` set): what it was and how long it took.
++    pub fn shred_longest(&self) -> Option<(String, core::time::Duration)> {
++        self.all_documents.shred_watch.clone()
++    }
++
++    /// The roots of a component (its own, its popups', menus' and optimized-away elements) go on the stack.
++    fn shred_component(
++        stack: &mut Vec<object_tree::ElementRc>,
++        seen: &mut HashSet<usize>,
++        c: &Rc<object_tree::Component>,
++    ) {
++        let mut push = |el: &object_tree::ElementRc| {
++            if seen.insert(Rc::as_ptr(el) as *const () as usize) {
++                stack.push(el.clone());
++            }
++        };
++        push(&c.root_element);
++        for p in c.popup_windows.borrow().iter() {
++            push(&p.component.root_element);
++        }
++        for m in c.menu_item_tree.borrow().iter() {
++            push(&m.root_element);
++        }
++        for o in c.optimized_elements.borrow().iter() {
++            push(&o.element);
++        }
++        for s in c.declared_slots.borrow().iter() {
++            if let Some(i) = &s.interface {
++                push(&i.root_element);
++            }
++        }
++    }
++
+     /// Invalidates every document, and returns their paths and the paths of their dependencies.
+     pub fn invalidate_all_documents(&mut self) -> HashSet<SourcePath> {
+         let mut dependencies = HashSet::new();
+--- a/i-slint-compiler/typeregister.rs
++++ b/i-slint-compiler/typeregister.rs
+@@ -339,12 +339,38 @@
+     ("transform-scale-x", Type::Float32),
+     ("transform-scale-y", Type::Float32),
+     ("transform-scale", Type::Float32),
++    ("transform-rotation-x", Type::Angle),
++    ("transform-rotation-y", Type::Angle),
++    ("transform-translate-z", Type::LogicalLength),
++    ("transform-perspective", Type::LogicalLength),
++    ("opacity-mask", Type::Brush),
++    ("reflection-height", Type::LogicalLength),
++    ("reflection-offset", Type::LogicalLength),
++    ("reflection-opacity", Type::Float32),
++];
++
++/// The properties of `Transform` that turn an element in space, mask it or reflect it.
++/// An element that uses none of them doesn't get any.
++pub const TRANSFORM_PROPERTIES_IN_SPACE: [&str; 9] = [
++    "transform-rotation-x",
++    "transform-rotation-y",
++    "transform-translate-z",
++    "transform-perspective",
++    "transform-perspective-origin",
++    "opacity-mask",
++    "reflection-height",
++    "reflection-offset",
++    "reflection-opacity",
+ ];
+ 
+ pub fn transform_origin_property() -> (&'static str, Arc<Struct>) {
+     ("transform-origin", logical_point_type())
+ }
+ 
++pub fn transform_perspective_origin_property() -> (&'static str, Arc<Struct>) {
++    ("transform-perspective-origin", logical_point_type())
++}
++
+ pub const DEPRECATED_ROTATION_ORIGIN_PROPERTIES: [(&str, Type); 2] =
+     [("rotation-origin-x", Type::LogicalLength), ("rotation-origin-y", Type::LogicalLength)];
+ 
+@@ -406,7 +432,8 @@
+         .chain(DEPRECATED_ROTATION_ORIGIN_PROPERTIES.iter())
+         .map(|(k, v)| (*k, v.clone(), PropertyVisibility::Input))
+         .chain(
+-            std::iter::once(transform_origin_property())
++            [transform_origin_property(), transform_perspective_origin_property()]
++                .into_iter()
+                 .map(|(k, v)| (k, v.into(), PropertyVisibility::Input)),
+         )
+         .chain(reserved_accessibility_properties().map(|(k, v)| (k, v, PropertyVisibility::Input)))
+@@ -551,6 +578,22 @@
+     pub(crate) experimental_features: crate::ExperimentalFeatures,
+ }
+ 
++impl TypeRegister {
++    /// Lets go of one element or type of this registry (not its parent's): true when there was one.
++    /// For dropping a finished document a piece at a time (see `TypeLoader::drop_some_documents`).
++    pub fn forget_one(&mut self) -> bool {
++        if let Some(k) = self.elements.keys().next().cloned() {
++            self.elements.remove(&k);
++            return true;
++        }
++        if let Some(k) = self.types.keys().next().cloned() {
++            self.types.remove(&k);
++            return true;
++        }
++        false
++    }
++}
++
+ #[cfg(feature = "std")]
+ impl TypeRegister {
+     pub(crate) fn snapshot(&self, snapshotter: &mut typeloader::Snapshotter) -> Self {
+--- a/i-slint-core/animations.rs
++++ b/i-slint-core/animations.rs
+@@ -338,13 +338,14 @@
+ 
+ /// Same as [`current_tick`], but also register that one should be running animation
+ /// on next frame
+-pub fn animation_tick() -> u64 {
++pub fn animation_tick() -> f64 {
+     CURRENT_ANIMATION_DRIVER
+         .with(|driver| {
+             driver.set_has_active_animations();
+             driver.current_tick()
+         })
+-        .as_millis()
++        .as_nanos() as f64
++        / 1e6
+ }
+ 
+ fn ease_out_bounce_curve(value: f32) -> f32 {
+--- a/i-slint-core/graphics/image.rs
++++ b/i-slint-core/graphics/image.rs
+@@ -135,6 +135,12 @@
+     pub fn as_slice(&self) -> &[Pixel] {
+         self.data.as_slice()
+     }
++
++    /// How many buffers share these pixels; 0 for pixels that are never freed. See `SharedVector::holders`.
++    #[doc(hidden)]
++    pub fn holders(&self) -> usize {
++        self.data.holders()
++    }
+ }
+ 
+ impl<Pixel: Clone + Default> SharedPixelBuffer<Pixel> {
+--- a/i-slint-core/graphics/image/svg.rs
++++ b/i-slint-core/graphics/image/svg.rs
+@@ -55,6 +55,22 @@
+         self.weight_in_bytes
+     }
+ 
++    /// Whether the picture depends on the SVG's own source only: it has no text (whose fonts may come later) and no
++    /// other picture (which may change by itself).
++    pub fn stands_alone(&self) -> bool {
++        fn no_picture(root: &usvg::Group) -> bool {
++            root.children().iter().all(|node| {
++                let mut alone = !matches!(node, usvg::Node::Image(_));
++                if let usvg::Node::Group(group) = node {
++                    alone = alone && no_picture(group);
++                }
++                node.subroots(|subroot| alone = alone && no_picture(subroot));
++                alone
++            })
++        }
++        !self.svg_tree.has_text_nodes() && no_picture(self.svg_tree.root())
++    }
++
+     /// Renders the SVG with the specified size, if no size is specified, get the size from the image
+     #[allow(clippy::unnecessary_cast)] // Coord
+     pub fn render(
+--- a/i-slint-core/item_rendering.rs
++++ b/i-slint-core/item_rendering.rs
+@@ -364,7 +364,7 @@
+             .unwrap_or_default()
+             .then_translate(item_geom.origin.to_vector().cast());
+ 
+-        let children_absolute_transform = transform.then(&children_relative_transform);
++        let children_absolute_transform = children_relative_transform.then(&transform);
+ 
+         item_children_bounding_rect_transformed(
+             item_rc,
+@@ -772,6 +772,17 @@
+         RenderingResult::ContinueRenderingChildren
+     }
+ 
++    /// Apply a transform item. The default implementation draws an item that turns in space
++    /// with the affine transform closest to its perspective, and no mask or reflection.
++    fn visit_transform(
++        &mut self,
++        transform_item: Pin<&Transform>,
++        _self_rc: &ItemRc,
++        size: LogicalSize,
++    ) -> RenderingResult {
++        visit_transform_without_perspective(self, transform_item, size)
++    }
++
+     // Apply the bounds of the Clip element, if enabled. The default implementation calls
+     // combine_clip, but the render may choose an alternate way of implementing the clip.
+     // For example the GL backend uses a layered rendering approach.
+@@ -869,6 +880,41 @@
+     fn as_any(&mut self) -> Option<&mut dyn core::any::Any>;
+ }
+ 
++/// Draws a transform item in a renderer that only translates, scales and rotates,
++/// see [`ItemRenderer::visit_transform`].
++pub fn visit_transform_without_perspective<R: ItemRenderer + ?Sized>(
++    renderer: &mut R,
++    transform_item: Pin<&Transform>,
++    size: LogicalSize,
++) -> RenderingResult {
++    #[allow(unused)]
++    use num_traits::Float;
++
++    let Some(rotation) = transform_item.rotation_3d() else {
++        transform_item.apply_in_plane(renderer);
++        return RenderingResult::ContinueRenderingChildren;
++    };
++    if !renderer.window().window_adapter().renderer().supports_transformations() {
++        // Nothing turns, and nothing must move either.
++        return RenderingResult::ContinueRenderingChildren;
++    }
++    let t = transform_item.matrix_3d(rotation).affine_fit(LogicalRect::from_size(size).cast());
++    // Any linear map is a rotation, a scale and another rotation (its singular values).
++    let (e, f) = ((t.m11 + t.m22) / 2., (t.m11 - t.m22) / 2.);
++    let (g, h) = ((t.m12 + t.m21) / 2., (t.m12 - t.m21) / 2.);
++    let (q, r) = ((e * e + h * h).sqrt(), (f * f + g * g).sqrt());
++    if q == r {
++        // Seen edge on: nothing to draw.
++        return RenderingResult::ContinueRenderingWithoutChildren;
++    }
++    let (a1, a2) = (g.atan2(f), h.atan2(e));
++    renderer.translate(euclid::vec2(t.m31, t.m32).cast());
++    renderer.rotate(((a2 + a1) / 2.).to_degrees());
++    renderer.scale(q + r, q - r);
++    renderer.rotate(((a2 - a1) / 2.).to_degrees());
++    RenderingResult::ContinueRenderingChildren
++}
++
+ /// Renderer-backend hooks for [`Layer::render`], which owns the caching and
+ /// bounds computation; implementors only describe how to allocate, render
+ /// into, and unwrap a layer target.
+@@ -904,6 +950,13 @@
+         item_rc: &ItemRc,
+         bounding_rect: LogicalRect,
+     ) -> Self::Image;
++
++    /// Whether a layer gets what's outside of the current clip too. An image of a layer is kept
++    /// when the clip changes, so this is for what turns in space, or is drawn a second time as a
++    /// reflection, where the clip is another one.
++    fn draws_whole_layers(&self) -> bool {
++        false
++    }
+ }
+ 
+ /// Render the children of a [`Layer`] item through the given [`LayerRenderer`] backend.
+@@ -919,7 +972,16 @@
+     let scale_factor = renderer.scale_factor();
+ 
+     let compute_bounds = |r: &R| -> LogicalRect {
+-        item_children_bounding_rect(item_rc, &r.window().window_adapter())
++        let window_adapter = r.window().window_adapter();
++        let bounds = item_children_bounding_rect(item_rc, &window_adapter);
++        let (size, window_size) = (bounds.size.cast::<f32>() * scale_factor, window_adapter.size());
++        if r.draws_whole_layers()
++            && size.width <= window_size.width as f32
++            && size.height <= window_size.height as f32
++        {
++            return bounds;
++        }
++        bounds
+             .intersection(
+                 &r.get_current_clip().union(&LogicalRect::from_size(item_rc.geometry().size)),
+             )
+--- a/i-slint-core/item_tree.rs
++++ b/i-slint-core/item_tree.rs
+@@ -1141,12 +1141,23 @@
+     pub fn children_transform(&self) -> Option<ItemTransform> {
+         self.downcast::<crate::items::Transform>().map(|transform_item| {
+             let item = transform_item.as_pin_ref();
++            if let Some(rotation) = item.rotation_3d() {
++                let transform = item.matrix_3d(rotation);
++                let perspective = self
++                    .window_adapter()
++                    .is_none_or(|adapter| adapter.renderer().supports_perspective());
++                return if perspective {
++                    transform
++                } else {
++                    transform.affine_fit(LogicalRect::from_size(self.geometry().size).cast())
++                };
++            }
+             let origin = item.transform_origin().to_euclid().to_vector().cast::<f32>();
+-            ItemTransform::translation(-origin.x, -origin.y)
+-                .cast()
++            euclid::Transform2D::translation(-origin.x, -origin.y)
+                 .then_scale(item.transform_scale_x(), item.transform_scale_y())
+                 .then_rotate(euclid::Angle { radians: item.transform_rotation().to_radians() })
+                 .then_translate(origin)
++                .into()
+         })
+     }
+ 
+@@ -1154,10 +1165,17 @@
+     ///
+     /// None if children_transform is None or in the case of
+     /// non-invertible transforms (which should be extremely rare).
++    /// For an item that is turned in space until it's seen edge on, this is a transform that
++    /// maps every point far away, so that nothing in the item is under the mouse.
+     pub fn inverse_children_transform(&self) -> Option<ItemTransform> {
+         self.children_transform()
+             // Should practically always be possible.
+             .and_then(|child_transform| child_transform.inverse())
++            .or_else(|| {
++                self.downcast::<crate::items::Transform>()
++                    .filter(|item| item.as_pin_ref().rotation_3d().is_some())
++                    .map(|_| ItemTransform::nowhere())
++            })
+     }
+ 
+     /// Scrolls every `Flickable` ancestor up to the nearest popup by the smallest amount that brings `self` into view.
+--- a/i-slint-core/items.rs
++++ b/i-slint-core/items.rs
+@@ -28,13 +28,15 @@
+     FocusEvent, FocusEventResult, InputEventFilterResult, InputEventResult, InternalKeyEvent,
+     KeyEventResult, KeyEventType, Keys, MouseEvent,
+ };
+-use crate::item_rendering::{CachedRenderingData, RenderBorderRectangle, RenderRectangle};
++use crate::item_rendering::{
++    CachedRenderingData, ItemRenderer, RenderBorderRectangle, RenderRectangle,
++};
+ use crate::item_tree::ItemTreeRc;
+ pub use crate::item_tree::{ItemRc, ItemTreeVTable};
+ use crate::layout::LayoutInfo;
+ use crate::lengths::{
+-    LogicalBorderRadius, LogicalLength, LogicalPoint, LogicalRect, LogicalSize, LogicalVector,
+-    PointLengths, RectLengths,
++    ItemTransform, LogicalBorderRadius, LogicalLength, LogicalPoint, LogicalRect, LogicalSize,
++    LogicalVector, PointLengths, RectLengths, Rotation3D, SizeLengths,
+ };
+ pub use crate::menus::MenuItem;
+ #[cfg(feature = "rtti")]
+@@ -1106,9 +1108,84 @@
+     pub transform_scale_x: Property<f32>,
+     pub transform_scale_y: Property<f32>,
+     pub transform_origin: Property<LogicalPosition>,
++    pub transform_rotation_x: Property<f32>,
++    pub transform_rotation_y: Property<f32>,
++    pub transform_translate_z: Property<LogicalLength>,
++    pub transform_perspective: Property<LogicalLength>,
++    pub transform_perspective_origin: Property<LogicalPosition>,
++    pub opacity_mask: Property<Brush>,
++    pub reflection_height: Property<LogicalLength>,
++    pub reflection_offset: Property<LogicalLength>,
++    pub reflection_opacity: Property<f32>,
++    pub in_space: Property<bool>,
+     pub cached_rendering_data: CachedRenderingData,
+ }
+ 
++impl Transform {
++    /// The rotation in space, or `None` when the item stays in its plane.
++    pub fn rotation_3d(self: Pin<&Self>) -> Option<Rotation3D> {
++        if !self.in_space() {
++            return None;
++        }
++        let rotation = Rotation3D {
++            rotation_x: euclid::Angle::degrees(self.transform_rotation_x()),
++            rotation_y: euclid::Angle::degrees(self.transform_rotation_y()),
++            translate_z: self.transform_translate_z().get() as f32,
++            perspective: self.transform_perspective().get() as f32,
++        };
++        (!rotation.is_none()).then_some(rotation)
++    }
++
++    /// The whole transform of an item that turns in space, see [`Self::rotation_3d`].
++    /// In the plane, the rotation comes before the scale, as in [`Self::apply_in_plane`].
++    pub fn matrix_3d(self: Pin<&Self>, rotation: Rotation3D) -> ItemTransform {
++        let origin = self.transform_origin().to_euclid().cast::<f32>();
++        let in_plane = euclid::Transform2D::translation(-origin.x, -origin.y)
++            .then_rotate(euclid::Angle::degrees(self.transform_rotation()))
++            .then_scale(self.transform_scale_x(), self.transform_scale_y());
++        ItemTransform::from_rotation_3d(
++            in_plane,
++            rotation,
++            origin,
++            self.transform_perspective_origin().to_euclid().cast(),
++        )
++    }
++
++    /// Applies what isn't in space: the rotation around the z axis and the scale.
++    pub fn apply_in_plane<R: ItemRenderer + ?Sized>(self: Pin<&Self>, backend: &mut R) {
++        let origin = self.transform_origin().to_euclid().to_vector();
++        backend.translate(origin);
++        backend.scale(self.transform_scale_x(), self.transform_scale_y());
++        backend.rotate(self.transform_rotation());
++        backend.translate(-origin);
++    }
++
++    /// The mask to draw the item through, or `None` when that hides nothing.
++    pub fn mask(self: Pin<&Self>) -> Option<Brush> {
++        if !self.in_space() {
++            return None;
++        }
++        Some(self.opacity_mask()).filter(|mask| !mask.is_opaque())
++    }
++
++    /// Whether there is a reflection to draw.
++    pub fn has_reflection(self: Pin<&Self>) -> bool {
++        self.in_space()
++            && self.reflection_height() > LogicalLength::default()
++            && self.reflection_opacity() > 0.
++    }
++
++    /// Where the reflection of an item of this size goes, in its children's coordinates.
++    pub fn reflection_rect(self: Pin<&Self>, size: LogicalSize) -> LogicalRect {
++        let top = size.height_length() + self.reflection_offset();
++        let height = self.reflection_height().min(size.height_length());
++        LogicalRect::new(
++            LogicalPoint::from_lengths(LogicalLength::default(), top),
++            LogicalSize::from_lengths(size.width_length(), height),
++        )
++    }
++}
++
+ impl Item for Transform {
+     fn init(self: Pin<&Self>, _self_rc: &ItemRc) {}
+ 
+@@ -1174,24 +1251,38 @@
+     fn render(
+         self: Pin<&Self>,
+         backend: &mut ItemRendererRef,
+-        _self_rc: &ItemRc,
+-        _size: LogicalSize,
++        self_rc: &ItemRc,
++        size: LogicalSize,
+     ) -> RenderingResult {
+-        let origin = self.transform_origin().to_euclid().to_vector();
+-        (*backend).translate(origin);
+-        (*backend).scale(self.transform_scale_x(), self.transform_scale_y());
+-        (*backend).rotate(self.transform_rotation());
+-        (*backend).translate(-origin);
+-        RenderingResult::ContinueRenderingChildren
++        backend.visit_transform(self, self_rc, size)
+     }
+ 
+     fn bounding_rect(
+         self: core::pin::Pin<&Self>,
+-        _window_adapter: &Rc<dyn WindowAdapter>,
+-        _self_rc: &ItemRc,
++        window_adapter: &Rc<dyn WindowAdapter>,
++        self_rc: &ItemRc,
+         geometry: LogicalRect,
+     ) -> LogicalRect {
+-        geometry
++        if !self.has_reflection()
++            || !window_adapter.renderer().supports_perspective()
++            || geometry.is_empty()
++        {
++            return geometry;
++        }
++        let mut reflection = self.reflection_rect(geometry.size);
++        // What overhangs the sides of the item is reflected too.
++        let children =
++            crate::item_rendering::item_children_bounding_rect(self_rc, window_adapter);
++        reflection.size.width = reflection.max_x().max(children.max_x());
++        reflection.origin.x = reflection.min_x().min(children.min_x());
++        reflection.size.width -= reflection.origin.x;
++        self_rc
++            .children_transform()
++            .unwrap_or_default()
++            .then_translate(geometry.origin.to_vector().cast())
++            .outer_transformed_rect(&reflection.cast())
++            .cast()
++            .union(&geometry)
+     }
+ 
+     fn clips_children(self: core::pin::Pin<&Self>) -> bool {
+--- a/i-slint-core/lengths.rs
++++ b/i-slint-core/lengths.rs
+@@ -17,10 +17,382 @@
+ pub type LogicalVector = euclid::Vector2D<Coord, LogicalPx>;
+ pub type LogicalBorderRadius = BorderRadius<Coord, LogicalPx>;
+ pub type PhysicalBorderRadius = BorderRadius<f32, PhysicalPx>;
+-pub type ItemTransform = euclid::Transform2D<f32, LogicalPx, LogicalPx>;
+ 
+ pub type ScaleFactor = euclid::Scale<f32, LogicalPx, PhysicalPx>;
+ 
++/// The transform from one item coordinate system to another.
++///
++/// A plane projective transform (a homography), so that it can hold the perspective of
++/// `transform-rotation-x`, `transform-rotation-y` and `transform-translate-z`.
++/// Like euclid's `Transform2D`, whose names this follows, it works with row vectors:
++/// `[x y 1] * M`, with `(m13, m23, m33)` the third column, which is `(0, 0, 1)` when the
++/// transform is affine. Affine transforms go through euclid, and give the same numbers as
++/// the `Transform2D` this type was before.
++#[derive(Clone, Copy, Debug, PartialEq)]
++#[allow(missing_docs)]
++pub struct ItemTransform {
++    pub m11: f32,
++    pub m12: f32,
++    pub m13: f32,
++    pub m21: f32,
++    pub m22: f32,
++    pub m23: f32,
++    pub m31: f32,
++    pub m32: f32,
++    pub m33: f32,
++}
++
++type AffineTransform = euclid::Transform2D<f32, LogicalPx, LogicalPx>;
++
++impl Default for ItemTransform {
++    fn default() -> Self {
++        Self::identity()
++    }
++}
++
++impl From<AffineTransform> for ItemTransform {
++    fn from(t: AffineTransform) -> Self {
++        Self {
++            m11: t.m11,
++            m12: t.m12,
++            m13: 0.,
++            m21: t.m21,
++            m22: t.m22,
++            m23: 0.,
++            m31: t.m31,
++            m32: t.m32,
++            m33: 1.,
++        }
++    }
++}
++
++/// The four numbers of `transform-rotation-x`, `transform-rotation-y`,
++/// `transform-translate-z` and `transform-perspective`.
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub struct Rotation3D {
++    /// The angle around the horizontal axis, positive when the top edge goes away from the viewer.
++    pub rotation_x: euclid::Angle<f32>,
++    /// The angle around the vertical axis, positive when the right edge goes away from the viewer.
++    pub rotation_y: euclid::Angle<f32>,
++    /// The movement towards the viewer.
++    pub translate_z: f32,
++    /// The distance of the viewer; there is no perspective when it isn't positive.
++    pub perspective: f32,
++}
++
++impl Rotation3D {
++    /// Whether this leaves everything where it is.
++    pub fn is_none(&self) -> bool {
++        self.rotation_x.radians == 0.
++            && self.rotation_y.radians == 0.
++            && (self.translate_z == 0. || self.perspective.is_nan() || self.perspective <= 0.)
++    }
++}
++
++impl ItemTransform {
++    /// What lies at or behind the viewer, at a depth of less than this, isn't projected.
++    /// Skia draws from the same depth on (`SkPathPriv::kW0PlaneDistance`).
++    const MIN_W: f32 = 1. / 16384.;
++    /// Further out than any window, yet harmless in computations.
++    const FAR: f32 = 1e7;
++
++    /// The transform that does nothing.
++    pub const fn identity() -> Self {
++        Self::translation(0., 0.)
++    }
++
++    /// Moves by `x` and `y`.
++    pub const fn translation(x: f32, y: f32) -> Self {
++        Self { m11: 1., m12: 0., m13: 0., m21: 0., m22: 1., m23: 0., m31: x, m32: y, m33: 1. }
++    }
++
++    /// Maps every point far away, where no item is.
++    pub const fn nowhere() -> Self {
++        Self {
++            m11: 0.,
++            m12: 0.,
++            m13: 0.,
++            m21: 0.,
++            m22: 0.,
++            m23: 0.,
++            m31: -Self::FAR,
++            m32: -Self::FAR,
++            m33: 1.,
++        }
++    }
++
++    /// Whether there is no perspective in this transform.
++    pub fn is_affine(&self) -> bool {
++        (self.m13, self.m23, self.m33) == (0., 0., 1.)
++    }
++
++    /// Whether this transform only moves.
++    pub fn is_translation(&self) -> bool {
++        (self.m11, self.m12, self.m21, self.m22) == (1., 0., 0., 1.) && self.is_affine()
++    }
++
++    /// The transform of a plane that turns in space: `in_plane` first, which leaves the point
++    /// `origin` in the plane at (0, 0), then the rotations around `origin`, then the move along
++    /// the z axis, and then the perspective with its vanishing point at `perspective_origin`.
++    pub fn from_rotation_3d(
++        in_plane: AffineTransform,
++        r: Rotation3D,
++        origin: euclid::Point2D<f32, LogicalPx>,
++        perspective_origin: euclid::Point2D<f32, LogicalPx>,
++    ) -> Self {
++        let (sin_x, cos_x) = r.rotation_x.sin_cos();
++        let (sin_y, cos_y) = r.rotation_y.sin_cos();
++        // Where a point (a, b, 0) goes: x = a cos_y, y = b cos_x + a sin_y sin_x,
++        // z = b sin_x - a sin_y cos_x + translate_z.
++        let column = |a: f32, b: f32| (a * cos_y, b * cos_x + a * sin_y * sin_x);
++        let depth = |a: f32, b: f32| b * sin_x - a * sin_y * cos_x;
++        let (m11, m12) = column(in_plane.m11, in_plane.m12);
++        let (m21, m22) = column(in_plane.m21, in_plane.m22);
++        let (m31, m32) = column(in_plane.m31, in_plane.m32);
++        let turned = Self {
++            m11,
++            m12,
++            m13: 0.,
++            m21,
++            m22,
++            m23: 0.,
++            m31: m31 + origin.x,
++            m32: m32 + origin.y,
++            m33: 1.,
++        };
++        if r.perspective.is_nan() || r.perspective <= 0. {
++            return turned;
++        }
++        let w = |z: f32| -z / r.perspective;
++        let w = [
++            w(depth(in_plane.m11, in_plane.m12)),
++            w(depth(in_plane.m21, in_plane.m22)),
++            1. + w(depth(in_plane.m31, in_plane.m32) + r.translate_z),
++        ];
++        // x' = p + (x - p) / w, with the homogeneous coordinates x - p + p w and w
++        let p = perspective_origin;
++        Self {
++            m11: turned.m11 + p.x * w[0],
++            m12: turned.m12 + p.y * w[0],
++            m13: w[0],
++            m21: turned.m21 + p.x * w[1],
++            m22: turned.m22 + p.y * w[1],
++            m23: w[1],
++            m31: turned.m31 - p.x + p.x * w[2],
++            m32: turned.m32 - p.y + p.y * w[2],
++            m33: w[2],
++        }
++    }
++
++    /// The affine transform that maps the middle of each side of `rect` as close as possible to
++    /// where this transform maps its corners (the least squares fit over the four corners).
++    /// This is what a renderer without perspective draws.
++    pub fn affine_fit(&self, rect: euclid::Rect<f32, LogicalPx>) -> Self {
++        if self.is_affine() {
++            return *self;
++        }
++        if rect.is_empty() {
++            return Self::translation(0., 0.);
++        }
++        let [a, b, c, d] = [
++            rect.origin,
++            euclid::point2(rect.max_x(), rect.min_y()),
++            euclid::point2(rect.max_x(), rect.max_y()),
++            euclid::point2(rect.min_x(), rect.max_y()),
++        ]
++        .map(|p| self.transform_point(p).to_vector());
++        let along_x = ((b + c) - (a + d)) / (2. * rect.width());
++        let along_y = ((c + d) - (a + b)) / (2. * rect.height());
++        let center = (a + b + c + d) / 4.;
++        let middle = rect.center();
++        AffineTransform::new(
++            along_x.x,
++            along_x.y,
++            along_y.x,
++            along_y.y,
++            center.x - middle.x * along_x.x - middle.y * along_y.x,
++            center.y - middle.x * along_x.y - middle.y * along_y.y,
++        )
++        .into()
++    }
++
++    fn affine(&self) -> AffineTransform {
++        AffineTransform::new(self.m11, self.m12, self.m21, self.m22, self.m31, self.m32)
++    }
++
++    /// Like [`euclid::Transform2D::cast`]; there is only one unit this can be cast to.
++    pub fn cast(self) -> Self {
++        self
++    }
++
++    /// This transform, and then `next`.
++    #[must_use]
++    pub fn then(&self, next: &Self) -> Self {
++        if self.is_affine() && next.is_affine() {
++            return self.affine().then(&next.affine()).into();
++        }
++        let row = |a: f32, b: f32, c: f32| {
++            [
++                a * next.m11 + b * next.m21 + c * next.m31,
++                a * next.m12 + b * next.m22 + c * next.m32,
++                a * next.m13 + b * next.m23 + c * next.m33,
++            ]
++        };
++        let [m11, m12, m13] = row(self.m11, self.m12, self.m13);
++        let [m21, m22, m23] = row(self.m21, self.m22, self.m23);
++        let [m31, m32, m33] = row(self.m31, self.m32, self.m33);
++        Self { m11, m12, m13, m21, m22, m23, m31, m32, m33 }
++    }
++
++    /// This transform, and then a move.
++    #[must_use]
++    pub fn then_translate(&self, v: euclid::Vector2D<f32, LogicalPx>) -> Self {
++        if self.is_affine() {
++            return self.affine().then_translate(v).into();
++        }
++        self.then(&Self::translation(v.x, v.y))
++    }
++
++    /// A move, and then this transform.
++    #[must_use]
++    pub fn pre_translate(&self, v: euclid::Vector2D<f32, LogicalPx>) -> Self {
++        if self.is_affine() {
++            return self.affine().pre_translate(v).into();
++        }
++        Self::translation(v.x, v.y).then(self)
++    }
++
++    /// A rotation, and then this transform.
++    #[must_use]
++    pub fn pre_rotate(&self, angle: euclid::Angle<f32>) -> Self {
++        if self.is_affine() {
++            return self.affine().pre_rotate(angle).into();
++        }
++        Self::from(AffineTransform::rotation(angle)).then(self)
++    }
++
++    /// A scale, and then this transform.
++    #[must_use]
++    pub fn pre_scale(&self, x: f32, y: f32) -> Self {
++        if self.is_affine() {
++            return self.affine().pre_scale(x, y).into();
++        }
++        Self::from(AffineTransform::scale(x, y)).then(self)
++    }
++
++    /// `None` when this transform flattens the plane to a line, such as a panel seen edge on.
++    #[must_use]
++    pub fn inverse(&self) -> Option<Self> {
++        if self.is_affine() {
++            return self.affine().inverse().map(Into::into);
++        }
++        let cofactor = |a: f32, b: f32, c: f32, d: f32| a as f64 * d as f64 - b as f64 * c as f64;
++        let c11 = cofactor(self.m22, self.m23, self.m32, self.m33);
++        let c12 = cofactor(self.m23, self.m21, self.m33, self.m31);
++        let c13 = cofactor(self.m21, self.m22, self.m31, self.m32);
++        let det = self.m11 as f64 * c11 + self.m12 as f64 * c12 + self.m13 as f64 * c13;
++        let scale = 1. / det;
++        if !scale.is_finite() {
++            return None;
++        }
++        let inverse = Self {
++            m11: (c11 * scale) as f32,
++            m12: (cofactor(self.m13, self.m12, self.m33, self.m32) * scale) as f32,
++            m13: (cofactor(self.m12, self.m13, self.m22, self.m23) * scale) as f32,
++            m21: (c12 * scale) as f32,
++            m22: (cofactor(self.m11, self.m13, self.m31, self.m33) * scale) as f32,
++            m23: (cofactor(self.m13, self.m11, self.m23, self.m21) * scale) as f32,
++            m31: (c13 * scale) as f32,
++            m32: (cofactor(self.m12, self.m11, self.m32, self.m31) * scale) as f32,
++            m33: (cofactor(self.m11, self.m12, self.m21, self.m22) * scale) as f32,
++        };
++        inverse.is_finite().then_some(inverse)
++    }
++
++    /// Whether every number of this transform is one.
++    pub fn is_finite(&self) -> bool {
++        [
++            self.m11, self.m12, self.m13, self.m21, self.m22, self.m23, self.m31, self.m32,
++            self.m33,
++        ]
++        .iter()
++        .all(|m| m.is_finite())
++    }
++
++    /// How far in front of the viewer the point lies, 1 for what keeps its size.
++    fn w(&self, p: euclid::Point2D<f32, LogicalPx>) -> f32 {
++        p.x * self.m13 + p.y * self.m23 + self.m33
++    }
++
++    /// The point `p` after this transform, far away when that isn't in front of the viewer.
++    pub fn transform_point(
++        &self,
++        p: euclid::Point2D<f32, LogicalPx>,
++    ) -> euclid::Point2D<f32, LogicalPx> {
++        if self.is_affine() {
++            return self.affine().transform_point(p);
++        }
++        let w = self.w(p);
++        if w.is_nan() || w < Self::MIN_W {
++            return euclid::point2(-Self::FAR, -Self::FAR);
++        }
++        euclid::point2(
++            ((p.x * self.m11 + p.y * self.m21 + self.m31) / w).clamp(-Self::FAR, Self::FAR),
++            ((p.x * self.m12 + p.y * self.m22 + self.m32) / w).clamp(-Self::FAR, Self::FAR),
++        )
++    }
++
++    /// The vector `v`, put at (0, 0), after this transform.
++    pub fn transform_vector(
++        &self,
++        v: euclid::Vector2D<f32, LogicalPx>,
++    ) -> euclid::Vector2D<f32, LogicalPx> {
++        if self.is_affine() {
++            return self.affine().transform_vector(v);
++        }
++        self.transform_point(v.to_point()) - self.transform_point(Default::default())
++    }
++
++    /// The smallest rectangle around `rect` after this transform.
++    /// Parts of it behind the viewer don't count, as they aren't drawn.
++    pub fn outer_transformed_rect(
++        &self,
++        rect: &euclid::Rect<f32, LogicalPx>,
++    ) -> euclid::Rect<f32, LogicalPx> {
++        if self.is_affine() {
++            return self.affine().outer_transformed_rect(rect);
++        }
++        let corners = [
++            rect.origin,
++            euclid::point2(rect.max_x(), rect.min_y()),
++            euclid::point2(rect.max_x(), rect.max_y()),
++            euclid::point2(rect.min_x(), rect.max_y()),
++        ];
++        let mut bounds: Option<euclid::Box2D<f32, LogicalPx>> = None;
++        let mut add = |p: euclid::Point2D<f32, LogicalPx>| {
++            let p = euclid::Box2D::new(p, p);
++            bounds = Some(bounds.map_or(p, |b| euclid::Box2D {
++                min: b.min.min(p.min),
++                max: b.max.max(p.max),
++            }));
++        };
++        // A little more than what `transform_point` accepts, against rounding errors
++        const MIN_W: f32 = 2. * ItemTransform::MIN_W;
++        for (i, p) in corners.into_iter().enumerate() {
++            let next = corners[(i + 1) % 4];
++            let (w, w_next) = (self.w(p), self.w(next));
++            if w >= MIN_W {
++                add(self.transform_point(p));
++            }
++            if (w >= MIN_W) != (w_next >= MIN_W) {
++                let t = (MIN_W - w) / (w_next - w);
++                add(self.transform_point(p + (next - p) * t));
++            }
++        }
++        bounds.map(|b| b.to_rect()).unwrap_or_default()
++    }
++}
++
+ pub trait SizeLengths {
+     type LengthType;
+     fn width_length(&self) -> Self::LengthType;
+--- a/i-slint-core/partial_renderer.rs
++++ b/i-slint-core/partial_renderer.rs
+@@ -25,6 +25,7 @@
+ use crate::items::Path;
+ use crate::items::{
+     BackdropBlur, BoxShadow, Clip, ItemRc, ItemRef, Layer, Opacity, RenderingResult, TextInput,
++    Transform,
+ };
+ use crate::lengths::{
+     ItemTransform, LogicalBorderRadius, LogicalPoint, LogicalPx, LogicalRect, LogicalSize,
+@@ -412,12 +413,11 @@
+     let rect = rect.cast();
+     // Fast path for the common case of a pure translation, so that the per-item,
+     // per-frame calls of `compute_dirty_regions` skip the four-corner transform.
+-    let transformed =
+-        if (transform.m11, transform.m12, transform.m21, transform.m22) == (1., 0., 0., 1.) {
+-            rect.translate(euclid::vec2(transform.m31, transform.m32))
+-        } else {
+-            transform.outer_transformed_rect(&rect)
+-        };
++    let transformed = if transform.is_translation() {
++        rect.translate(euclid::vec2(transform.m31, transform.m32))
++    } else {
++        transform.outer_transformed_rect(&rect)
++    };
+     Some(transformed.cast())
+ }
+ 
+@@ -583,6 +583,9 @@
+                         let geometry_changed = !cached_geom.same_geometry(&new_geom);
+                         if ItemRef::downcast_pin::<Clip>(item).is_some()
+                             || ItemRef::downcast_pin::<Opacity>(item).is_some()
++                            // The renderer draws the children of a masked or reflected item
++                            // without going through this, like those of an opacity layer.
++                            || ItemRef::downcast_pin::<Transform>(item).is_some()
+                         {
+                             // When the opacity or the clip change, this will impact all the children, including
+                             // the ones outside the element, regardless if they are themselves dirty or not.
+@@ -703,8 +706,7 @@
+                 }
+             },
+             {
+-                let initial_transform =
+-                    euclid::Transform2D::translation(origin.x as f32, origin.y as f32);
++                let initial_transform = ItemTransform::translation(origin.x as f32, origin.y as f32);
+                 ComputeDirtyRegionState {
+                     transform_to_screen: initial_transform,
+                     old_transform_to_screen: initial_transform,
+@@ -850,6 +852,7 @@
+     forward_rendering_call!(fn visit_clip(Clip) -> RenderingResult);
+     forward_rendering_call!(fn visit_opacity(Opacity) -> RenderingResult);
+     forward_rendering_call!(fn visit_layer(Layer) -> RenderingResult);
++    forward_rendering_call!(fn visit_transform(Transform) -> RenderingResult);
+ 
+     fn combine_clip(&mut self, rect: LogicalRect, radius: LogicalBorderRadius) -> bool {
+         self.actual_renderer.combine_clip(rect, radius)
+--- a/i-slint-core/properties/ffi.rs
++++ b/i-slint-core/properties/ffi.rs
+@@ -610,7 +610,7 @@
+ /// return the current animation tick for the `animation-tick` function
+ #[unsafe(no_mangle)]
+ pub extern "C" fn slint_animation_tick() -> u64 {
+-    crate::animations::animation_tick()
++    crate::animations::animation_tick() as u64
+ }
+ 
+ #[cfg(test)]
+--- a/i-slint-core/properties/properties_animations.rs
++++ b/i-slint-core/properties/properties_animations.rs
+@@ -322,8 +322,9 @@
+                     self.state = AnimationState::Animating { current_iteration };
+ 
+                     let progress = {
+-                        let progress =
+-                            (time_progress as f32 / self.details.duration as f32).clamp(0., 1.);
++                        let exact =
++                            new_tick.duration_since(self.start_time).as_nanos() as f64 / 1e6;
++                        let progress = (exact / self.details.duration as f64).clamp(0., 1.) as f32;
+                         if reversed(current_iteration) { 1. - progress } else { progress }
+                     };
+                     let t = crate::animations::easing_curve(&self.details.easing, progress);
+--- a/i-slint-core/renderer.rs
++++ b/i-slint-core/renderer.rs
+@@ -411,4 +411,11 @@
+ 
+     /// Whether the renderer supports transformations such as rotations and scaling or not.
+     fn supports_transformations(&self) -> bool;
++
++    /// Whether the renderer draws items that turn in space with their perspective, and masks and
++    /// reflections of items. Others draw the affine transform closest to it, see
++    /// [`crate::lengths::ItemTransform::affine_fit`].
++    fn supports_perspective(&self) -> bool {
++        false
++    }
+ }
+--- a/i-slint-core/sharedvector.rs
++++ b/i-slint-core/sharedvector.rs
+@@ -147,6 +147,16 @@
+         self.len() == 0
+     }
+ 
++    /// How many `SharedVector`s share this array; 0 for one that is never freed (the empty one, a static one).
++    /// The Skia renderer keeps the image it made of pixels only while somebody else holds them.
++    #[doc(hidden)]
++    pub fn holders(&self) -> usize {
++        // Safety: header is always fully allocated (even for SHARED_NULL).
++        let count =
++            unsafe { (*self.inner.as_ptr()).header.refcount.load(atomic::Ordering::Acquire) };
++        usize::try_from(count).unwrap_or(0)
++    }
++
+     /// Return a slice to the array
+     pub fn as_slice(&self) -> &[T] {
+         if self.is_empty() {
+--- a/i-slint-core/textlayout/sharedparley/cache.rs
++++ b/i-slint-core/textlayout/sharedparley/cache.rs
+@@ -103,6 +103,16 @@
+         self.content_widths.clear_all();
+     }
+ 
++    /// Drops everything that was shaped, but not the entries: their trackers are what the bindings of `preferred-width` and
++    /// the like depend on, and dropping these would not mark the bindings dirty.
++    pub fn drop_shaped(&self) {
++        self.inner.for_each_mut(|entry| {
++            entry.paragraphs = None;
++            entry.line_breaking = None;
++        });
++        self.entry_count_estimate.set(0);
++    }
++
+     /// Returns the cached content widths of `item_rc`, computing them on a miss.
+     ///
+     /// The entry is invalidated by the properties `compute` reads, so it must read the
+--- a/i-slint-renderer-skia/Cargo.toml
++++ b/i-slint-renderer-skia/Cargo.toml
+@@ -147,6 +147,10 @@
+ [dependencies.scoped-tls-hkt]
+ version = "0.1"
+ 
++[dependencies.skia-bindings]
++version = "=0.157.0"
++default-features = false
++
+ [dependencies.skia-safe]
+ version = "0.157.0"
+ features = ["gl"]
+--- a/i-slint-renderer-skia/cached_image.rs
++++ b/i-slint-renderer-skia/cached_image.rs
+@@ -42,6 +42,318 @@
+     }
+ }
+ 
++/// The pixels of the SVG pictures that were drawn lately. Slint keeps them with the item that shows
++/// the picture: an item that is made again (the next visit of a page, a list that moves on) would draw
++/// the picture again, a large one for several milliseconds, and upload it as another texture.
++#[derive(Default)]
++struct SvgRasters {
++    images: std::collections::HashMap<SvgRasterKey, (skia_safe::Image, u64)>,
++    bytes: usize,
++    uses: u64,
++}
++
++/// The picture, which state of its file it is, the size.
++type SvgRasterKey = (ImageCacheKey, FileState, u32, u32);
++/// Device, inode, last change of the inode (which nobody can set back), length. Zeros for a picture that is no file.
++type FileState = (u64, u64, i64, i64, u64);
++
++thread_local!(static SVG_RASTERS: std::cell::RefCell<SvgRasters> = Default::default());
++
++impl SvgRasters {
++    const BYTES: usize = 96 << 20;
++    const COUNT: usize = 2000;
++
++    fn size(key: &SvgRasterKey) -> usize {
++        key.2 as usize * key.3 as usize * 4
++    }
++
++    fn get(&mut self, key: &SvgRasterKey) -> Option<skia_safe::Image> {
++        self.uses += 1;
++        let (image, used) = self.images.get_mut(key)?;
++        *used = self.uses;
++        Some(image.clone())
++    }
++
++    fn add(&mut self, key: SvgRasterKey, image: &skia_safe::Image) {
++        if Self::size(&key) > Self::BYTES / 2 {
++            return;
++        }
++        self.bytes += Self::size(&key);
++        if let Some(_before) = self.images.insert(key.clone(), (image.clone(), self.uses)) {
++            self.bytes -= Self::size(&key);
++        }
++        if self.bytes > Self::BYTES || self.images.len() > Self::COUNT {
++            // a quarter goes at a time: the one that was used last is found by looking at all of them
++            let mut by_use: Vec<_> =
++                self.images.iter().map(|(k, (_, used))| (*used, k.clone())).collect();
++            by_use.sort_unstable_by_key(|(used, _)| *used);
++            for (_, key) in by_use {
++                if self.bytes <= Self::BYTES / 4 * 3 && self.images.len() <= Self::COUNT / 4 * 3 {
++                    break;
++                }
++                self.images.remove(&key);
++                self.bytes -= Self::size(&key);
++            }
++        }
++    }
++}
++
++/// Lets go of the pictures that [`as_skia_image`] keeps.
++pub(crate) fn drop_svg_rasters() {
++    // (also called when a thread ends and its variables are gone)
++    let _ = SVG_RASTERS.try_with(|rasters| rasters.take());
++    let _ = PIXEL_IMAGES.try_with(|images| images.take());
++}
++
++/// The Skia images of pixels that a program made itself (`Image::from_rgba8` and the like: no cache key), while the
++/// program still holds the pixels. Slint keeps the image with the item that shows it: an item that is made again (the
++/// home screen after a page, a row that comes back) looked at every pixel again, and Skia uploaded it as another
++/// texture, which takes milliseconds for a picture as large as the screen. The same Skia image is the same texture, as
++/// long as Skia has it.
++///
++/// An entry is found by the address of the pixels. It holds them itself, so the address is no other picture's while the
++/// entry is here, and the pixels cannot change: who writes to pixels that are shared gets a copy. The entry goes when
++/// nobody else holds them (see [`tidy_pixel_images`]), so it keeps no pixels alive that a program let go of. It also
++/// goes when it has held the only reference to its image for a second ([`PixelImages::UNSHOWN`]): an item keeps the
++/// image it shows (one that tints it keeps its tinted copy instead), so nothing shows it then. While a Skia image
++/// lives, Skia keeps its texture for it, and only a texture whose image is gone can take the next picture of its size.
++/// A shelf that moves shows a new picture at every step, and each went into a new texture, 0.1 to 0.3 ms more than into
++/// an old one.
++#[derive(Default)]
++struct PixelImages {
++    images: std::collections::HashMap<PixelKey, PixelImage>,
++    bytes: usize,
++    uses: u64,
++}
++
++/// The address of the pixels, width, height, format.
++type PixelKey = (usize, u32, u32, PixelFormat);
++
++#[derive(Clone, Copy, PartialEq, Eq, Hash)]
++enum PixelFormat {
++    Rgba8,
++    Rgba8Premultiplied,
++}
++
++struct PixelImage {
++    image: skia_safe::Image,
++    pixels: SharedPixelBuffer<i_slint_core::graphics::Rgba8Pixel>,
++    used: u64,
++    /// Since when only this entry holds the image: no item shows it.
++    unshown: Option<std::time::Instant>,
++}
++
++/// Whether nobody but the caller holds the image: an item that shows an image keeps it with itself.
++fn held_once(image: &skia_safe::Image) -> bool {
++    use skia_safe::wrapper::PointerWrapper;
++    let image: &skia_bindings::SkImage = PointerWrapper::inner(image);
++    // SAFETY: the image lives while it is borrowed, and this only reads its count of holders.
++    unsafe { skia_bindings::C_SkRefCntBase_unique(&image._base._base) }
++}
++
++thread_local!(static PIXEL_IMAGES: std::cell::RefCell<PixelImages> = Default::default());
++
++thread_local!(static PIXEL_TIDIERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
++
++/// Held by a surface that calls [`tidy_pixel_images`] by itself (wgpu_30_surface.rs). Only while one lives on the
++/// thread are the images of a program's pixels kept: with any other surface nothing would let go of the pixels a
++/// program dropped.
++pub(crate) struct PixelTidier(());
++
++impl Default for PixelTidier {
++    fn default() -> Self {
++        PIXEL_TIDIERS.with(|tidiers| tidiers.set(tidiers.get() + 1));
++        Self(())
++    }
++}
++
++impl Drop for PixelTidier {
++    fn drop(&mut self) {
++        // (also when a thread ends and its variables are gone)
++        let last = PIXEL_TIDIERS
++            .try_with(|tidiers| {
++                tidiers.set(tidiers.get().saturating_sub(1));
++                tidiers.get() == 0
++            })
++            .unwrap_or(false);
++        if last {
++            let _ = PIXEL_IMAGES.try_with(|images| {
++                images.try_borrow_mut().map(|mut images| std::mem::take(&mut *images))
++            });
++        }
++    }
++}
++
++impl PixelImages {
++    const BYTES: usize = 256 << 20;
++    const COUNT: usize = 1000;
++    /// Smaller pictures are made again: that is quick, and many of them are made once and dropped (a clear 1x1).
++    const LEAST_PIXELS: u32 = 64 * 64;
++    /// What an entry holds of its pixels: its own buffer, and the one in the data of the Skia image
++    /// (`shared_pixel_data`).
++    const OURS: usize = 2;
++    /// How long an image that no item shows is kept: an item made again soon finds it (the home screen after a page
++    /// shows the picture the page showed), and a texture that is let go of soon takes the next picture of its size.
++    const UNSHOWN: std::time::Duration = std::time::Duration::from_secs(1);
++
++    fn key(
++        buffer: &SharedImageBuffer,
++    ) -> Option<(PixelKey, &SharedPixelBuffer<i_slint_core::graphics::Rgba8Pixel>)> {
++        if PIXEL_TIDIERS.with(std::cell::Cell::get) == 0 {
++            return None;
++        }
++        let (pixels, format) = match buffer {
++            SharedImageBuffer::RGBA8(pixels) => (pixels, PixelFormat::Rgba8),
++            SharedImageBuffer::RGBA8Premultiplied(pixels) => {
++                (pixels, PixelFormat::Rgba8Premultiplied)
++            }
++            // the RGB8 of a video: another picture in every frame, and made into RGBA8 by a copy
++            _ => return None,
++        };
++        if pixels.width().saturating_mul(pixels.height()) < Self::LEAST_PIXELS
++            || pixels.holders() == 0
++        {
++            return None;
++        }
++        Some((
++            (pixels.as_bytes().as_ptr() as usize, pixels.width(), pixels.height(), format),
++            pixels,
++        ))
++    }
++
++    fn size(key: &PixelKey) -> usize {
++        key.1 as usize * key.2 as usize * 4
++    }
++
++    fn get(&mut self, key: &PixelKey) -> Option<skia_safe::Image> {
++        self.uses += 1;
++        let entry = self.images.get_mut(key)?;
++        entry.used = self.uses;
++        entry.unshown = None;
++        Some(entry.image.clone())
++    }
++
++    fn add(
++        &mut self,
++        key: PixelKey,
++        pixels: &SharedPixelBuffer<i_slint_core::graphics::Rgba8Pixel>,
++        image: &skia_safe::Image,
++    ) {
++        if Self::size(&key) > Self::BYTES / 4 {
++            return;
++        }
++        // pictures that are made and dropped one after the other (an animation drawn by the program) leave
++        // nothing behind
++        self.tidy();
++        let entry = PixelImage {
++            image: image.clone(),
++            pixels: pixels.clone(),
++            used: self.uses,
++            unshown: None,
++        };
++        if self.images.insert(key, entry).is_none() {
++            self.bytes += Self::size(&key);
++        }
++        if self.bytes > Self::BYTES || self.images.len() > Self::COUNT {
++            // a quarter goes at a time: the one that was used last is found by looking at all of them
++            let mut by_use: Vec<_> =
++                self.images.iter().map(|(k, entry)| (entry.used, *k)).collect();
++            by_use.sort_unstable_by_key(|(used, _)| *used);
++            for (_, key) in by_use {
++                if self.bytes <= Self::BYTES / 4 * 3 && self.images.len() <= Self::COUNT / 4 * 3 {
++                    break;
++                }
++                self.images.remove(&key);
++                self.bytes -= Self::size(&key);
++            }
++        }
++    }
++
++    /// Lets go of the entries whose pixels nobody else holds: no picture can show them again. The pixels of one picture
++    /// drawn both as RGBA8 and premultiplied have two entries, and both are counted. (A cache of another thread that
++    /// holds the same pixels is not: its entries stay until the program lets go there too, or the limits push them
++    /// out.)
++    fn tidy(&mut self) {
++        let mut ours = std::collections::HashMap::<usize, usize>::with_capacity(self.images.len());
++        for key in self.images.keys() {
++            *ours.entry(key.0).or_default() += Self::OURS;
++        }
++        let before = self.images.len();
++        self.images.retain(|key, entry| entry.pixels.holders() > ours[&key.0]);
++        if self.images.len() != before {
++            self.bytes = self.images.keys().map(Self::size).sum();
++        }
++    }
++
++    /// Lets go of the images that only their entry has held for [`Self::UNSHOWN`] (between two looks at least that far
++    /// apart). Only the surface calls this, between frames, when an item that shows an image holds it or its tinted
++    /// copy.
++    fn let_go_of_unshown(&mut self, now: std::time::Instant) {
++        let before = self.images.len();
++        self.images.retain(|_, entry| {
++            if !held_once(&entry.image) {
++                entry.unshown = None;
++                return true;
++            }
++            now.saturating_duration_since(*entry.unshown.get_or_insert(now)) < Self::UNSHOWN
++        });
++        if self.images.len() != before {
++            self.bytes = self.images.keys().map(Self::size).sum();
++        }
++    }
++}
++
++/// Lets go of the Skia images of pixels that their program dropped, and of those that no item showed for a while.
++/// Called by the surface every 60 frames, every 5 s while it draws, and every 30 s after it stopped drawing until
++/// nothing is kept (and the first part before a new one is kept).
++pub(crate) fn tidy_pixel_images() {
++    let _ = PIXEL_IMAGES.try_with(|images| {
++        if let Ok(mut images) = images.try_borrow_mut() {
++            images.tidy();
++            images.let_go_of_unshown(std::time::Instant::now());
++        }
++    });
++}
++
++/// Whether any Skia image of a program's pixels is kept (also when that cannot be told now).
++pub(crate) fn pixel_images_kept() -> bool {
++    PIXEL_IMAGES
++        .try_with(|images| images.try_borrow().map_or(true, |images| !images.images.is_empty()))
++        .unwrap_or(false)
++}
++
++/// What tells the picture of an SVG from any other; `None` when its pixels must not be kept. Slint names a file by its
++/// path and the second of its last change: that is enough for the few seconds its own cache keeps a picture, but not
++/// for pixels.
++fn svg_raster_key(
++    image: &Image,
++    (key, stands_alone): (&ImageCacheKey, bool),
++    (width, height): (u32, u32),
++) -> Option<SvgRasterKey> {
++    if *key == ImageCacheKey::Invalid || !stands_alone {
++        return None;
++    }
++    let state = match image.path() {
++        None => FileState::default(),
++        #[cfg(unix)]
++        Some(path) => {
++            use std::os::unix::fs::MetadataExt;
++            let m = std::fs::metadata(path).ok()?;
++            let changed =
++                std::time::Duration::new(m.ctime().try_into().ok()?, m.ctime_nsec() as u32);
++            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?;
++            // a file that was written a moment ago may be another one by now, with the same time
++            if now.checked_sub(changed)? < std::time::Duration::from_secs(1) {
++                return None;
++            }
++            (m.dev(), m.ino(), m.ctime(), m.ctime_nsec(), m.len())
++        }
++        #[cfg(not(unix))]
++        Some(_) => return None,
++    };
++    Some((key.clone(), state, width, height))
++}
++
+ /// `transform_scale` is how much the canvas transform magnifies the image,
+ /// see [`i_slint_core::graphics::transformed_scalable_render_size`].
+ pub(crate) fn as_skia_image(
+@@ -63,6 +375,19 @@
+             {
+                 return Some(img);
+             }
++            if *cache_key == ImageCacheKey::Invalid
++                && let Some((key, pixels)) = PixelImages::key(buffer)
++            {
++                if let Ok(Some(image)) =
++                    PIXEL_IMAGES.try_with(|images| images.borrow_mut().get(&key))
++                {
++                    return Some(image);
++                }
++                let image = image_buffer_to_skia_image(buffer)?;
++                let _ =
++                    PIXEL_IMAGES.try_with(|images| images.borrow_mut().add(key, pixels, &image));
++                return Some(image);
++            }
+             let result = image_buffer_to_skia_image(buffer);
+             if let Some(img) = result.as_ref() {
+                 core_cache::replace_cached_image(
+@@ -84,6 +409,14 @@
+                 Default::default(),
+                 transform_scale,
+             )?;
++            let size = (target_size.width, target_size.height);
++            let key = svg_raster_key(&image, (svg.cache_key(), svg.stands_alone()), size);
++            if let Some(key) = &key
++                && let Ok(Some(image)) =
++                    SVG_RASTERS.try_with(|rasters| rasters.borrow_mut().get(key))
++            {
++                return Some(image);
++            }
+             let SharedImageBuffer::RGBA8Premultiplied(pixels) =
+                 svg.render(Some(target_size)).ok()?
+             else {
+@@ -96,11 +429,15 @@
+                 skia_safe::AlphaType::Premul,
+             );
+ 
+-            skia_safe::images::raster_from_data(
++            let image = skia_safe::images::raster_from_data(
+                 &image_info,
+                 shared_pixel_data(&pixels),
+                 pixels.width() as usize * 4,
+-            )
++            )?;
++            if let Some(key) = key {
++                let _ = SVG_RASTERS.try_with(|rasters| rasters.borrow_mut().add(key, &image));
++            }
++            Some(image)
+         }
+         ImageInner::BackendStorage(x) => skia_cached_image(x),
+         ImageInner::BorrowedOpenGLTexture(texture) => {
+@@ -253,4 +590,136 @@
+         assert_eq!(red.peek_pixels().unwrap().bytes().unwrap(), &[255, 0, 0, 255]);
+         assert_eq!(blue.peek_pixels().unwrap().bytes().unwrap(), &[0, 0, 255, 255]);
+     }
++
++    fn rgba(
++        width: u32,
++        height: u32,
++        value: u8,
++    ) -> SharedPixelBuffer<i_slint_core::graphics::Rgba8Pixel> {
++        SharedPixelBuffer::clone_from_slice(
++            &vec![value; (width * height * 4) as usize],
++            width,
++            height,
++        )
++    }
++
++    fn kept() -> usize {
++        PIXEL_IMAGES.with(|images| images.borrow().images.len())
++    }
++
++    #[test]
++    fn program_pixels_are_one_skia_image_while_held() {
++        let _tidier = PixelTidier::default();
++        let pixels = rgba(64, 64, 7);
++        let first = to_skia(Image::from_rgba8(pixels.clone()));
++        let second = to_skia(Image::from_rgba8(pixels.clone()));
++        assert_eq!(first.unique_id(), second.unique_id());
++        assert_eq!(kept(), 1);
++        // small ones are made again
++        let small = rgba(8, 8, 7);
++        let (a, b) = (to_skia(Image::from_rgba8(small.clone())), to_skia(Image::from_rgba8(small)));
++        assert_ne!(a.unique_id(), b.unique_id());
++        assert_eq!(kept(), 1);
++        drop((first, second));
++        tidy_pixel_images();
++        assert_eq!(kept(), 1, "the program still holds the pixels");
++        assert!(pixel_images_kept());
++        drop(pixels);
++        tidy_pixel_images();
++        assert_eq!(kept(), 0);
++        assert!(!pixel_images_kept());
++    }
++
++    #[test]
++    fn written_pixels_are_another_picture() {
++        let _tidier = PixelTidier::default();
++        let mut pixels = rgba(64, 64, 1);
++        let first = to_skia(Image::from_rgba8(pixels.clone()));
++        // the entry shares the pixels: who writes to them gets a copy
++        pixels.make_mut_bytes()[0] = 200;
++        let second = to_skia(Image::from_rgba8(pixels.clone()));
++        assert_ne!(first.unique_id(), second.unique_id());
++        assert_eq!(first.peek_pixels().unwrap().bytes().unwrap()[0], 1);
++        assert_eq!(second.peek_pixels().unwrap().bytes().unwrap()[0], 200);
++        drop((first, second, pixels));
++        tidy_pixel_images();
++        assert_eq!(kept(), 0);
++    }
++
++    #[test]
++    fn pixels_drawn_in_two_formats_are_let_go() {
++        let _tidier = PixelTidier::default();
++        let pixels = rgba(64, 64, 9);
++        let plain = to_skia(Image::from_rgba8(pixels.clone()));
++        let premultiplied = to_skia(Image::from_rgba8_premultiplied(pixels.clone()));
++        assert_ne!(plain.unique_id(), premultiplied.unique_id());
++        assert_eq!(kept(), 2);
++        drop((plain, premultiplied));
++        tidy_pixel_images();
++        assert_eq!(kept(), 2, "the program still holds the pixels");
++        drop(pixels);
++        tidy_pixel_images();
++        assert_eq!(kept(), 0);
++    }
++
++    #[test]
++    fn a_new_picture_lets_go_of_dropped_ones() {
++        let _tidier = PixelTidier::default();
++        for value in 0..10 {
++            drop(to_skia(Image::from_rgba8(rgba(64, 64, value))));
++        }
++        // each one was dropped before the next was kept
++        assert_eq!(kept(), 1);
++    }
++
++    #[test]
++    fn images_no_item_shows_are_let_go_after_a_while() {
++        let _tidier = PixelTidier::default();
++        let pixels = rgba(64, 64, 5);
++        let at = |later: std::time::Duration| {
++            PIXEL_IMAGES.with(|images| {
++                images.borrow_mut().let_go_of_unshown(std::time::Instant::now() + later)
++            })
++        };
++        let long = PixelImages::UNSHOWN * 2;
++        let shown = to_skia(Image::from_rgba8(pixels.clone()));
++        let id = shown.unique_id();
++        at(Default::default());
++        at(long);
++        assert_eq!(kept(), 1, "an item shows it");
++        drop(shown);
++        at(Default::default());
++        assert_eq!(kept(), 1, "not shown for a moment");
++        // found again: the time starts over
++        let again = to_skia(Image::from_rgba8(pixels.clone()));
++        assert_eq!(again.unique_id(), id);
++        drop(again);
++        at(long);
++        assert_eq!(kept(), 1, "not shown since this look");
++        at(long * 2);
++        assert_eq!(kept(), 0);
++        assert_ne!(
++            to_skia(Image::from_rgba8(pixels.clone())).unique_id(),
++            id,
++            "the program still holds the pixels"
++        );
++    }
++
++    #[test]
++    fn pixels_are_kept_only_while_a_surface_tidies() {
++        let pixels = rgba(64, 64, 3);
++        let (a, b) = (
++            to_skia(Image::from_rgba8(pixels.clone())),
++            to_skia(Image::from_rgba8(pixels.clone())),
++        );
++        assert_ne!(a.unique_id(), b.unique_id(), "no surface lets go of them");
++        assert_eq!(kept(), 0);
++        let (first, second) = (PixelTidier::default(), PixelTidier::default());
++        let c = to_skia(Image::from_rgba8(pixels.clone()));
++        assert_eq!(c.unique_id(), to_skia(Image::from_rgba8(pixels.clone())).unique_id());
++        drop(first);
++        assert_eq!(kept(), 1, "another surface still tidies");
++        drop(second);
++        assert_eq!(kept(), 0);
++    }
+ }
+--- a/i-slint-renderer-skia/itemrenderer.rs
++++ b/i-slint-renderer-skia/itemrenderer.rs
+@@ -14,10 +14,12 @@
+     BorderRectLayout, CachedRenderingData, ItemCache, ItemRenderer, ItemRendererFeatures,
+     LayerRenderer, RenderImage, RenderText,
+ };
+-use i_slint_core::items::{ImageFit, ImageRendering, ItemRc, Layer, Opacity, RenderingResult};
++use i_slint_core::items::{
++    ImageFit, ImageRendering, ItemRc, Layer, Opacity, RenderingResult, Transform,
++};
+ use i_slint_core::lengths::{
+-    LogicalBorderRadius, LogicalPoint, LogicalPx, LogicalRect, LogicalSize, LogicalVector,
+-    PhysicalPx, RectLengths, ScaleFactor, SizeLengths, logical_size_from_api,
++    ItemTransform, LogicalBorderRadius, LogicalPoint, LogicalPx, LogicalRect, LogicalSize,
++    LogicalVector, PhysicalPx, RectLengths, ScaleFactor, SizeLengths, logical_size_from_api,
+ };
+ use i_slint_core::textlayout::sharedparley::{self, GlyphRenderer, fontique};
+ use i_slint_core::window::WindowInner;
+@@ -30,6 +32,7 @@
+ struct RenderState {
+     alpha: f32,
+     transform: i_slint_core::lengths::ItemTransform,
++    whole_layers: bool,
+ }
+ 
+ pub struct SkiaItemRenderer<'a> {
+@@ -47,6 +50,40 @@
+ }
+ 
+ impl<'a> SkiaItemRenderer<'a> {
++    /// The two round rectangles between which the line of a border lies, when it is better drawn that way: a thick round line
++    /// that is scaled more in one direction (`transform-scale-y: 0.36`) has no shader as a stroke, Skia would draw it on the CPU
++    /// and upload it as a new texture in every frame. `None` when the line is at most one pixel wide in both directions (Skia
++    /// draws such a one with its strength, as an area it would be lighter), when nothing is scaled unevenly, and when the
++    /// rectangles would not be exactly the line's two edges (a corner that takes a whole side).
++    fn border_as_area(
++        &self,
++        line: &skia_safe::RRect,
++        width: f32,
++    ) -> Option<(skia_safe::RRect, skia_safe::RRect)> {
++        let matrix = self.canvas.local_to_device_as_3x3();
++        if line.is_rect() || matrix.has_perspective() || matrix.is_similarity() {
++            return None;
++        }
++        let across = |x: f32, y: f32| matrix.map_vector((x, y)).length() * width;
++        if across(1., 0.).max(across(0., 1.)) <= 1. || matrix.invert().is_none() {
++            return None;
++        }
++        let half = width / 2.;
++        let (outer, inner) = (line.with_outset((half, half)), line.with_inset((half, half)));
++        let exact = |edge: &skia_safe::RRect, by: f32| {
++            use skia_safe::rrect::Corner::*;
++            [UpperLeft, UpperRight, LowerRight, LowerLeft].into_iter().all(|corner| {
++                let (was, is) = (line.radii(corner), edge.radii(corner));
++                let wanted = |r: f32| if r > 0. { (r + by).max(0.) } else { 0. };
++                let near = |a: f32, b: f32| (a - b).abs() <= 0.01;
++                // (a corner whose radius is used up is square, in both directions)
++                near(is.x, wanted(was.x)) && near(is.y, wanted(was.y))
++                    || (wanted(was.x) == 0. || wanted(was.y) == 0.) && is.x == 0. && is.y == 0.
++            })
++        };
++        (!inner.is_empty() && exact(&outer, half) && exact(&inner, -half)).then_some((outer, inner))
++    }
++
+     /// The device position of the item's origin, when the canvas only translates the item.
+     fn translation_origin(&self) -> Option<skia_safe::Point> {
+         let transform = self.canvas.local_to_device_as_3x3();
+@@ -72,6 +109,7 @@
+             current_state: RenderState {
+                 alpha: 1.0,
+                 transform: i_slint_core::lengths::ItemTransform::identity(),
++                whole_layers: false,
+             },
+             image_cache,
+             layer_cache,
+@@ -106,6 +144,166 @@
+         !self.canvas.local_to_device_as_3x3().preserves_axis_alignment()
+     }
+ 
++    /// Whether what's drawn now turns in space. Text and shapes look the same way they do in a
++    /// plane then, but images need smooth edges, and smaller copies to sample from.
++    fn has_perspective(&self) -> bool {
++        self.canvas.local_to_device_as_3x3().has_perspective()
++    }
++
++    /// How an image that's drawn smoothly is sampled.
++    /// Of an image that goes into the depth, parts are drawn much smaller than others.
++    /// Skia makes and keeps the smaller copies for that, unless the image is a texture that the
++    /// application draws into (`changes`), where it wouldn't notice that they are outdated.
++    fn smooth_sampling(&self, changes: bool) -> skia_safe::SamplingOptions {
++        if !self.has_perspective() || changes {
++            return skia_safe::FilterMode::Linear.into();
++        }
++        let mut sampling = skia_safe::SamplingOptions::new(
++            skia_safe::FilterMode::Linear,
++            skia_safe::MipmapMode::Linear,
++        );
++        // Skia's rasterizer has no anisotropic sampling, and does without mipmaps when asked for it.
++        if self.canvas.recording_context().is_some() {
++            sampling.max_aniso = 8;
++        }
++        sampling
++    }
++
++    /// How much the canvas transform magnifies a rectangle of this size in the direction where it
++    /// magnifies the most. Skia doesn't tell when there's perspective: that's different everywhere.
++    fn max_scale(&self, size: PhysicalSize) -> f32 {
++        let transform = self.canvas.local_to_device_as_3x3();
++        if !transform.has_perspective() {
++            return transform.max_scale();
++        }
++        // The largest side compared to its length on the screen, at each corner
++        let corner = |x: f32, y: f32| transform.map_point((x * size.width, y * size.height));
++        [((0., 0.), (1., 0.)), ((1., 0.), (1., 1.)), ((1., 1.), (0., 1.)), ((0., 1.), (0., 0.))]
++            .into_iter()
++            .map(|(a, b)| {
++                let drawn = skia_safe::Point::distance(corner(a.0, a.1), corner(b.0, b.1));
++                drawn / if a.0 != b.0 { size.width } else { size.height }
++            })
++            .filter(|scale| scale.is_finite())
++            .fold(0., f32::max)
++    }
++
++    /// Applies a transform, like [`ItemRenderer::translate`] and the like.
++    fn concat(&mut self, transform: &ItemTransform) {
++        self.current_state.transform = transform.then(&self.current_state.transform);
++        let scale = self.scale_factor.get();
++        // Skia's matrices are for column vectors, so this is the transposed matrix.
++        self.canvas.concat(&Matrix::new_all(
++            transform.m11,
++            transform.m21,
++            transform.m31 * scale,
++            transform.m12,
++            transform.m22,
++            transform.m32 * scale,
++            transform.m13 / scale,
++            transform.m23 / scale,
++            transform.m33,
++        ));
++    }
++
++    /// Draws the children of an item into a layer of the size of `bounds`, and that through the
++    /// alpha channels of `masks`, each of which covers a rectangle.
++    fn render_children_masked(
++        &mut self,
++        item_rc: &ItemRc,
++        bounds: LogicalRect,
++        masks: &[(Brush, LogicalRect)],
++        opacity: f32,
++    ) {
++        let mut mask_paints = Vec::with_capacity(masks.len());
++        for (mask, rect) in masks {
++            let Some((mut paint, shader)) = Self::brush_to_shader(
++                skia_safe::Paint::default(),
++                mask.clone(),
++                rect.width_length() * self.scale_factor,
++                rect.height_length() * self.scale_factor,
++                self.scale_factor,
++            ) else {
++                // A mask without a shader hides everything.
++                return;
++            };
++            let origin = to_skia_point(rect.origin * self.scale_factor);
++            paint.set_shader(shader.with_local_matrix(&Matrix::translate(origin)));
++            paint.set_blend_mode(skia_safe::BlendMode::DstIn);
++            mask_paints.push(paint);
++        }
++
++        let alpha = self.current_state.alpha * opacity;
++        self.save_state();
++        let skia_bounds = to_skia_rect(&(bounds * self.scale_factor));
++        self.canvas.clip_rect(skia_bounds, None, self.needs_anti_alias());
++        let mut layer_paint = skia_safe::Paint::default();
++        layer_paint.set_alpha_f(alpha);
++        self.canvas.save_layer(
++            &skia_safe::canvas::SaveLayerRec::default().bounds(&skia_bounds).paint(&layer_paint),
++        );
++        self.current_state.alpha = 1.;
++
++        let window_adapter = WindowInner::from_pub(self.window).window_adapter();
++        i_slint_core::item_rendering::render_item_children(
++            self,
++            item_rc.item_tree(),
++            item_rc.index() as isize,
++            &window_adapter,
++        );
++
++        for paint in &mask_paints {
++            self.canvas.draw_paint(paint);
++        }
++        self.canvas.restore();
++        self.restore_state();
++    }
++
++    /// Draws the reflection of an item, below its bottom edge, as on a polished floor.
++    fn render_reflection(
++        &mut self,
++        transform_item: Pin<&Transform>,
++        item_rc: &ItemRc,
++        size: LogicalSize,
++    ) {
++        let reflection = transform_item.reflection_rect(size);
++        if reflection.is_empty() {
++            return;
++        }
++        // The part of the item that the reflection shows
++        let mut source = LogicalRect::new(
++            LogicalPoint::new(0., size.height - reflection.height()),
++            reflection.size,
++        );
++        let fade = Brush::LinearGradient(i_slint_core::graphics::LinearGradientBrush::new(
++            180.,
++            [(0., 0), (1., 255)].map(|(position, alpha)| i_slint_core::graphics::GradientStop {
++                color: Color::from_argb_u8(alpha, 255, 255, 255),
++                position,
++            }),
++        ));
++        let mut masks = vec![(fade, source)];
++        if let Some(opacity_mask) = transform_item.mask() {
++            masks.push((opacity_mask, LogicalRect::from_size(size)));
++        } else {
++            // What overhangs the sides, such as a shadow or a focus ring, is reflected too.
++            let window_adapter = WindowInner::from_pub(self.window).window_adapter();
++            let children = i_slint_core::properties::evaluate_no_tracking(|| {
++                i_slint_core::item_rendering::item_children_bounding_rect(item_rc, &window_adapter)
++            });
++            let right = children.max_x().max(source.max_x());
++            source.origin.x = children.min_x().min(0.);
++            source.size.width = right - source.origin.x;
++        }
++
++        self.save_state();
++        self.translate(LogicalVector::new(0., size.height + reflection.min_y()));
++        self.scale(1., -1.);
++        let opacity = transform_item.reflection_opacity().min(1.);
++        self.render_children_masked(item_rc, source, &masks, opacity);
++        self.restore_state();
++    }
++
+     fn render_drop_shadow_image(
+         canvas: &skia_safe::Canvas,
+         shadow_options: &i_slint_core::graphics::boxshadow::BoxShadowOptions,
+@@ -413,7 +611,7 @@
+         let tiling = item.tiling();
+         let image_fit =
+             || if tiling != Default::default() { ImageFit::Preserve } else { item.image_fit() };
+-        let transform_scale = self.canvas.local_to_device_as_3x3().max_scale();
++        let transform_scale = self.max_scale(dest_rect.size);
+         let scale_factor = self.scale_factor;
+ 
+         // TODO: avoid doing creating an SkImage multiple times when the same source is used in multiple image elements
+@@ -492,12 +690,20 @@
+             .collect()
+         };
+ 
++        let is_borrowed_texture = match <&i_slint_core::ImageInner>::from(&source) {
++            i_slint_core::ImageInner::BorrowedOpenGLTexture(_) => true,
++            #[cfg(any(feature = "unstable-wgpu-29", feature = "unstable-wgpu-30"))]
++            i_slint_core::ImageInner::WGPUTexture(_) => true,
++            _ => false,
++        };
++
+         let _saved_canvas = self.pixel_align_origin_auto_restore();
+         for fit in fits {
+             self.canvas.save();
+ 
+             let dst = to_skia_rect(&PhysicalRect::new(fit.offset, fit.size));
+-            self.canvas.clip_rect(dst, None, None);
++            let perspective = self.has_perspective();
++            self.canvas.clip_rect(dst, None, perspective);
+             let src = skia_safe::IRect::from_xywh(
+                 skia_image.width() * fit.clip_rect.origin.x / source_size.width as i32,
+                 skia_image.height() * fit.clip_rect.origin.y / source_size.height as i32,
+@@ -507,10 +713,9 @@
+ 
+             let filter_mode: skia_safe::sampling_options::SamplingOptions =
+                 match item.rendering() {
+-                    ImageRendering::Pixelated => skia_safe::sampling_options::FilterMode::Nearest,
+-                    ImageRendering::Smooth | _ => skia_safe::sampling_options::FilterMode::Linear,
+-                }
+-                .into();
++                    ImageRendering::Pixelated => skia_safe::FilterMode::Nearest.into(),
++                    ImageRendering::Smooth | _ => self.smooth_sampling(is_borrowed_texture),
++                };
+ 
+             if let Some(tiled_offset) = fit.tiled {
+                 let matrix = Matrix::translate(((fit.offset.x as i32), (fit.offset.y as i32)))
+@@ -579,11 +784,15 @@
+         {
+             self.canvas.translate(skia_safe::Vector::from((layer_offset.x, layer_offset.y)));
+             let _saved_canvas = self.pixel_align_origin_auto_restore();
++            let mut paint = self.default_paint();
++            if self.has_perspective() {
++                paint.get_or_insert_default().set_anti_alias(true);
++            }
+             self.canvas.draw_image_with_sampling_options(
+                 layer_image,
+                 skia_safe::Point::default(),
+-                skia_safe::sampling_options::FilterMode::Linear,
+-                self.default_paint().as_ref(),
++                self.smooth_sampling(false),
++                paint.as_ref(),
+             );
+         }
+         RenderingResult::ContinueRenderingWithoutChildren
+@@ -692,6 +901,11 @@
+             if !border_rect.is_rect() || self.needs_anti_alias() {
+                 border_paint.set_anti_alias(true);
+             }
++            if let Some((outer, inner)) = self.border_as_area(&border_rect, layout.border_width.get()) {
++                border_paint.set_style(skia_safe::PaintStyle::Fill);
++                self.canvas.draw_drrect(outer, inner, &border_paint);
++                return;
++            }
+             self.canvas.draw_rrect(border_rect, &border_paint);
+         }
+     }
+@@ -1087,6 +1301,36 @@
+         None
+     }
+ 
++    fn visit_transform(
++        &mut self,
++        transform_item: Pin<&Transform>,
++        item_rc: &ItemRc,
++        size: LogicalSize,
++    ) -> RenderingResult {
++        if let Some(rotation) = transform_item.rotation_3d() {
++            let transform = transform_item.matrix_3d(rotation);
++            if transform.inverse().is_none() {
++                // Seen edge on: nothing to draw.
++                return RenderingResult::ContinueRenderingWithoutChildren;
++            }
++            self.concat(&transform);
++            self.current_state.whole_layers = true;
++        } else {
++            transform_item.apply_in_plane(self);
++        }
++
++        if transform_item.has_reflection() {
++            self.current_state.whole_layers = true;
++            self.render_reflection(transform_item, item_rc, size);
++        }
++        let Some(mask) = transform_item.mask() else {
++            return RenderingResult::ContinueRenderingChildren;
++        };
++        let bounds = LogicalRect::from_size(size);
++        self.render_children_masked(item_rc, bounds, &[(mask, bounds)], 1.);
++        RenderingResult::ContinueRenderingWithoutChildren
++    }
++
+     fn visit_opacity(
+         &mut self,
+         opacity_item: Pin<&Opacity>,
+@@ -1164,6 +1408,10 @@
+         self.canvas.new_surface(&image_info, None)
+     }
+ 
++    fn draws_whole_layers(&self) -> bool {
++        self.current_state.whole_layers
++    }
++
+     fn render_into_layer(
+         &mut self,
+         mut surface: Self::LayerTarget,
+--- a/i-slint-renderer-skia/lib.rs
++++ b/i-slint-renderer-skia/lib.rs
+@@ -626,7 +626,10 @@
+         self.layer_cache.clear_all();
+         self.path_cache.clear_all();
+         self.box_shadow_cache.clear();
+-        self.text_layout_cache.clear_all();
++        // Only what is shaped (a font may have come since), not the entries: a window's first surface comes after the component
++        // was created and measured, and without its tracker a text would keep the size it had then whatever happens to it.
++        self.text_layout_cache.drop_shaped();
++        cached_image::drop_svg_rasters();
+     }
+ 
+     /// Reset the surface to a new surface. (destroy the previously set surface if any)
+@@ -1133,6 +1136,10 @@
+     fn supports_transformations(&self) -> bool {
+         true
+     }
++
++    fn supports_perspective(&self) -> bool {
++        true
++    }
+ }
+ 
+ impl Drop for SkiaRenderer {
+--- a/i-slint-renderer-skia/wgpu_30_surface.rs
++++ b/i-slint-renderer-skia/wgpu_30_surface.rs
+@@ -42,7 +42,8 @@
+ /// Skia rendering surface backed by WGPU. Supports both on-screen rendering (with a
+ /// window surface) and offscreen rendering into caller-provided textures.
+ pub struct WGPUSurface {
+-    pub(crate) gr_context: RefCell<skia_safe::gpu::DirectContext>,
++    pub(crate) gr_context: Rc<RefCell<skia_safe::gpu::DirectContext>>,
++    tidy: Rc<Tidy>,
+     wgpu: Rc<SharedWgpuState>,
+     surface_config: RefCell<Option<wgpu::SurfaceConfiguration>>,
+     surface: Option<wgpu::Surface<'static>>,
+@@ -51,6 +52,100 @@
+     alpha_modes: Vec<wgpu::CompositeAlphaMode>,
+ }
+ 
++/// Gives back the video memory of what a window does not draw any more.
++#[derive(Default)]
++struct Tidy {
++    timer: i_slint_core::timers::Timer,
++    frames: std::cell::Cell<u32>,
++    drawn: std::cell::Cell<bool>,
++    /// The images of a program's pixels are kept while a surface lets go of them (cached_image.rs).
++    _pixels: crate::cached_image::PixelTidier,
++}
++
++impl Tidy {
++    /// What Skia may keep. Its own limit (256 MB) is full all the time in a window of 2560x1440 and more, with textures made and
++    /// freed in every frame.
++    const LIMIT: usize = 512 << 20;
++    /// What it keeps when nothing is drawn (a window behind a game): Skia's own limit.
++    const AT_REST: usize = 256 << 20;
++    const REST: std::time::Duration = std::time::Duration::from_secs(5);
++    /// How often it looks again when nothing is drawn, while pictures that a program may drop are kept.
++    const IDLE: std::time::Duration = std::time::Duration::from_secs(30);
++
++    /// Called for every frame, before it is drawn.
++    fn frame(
++        self: &Rc<Self>,
++        context: &mut skia_safe::gpu::DirectContext,
++        shared: &Rc<RefCell<skia_safe::gpu::DirectContext>>,
++    ) {
++        use skia_safe::gpu::PurgeResourceOptions::ScratchResourcesOnly;
++        self.frames.set(self.frames.get().wrapping_add(1));
++        if self.frames.get().is_multiple_of(60) {
++            // what was made for a frame and not used again; pictures stay, the page they are on may come back
++            context.perform_deferred_cleanup(2 * Self::REST, ScratchResourcesOnly);
++            crate::cached_image::tidy_pixel_images();
++        }
++        self.drawn.set(true);
++        if self.timer.running() {
++            if self.timer.interval() != Self::REST {
++                self.timer.set_interval(Self::REST);
++            }
++            return;
++        }
++        let (tidy, shared) = (Rc::downgrade(self), Rc::downgrade(shared));
++        self.timer.start(i_slint_core::timers::TimerMode::Repeated, Self::REST, move || {
++            let (Some(tidy), Some(context)) = (tidy.upgrade(), shared.upgrade()) else { return };
++            crate::cached_image::tidy_pixel_images();
++            if tidy.drawn.take() {
++                return;
++            }
++            let Ok(mut context) = context.try_borrow_mut() else { return };
++            context.perform_deferred_cleanup(Self::REST, ScratchResourcesOnly);
++            let kept = context.resource_cache_usage().resource_bytes;
++            if kept > Self::AT_REST {
++                context.purge_unlocked_resource_bytes(kept - Self::AT_REST, true);
++            }
++            // a program can drop its pictures while nothing is drawn (a window behind a game): they go within 30 s
++            if crate::cached_image::pixel_images_kept() {
++                if tidy.timer.interval() != Self::IDLE {
++                    tidy.timer.set_interval(Self::IDLE);
++                }
++            } else {
++                tidy.timer.stop();
++            }
++        });
++    }
++}
++
++thread_local! {
++    /// The Skia context of every window surface of this thread, for [`purge_gpu_while_away`].
++    static CONTEXTS: RefCell<Vec<std::rc::Weak<RefCell<skia_safe::gpu::DirectContext>>>> =
++        RefCell::default();
++}
++
++/// For a program whose window nothing draws for a while (a game has the screen): what Skia keeps on the GPU that
++/// nothing holds goes back now (the Tidy above keeps 256 MB of it at rest): the scratch textures and buffers, and the
++/// textures of pictures drawn from pixels on the CPU (a program's pixel images, SVG rasters, Slint's image cache), which
++/// the next frame that shows them uploads again. First the pixel images nobody else holds are let go of. What Slint's
++/// own caches hold on the GPU stays (cached layers, shadows, tinted copies: they go with the window's caches), and so do
++/// the glyph atlases and the shaders: `free_gpu_resources` would drop those too, and the first frame back would compile
++/// shaders. Returns the bytes of Skia's cache before and after, summed over this thread's window surfaces (offscreen
++/// ones are not noted); that is not exactly the video memory the driver gets back.
++pub fn purge_gpu_while_away() -> (usize, usize) {
++    crate::cached_image::tidy_pixel_images();
++    CONTEXTS.with(|contexts| {
++        let mut contexts = contexts.borrow_mut();
++        contexts.retain(|context| context.strong_count() > 0);
++        contexts.iter().filter_map(std::rc::Weak::upgrade).fold((0, 0), |(before, after), context| {
++            // a frame being drawn has it: nothing to do now
++            let Ok(mut context) = context.try_borrow_mut() else { return (before, after) };
++            let held = context.resource_cache_usage().resource_bytes;
++            context.purge_unlocked_resources(skia_safe::gpu::PurgeResourceOptions::AllResources);
++            (before + held, after + context.resource_cache_usage().resource_bytes)
++        })
++    })
++}
++
+ /// The alpha mode to composite the surface with: a translucent one when the window is
+ /// transparent, and `Opaque` when it isn't. Metal (CAMetalLayer) only offers `PostMultiplied`,
+ /// so it has to be a fallback. `None` when the surface advertises nothing suitable.
+@@ -132,12 +227,20 @@
+ 
+         let backend = Backend::new(adapter, device)?;
+ 
+-        let gr_context = backend
++        let mut gr_context = backend
+             .make_context(adapter, device, queue)
+             .ok_or_else(|| PlatformError::from("Failed to create Skia context from WGPU"))?;
++        gr_context.set_resource_cache_limit(Tidy::LIMIT);
++        let gr_context = Rc::new(RefCell::new(gr_context));
++        CONTEXTS.with(|contexts| {
++            let mut contexts = contexts.borrow_mut();
++            contexts.retain(|context| context.strong_count() > 0);
++            contexts.push(Rc::downgrade(&gr_context));
++        });
+ 
+         Ok(Self {
+-            gr_context: gr_context.into(),
++            gr_context,
++            tidy: Default::default(),
+             wgpu,
+             surface_config: Some(surface_config).into(),
+             surface: Some(surface),
+@@ -156,7 +259,8 @@
+         gr_context: skia_safe::gpu::DirectContext,
+     ) -> Self {
+         Self {
+-            gr_context: RefCell::new(gr_context),
++            gr_context: Rc::new(RefCell::new(gr_context)),
++            tidy: Default::default(),
+             wgpu: Rc::new(SharedWgpuState { instance, adapter, device, queue }),
+             surface_config: None.into(),
+             surface: None,
+@@ -427,6 +531,7 @@
+         };
+ 
+         let gr_context = &mut self.gr_context.borrow_mut();
++        self.tidy.frame(gr_context, &self.gr_context);
+ 
+         let frame = match surface.get_current_texture() {
+             wgpu::CurrentSurfaceTexture::Success(t) => t,
+--- a/i-slint-renderer-skia/wgpu_renderer.rs
++++ b/i-slint-renderer-skia/wgpu_renderer.rs
+@@ -294,6 +294,10 @@
+     fn supports_transformations(&self) -> bool {
+         self.renderer.supports_transformations()
+     }
++
++    fn supports_perspective(&self) -> bool {
++        self.renderer.supports_perspective()
++    }
+ }
+ 
+ // Assert the consumer-visible signatures of every renderer name. Building the crate only
+--- a/slint-interpreter/api.rs
++++ b/slint-interpreter/api.rs
+@@ -561,9 +561,39 @@
+ /// let s : Struct = value.try_into().unwrap();
+ /// assert_eq!(s.get_field("foo").cloned().unwrap().try_into(), Ok(45u32));
+ /// ```
+-#[derive(Clone, PartialEq, Debug, Default)]
+-pub struct Struct(pub(crate) HashMap<SmolStr, Value>);
++#[derive(Clone, Debug, Default)]
++pub struct Struct(pub(crate) Rc<crate::FastMap<SmolStr, Value>>);
++
++impl PartialEq for Struct {
++    fn eq(&self, other: &Self) -> bool {
++        if Rc::ptr_eq(&self.0, &other.0) {
++            // A number that is not finite is not equal to itself (see `Value`'s `approx_eq`), and neither is a struct that has one
++            return self.0.values().all(equals_itself);
++        }
++        *self.0 == *other.0
++    }
++}
++
++fn equals_itself(v: &Value) -> bool {
++    match v {
++        Value::Number(n) => n.is_finite(),
++        Value::Struct(s) => s.0.values().all(equals_itself),
++        Value::Void | Value::Bool(_) | Value::String(_) | Value::Model(_) | Value::EnumerationValue(..) => true,
++        other => other == other,
++    }
++}
++
+ impl Struct {
++    /// A struct of fields whose names the compiler gave: nearly all are normalized already (the
++    /// ones of the layout structs are not)
++    pub(crate) fn from_fields(fields: impl Iterator<Item = (SmolStr, Value)>) -> Self {
++        let name = |name: SmolStr| match i_slint_compiler::names::is_identifier_normalized(&name) {
++            true => name,
++            false => normalize_identifier(&name),
++        };
++        Self(Rc::new(fields.map(|(k, v)| (name(k), v)).collect()))
++    }
++
+     /// Get the value for a given struct field
+     pub fn get_field(&self, name: &str) -> Option<&Value> {
+         if i_slint_compiler::names::is_identifier_normalized(name) {
+@@ -574,7 +604,7 @@
+     }
+     /// Set the value of a given struct field
+     pub fn set_field(&mut self, name: String, value: Value) {
+-        self.0.insert(normalize_identifier(&name), value);
++        Rc::make_mut(&mut self.0).insert(normalize_identifier(&name), value);
+     }
+ 
+     /// Iterate over all the fields in this struct
+@@ -585,7 +615,7 @@
+ 
+ impl FromIterator<(String, Value)> for Struct {
+     fn from_iter<T: IntoIterator<Item = (String, Value)>>(iter: T) -> Self {
+-        Self(iter.into_iter().map(|(s, v)| (normalize_identifier(&s), v)).collect())
++        Self::from_fields(iter.into_iter().map(|(s, v)| (normalize_identifier(&s), v)))
+     }
+ }
+ 
+@@ -1702,7 +1732,7 @@
+     }
+ 
+     /// This gives access to the tree of Elements.
+-    #[cfg(all(feature = "internal", feature = "std"))]
++    #[cfg(all(feature = "internal-highlight", feature = "std"))]
+     #[doc(hidden)]
+     pub fn root_component(&self) -> Rc<i_slint_compiler::object_tree::Component> {
+         self.inner
+--- a/slint-interpreter/bindings.rs
++++ b/slint-interpreter/bindings.rs
+@@ -14,13 +14,60 @@
+ use crate::prelude::*;
+ use alloc::rc::Weak;
+ use i_slint_compiler::llr::{
+-    self, Animation, Expression, LocalMemberIndex, MemberReference, MutExpression, SubComponent,
++    self, Animation, LocalMemberIndex, MemberReference, RepeatedElementIdx, SubComponent,
++    SubComponentIdx,
+ };
+ use i_slint_core::items::PropertyAnimation;
+ use i_slint_core::rtti::AnimatedBindingKind;
+ #[cfg(not(feature = "std"))]
+ use num_traits::Float as _;
+ 
++/// Which expression of a sub-component a binding evaluates.
++///
++/// All instances of a sub-component share its expressions: a binding keeps the place of its
++/// expression in the compilation unit, not a copy of the whole tree.
++#[derive(Clone, Copy)]
++enum ExprAt {
++    /// `property_init[_]`
++    Init(usize),
++    /// The animation of `property_init[_]`
++    InitAnimation(usize),
++    /// The model or condition of a repeated element
++    Model(RepeatedElementIdx),
++    /// `change_callbacks[_]`
++    Change(usize),
++    TimerRunning(usize),
++    TimerInterval(usize),
++    TimerTriggered(usize),
++}
++
++impl ExprAt {
++    /// Evaluate the expression in the scope of `owner`, an instance of the sub-component it belongs to.
++    fn eval(self, owner: Rc<SubComponentInstance>) -> Value {
++        let sc = owner.sub_component_idx;
++        let mut ctx = EvalContext::new(Pin::new(owner));
++        self.eval_in(sc, &mut ctx)
++    }
++
++    fn eval_in(self, sc: SubComponentIdx, ctx: &mut EvalContext) -> Value {
++        let cu = ctx.compilation_unit.clone();
++        let sc = &cu.sub_components[sc];
++        let result = match self {
++            Self::Init(i) => eval_expression(ctx, &sc.property_init[i].1.expression.borrow()),
++            Self::InitAnimation(i) => match &sc.property_init[i].1.animation {
++                Some(Animation::Static(e) | Animation::Transition(e)) => eval_expression(ctx, e),
++                None => Value::Void,
++            },
++            Self::Model(i) => eval_expression(ctx, &sc.repeated[i].model.borrow()),
++            Self::Change(i) => eval_expression(ctx, &sc.change_callbacks[i].1.borrow()),
++            Self::TimerRunning(i) => eval_expression(ctx, &sc.timers[llr::TimerIdx::from(i)].running.borrow()),
++            Self::TimerInterval(i) => eval_expression(ctx, &sc.timers[llr::TimerIdx::from(i)].interval.borrow()),
++            Self::TimerTriggered(i) => eval_expression(ctx, &sc.timers[llr::TimerIdx::from(i)].triggered.borrow()),
++        };
++        result
++    }
++}
++
+ /// Install every binding declared by the LLR on `instance`, skipping
+ /// `init_code`; call [`run_init_code_for_instance`] separately.
+ /// The listview row factory needs this split: virtualization measures row
+@@ -61,17 +108,16 @@
+     // Pre-init code (custom font registration) runs before the two-way
+     // bindings and property_init.
+     for e in &sc.pre_init_code {
+-        let expr = mut_expression_clone(e);
+         let mut ctx = EvalContext::new(sub.clone());
+-        eval_expression(&mut ctx, &expr);
++        eval_expression(&mut ctx, &e.borrow());
+     }
+ 
+     for twb in &sc.two_way_bindings {
+         install_two_way_binding(twb, sub);
+     }
+ 
+-    for (target, binding) in &sc.property_init {
+-        install_property_init(target, binding, sub, &weak_sub);
++    for (i, (target, binding)) in sc.property_init.iter().enumerate() {
++        install_property_init(target, binding, i, sub, &weak_sub);
+     }
+ 
+     install_repeater_model_bindings(sub, &weak_sub);
+@@ -103,11 +149,9 @@
+             let cu = owner.compilation_unit.clone();
+             let sc = &cu.sub_components[owner.sub_component_idx];
+             for (idx, t) in sc.timers.iter().enumerate() {
+-                let running_expr = t.running.borrow().clone();
+-                let interval_expr = t.interval.borrow().clone();
+-                let triggered_expr = t.triggered.borrow().clone();
+                 let mut ctx = EvalContext::new(owner.clone());
+-                let running = matches!(eval_expression(&mut ctx, &running_expr), Value::Bool(true));
++                let running =
++                    matches!(eval_expression(&mut ctx, &t.running.borrow()), Value::Bool(true));
+                 if !running {
+                     if let Some(timer) = owner.timers.get(idx) {
+                         timer.stop();
+@@ -116,7 +160,7 @@
+                 }
+                 let mut ctx = EvalContext::new(owner.clone());
+                 let interval_ms: i64 =
+-                    eval_expression(&mut ctx, &interval_expr).try_into().unwrap_or(0);
++                    eval_expression(&mut ctx, &t.interval.borrow()).try_into().unwrap_or(0);
+                 if interval_ms < 0 {
+                     if let Some(timer) = owner.timers.get(idx) {
+                         timer.stop();
+@@ -129,15 +173,13 @@
+                     continue;
+                 }
+                 let weak = Rc::downgrade(&Pin::into_inner(owner.clone()));
+-                let expr = triggered_expr.clone();
+                 crate::eval::component_context(&ctx).start_timer(
+                     timer,
+                     i_slint_core::timers::TimerMode::Repeated,
+                     interval,
+                     move || {
+                         let Some(owner) = weak.upgrade() else { return };
+-                        let mut ctx = EvalContext::new(Pin::new(owner));
+-                        eval_expression(&mut ctx, &expr);
++                        ExprAt::TimerTriggered(idx).eval(owner);
+                     },
+                 );
+             }
+@@ -148,17 +190,16 @@
+     // every `running` / `interval` expression into its own change tracker
+     // so mutations re-run the update step.
+     update();
+-    for (timer_idx, t) in sc.timers.iter().enumerate() {
+-        for (expr_idx, expr) in [&t.running, &t.interval].into_iter().enumerate() {
+-            let get_expr = expr.borrow().clone();
++    for timer_idx in 0..sc.timers.len() {
++        let expressions = [ExprAt::TimerRunning(timer_idx), ExprAt::TimerInterval(timer_idx)];
++        for (expr_idx, at) in expressions.into_iter().enumerate() {
+             let weak_get = weak_sub.clone();
+             let update = update.clone();
+             sub.change_trackers[2 * timer_idx + expr_idx].init(
+                 (),
+                 move |()| -> Value {
+                     let Some(owner) = weak_get.upgrade() else { return Value::Void };
+-                    let mut ctx = EvalContext::new(Pin::new(owner));
+-                    eval_expression(&mut ctx, &get_expr)
++                    at.eval(owner)
+                 },
+                 move |(), _| {
+                     update();
+@@ -178,23 +219,21 @@
+         return;
+     }
+     let base = 2 * sc.timers.len();
+-    for (idx, (target, expr)) in sc.change_callbacks.iter().enumerate() {
+-        let target = target.clone();
+-        let expr = mut_expression_clone(expr);
++    for idx in 0..sc.change_callbacks.len() {
+         let weak_get = weak_sub.clone();
+         let weak_set = weak_sub.clone();
+-        let expr_for_set = expr.clone();
+         sub.change_trackers[base + idx].init(
+             (),
+             move |()| -> Value {
+                 let Some(owner) = weak_get.upgrade() else { return Value::Void };
++                let sc = owner.sub_component_idx;
+                 let ctx = EvalContext::new(Pin::new(owner));
+-                crate::eval::load_property(&ctx, &target)
++                let target = &ctx.compilation_unit.sub_components[sc].change_callbacks[idx].0;
++                crate::eval::load_property(&ctx, target)
+             },
+             move |(), _| {
+                 let Some(owner) = weak_set.upgrade() else { return };
+-                let mut ctx = EvalContext::new(Pin::new(owner));
+-                eval_expression(&mut ctx, &expr_for_set);
++                ExprAt::Change(idx).eval(owner);
+             },
+         );
+     }
+@@ -206,24 +245,21 @@
+ ) {
+     let cu = &sub.compilation_unit;
+     let sc: &SubComponent = &cu.sub_components[sub.sub_component_idx];
+-    for (idx, repeated) in sc.repeated.iter_enumerated() {
++    for (idx, _) in sc.repeated.iter_enumerated() {
+         let repeater = &sub.repeaters[idx];
+-        let expr = mut_expression_clone(&repeated.model);
+         let weak_sub = weak_sub.clone();
+         if repeater.is_conditional() {
+             repeater.set_condition_binding(move || {
+                 let Some(owner) = weak_sub.upgrade() else { return false };
+-                let mut ctx = EvalContext::new(Pin::new(owner));
+                 // The compiler guarantees the condition of an `if` is bool.
+-                matches!(eval_expression(&mut ctx, &expr), Value::Bool(true))
++                matches!(ExprAt::Model(idx).eval(owner), Value::Bool(true))
+             });
+         } else {
+             repeater.set_model_binding(move || {
+                 let Some(owner) = weak_sub.upgrade() else {
+                     return i_slint_core::model::ModelRc::default();
+                 };
+-                let mut ctx = EvalContext::new(Pin::new(owner));
+-                match eval_expression(&mut ctx, &expr) {
++                match ExprAt::Model(idx).eval(owner) {
+                     Value::Model(m) => m,
+                     // A number model (`for i in 42`): the `Cast { to: Model }`
+                     // evaluates to the number itself.
+@@ -240,11 +276,13 @@
+ fn install_property_init(
+     target: &MemberReference,
+     binding: &llr::BindingExpression,
++    // the index of `binding` in the `property_init` of the sub-component
++    index: usize,
+     sub: &Pin<Rc<SubComponentInstance>>,
+     weak_sub: &Weak<SubComponentInstance>,
+ ) {
+     if let MemberReference::Global { global_index, member } = target {
+-        install_global_property_init(*global_index, member, binding, weak_sub);
++        install_global_property_init(*global_index, member, binding, index, weak_sub);
+         return;
+     }
+     let MemberReference::Relative { parent_level, local_reference } = target else {
+@@ -260,18 +298,14 @@
+                 .callbacks[*idx]
+                 .args
+                 .clone();
+-            let handler = make_callback_handler(
+-                weak_sub.clone(),
+-                mut_expression_clone(&binding.expression),
+-                arg_types,
+-            );
++            let handler = make_callback_handler(weak_sub.clone(), index, arg_types);
+             callback.set_handler(handler);
+         }
+         LocalMemberIndex::Property(idx) => {
+             let prop = Pin::as_ref(&instance.properties[*idx]);
+             let cu = &instance.compilation_unit;
+             let ty = &cu.sub_components[instance.sub_component_idx].properties[*idx].ty;
+-            install_property_binding(prop, binding, weak_sub, ty);
++            install_property_binding(prop, binding, index, weak_sub, ty);
+         }
+         LocalMemberIndex::Native { item_index, prop_name, kind } => {
+             // The lowering pass already disambiguates rtti properties
+@@ -281,7 +315,6 @@
+             let item = Pin::as_ref(&instance.items[*item_index]);
+             match kind {
+                 i_slint_compiler::llr::NativeMemberKind::Callback => {
+-                    let expr = mut_expression_clone(&binding.expression);
+                     let cb_weak = weak_sub.clone();
+                     let cu = &instance.compilation_unit;
+                     let sc = &cu.sub_components[instance.sub_component_idx];
+@@ -291,19 +324,17 @@
+                     };
+                     let _ = item.set_callback_handler(
+                         prop_name,
+-                        Box::new(make_callback_handler(cb_weak, expr, arg_types)),
++                        Box::new(make_callback_handler(cb_weak, index, arg_types)),
+                     );
+                 }
+                 i_slint_compiler::llr::NativeMemberKind::Property => {
+-                    let expr = mut_expression_clone(&binding.expression);
+                     let weak_sub_eval = weak_sub.clone();
+                     let closure: Box<dyn Fn() -> Value> = Box::new(move || {
+                         let Some(owner) = weak_sub_eval.upgrade() else { return Value::Void };
+-                        let mut ctx = EvalContext::new(Pin::new(owner));
+-                        eval_expression(&mut ctx, &expr)
++                        ExprAt::Init(index).eval(owner)
+                     });
+                     let animation_kind =
+-                        animation_for_binding(binding.animation.as_ref(), weak_sub.clone());
++                        animation_for_binding(binding.animation.as_ref(), index, weak_sub.clone());
+                     let _ = item.set_property_binding(prop_name, closure, animation_kind);
+                 }
+             }
+@@ -323,6 +354,7 @@
+     global_index: i_slint_compiler::llr::GlobalIdx,
+     member: &LocalMemberIndex,
+     binding: &llr::BindingExpression,
++    index: usize,
+     weak_sub: &Weak<SubComponentInstance>,
+ ) {
+     let Some(sub) = weak_sub.upgrade() else { return };
+@@ -338,19 +370,16 @@
+                 if let Some(prop) =
+                     native.as_ref().prepare_property_for_two_way_binding(&g.properties[*idx].name)
+                 {
+-                    install_property_binding(prop.as_ref(), binding, weak_sub, ty);
++                    install_property_binding(prop.as_ref(), binding, index, weak_sub, ty);
+                 }
+             } else {
+                 let prop = Pin::as_ref(&global.properties[*idx]);
+-                install_property_binding(prop, binding, weak_sub, ty);
++                install_property_binding(prop, binding, index, weak_sub, ty);
+             }
+         }
+         LocalMemberIndex::Callback(idx) => {
+-            let handler = make_callback_handler(
+-                weak_sub.clone(),
+-                mut_expression_clone(&binding.expression),
+-                g.callbacks[*idx].args.clone(),
+-            );
++            let handler =
++                make_callback_handler(weak_sub.clone(), index, g.callbacks[*idx].args.clone());
+             if let Some(native) = &global.native {
+                 let _ = native
+                     .as_ref()
+@@ -382,17 +411,16 @@
+ fn install_property_binding(
+     prop: Pin<&Property<Value>>,
+     binding: &llr::BindingExpression,
++    index: usize,
+     weak_sub: &Weak<SubComponentInstance>,
+     ty: &i_slint_compiler::langtype::Type,
+ ) {
+-    let expr = mut_expression_clone(&binding.expression);
+     let weak_sub_eval = weak_sub.clone();
+ 
+     use i_slint_compiler::llr::BindingKind;
+     if binding.kind == BindingKind::Constant {
+         if let Some(owner) = weak_sub_eval.upgrade() {
+-            let mut ctx = EvalContext::new(Pin::new(owner));
+-            prop.set(eval_expression(&mut ctx, &expr));
++            prop.set(ExprAt::Init(index).eval(owner));
+         }
+         return;
+     }
+@@ -403,8 +431,7 @@
+         let weak = weak_sub.clone();
+         i_slint_core::properties::set_state_binding(prop, move || {
+             let Some(owner) = weak.upgrade() else { return 0 };
+-            let mut ctx = EvalContext::new(Pin::new(owner));
+-            match eval_expression(&mut ctx, &expr) {
++            match ExprAt::Init(index).eval(owner) {
+                 Value::Number(n) => n as i32,
+                 _ => 0,
+             }
+@@ -414,12 +441,11 @@
+ 
+     let binding_fn: Box<dyn Fn() -> Value> = Box::new(move || {
+         let Some(owner) = weak_sub_eval.upgrade() else { return Value::Void };
+-        let mut ctx = EvalContext::new(Pin::new(owner));
+-        eval_expression(&mut ctx, &expr)
++        ExprAt::Init(index).eval(owner)
+     });
+ 
+     match (
+-        animation_for_binding(binding.animation.as_ref(), weak_sub.clone()),
++        animation_for_binding(binding.animation.as_ref(), index, weak_sub.clone()),
+         animated_value_map(ty),
+     ) {
+         (AnimatedBindingKind::NotAnimated, _) => prop.set_binding(binding_fn),
+@@ -450,27 +476,24 @@
+ 
+ fn animation_for_binding(
+     animation: Option<&Animation>,
++    index: usize,
+     weak_sub: Weak<SubComponentInstance>,
+ ) -> AnimatedBindingKind {
+     match animation {
+         None => AnimatedBindingKind::NotAnimated,
+-        Some(Animation::Static(expr)) => {
+-            let expr = expr.clone();
++        Some(Animation::Static(_)) => {
+             AnimatedBindingKind::Animation(Box::new(move || -> PropertyAnimation {
+                 let Some(owner) = weak_sub.upgrade() else { return Default::default() };
+-                let mut ctx = EvalContext::new(Pin::new(owner));
+-                value_to_property_animation(eval_expression(&mut ctx, &expr))
++                value_to_property_animation(ExprAt::InitAnimation(index).eval(owner))
+             }))
+         }
+-        Some(Animation::Transition(expr)) => {
+-            let expr = expr.clone();
++        Some(Animation::Transition(_)) => {
+             AnimatedBindingKind::Transition(Box::new(
+                 move || -> (PropertyAnimation, i_slint_core::animations::Instant) {
+                     let Some(owner) = weak_sub.upgrade() else {
+                         return (Default::default(), Default::default());
+                     };
+-                    let mut ctx = EvalContext::new(Pin::new(owner));
+-                    let v = eval_expression(&mut ctx, &expr);
++                    let v = ExprAt::InitAnimation(index).eval(owner);
+                     // The transition expression returns a struct {"0": animation, "1": change_time}
+                     let Value::Struct(s) = v else {
+                         return (Default::default(), Default::default());
+@@ -741,29 +764,26 @@
+     let cu = sub.compilation_unit.clone();
+     let sc = &cu.sub_components[sub.sub_component_idx];
+     for e in &sc.init_code {
+-        let expr = mut_expression_clone(e);
+         let mut ctx = EvalContext::new(sub.clone());
+-        eval_expression(&mut ctx, &expr);
++        eval_expression(&mut ctx, &e.borrow());
+     }
+ }
+ 
+ use crate::eval::{walk_parent, walk_sub_path};
+ 
+-fn mut_expression_clone(e: &MutExpression) -> Expression {
+-    e.borrow().clone()
+-}
+-
+-/// A handler that evaluates `expr` with the call's arguments in `weak`'s
++/// A handler that evaluates `property_init[index]` with the call's arguments in `weak`'s
+ /// scope; `Value::Void` once the owner is gone.
+ fn make_callback_handler(
+     weak: Weak<SubComponentInstance>,
+-    expr: Expression,
++    index: usize,
+     arg_types: Vec<i_slint_compiler::langtype::Type>,
+ ) -> impl Fn(&[Value]) -> Value + 'static {
++    let arg_types: Rc<[_]> = arg_types.into();
+     move |args| {
+         let Some(owner) = weak.upgrade() else { return Value::Void };
+         let mut ctx = EvalContext::with_arguments(Pin::new(owner), args.to_vec());
+-        ctx.function_arg_types = arg_types.clone();
+-        eval_expression(&mut ctx, &expr)
++        ctx.function_arg_types = crate::eval::ArgTypes::Shared(arg_types.clone());
++        let sc = ctx.current.as_ref().unwrap().sub_component_idx;
++        ExprAt::Init(index).eval_in(sc, &mut ctx)
+     }
+ }
+--- a/slint-interpreter/component.rs
++++ b/slint-interpreter/component.rs
+@@ -386,7 +386,9 @@
+     let unit = Rc::new(unit);
+     // `lower_to_item_tree` builds `public_components` from `exported_roots()`
+     // in iteration order, so the indices line up.
+-    type_loaders.originals = Rc::new(document.exported_roots().collect());
++    if cfg!(feature = "internal-highlight") {
++        type_loaders.originals = Rc::new(document.exported_roots().collect());
++    }
+     unit.public_components
+         .keys()
+         .map(|public_index| ComponentDefinitionInner {
+@@ -511,6 +513,61 @@
+     }
+ }
+ 
++#[cfg(all(feature = "std", not(feature = "internal-highlight")))]
++std::thread_local! {
++    /// The compiler's trees of this thread's last build, which nothing reads any more. Freeing them takes a while
++    /// (22 ms for a big theme), more than the build saves by not keeping a copy from before the passes: so they stay
++    /// until [`free_compiler_trees`], the next build or the end of the thread.
++    static LEFT_OVER: core::cell::RefCell<Option<Rc<i_slint_compiler::typeloader::TypeLoader>>> =
++        const { core::cell::RefCell::new(None) };
++}
++
++/// Frees the compiler's trees that this thread's last build left; true when there were some. For a moment in which
++/// nothing is drawn: it takes some ms.
++#[cfg(feature = "std")]
++pub fn free_compiler_trees() -> bool {
++    #[cfg(not(feature = "internal-highlight"))]
++    {
++        LEFT_OVER.with(|l| l.borrow_mut().take()).is_some()
++    }
++    #[cfg(feature = "internal-highlight")]
++    {
++        false
++    }
++}
++
++/// Frees a slice of the compiler's trees that this thread's last build left, about `budget` long (one document at
++/// least): true while some are left, so the caller comes back for the next slice. [`free_compiler_trees`] in pieces
++/// small enough to fit between two frames.
++#[cfg(feature = "std")]
++pub fn free_some_compiler_trees(budget: core::time::Duration) -> bool {
++    #[cfg(not(feature = "internal-highlight"))]
++    {
++        LEFT_OVER.with(|l| {
++            let mut l = l.borrow_mut();
++            let Some(loader) = l.as_mut() else { return false };
++            let more = Rc::get_mut(loader).is_some_and(|loader| loader.drop_some_documents(budget));
++            if !more
++                && let Some((what, took)) = loader.shred_longest()
++            {
++                // asked for with SLINT_SHRED_WATCH: the longest single step of the whole shredding
++                eprintln!("slint: the longest compiler-tree drop step took {:.2} ms: {what}", took.as_secs_f64() * 1e3);
++            }
++            if !more {
++                // the documents are gone (or something else still holds the loader): the registers and counters go
++                // with the loader itself
++                *l = None;
++            }
++            more
++        })
++    }
++    #[cfg(feature = "internal-highlight")]
++    {
++        let _ = budget;
++        false
++    }
++}
++
+ #[cfg(feature = "std")]
+ /// What [`build_from_source`] produces: the diagnostics, a map of public
+ /// component name → `ComponentDefinitionInner` for each exported root in the
+@@ -574,6 +631,8 @@
+     // map source-level elements back to runtime items.
+     config.debug_info = true;
+     let diag = i_slint_compiler::diagnostics::BuildDiagnostics::default();
++    // Only the tools behind `internal-highlight` look at the tree as it was before the passes.
++    #[cfg(feature = "internal-highlight")]
+     let (mut diag, loader, raw_loader) = i_slint_compiler::load_root_file_with_raw_type_loader(
+         &path,
+         source_code,
+@@ -581,6 +640,9 @@
+         config.clone(),
+     )
+     .await;
++    #[cfg(not(feature = "internal-highlight"))]
++    let (mut diag, loader) =
++        i_slint_compiler::load_root_file(&path, source_code, diag, config.clone()).await;
+     #[cfg(feature = "internal")]
+     let watch_paths = loader.all_files_to_watch().into_iter().collect();
+     let error_result = |diagnostics| BuildResult {
+@@ -599,11 +661,17 @@
+         };
+     }
+     let type_loader = Rc::new(loader);
++    #[cfg(feature = "internal-highlight")]
+     let type_loaders = TypeLoaders {
+         type_loader: Some(type_loader.clone()),
+         raw_type_loader: raw_loader.map(Rc::new),
+         originals: Default::default(),
+     };
++    // What runs is the compilation unit: the compiler's trees are not kept beside it.
++    #[cfg(not(feature = "internal-highlight"))]
++    let type_loaders = TypeLoaders::default();
++    #[cfg(not(feature = "internal-highlight"))]
++    LEFT_OVER.with(|l| *l.borrow_mut() = Some(type_loader.clone()));
+     let doc = match type_loader.get_document(&path) {
+         Some(doc) => doc,
+         None => {
+--- a/slint-interpreter/eval.rs
++++ b/slint-interpreter/eval.rs
+@@ -31,6 +31,66 @@
+ #[cfg(not(feature = "std"))]
+ use num_traits::Float as _;
+ 
++/// Where the declared types of the arguments of the running code are: most code never asks for
++/// them, so they are looked up in the compilation unit instead of being copied for every call.
++#[derive(Clone)]
++pub enum ArgTypes {
++    None,
++    Shared(Rc<[Type]>),
++    Function(llr::SubComponentIdx, llr::FunctionIdx),
++    GlobalFunction(llr::GlobalIdx, llr::FunctionIdx),
++}
++
++/// The local variables of a block: mostly so few that a list is faster than a map. Generated code can have many:
++/// from `MANY` on a map says where in the list a name is.
++#[derive(Default)]
++pub struct Locals(Vec<(SmolStr, Value)>, Option<Box<crate::FastMap<SmolStr, usize>>>);
++
++const MANY: usize = 48;
++
++impl Locals {
++    fn find(&self, name: &str) -> Option<usize> {
++        match &self.1 {
++            None => self.0.iter().position(|(n, _)| n == name),
++            Some(places) => places.get(name).copied(),
++        }
++    }
++    /// Set the variable; the value it had before, if any
++    pub fn insert(&mut self, name: SmolStr, value: Value) -> Option<Value> {
++        match self.find(&name) {
++            Some(i) => Some(core::mem::replace(&mut self.0[i].1, value)),
++            None => {
++                if let Some(places) = &mut self.1 {
++                    places.insert(name.clone(), self.0.len());
++                }
++                self.0.push((name, value));
++                if self.1.is_none() && self.0.len() >= MANY {
++                    let places = self.0.iter().enumerate().map(|(i, (n, _))| (n.clone(), i));
++                    self.1 = Some(Box::new(places.collect()));
++                }
++                None
++            }
++        }
++    }
++    pub fn get(&self, name: &str) -> Option<&Value> {
++        self.find(name).map(|i| &self.0[i].1)
++    }
++    pub fn get_mut(&mut self, name: &str) -> Option<&mut Value> {
++        self.find(name).map(|i| &mut self.0[i].1)
++    }
++    pub fn remove(&mut self, name: &str) -> Option<Value> {
++        let i = self.find(name)?;
++        let (_, value) = self.0.swap_remove(i);
++        if let Some(places) = &mut self.1 {
++            places.remove(name);
++            if let Some((moved, _)) = self.0.get(i) {
++                places.insert(moved.clone(), i);
++            }
++        }
++        Some(value)
++    }
++}
++
+ /// Dynamic context for one expression evaluation.
+ pub struct EvalContext {
+     /// Closest sub-component, set when the expression is evaluated from one.
+@@ -42,12 +102,12 @@
+     /// Shared global storage, used to resolve `MemberReference::Global`.
+     pub globals: Weak<GlobalStorage>,
+     /// Local variables introduced by `StoreLocalVariable`.
+-    pub locals: HashMap<SmolStr, Value>,
++    pub locals: Locals,
+     /// Arguments of the current function, if any.
+     pub function_arguments: Vec<Value>,
+     /// Declared types of `function_arguments`, for
+     /// [`i_slint_compiler::llr::TypeResolutionContext::arg_type`].
+-    pub function_arg_types: Vec<Type>,
++    pub function_arg_types: ArgTypes,
+     /// Set by `return` to stop further statement evaluation in a `CodeBlock`.
+     pub return_value: Option<Value>,
+ }
+@@ -66,9 +126,9 @@
+             compilation_unit: current.compilation_unit.clone(),
+             current: Some(current),
+             globals,
+-            locals: HashMap::new(),
++            locals: Locals::default(),
+             function_arguments: Vec::new(),
+-            function_arg_types: Vec::new(),
++            function_arg_types: ArgTypes::None,
+             return_value: None,
+         }
+     }
+@@ -79,9 +139,9 @@
+             current: None,
+             compilation_unit: cu,
+             globals,
+-            locals: HashMap::new(),
++            locals: Locals::default(),
+             function_arguments: Vec::new(),
+-            function_arg_types: Vec::new(),
++            function_arg_types: ArgTypes::None,
+             return_value: None,
+         }
+     }
+@@ -207,7 +267,17 @@
+     }
+ 
+     fn arg_type(&self, index: usize) -> &Type {
+-        self.function_arg_types.get(index).unwrap_or(&Type::Invalid)
++        let types: &[Type] = match &self.function_arg_types {
++            ArgTypes::None => &[],
++            ArgTypes::Shared(types) => types,
++            ArgTypes::Function(sc, idx) => {
++                &self.compilation_unit.sub_components[*sc].functions[*idx].args
++            }
++            ArgTypes::GlobalFunction(global, idx) => {
++                &self.compilation_unit.globals[*global].functions[*idx].args
++            }
++        };
++        types.get(index).unwrap_or(&Type::Invalid)
+     }
+ }
+ 
+@@ -356,7 +426,7 @@
+                     reference: local_reference.reference.clone(),
+                 };
+                 if let Some(expr) = sc.animations.get(&key) {
+-                    animation = Some((owner.clone(), expr.clone()));
++                    animation = Some((owner.clone(), expr));
+                 }
+             }
+         }
+@@ -367,7 +437,7 @@
+     }
+     let animation = animation.map(|(scope, expr)| {
+         let mut ctx = EvalContext::new(scope);
+-        crate::bindings::value_to_property_animation(eval_expression(&mut ctx, &expr))
++        crate::bindings::value_to_property_animation(eval_expression(&mut ctx, expr))
+     });
+     (owner, animation)
+ }
+@@ -380,10 +450,22 @@
+             load_global(global, member)
+         }
+         MemberReference::Relative { parent_level, local_reference } => {
+-            let Some(instance) = try_walk_to(ctx, *parent_level, local_reference) else {
++            let parent;
++            let base: Option<&SubComponentInstance> = match &ctx.current {
++                Some(current) if *parent_level == 0 => Some(current),
++                Some(current) => {
++                    parent = try_walk_parent(current, *parent_level);
++                    parent.as_deref()
++                }
++                None => None,
++            };
++            let Some(mut instance) = base else {
+                 return default_value_for_type(llr::TypeResolutionContext::property_ty(ctx, mr));
+             };
+-            load_local(&instance, &local_reference.reference)
++            for &idx in &local_reference.sub_component_path {
++                instance = &instance.sub_components[idx];
++            }
++            load_local(instance, &local_reference.reference)
+         }
+     }
+ }
+@@ -476,13 +558,13 @@
+             let LocalMemberIndex::Function(idx) = member else {
+                 panic!("invoke_function on non-function global reference")
+             };
+-            let function = &global.compilation_unit.globals[global.global_idx].functions[*idx];
+-            let code = function.code.borrow().clone();
+-            let mut inner_ctx =
+-                EvalContext::for_global(ctx.globals.clone(), global.compilation_unit.clone());
+-            inner_ctx.function_arg_types = function.args.clone();
++            let cu = global.compilation_unit.clone();
++            let mut inner_ctx = EvalContext::for_global(ctx.globals.clone(), cu.clone());
++            inner_ctx.function_arg_types = ArgTypes::GlobalFunction(global.global_idx, *idx);
+             inner_ctx.function_arguments = args;
+-            eval_expression(&mut inner_ctx, &code)
++            let code = cu.globals[global.global_idx].functions[*idx].code.borrow();
++            let result = eval_expression(&mut inner_ctx, &code);
++            result
+         }
+         MemberReference::Relative { parent_level, local_reference } => {
+             let Some(instance) = try_walk_to(ctx, *parent_level, local_reference) else {
+@@ -491,12 +573,13 @@
+             let LocalMemberIndex::Function(idx) = &local_reference.reference else {
+                 panic!("invoke_function on non-function reference")
+             };
+-            let sc = &instance.compilation_unit.sub_components[instance.sub_component_idx];
+-            let function = &sc.functions[*idx];
+-            let code = function.code.borrow().clone();
+-            let mut inner_ctx = EvalContext::with_arguments(instance.clone(), args);
+-            inner_ctx.function_arg_types = function.args.clone();
+-            eval_expression(&mut inner_ctx, &code)
++            let cu = instance.compilation_unit.clone();
++            let sc = instance.sub_component_idx;
++            let mut inner_ctx = EvalContext::with_arguments(instance, args);
++            inner_ctx.function_arg_types = ArgTypes::Function(sc, *idx);
++            let code = cu.sub_components[sc].functions[*idx].code.borrow();
++            let result = eval_expression(&mut inner_ctx, &code);
++            result
+         }
+     }
+ }
+@@ -663,12 +746,7 @@
+         Type::Color | Type::Brush => Value::Brush(Brush::default()),
+         Type::Bool => Value::Bool(false),
+         Type::Image => Value::Image(Default::default()),
+-        Type::Struct(s) => Value::Struct(
+-            s.fields
+-                .keys()
+-                .map(|k| (k.to_string(), default_value_for_struct_field(s, k)))
+-                .collect(),
+-        ),
++        Type::Struct(s) => default_struct(s),
+         Type::Array(_) | Type::Model => Value::Model(ModelRc::default()),
+         Type::Keys => Value::Keys(Default::default()),
+         Type::DataTransfer => Value::DataTransfer(Default::default()),
+@@ -696,6 +774,50 @@
+     }
+ }
+ 
++/// The default value of a struct type. Every property of the type starts with it, so it is made once
++/// and shared.
++fn default_struct(s: &alloc::sync::Arc<i_slint_compiler::langtype::Struct>) -> Value {
++    let make = || {
++        let fields = s.fields.keys().map(|k| (k.clone(), default_value_for_struct_field(s, k)));
++        Value::Struct(crate::Struct::from_fields(fields))
++    };
++    #[cfg(feature = "std")]
++    {
++        // The weak reference keeps the address from being used again, and the type with the syntax tree of its whole
++        // file from being kept. The number: how many there may be before the ones of types that are gone are taken out.
++        type Known = (crate::FastMap<usize, (alloc::sync::Weak<i_slint_compiler::langtype::Struct>, Value)>, usize);
++        std::thread_local!(static KNOWN: RefCell<Known> = RefCell::new((Default::default(), 64)));
++        let key = alloc::sync::Arc::as_ptr(s) as usize;
++        // `try_with`: an instance that is kept in a thread local variable can outlive this one
++        if let Ok(Some(v)) = KNOWN.try_with(|known| known.borrow().0.get(&key).map(|(_, v)| v.clone())) {
++            return v;
++        }
++        // A model that can be written to belongs to one property.
++        fn shareable(v: &Value) -> bool {
++            match v {
++                Value::Model(m) => *m == ModelRc::default(),
++                Value::Struct(s) => s.0.values().all(shareable),
++                _ => true,
++            }
++        }
++        let v = make();
++        if !shareable(&v) {
++            return v;
++        }
++        let _ = KNOWN.try_with(|known| {
++            let (known, limit) = &mut *known.borrow_mut();
++            if known.len() >= *limit {
++                known.retain(|_, (ty, _)| ty.strong_count() > 0);
++                *limit = (known.len() * 2).max(64);
++            }
++            known.insert(key, (alloc::sync::Arc::downgrade(s), v.clone()));
++        });
++        v
++    }
++    #[cfg(not(feature = "std"))]
++    make()
++}
++
+ /// The default for a struct field: the user-declared default value
+ /// (`struct Foo { bar: int = 42 }`) if there is one, otherwise the default for
+ /// the field's type.
+@@ -716,7 +838,10 @@
+     ty: &i_slint_compiler::langtype::Struct,
+ ) {
+     for k in ty.fields.keys() {
+-        value.0.entry(k.clone()).or_insert_with(|| default_value_for_struct_field(ty, k));
++        if !value.0.contains_key(k) {
++            let default = default_value_for_struct_field(ty, k);
++            Rc::make_mut(&mut value.0).insert(k.clone(), default);
++        }
+     }
+ }
+ 
+@@ -1022,9 +1147,9 @@
+         Expression::Array { values, .. } => Value::Model(ModelRc::new(SharedVectorModel::from(
+             values.iter().map(|e| eval_expression(ctx, e)).collect::<SharedVector<_>>(),
+         ))),
+-        Expression::Struct { values, .. } => Value::Struct(
+-            values.iter().map(|(k, v)| (k.to_string(), eval_expression(ctx, v))).collect(),
+-        ),
++        Expression::Struct { values, .. } => Value::Struct(crate::Struct::from_fields(
++            values.iter().map(|(k, v)| (k.clone(), eval_expression(ctx, v))),
++        )),
+         Expression::EasingCurve(curve) => {
+             use i_slint_compiler::expression_types::EasingCurve as EC;
+             use i_slint_core::animations::EasingCurve as Core;
+@@ -1792,6 +1917,19 @@
+ }
+ 
+ fn binary_op(op: char, lhs: Value, rhs: Value) -> Value {
++    if let (Value::Number(a), Value::Number(b)) = (&lhs, &rhs) {
++        match op {
++            '+' => return Value::Number(a + b),
++            '-' => return Value::Number(a - b),
++            '*' => return Value::Number(a * b),
++            '/' => return Value::Number(a / b),
++            '<' => return Value::Bool(a < b),
++            '>' => return Value::Bool(a > b),
++            '≤' => return Value::Bool(a <= b),
++            '≥' => return Value::Bool(a >= b),
++            _ => {}
++        }
++    }
+     // Coerce a `Void` operand to the type-default of the other side so we
+     // don't panic on uninitialized property reads.
+     let (lhs, rhs) = match (lhs, rhs) {
+@@ -2059,7 +2197,7 @@
+             // The rules can't access any property, they only take `n` as argument
+             let mut rule_ctx = EvalContext::for_global(globals, unit.clone());
+             rule_ctx.function_arguments = vec![Value::Number(n as f64)];
+-            rule_ctx.function_arg_types = vec![Type::Int32];
++            rule_ctx.function_arg_types = ArgTypes::Shared(Rc::from([Type::Int32]));
+             let form: i32 = eval_expression(&mut rule_ctx, rule).try_into().ok()?;
+             usize::try_from(form).ok()
+         },
+--- a/slint-interpreter/ffi.rs
++++ b/slint-interpreter/ffi.rs
+@@ -289,11 +289,7 @@
+ }
+ 
+ #[repr(C)]
+-#[cfg(target_pointer_width = "64")]
+-pub struct StructOpaque([usize; 6]);
+-#[repr(C)]
+-#[cfg(target_pointer_width = "32")]
+-pub struct StructOpaque([u64; 4]);
++pub struct StructOpaque([usize; 1]);
+ const _: [(); std::mem::size_of::<StructOpaque>()] = [(); std::mem::size_of::<Struct>()];
+ const _: [(); std::mem::align_of::<StructOpaque>()] = [(); std::mem::align_of::<Struct>()];
+ 
+--- a/slint-interpreter/globals.rs
++++ b/slint-interpreter/globals.rs
+@@ -120,9 +120,30 @@
+     pub resources: Rc<crate::component::Resources>,
+     /// Set through [`ComponentInstance::set_debug_hook_callback`]; see [`crate::debug_hook`].
+     pub debug_hook_callback: RefCell<Option<crate::debug_hook::DebugHookCallback>>,
++    /// The tables of the item trees that were instantiated so far; see [`GlobalStorage::tree_tables`].
++    tree_tables: RefCell<crate::FastMap<usize, (Rc<CompilationUnit>, crate::instance::TreeTables)>>,
+ }
+ 
+ impl GlobalStorage {
++    /// The tables of an item tree of `compilation_unit`: made for its first instance, shared by all.
++    pub(crate) fn tree_tables(
++        &self,
++        compilation_unit: &Rc<CompilationUnit>,
++        tree: &i_slint_compiler::llr::TreeNode,
++    ) -> crate::instance::TreeTables {
++        // The compilation unit that is kept with the tables keeps the address from being used again.
++        let key = tree as *const _ as usize;
++        if let Some((cu, tables)) = self.tree_tables.borrow().get(&key)
++            && Rc::ptr_eq(cu, compilation_unit)
++        {
++            return tables.clone();
++        }
++        let tables = crate::instance::build_tree_nodes(tree);
++        let entry = (compilation_unit.clone(), tables.clone());
++        self.tree_tables.borrow_mut().insert(key, entry);
++        tables
++    }
++
+     /// Allocate one `GlobalInstance` per declared global.
+     /// Bindings are installed separately by [`install_global_bindings`].
+     pub fn new(
+@@ -182,6 +203,7 @@
+             context,
+             resources,
+             debug_hook_callback: RefCell::new(None),
++            tree_tables: Default::default(),
+         }
+     }
+ 
+@@ -286,10 +308,10 @@
+                 let cb = Pin::as_ref(&g.callbacks[*idx]);
+                 let expr = expr.clone();
+                 let cu = cu.clone();
+-                let arg_types = global.callbacks[*idx].args.clone();
++                let arg_types: Rc<[_]> = global.callbacks[*idx].args.clone().into();
+                 cb.set_handler(move |args: &[Value]| -> Value {
+                     let mut ctx = EvalContext::for_global(weak_storage.clone(), cu.clone());
+-                    ctx.function_arg_types = arg_types.clone();
++                    ctx.function_arg_types = crate::eval::ArgTypes::Shared(arg_types.clone());
+                     ctx.function_arguments = args.to_vec();
+                     eval_expression(&mut ctx, &expr)
+                 });
+--- a/slint-interpreter/instance.rs
++++ b/slint-interpreter/instance.rs
+@@ -201,18 +201,18 @@
+ pub struct Instance {
+     pub root_sub_component: Pin<Rc<SubComponentInstance>>,
+     /// Flat `ItemTreeNode` slice returned by the `get_item_tree` vtable entry.
+-    pub tree_nodes: Box<[ItemTreeNode]>,
++    pub tree_nodes: Rc<[ItemTreeNode]>,
+     /// Parallel table mapping each `DynamicTree` flat index to the
+     /// `(sub_component_path, RepeatedElementIdx)` that owns the repeater.
+     /// `None` entries correspond to non-dynamic nodes.
+-    pub dynamic_table: Box<[Option<(Box<[SubComponentInstanceIdx]>, RepeatedElementIdx)>]>,
++    pub dynamic_table: Rc<[DynamicEntry]>,
+     /// Parallel table mapping each static-item flat index to the
+     /// `(sub_component_path, ItemInstanceIdx)` that owns it. `None`
+     /// entries correspond to dynamic-tree nodes.
+-    pub item_table: Box<[Option<(Box<[SubComponentInstanceIdx]>, ItemInstanceIdx)>]>,
++    pub item_table: Rc<[ItemEntry]>,
+     /// Parallel table mapping each flat tree index whose children are dynamically
+     /// z-ordered to the per-child z sources. `None` for every other node.
+-    pub z_sort_table: Box<[Option<Vec<llr::ZSource>>]>,
++    pub z_sort_table: Rc<[ZSortEntry]>,
+     pub globals: Rc<GlobalStorage>,
+     pub self_weak: OnceCell<VWeak<ItemTreeVTable, Instance>>,
+     /// When this `Instance` is a repeated entry, points back to the parent
+@@ -826,14 +826,15 @@
+     let parent_for_root = parent.clone();
+     let root_sub_component =
+         build_sub_component_instance(compilation_unit, item_tree.root, parent_for_root);
+-    let (tree_nodes, dynamic_table, item_table, z_sort_table) = build_tree_nodes(&item_tree.tree);
++    let (tree_nodes, dynamic_table, item_table, z_sort_table) =
++        globals.tree_tables(compilation_unit, &item_tree.tree);
+ 
+     let vrc = VRc::new(Instance {
+         root_sub_component,
+-        tree_nodes: tree_nodes.into_boxed_slice(),
+-        dynamic_table: dynamic_table.into_boxed_slice(),
+-        item_table: item_table.into_boxed_slice(),
+-        z_sort_table: z_sort_table.into_boxed_slice(),
++        tree_nodes,
++        dynamic_table,
++        item_table,
++        z_sort_table,
+         globals,
+         self_weak: OnceCell::new(),
+         parent_instance: parent,
+@@ -1051,9 +1052,12 @@
+     }
+ }
+ 
+-type DynamicEntry = Option<(Box<[SubComponentInstanceIdx]>, RepeatedElementIdx)>;
+-type ItemEntry = Option<(Box<[SubComponentInstanceIdx]>, ItemInstanceIdx)>;
+-type ZSortEntry = Option<Vec<llr::ZSource>>;
++pub(crate) type DynamicEntry = Option<(Box<[SubComponentInstanceIdx]>, RepeatedElementIdx)>;
++pub(crate) type ItemEntry = Option<(Box<[SubComponentInstanceIdx]>, ItemInstanceIdx)>;
++pub(crate) type ZSortEntry = Option<Vec<llr::ZSource>>;
++/// What [`build_tree_nodes`] makes, shared by all instances of the item tree
++pub(crate) type TreeTables =
++    (Rc<[ItemTreeNode]>, Rc<[DynamicEntry]>, Rc<[ItemEntry]>, Rc<[ZSortEntry]>);
+ 
+ /// Flatten an LLR [`llr::TreeNode`] into the `ItemTreeNode` slice expected by
+ /// the `get_item_tree` vtable entry, plus three parallel tables: one mapping
+@@ -1064,9 +1068,7 @@
+ ///
+ /// Walks in the same order as [`llr::TreeNode::visit_in_array`], so flat
+ /// indices match what the rest of the runtime expects.
+-fn build_tree_nodes(
+-    root: &llr::TreeNode,
+-) -> (Vec<ItemTreeNode>, Vec<DynamicEntry>, Vec<ItemEntry>, Vec<ZSortEntry>) {
++pub(crate) fn build_tree_nodes(root: &llr::TreeNode) -> TreeTables {
+     use either::Either;
+ 
+     let mut out = Vec::new();
+@@ -1110,7 +1112,7 @@
+         item_table.push(item_entry);
+         z_sort_table.push(node.z_sort_order_property.clone());
+     });
+-    (out, dyn_table, item_table, z_sort_table)
++    (out.into(), dyn_table.into(), item_table.into(), z_sort_table.into())
+ }
+ 
+ /// The cell's `cross-axis-self-alignment` in a box layout, returned for the
+--- a/slint-interpreter/item_holder.rs
++++ b/slint-interpreter/item_holder.rs
+@@ -14,9 +14,37 @@
+ };
+ use vtable::{HasStaticVTable, VRef};
+ 
++type PropertyTable<T> = crate::FastMap<&'static str, &'static dyn PropertyInfo<T, Value>>;
++
++/// `T::properties()` makes a new list for every call. The table of a kind of item is made at its first use and kept
++/// (there are a few dozen kinds) for as long as the thread runs; `None` when the thread ends and its variables are gone.
++#[cfg(feature = "std")]
++fn find_in_table<T: 'static + BuiltinItem>(
++    name: &str,
++) -> Option<Option<&'static dyn PropertyInfo<T, Value>>> {
++    use core::any::{Any, TypeId};
++    std::thread_local!(
++        static TABLES: RefCell<crate::FastMap<TypeId, Box<dyn Any>>> = Default::default()
++    );
++    TABLES
++        .try_with(|tables| {
++            let mut tables = tables.borrow_mut();
++            let table = tables.entry(TypeId::of::<T>()).or_insert_with(|| {
++                let table: PropertyTable<T> = T::properties::<Value>().into_iter().collect();
++                Box::new(table)
++            });
++            table.downcast_ref::<PropertyTable<T>>().unwrap().get(name).copied()
++        })
++        .ok()
++}
++
+ fn find_property<T: 'static + BuiltinItem>(
+     name: &str,
+ ) -> Option<&'static dyn PropertyInfo<T, Value>> {
++    #[cfg(feature = "std")]
++    if let Some(found) = find_in_table::<T>(name) {
++        return found;
++    }
+     T::properties::<Value>().into_iter().find_map(|(n, info)| (n == name).then_some(info))
+ }
+ 
+--- a/slint-interpreter/item_tree_vtable.rs
++++ b/slint-interpreter/item_tree_vtable.rs
+@@ -275,7 +275,7 @@
+             parent_sc
+                 .geometries
+                 .get(placement_idx)
+-                .and_then(|g| g.clone())
++                .and_then(Option::as_ref)
+                 .map(|expr| (expr, parent_rc))
+         } else {
+             None
+@@ -285,12 +285,26 @@
+         } else {
+             let tree_local_idx = item.index_in_tree as usize;
+             match sc.geometries.get(tree_local_idx) {
+-                Some(Some(expr)) => (expr.clone(), owner_rc),
++                Some(Some(expr)) => (expr, owner_rc),
+                 _ => return LogicalRect::default(),
+             }
+         };
+         let expr = expr_cell.borrow();
+         let mut ctx = crate::eval::EvalContext::new(ctx_owner);
++        if let i_slint_compiler::llr::Expression::Struct { values, .. } = &*expr {
++            let mut number = |name: &str| -> f32 {
++                match values.get(name).map(|e| crate::eval::eval_expression(&mut ctx, e)) {
++                    Some(Value::Number(n)) => n as f32,
++                    _ => 0.0,
++                }
++            };
++            // in the order in which the struct's expression evaluates them
++            let (height, width, x, y) = (number("height"), number("width"), number("x"), number("y"));
++            return LogicalRect::new(
++                i_slint_core::lengths::LogicalPoint::new(x, y),
++                i_slint_core::lengths::LogicalSize::new(width, height),
++            );
++        }
+         let Value::Struct(s) = crate::eval::eval_expression(&mut ctx, &expr) else {
+             return LogicalRect::default();
+         };
+--- a/slint-interpreter/json.rs
++++ b/slint-interpreter/json.rs
+@@ -214,7 +214,7 @@
+         },
+         serde_json::Value::Object(obj) => match t {
+             langtype::Type::Struct(s) => {
+-                let mut value = crate::Struct(
++                let mut value = crate::Struct::from_fields(
+                     obj.iter()
+                         .map(|(k, v)| {
+                             let k = crate::api::normalize_identifier(k);
+@@ -223,7 +223,8 @@
+                                 None => Err(format!("Found unknown field in struct: {k}")),
+                             }
+                         })
+-                        .collect::<Result<HashMap<SmolStr, Value>, _>>()?,
++                        .collect::<Result<HashMap<SmolStr, Value>, _>>()?
++                        .into_iter(),
+                 );
+                 crate::eval::fill_missing_struct_fields(&mut value, s);
+                 Ok(value.into())
+--- a/slint-interpreter/lib.rs
++++ b/slint-interpreter/lib.rs
+@@ -85,6 +85,56 @@
+ #[macro_use]
+ extern crate std;
+ 
++/// A fast hash for short keys that nobody chooses to collide: names of fields and properties, addresses.
++#[derive(Clone, Copy, Default)]
++pub(crate) struct FastHasher(u64);
++
++impl FastHasher {
++    #[inline]
++    fn add(&mut self, word: u64) {
++        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
++    }
++}
++
++impl core::hash::Hasher for FastHasher {
++    #[inline]
++    fn write(&mut self, bytes: &[u8]) {
++        let (words, rest) = bytes.as_chunks::<8>();
++        for word in words {
++            self.add(u64::from_le_bytes(*word));
++        }
++        if !rest.is_empty() {
++            let mut word = [0; 8];
++            word[..rest.len()].copy_from_slice(rest);
++            self.add(u64::from_le_bytes(word) ^ ((rest.len() as u64) << 56));
++        }
++    }
++    #[inline]
++    fn write_u8(&mut self, n: u8) {
++        self.add(n as u64);
++    }
++    #[inline]
++    fn write_u32(&mut self, n: u32) {
++        self.add(n as u64);
++    }
++    #[inline]
++    fn write_u64(&mut self, n: u64) {
++        self.add(n);
++    }
++    #[inline]
++    fn write_usize(&mut self, n: usize) {
++        self.add(n as u64);
++    }
++    #[inline]
++    fn finish(&self) -> u64 {
++        // hashbrown takes the bucket from the low bits and its tag from the top ones
++        self.0 ^ (self.0 >> 32)
++    }
++}
++
++pub(crate) type FastMap<K, V> =
++    prelude::HashMap<K, V, core::hash::BuildHasherDefault<FastHasher>>;
++
+ mod prelude {
+     pub use alloc::borrow::ToOwned;
+     pub use alloc::boxed::Box;
+@@ -139,6 +189,8 @@
+ 
+ #[doc(inline)]
+ pub use api::*;
++#[doc(hidden)]
++pub use component::{free_compiler_trees, free_some_compiler_trees};
+ 
+ #[cfg(feature = "internal")]
+ #[doc(hidden)]
+--- a/slint-interpreter/public_api.rs
++++ b/slint-interpreter/public_api.rs
+@@ -347,12 +347,12 @@
+             let cu = &instance.root_sub_component.compilation_unit;
+             let global = &cu.globals[target_inst.global_idx];
+             let function = &global.functions[fn_idx];
+-            let expr = function.code.borrow().clone();
+             let mut ctx =
+                 crate::eval::EvalContext::for_global(Rc::downgrade(&instance.globals), cu.clone());
+-            ctx.function_arg_types = function.args.clone();
++            ctx.function_arg_types = crate::eval::ArgTypes::Shared(function.args.clone().into());
+             ctx.function_arguments = args.to_vec();
+-            Some(crate::eval::eval_expression(&mut ctx, &expr))
++            let result = crate::eval::eval_expression(&mut ctx, &function.code.borrow());
++            Some(result)
+         }
+         _ => None,
+     }

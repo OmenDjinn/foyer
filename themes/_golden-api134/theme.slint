@@ -1,0 +1,55 @@
+// Golden theme for the members theme API 1.34 added (the Share tab of the guide: the captures strip and its preview, the Save gameplay dropdown).
+// Like _golden-api133 it is not a design: the part below the marker is generated and reads every member added after 1.33.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Hint as T_Hint, ActionItem as T_ActionItem, CaptureItem as T_CaptureItem, GuideMenu as G_GuideMenu, Blanks as G_Blanks, Captures as G_Captures } from "@lco/api.slint";
+component GoldenMembers134 inherits Rectangle {
+    property <bool> p0: G_GuideMenu.share-open;
+    property <[T_ActionItem]> p1: G_GuideMenu.share-options;
+    property <T_CaptureItem> s-CaptureItem;
+    property <string> f3: s-CaptureItem.id;
+    property <string> f4: s-CaptureItem.kind;
+    property <string> f5: s-CaptureItem.title;
+    property <string> f6: s-CaptureItem.line;
+    property <image> f7: s-CaptureItem.thumb;
+    property <bool> f8: s-CaptureItem.has-thumb;
+    property <string> f9: s-CaptureItem.length-text;
+    property <string> f10: s-CaptureItem.when-text;
+    property <T_CaptureItem> p11: G_Blanks.capture-item;
+    property <[T_CaptureItem]> p12: G_Captures.items;
+    property <int> p13: G_Captures.count;
+    property <string> p14: G_Captures.empty-text;
+    property <int> p15: G_Captures.cursor;
+    property <string> p16: G_Captures.preview-id;
+    property <string> p17: G_Captures.preview-state;
+    property <image> p18: G_Captures.preview-image;
+    property <bool> p19: G_Captures.preview-has-image;
+    property <float> p20: G_Captures.preview-progress;
+    property <string> p21: G_Captures.preview-time-text;
+    property <string> p22: G_Captures.preview-note;
+    property <[T_Hint]> p23: G_Captures.preview-hints;
+    property <bool> p24: G_Captures.menu-open;
+    property <string> p25: G_Captures.menu-title;
+    property <[T_ActionItem]> p26: G_Captures.menu;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_GuideMenu.share-drop("");
+        G_Captures.nudge(0);
+        G_Captures.act("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api134";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers134 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

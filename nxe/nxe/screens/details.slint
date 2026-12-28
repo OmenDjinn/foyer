@@ -1,0 +1,118 @@
+// Part "pages": what is known of a game (memo 1.2, look 5.12 "Text slate"): its facts as rows, its description on a text slate, its pictures as tiles.
+// Shared with the game page: FactRows, AboutText, GamePicture.
+import { Library, Nav, Lco, Input } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Slate } from "../components/slate.slint";
+import { RowList, Triangle } from "../components/list.slint";
+import { TextSlateHead, TextSlateBody, TextHead } from "../components/text.slint";
+import { Counter } from "../components/counter.slint";
+import { Doors } from "../components/doors.slint";
+import { Behind } from "../components/look.slint";
+import { PageSlates, GameFacts } from "library.slint";
+
+/// The facts of the selected game as rows. The description has a slate of its own; `brief` leaves out what stands above the rows there.
+export component FactRows inherits RowList {
+    in property <bool> brief: false;
+    // the places of the facts that are left out, in their order: a row further down stands for a field further on
+    property <int> a: root.brief ? root.at(GameFacts.at("playtime")) : 9999;
+    property <int> b: root.brief ? root.at(GameFacts.at("last_played")) : 9999;
+    property <int> c: root.at(GameFacts.about-at);
+    property <int> first: Math.min(root.a, root.b, root.c);
+    property <int> third: Math.max(root.a, root.b, root.c);
+    property <int> second: root.a + root.b + root.c - root.first - root.third;
+    pure function at(i: int) -> int { return i < 0 ? 9999 : i; }
+    pure function past(i: int, from: int) -> int { return i >= from ? i + 1 : i; }
+    pure function field(i: int) -> int { return root.past(root.past(root.past(i, root.first), root.second), root.third); }
+    count: Math.max(0, GameFacts.all.length - (root.a < 9999 ? 1 : 0) - (root.b < 9999 ? 1 : 0) - (root.c < 9999 ? 1 : 0));
+    row-of(i) => { let f = GameFacts.all[root.field(i)]; return { text: GameFacts.alone(f) ? f.text : f.label, value: GameFacts.alone(f) ? "" : GameFacts.value(f) }; }
+    lines: root.count > 0; cap: 16.2 * Lco.px; line-y: 3.7 * Lco.px; arrow-x: 514.3 * Lco.px; down: Input.down == "a";
+}
+
+/// A slate of text: a wide picture if there is one, the words under it. A text that is too long goes on by lines: write `line`.
+export component AboutText inherits Rectangle {
+    in property <string> title;
+    /// the first line in sight; what is too much is put right
+    in-out property <int> line: 0;
+    property <int> seen: 0;
+    property <bool> pic: Library.selected.media.has-banner || Library.selected.media.has-hero;
+    property <length> top: (root.pic ? 312.8 : 202) * Lco.px;
+    property <int> fit: Math.floor((588 * Lco.px - root.top + 15 * Lco.px) / (26 * Lco.px));
+    property <int> more: Math.max(0, Math.round(body.height / (26 * Lco.px)) - root.fit);
+    changed line => {
+        if (root.line < 0) { root.line = 0; } else if (root.line > root.more) { root.line = root.more; }
+        if (root.line != root.seen) { root.seen = root.line; Lco.sound("list-click"); }
+    }
+    x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+    TextSlateHead { x: 132.7 * Lco.px; baseline: 155.4 * Lco.px; text: root.title; width: Math.min(self.text-width, 388 * Lco.px); shadow: #00000059; }
+    if root.pic : Image { x: 131.3 * Lco.px; y: 177 * Lco.px; width: 390 * Lco.px; height: 100 * Lco.px; image-fit: cover; source: Library.selected.media.has-banner ? Library.selected.media.banner : Library.selected.media.hero; }
+    Rectangle {
+        x: 130 * Lco.px; y: root.top - 20 * Lco.px; width: 394 * Lco.px; height: root.fit * 26 * Lco.px; clip: true;
+        body := TextSlateBody { x: 2 * Lco.px; baseline: 20 * Lco.px - Math.min(root.line, root.more) * 26 * Lco.px; width: 390 * Lco.px; overflow: clip; text: Library.selected.about; shadow: #00000059; }
+    }
+    if root.line < root.more : Triangle { x: 512.9 * Lco.px; y: 580.9 * Lco.px; }
+    if root.line > 0 : Triangle { up: true; x: (root.line < root.more ? 484.4 : 512.9) * Lco.px; y: 580.9 * Lco.px; }
+}
+
+/// The game's wide picture fills the screen behind the slates of its pages, and stays while the game starts. A page that goes away is `here` again for a moment at the very end.
+export component GamePicture inherits Rectangle {
+    in property <bool> here: true;
+    property <bool> has: Library.selected.media.has-hero;
+    property <image> art: Library.selected.media.hero;
+    width: 0px; height: 0px;
+    function tell() {
+        if (Nav.route == "game" || Nav.route == "details") { if (root.here) { Behind.swap = 500ms; Behind.art = Library.selected.media.hero; Behind.on = root.has; } }
+        else if (Nav.route != "splash" || root.here) { Behind.on = false; }
+    }
+    init => { root.tell(); }
+    changed has => { root.tell(); }
+    changed art => { root.tell(); }
+    changed here => { root.tell(); }
+}
+
+export component Screen inherits Page {
+    route: "details";
+    zone: "details";
+    own-search: true;
+    own-shoulder: true;
+    doors := Doors { leaving: root.leaving; }
+    GamePicture { here: !root.leaving; }
+    property <bool> has-about: Library.selected.about != "";
+    property <int> pictures: Library.selected.shots.length;
+    property <int> at-pictures: root.has-about ? 2 : 1;
+    slates := PageSlates { count: 1 + (root.has-about ? 1 : 0) + (root.pictures > 0 ? 1 : 0); how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; leaving: root.leaving; }
+    if root.pictures > 0 : Slate {
+        index: root.at-pictures; n: slates.n-of(root.at-pictures); strength: slates.strength-of(root.at-pictures); dim: slates.dim-of(slates.n-of(root.at-pictures)); shown: slates.shown(root.at-pictures);
+        door: slates.current == root.at-pictures ? doors.door : 0deg;
+        wanted => { slates.go(root.at-pictures); }
+        TextHead { x: 128.7 * Lco.px; baseline: 154.5 * Lco.px; text: Lco.tr("Pictures"); shadow: #00000059; width: Math.min(self.text-width, 400 * Lco.px); }
+        for k in Math.min(6, root.pictures) : Image { x: (131 + 200 * Math.mod(k, 2)) * Lco.px; y: (177 + 124 * Math.floor(k / 2)) * Lco.px; width: 190 * Lco.px; height: 107 * Lco.px; image-fit: cover; source: Library.selected.shots[k].image; }
+    }
+    if root.has-about : Slate {
+        index: 1; n: slates.n-of(1); strength: slates.strength-of(1); dim: slates.dim-of(slates.n-of(1)); shown: slates.shown(1);
+        door: slates.current == 1 ? doors.door : 0deg;
+        wanted => { slates.go(1); }
+        AboutText { title: Library.selected.about-label; line <=> root.about-line; }
+    }
+    Slate {
+        n: slates.n-of(0); strength: slates.strength-of(0); dim: slates.dim-of(slates.n-of(0)); shown: slates.shown(0);
+        door: slates.current == 0 ? doors.door : 0deg;
+        wanted => { slates.go(0); }
+        TextSlateHead { x: 132.7 * Lco.px; baseline: 155.4 * Lco.px; text: Library.selected.game.name; width: Math.min(self.text-width, 388 * Lco.px); shadow: #00000059; }
+        if GameFacts.all.length == 0 : TextSlateBody { x: 132 * Lco.px; baseline: 202 * Lco.px; width: 390 * Lco.px; text: Lco.tr("Nothing is known about this game yet."); shadow: #00000059; }
+        list := FactRows { active: slates.current == 0; first-y: 175 * Lco.px; bar-strength: doors.bar; moved => { Lco.sound("list-click"); } }
+    }
+    Counter { at: Math.round(slates.position); count: slates.count; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : doors.in-at(68, 70); }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } slates.deal(); }
+    property <int> about-line: 0;
+    property <bool> on-about: root.has-about && slates.current == 1;
+    function step(d: int, held: bool) { root.wake(); if (slates.current == 0) { list.step(d, held); } else if (root.on-about) { root.about-line += d; } }
+    focused => { slates.begin(); }
+    left => { root.wake(); slates.turn(-1); }
+    right => { root.wake(); slates.turn(1); }
+    up => { root.step(-1, root.repeating); }
+    down => { root.step(1, root.repeating); }
+    wheel(d) => { root.step(d, true); }
+    shoulder(d) => { root.wake(); if (slates.current == 0) { list.page(d); } else if (root.on-about) { root.about-line += 10 * d; } }
+    trigger(d) => { root.wake(); if (slates.current == 0) { list.end(d > 0); } else if (root.on-about) { root.about-line = d > 0 ? 9999 : 0; } }
+}

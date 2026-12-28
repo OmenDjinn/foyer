@@ -1,0 +1,62 @@
+// Where the user was: pages are built when they come and are gone when they have left, this stays.
+import { Channels } from "@lco/api.slint";
+
+export global Here {
+    // ---- Home
+    /// 0 the games, 1 the media: also the index of the channel
+    in-out property <int> tab: 0;
+    /// "top" the line above, "row" the tiles, "hub" what lies under the row
+    in-out property <string> place: "row";
+    in-out property <int> top: 0;
+    /// the row has been put on its first game once
+    in-out property <bool> begun: false;
+    /// the game that was started from here, until the row has been put right or the cursor moves
+    in-out property <string> sent: "";
+    /// its place in the row then
+    in-out property <int> sent-at: 0;
+    public function send(key: string) { self.sent = key; self.sent-at = Channels.list[0].at; }
+    /// the cursor rests on a tile: what lies under the row is about it
+    in-out property <bool> rest: true;
+    /// the first step down lifts what lies under the row by this much, and the tile in front becomes the small picture at the top left
+    out property <float> lift: 128;
+    /// how far the page is pushed up, in design pixels, and 0 to 1 how much of the picture is taken away for it (nothing for the lift)
+    in-out property <float> pushed: 0;
+    in-out property <float> dim: 0;
+    /// how much is seen of what begins at `top` and goes up with the page: nothing on the height of the small picture and the name
+    pure public function under-name(top: float) -> float { return Math.clamp((top - 118) / 30, 0, 1); }
+    /// the page is `by` up now
+    public function push(by: float) { self.pushed = by; self.dim = Math.clamp((by - self.lift) / 432, 0, 1); }
+    in-out property <int> board: 0;
+    in-out property <int> shelf: 0;
+    // ---- the extension whose settings were opened, and its row: the list comes back to it
+    in-out property <string> extension: "";
+    in-out property <int> extension-at: 0;
+    // ---- the small menu opens beside the thing it is about: its left and right edge and its top, in design pixels of the stage.
+    // A page says it right before it opens the menu; -1 = nobody said it
+    in-out property <float> ask-x0: -1;
+    in-out property <float> ask-x1: -1;
+    in-out property <float> ask-y: -1;
+    public function ask(x0: float, x1: float, y: float) { self.ask-x0 = x0; self.ask-x1 = x1; self.ask-y = y; }
+    /// where the cursor stood in the menu, and in the smaller one beside it: a menu of a menu leads back to them
+    in-out property <int> menu-row: 0;
+    in-out property <int> more-row: 0;
+    /// how often everything that lay over a page has closed: a menu that opens after that begins at its first row
+    in-out property <int> closed: 0;
+    public function close-all() { self.closed += 1; self.menu-row = 0; self.more-row = 0; }
+    /// no menu is seen any more
+    public function asked() { self.ask(-1, -1, -1); }
+    // ---- the beginning plays over the page (screens/boot.slint): the first press ends it and goes no further (theme.slint)
+    in-out property <bool> opening: false;
+    /// it shows the user's picture, which then flies to its place above the row
+    in-out property <bool> greets: false;
+    /// it waits with that picture until a button is pressed (the user's setting): that press lets it go on
+    in-out property <bool> waits: false;
+    /// nothing but its own sound is heard in the beginning; then it is the calm piece, until the first press (`[audio.music]`, by the
+    /// name of the place)
+    in-out property <bool> hush: false;
+    in-out property <bool> fresh: true;
+    // ---- the picture behind: a page that has a picture of its own says so
+    in-out property <string> kind: "";
+    /// a film may take the place of the picture
+    in-out property <bool> film: false;
+}

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Foyer
+GenericName=Game Launcher
+Comment=Console-style dashboard for your games
+Exec=lutris-console
+Icon=org.lutrisconsole.Console
+Terminal=false
+Categories=Game;
+StartupWMClass=org.lutrisconsole.Console
+StartupNotify=false
+X-Lutris-Console=true

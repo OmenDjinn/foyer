@@ -1,0 +1,59 @@
+// The deck of cards on the panel of a category: covers of its games, or one picture of them all. The app makes the pictures (Decks); here they open as the
+// panel comes to the front.
+import { Lco, DeckCard, DeckItem } from "@lco/api.slint";
+
+component Cards inherits Rectangle {
+    in property <[DeckCard]> cards;
+    /// 0 = together, 1 = open
+    in property <float> open;
+    /// as the shadow of themselves
+    in property <bool> shadow;
+    width: 420 * Lco.px;
+    height: 320 * Lco.px;
+    for c in root.cards : Image {
+        x: (c.x + (1 - root.open) * c.dx) * Lco.px;
+        y: (c.y + (1 - root.open) * c.dy) * Lco.px;
+        width: c.w * Lco.px;
+        height: c.h * Lco.px;
+        image-fit: fill;
+        image-rendering: smooth;
+        source: c.image;
+        colorize: root.shadow ? black : transparent;
+        transform-rotation: (c.turn - (1 - root.open) * c.dturn) * 1deg;
+        transform-origin: { x: c.px * Lco.px, y: c.py * Lco.px };
+    }
+}
+
+/// It may stand out above the panel, which lies at its upper left corner.
+export component DeckOfCards inherits Rectangle {
+    in property <DeckItem> deck;
+    in property <float> open;
+    /// what stands out above the panel is darkened here, the rest with the panel
+    in property <float> light: 1;
+    x: 0px; y: 0px; width: 420 * Lco.px; height: 320 * Lco.px;
+    Rectangle {
+        x: 0px; y: -80 * Lco.px; width: 420 * Lco.px; height: 400 * Lco.px;
+        cache-rendering-hint: true;
+        if !root.deck.over : Rectangle {
+            x: 0px; y: 80 * Lco.px; width: 420 * Lco.px; height: 320 * Lco.px;
+            border-radius: 6 * Lco.px;
+            clip: true;
+            Cards { x: 0px; y: 0px; cards: root.deck.cards; open: root.open; }
+        }
+        // they stand in a pocket, whose edge is an arc about a point far below: what is nearer to it is hidden
+        if root.deck.over : Rectangle {
+            x: 0px; y: 0px; width: 420 * Lco.px; height: 400 * Lco.px;
+            clip: true;
+            opacity-mask: @radial-gradient(ellipse 600 * Lco.px 600 * Lco.px at 210 * Lco.px 812 * Lco.px, transparent 0%, transparent 90.95%, black 91.05%, black 100%);
+            Cards { x: 0px; y: 80 * Lco.px; cards: root.deck.cards; open: root.open; }
+        }
+        if root.deck.has-lip : Image { x: 0px; y: 0px; width: 420 * Lco.px; height: 400 * Lco.px; image-fit: fill; source: root.deck.lip; }
+    }
+    if root.deck.over && root.light < 1 : Rectangle {
+        x: 0px; y: -80 * Lco.px; width: 420 * Lco.px; height: 80 * Lco.px;
+        clip: true;
+        cache-rendering-hint: true;
+        opacity: 1 - root.light;
+        Cards { x: 0px; y: 80 * Lco.px; cards: root.deck.cards; open: root.open; shadow: true; }
+    }
+}

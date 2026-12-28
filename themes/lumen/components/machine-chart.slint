@@ -1,0 +1,54 @@
+// A chart of frame times. The host gives ready paths in a box of 1000 x 240; this draws them over faint lines, with its ticks
+// and, for a play, its marks. Nothing here moves.
+import { Lco, FrameTick, ShaderMark } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+
+export component Plot inherits Rectangle {
+    in property <[string]> paths;
+    pure callback ink(int) -> color;
+    pure callback thick(int) -> float;
+    in property <string> area;
+    in property <[FrameTick]> x-ticks;
+    in property <[FrameTick]> y-ticks;
+    in property <[ShaderMark]> marks;
+    /// room for the figures at the left, design pixels
+    in property <float> margin: 108;
+    property <length> lm: root.margin * Look.u;
+    property <length> pw: root.width - root.lm - 10 * Look.u;
+    property <length> ph: root.pw * 0.24;
+    height: root.ph + 42 * Look.u;
+
+    for t in root.y-ticks : Rectangle {
+        y: (1 - t.at) * root.ph;
+        height: 0px;
+        Rectangle { x: root.lm; y: -1 * Look.u; width: root.pw; height: 2 * Look.u; background: Look.line; }
+        T { x: 0px; y: -16 * Look.u; width: root.lm - 14 * Look.u; height: 32 * Look.u; text: t.text; size: 22; color: Look.ink-3; horizontal-alignment: right; }
+    }
+    Rectangle {
+        x: root.lm; y: 0px; width: root.pw; height: root.ph; clip: true;
+        for m in root.marks : Rectangle {
+            x: m.at * parent.width; y: 0px; width: m.kind == "loading" ? Math.max(2 * Look.u, m.width * parent.width) : 0px; height: parent.height;
+            background: Look.line;
+        }
+        if root.area != "" : Path {
+            width: 100%; height: 100%; viewbox-width: 1000; viewbox-height: 240;
+            commands: root.area; fill: @linear-gradient(180deg, #ffffff30 0%, #ffffff05 100%); stroke-width: 0px;
+        }
+        for p[i] in root.paths : Path {
+            visible: p != "";
+            width: 100%; height: 100%; viewbox-width: 1000; viewbox-height: 240;
+            commands: p; fill: transparent; stroke: root.ink(i); stroke-width: root.thick(i) * Look.u; stroke-line-join: round;
+        }
+        for m in root.marks : Rectangle {
+            visible: m.kind != "loading";
+            x: m.at * parent.width - 6 * Look.u; y: (1 - Math.clamp(m.y, 0, 1)) * parent.height - 6 * Look.u;
+            width: 12 * Look.u; height: self.width; border-radius: self.width / 2;
+            background: m.kind == "compile" ? #ffa24a : #ffffff;
+        }
+    }
+    for t in root.x-ticks : T {
+        x: root.lm + t.at * root.pw - (t.at < 0.02 ? 0px : t.at > 0.98 ? self.width : self.width / 2);
+        y: root.ph + 8 * Look.u; width: self.preferred-width; height: 32 * Look.u; text: t.text; size: 22; color: Look.ink-3;
+    }
+}

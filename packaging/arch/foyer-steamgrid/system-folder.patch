@@ -1,0 +1,26 @@
+The launcher in a system folder belongs to root and is executable already: a user's install must not try to change it.
+The heroes program runs outside Lutris and imports it, so it looks in /usr/lib/lutris, where the foyer-lutris package keeps it.
+--- a/bin/lutris-steamgrid-heroes
++++ b/bin/lutris-steamgrid-heroes
+@@ -5,6 +5,9 @@
+ import sys
+ 
+ MOD_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
++# the foyer-lutris package keeps Lutris here, so that it outlives a new Python; last, so sys.path[0] stays
++if os.path.isdir("/usr/lib/lutris/lutris"):
++    sys.path.append("/usr/lib/lutris")
+ saved_path = list(sys.path)
+ sys.path.insert(0, MOD_DIR)
+ from lutris_steamgrid import heroes  # noqa: E402
+--- a/lutris_steamgrid/integration.py
++++ b/lutris_steamgrid/integration.py
+@@ -112,7 +112,8 @@
+         raise IntegrationError(f"{WRAPPER} already exists and isn't this mod's; leaving it alone")
+     if os.path.lexists(DESKTOP) and not _is_ours_desktop(DESKTOP):
+         raise IntegrationError(f"{DESKTOP} already exists and isn't this mod's; leaving it alone")
+-    os.chmod(LAUNCHER, 0o755)
++    if not os.access(LAUNCHER, os.X_OK):
++        os.chmod(LAUNCHER, 0o755)
+     _write(
+         WRAPPER,
+         WRAPPER_TEMPLATE.format(tag=WRAPPER_TAG, mod=MOD_DIR, launcher=LAUNCHER, stock=STOCK_LUTRIS),

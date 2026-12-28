@@ -1,0 +1,37 @@
+// "1 of 8" under a row, nothing under a row of one. In a row of boxes the name and the source follow it while the row stands, after a line each.
+import { Lco } from "@lco/api.slint";
+import { TextCounter, Type } from "text.slint";
+import { Look } from "look.slint";
+
+component Stroke inherits Rectangle { in property <length> baseline; y: root.baseline - 16.5 * Lco.px; width: Math.max(1px, 1 * Lco.px); height: 19 * Lco.px; background: #5c626590; }
+component Words inherits TextCounter { spacing: 0.025; embolden: Type.own ? 0 : 0.01; }
+
+export component Counter inherits Rectangle {
+    /// 0, 1, 2 ...: flips when the row passes the half
+    in property <int> at;
+    in property <int> count;
+    /// the line of a box row, "" = none; only while the row stands
+    in property <string> name;
+    in property <string> source;
+    /// the emblem of the source (from Lutris), drawn before its word; an empty image = none
+    in property <image> mark;
+    in property <bool> standing: true;
+    in property <float> strength: 1;
+    /// 594.2 under the row, 625.0 under slates
+    in property <length> baseline: 594.2 * Lco.px;
+    property <bool> line: root.standing && root.name != "";
+    property <bool> counts: root.count > 1;
+    property <bool> marked: root.source != "" && root.mark.width > 0;
+    visible: (root.counts || root.line) && root.strength > 0;
+    opacity: root.strength;
+    number := Words { visible: root.counts; x: 95.6 * Lco.px; baseline: root.baseline; text: (root.at + 1) + " " + Lco.tr("of") + " " + root.count; }
+    Rectangle {
+        visible: root.line;
+        property <length> from: root.counts ? number.x + number.text-width + 16 * Lco.px : 81.6 * Lco.px;
+        Stroke { visible: root.counts; x: parent.from; baseline: root.baseline; }
+        what := Words { x: parent.from + 14 * Lco.px; baseline: root.baseline; text: root.name; width: Math.min(self.text-width, 420 * Lco.px); }
+        Stroke { visible: root.source != ""; x: what.x + what.width + 11.4 * Lco.px; baseline: root.baseline; }
+        if root.marked : Image { x: what.x + what.width + 24.4 * Lco.px; y: root.baseline - 17 * Lco.px; width: 20 * Lco.px; height: 20 * Lco.px; image-fit: contain; colorize: Look.counter; source: root.mark; }
+        Words { visible: root.source != ""; x: what.x + what.width + (root.marked ? 51.4 : 24.4) * Lco.px; baseline: root.baseline; text: root.source; width: Math.min(self.text-width, 200 * Lco.px); }
+    }
+}

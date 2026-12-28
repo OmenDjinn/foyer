@@ -1,0 +1,642 @@
+//! Pages 7 to 12: recording, PresentMon, SCSKiller, the extras, Foyer's own behaviour and the end.
+//!
+//! SPDX-License-Identifier: GPL-3.0-only
+
+use super::{Cmd, Ctx, Entry, Page, Step, quote};
+use crate::model::*;
+
+const SGDB_PAGE: &str = "https://www.steamgriddb.com/profile/preferences/api";
+const IGDB_PAGE: &str = "https://dev.twitch.tv/console/apps";
+const FLATHUB: &str = "https://dl.flathub.org/repo/flathub.flatpakrepo";
+const LUDUSAVI: &str = "com.github.mtkennerly.ludusavi";
+
+const RECORDER: &str = "/usr/lib/lutris-console/gsr/gpu-screen-recorder";
+
+fn switch(id: &str, name: &str, why: &str, on: bool) -> Entry {
+    Item::Switch(SwitchView {
+        id: id.into(),
+        name: name.into(),
+        why: why.into(),
+        on,
+        enabled: true,
+    })
+    .into()
+}
+
+pub(super) fn recording(ctx: &Ctx) -> Page {
+    let f = ctx.facts;
+    let have = f.ours_current("foyer-recorder") || f.programs.recorder;
+    let recorder = Step::new(
+        "record.ours",
+        "Our recorder",
+        "Records the game and leaves the menu out.",
+        have,
+    );
+    let recorder = ctx.ours(recorder, "foyer-recorder");
+    let tools = Step::new(
+        "record.tools",
+        "Clip tools",
+        "ffmpeg and mpv",
+        f.programs.ffmpeg && f.programs.mpv,
+    );
+    let tools = if tools.ready {
+        tools.one_line()
+    } else {
+        ctx.repo(tools, &["ffmpeg", "mpv"])
+    };
+    let mut test = Step::new(
+        "record.test",
+        "Record five seconds",
+        "Then play it back",
+        f.programs.recorded,
+    )
+    .not_in_all();
+    if !test.ready {
+        let program = if f.programs.recorder && f.programs.recorder_local {
+            "~/.local/lib/lutris-console/gsr/gpu-screen-recorder"
+        } else {
+            RECORDER
+        };
+        test = test
+            .line(format!(
+                "mkdir -p ~/.cache/foyer-setup && timeout --preserve-status -s INT 5 {program} -w screen -f 60 -o ~/.cache/foyer-setup/test.mp4 && mpv ~/.cache/foyer-setup/test.mp4"
+            ))
+            .after(!have, "our recorder")
+            .after(!f.programs.mpv, "the clip tools");
+        if !have {
+            test = ctx.on_arch(test);
+        }
+    }
+    let set = ctx.config.share_recording;
+    // a longer ring than Foyer's own five minutes goes to the disk, as Foyer does it
+    let minutes = lco_core::share::keep_minutes(ctx.config.share_keep_minutes);
+    let title = match minutes {
+        1 => "Always keep the last minute".to_owned(),
+        n => format!("Always keep the last {n} minutes"),
+    };
+    let cost = if ctx.config.share_ring == "disk" || minutes > 5 {
+        "Writes about 9 GB to the disk for each hour of play."
+    } else {
+        "Uses up to about 1 GB of memory."
+    };
+    let keep = switch(
+        "record",
+        &title,
+        &format!("Lets you save something that just happened. {cost}"),
+        ctx.on("record", set),
+    );
+    let mut page = Page::titled("Recording", "Save clips and screenshots of your games.")
+        .note(
+            "Why ours",
+            "It pauses while the overlay is open, so clips do not show it.",
+        )
+        .note(
+            "Be aware",
+            "A clip can catch your desktop when you switch windows.",
+        )
+        .note("If you skip it", "No clips or Share tab in Foyer.")
+        .block(None, vec![recorder.into(), tools.into(), test.into(), keep]);
+    page.kicker = ", optional";
+    page.skip_text = Some("Foyer will not record anything.");
+    page
+}
+
+pub(super) fn presentmon(ctx: &Ctx) -> Page {
+    let f = ctx.facts;
+    let p = &f.programs;
+    let have = (f.ours_current("foyer-presentmon") || p.presentmon) && p.presentmon_layer;
+    let mut ours = Step::new(
+        "pm.ours",
+        "Our PresentMon",
+        "The measuring part and its window.",
+        have,
+    );
+    if !have {
+        ours = ctx.ours(ours, "foyer-presentmon");
+        if f.has("presentmon-linux") {
+            ours.why
+                .push_str(" If pacman asks to remove presentmon-linux, answer y.");
+        }
+    }
+    let games = if ctx.notes.skips(PageId::SteamAddon) {
+        let mut s = Step::new("pm.steam", "Steam games", "Need the Steam add-on", false).one_line();
+        s.skipped = Some("Add-on skipped".into());
+        s
+    } else if f.addon.answers || (f.addon.files && f.addon.enabled) {
+        // it only answers while Steam runs, so being set up is enough here
+        Step::new(
+            "pm.steam",
+            "Steam games",
+            "Reached through the Steam add-on",
+            true,
+        )
+        .one_line()
+    } else {
+        Step::new("pm.steam", "Steam games", "Need the Steam add-on", false)
+            .after(true, "the add-on")
+            .one_line()
+    }
+    .not_in_all();
+    let mut test = Step::new(
+        "pm.test",
+        "Measure a test window",
+        "Checks that numbers arrive",
+        p.measured,
+    )
+    .not_in_all();
+    if !test.ready {
+        let tools = if p.vkcube {
+            ""
+        } else {
+            "sudo pacman -S --needed vulkan-tools && "
+        };
+        test = test
+            .line(format!(
+                "{tools}mkdir -p ~/.cache/foyer-setup && rm -f ~/.cache/foyer-setup/presentmon.csv && {{ PRESENTMON_LAYER=1 timeout 9 vkcube >/dev/null 2>&1 & sleep 2; presentmon capture --process_name vkcube --timed 5 --terminate_after_timed --terminate_on_proc_exit --no_console_stats --output_file ~/.cache/foyer-setup/presentmon.csv; test \"$(wc -l < ~/.cache/foyer-setup/presentmon.csv)\" -gt 1; }}"
+            ))
+            .after(!have, "PresentMon");
+        if !p.vkcube && !f.system.arch {
+            test = test.unavailable("Needs vkcube");
+        }
+        if !have {
+            test = ctx.on_arch(test);
+        }
+    }
+    let mut page = Page::titled(
+        "PresentMon",
+        "Shows how smooth a game really is: frame times, stutter, frame limits and saved sessions.",
+    )
+    .note(
+        "Why ours",
+        "The published version lacks parts that Foyer needs.",
+    )
+    .note(
+        "What changes",
+        "Adds a small measuring part that games load when they start. No game files are changed.",
+    )
+    .note(
+        "If you skip it",
+        "The PresentMon page and frame limits are hidden.",
+    )
+    .block(None, vec![ours.into(), games.into(), test.into()]);
+    page.kicker = ", optional";
+    page.skip_text = Some("Frame times and limits stay hidden.");
+    page
+}
+
+pub(super) fn scskiller(ctx: &Ctx) -> Page {
+    let f = ctx.facts;
+    let k = &f.scsk;
+    let fuse = Step::new("scsk.fuse", "fuse3", "Needed to start SCSKiller", k.fuse3);
+    let fuse = if fuse.ready {
+        fuse.one_line()
+    } else {
+        ctx.repo(fuse, &["fuse3"])
+    };
+    let same = k.found.is_some() && (k.image_size.is_none() || k.size == k.image_size);
+    let own = f.home.join(".local/bin/SCSKiller-x86_64.AppImage");
+    // Foyer takes a `scskiller` on PATH before any copy we could put there
+    let apps = f.home.join("Applications");
+    let first = k
+        .found
+        .as_deref()
+        .filter(|p| *p != own && !p.starts_with(&apps));
+    let why = match &k.found {
+        _ if same => "The copy made for Foyer.",
+        Some(p) if *p == own => {
+            "Pressing Run keeps your copy as SCSKiller-x86_64.AppImage.before-foyer and puts ours in its place."
+        }
+        Some(_) => "Your copy stays where it is. Ours goes to ~/.local/bin.",
+        None => "Puts the copy made for Foyer in ~/.local/bin.",
+    };
+    let mut ours = Step::new("scsk.ours", "Our SCSKiller", why, same);
+    if !same {
+        let source = f
+            .scskiller_image
+            .as_deref()
+            .and_then(|p| quote(p.to_str()?));
+        match (source, first) {
+            (None, _) => ours = ours.unavailable("Not in this version"),
+            (Some(_), Some(other)) => {
+                ours.why = format!("{} is used first. Remove it to use ours.", other.display());
+                ours = ours.not_in_all().unavailable("Another copy");
+            }
+            (Some(source), None) => {
+                let to = "~/.local/bin/SCSKiller-x86_64.AppImage";
+                let install = format!("install -Dm755 {source} {to}");
+                ours = if k.found.is_some() {
+                    // an older kept copy is numbered, not written over
+                    ours.not_in_all().word("Another copy").line(format!(
+                        "test ! -e {to} || mv --backup=numbered {to} {to}.before-foyer && {install}"
+                    ))
+                } else {
+                    ours.line(install)
+                };
+            }
+        }
+    }
+    let mut check = Step::new(
+        "scsk.check",
+        "Check that it answers",
+        "A quick test",
+        k.found.is_some() && k.answered,
+    );
+    if !check.ready {
+        let program = match &k.found {
+            Some(p) if p != &own => p.to_str().and_then(quote),
+            _ => None,
+        }
+        .unwrap_or_else(|| "~/.local/bin/SCSKiller-x86_64.AppImage".into());
+        check = check
+            .line(format!(
+                "mkdir -p ~/.cache/foyer-setup && {program} --version > ~/.cache/foyer-setup/scskiller-version.txt"
+            ))
+            .after(k.found.is_none(), "our SCSKiller")
+            .after(!k.fuse3, "fuse3");
+    }
+    let mut page = Page::titled(
+        "SCSKiller",
+        "Prepares a game's shaders before you play, so it stutters less the first time.",
+    )
+    .note(
+        "Why ours",
+        "The normal version does not tell Foyer's Shaders page what it needs to know.",
+    )
+    .note(
+        "Be aware",
+        "It uses your processor and disk while it works, and downloads a compression library the first time.",
+    )
+    .note(
+        "If you skip it",
+        "The Shaders page is hidden, and first runs of a game may stutter more.",
+    )
+    .block(None, vec![fuse.into(), ours.into(), check.into()]);
+    page.kicker = ", optional";
+    page.skip_text = Some("First runs of a game may stutter more.");
+    page
+}
+
+fn fold(id: &'static str, name: &str, why: &str, items: Vec<Entry>) -> Entry {
+    Entry::Fold {
+        id,
+        name: name.into(),
+        why: why.into(),
+        items,
+    }
+}
+
+pub(super) fn extras(ctx: &Ctx) -> Page {
+    let f = ctx.facts;
+    let p = &f.programs;
+    // the row already says Ready: the line under it says what to do, or what it is
+    let done = |mut s: Step, why: &str| {
+        if s.ready && !why.is_empty() {
+            s.why = why.into();
+        }
+        s.not_in_all()
+    };
+
+    let spotify = Step::new(
+        "x.spotify",
+        "Play, pause and skip",
+        "The Spotify app.",
+        p.spotify,
+    );
+    let spotify = done(spotify, "Sign in once in the Spotify app.");
+    let spotify = if spotify.ready {
+        spotify
+    } else {
+        ctx.repo(spotify, &["spotify-launcher"])
+    };
+
+    let mut saves = done(
+        Step::new(
+            "x.ludusavi",
+            "Ludusavi",
+            "Copies your saved games.",
+            p.ludusavi,
+        ),
+        "",
+    );
+    if !saves.ready {
+        saves = if !p.flatpak {
+            saves.why = "Flatpak comes first, then Ludusavi.".into();
+            ctx.repo(saves, &["flatpak"])
+        } else {
+            let line = match p.flathub {
+                Some("user") => format!("flatpak install --user flathub {LUDUSAVI}"),
+                Some(_) => format!("flatpak install flathub {LUDUSAVI}"),
+                None => format!(
+                    "flatpak remote-add --if-not-exists --user flathub {FLATHUB} && flatpak install --user flathub {LUDUSAVI}"
+                ),
+            };
+            saves.line(line)
+        };
+    }
+
+    let web = done(
+        Step::new(
+            "x.brave",
+            "Brave",
+            "The only browser Foyer can use.",
+            p.brave,
+        ),
+        "",
+    );
+    let web = if web.ready {
+        web
+    } else if f.system.cachyos {
+        ctx.repo(web, &["brave-bin"])
+    } else {
+        ctx.aur(web, &["brave-bin"])
+    };
+
+    let aria = done(
+        Step::new(
+            "x.aria2",
+            "aria2",
+            "Fetches files for Foyer.",
+            f.ours_current("foyer-aria2") || p.aria2,
+        ),
+        "",
+    );
+    let aria = ctx.ours(aria, "foyer-aria2");
+
+    let music = done(
+        Step::new(
+            "x.ytdlp",
+            "yt-dlp",
+            "Finds a game's music online.",
+            f.has("yt-dlp"),
+        ),
+        "Switch it on in How Foyer behaves.",
+    );
+    let music = if music.ready {
+        music
+    } else {
+        ctx.repo(music, &["yt-dlp"])
+    };
+
+    let programs = vec![
+        fold(
+            "spotify",
+            "Spotify",
+            "Music in the guide",
+            vec![
+                spotify.into(),
+                Item::Text("Playlists inside Foyer are not offered here.".into()).into(),
+            ],
+        ),
+        fold(
+            "saves",
+            "Save backups",
+            "Ludusavi copies your saved games",
+            vec![saves.into()],
+        ),
+        fold(
+            "web",
+            "Web, YouTube",
+            "Brave, the only browser Foyer can use",
+            vec![web.into()],
+        ),
+        fold(
+            "downloads",
+            "Downloads",
+            "aria2 fetches files for Foyer",
+            vec![aria.into()],
+        ),
+        fold(
+            "music",
+            "Theme music",
+            "Finds a game's music online",
+            vec![music.into()],
+        ),
+    ];
+
+    let mut art = Step::new(
+        "x.sgdb",
+        "Artwork key",
+        "Free. Make a key on their page, then paste it here.",
+        f.steamgrid_key,
+    )
+    .hand()
+    .not_in_all()
+    .button("Open page", Action::OpenUrl(SGDB_PAGE.into()))
+    .field("sgdb", "SteamGridDB key");
+    if art.ready {
+        art.why = "A key is saved. Paste a new one to replace it.".into();
+    }
+    let mut artwork: Vec<Entry> = vec![art.into()];
+    let mod_ready = p.steamgrid && f.lutris.steamgrid_on;
+    let mut covers = Step::new(
+        "x.covers",
+        "Artwork inside Lutris",
+        "Covers and logos while you use Lutris itself.",
+        mod_ready,
+    )
+    .not_in_all();
+    if !mod_ready {
+        covers = if p.steamgrid {
+            covers.line("/usr/lib/lutris-steamgrid/install.sh")
+        } else if f.lutris_newer() {
+            covers.unavailable("Needs our Lutris")
+        } else {
+            ctx.ours(covers, "foyer-steamgrid")
+                .after(!f.ours_current("foyer-lutris"), "our Lutris")
+        };
+    }
+    artwork.push(covers.into());
+
+    let mut igdb = Step::new(
+        "x.igdb",
+        "IGDB keys",
+        "Free. Needs a Twitch account with two-step sign-in.",
+        f.igdb_key,
+    )
+    .hand()
+    .not_in_all()
+    .button("Open page", Action::OpenUrl(IGDB_PAGE.into()))
+    .field("igdb.id", "Client ID")
+    .field("igdb.secret", "Client secret");
+    if igdb.ready {
+        igdb.why = "Keys are saved. Paste new ones to replace them.".into();
+    }
+    let keys = vec![
+        fold(
+            "artwork",
+            "Artwork",
+            "Covers and logos from SteamGridDB",
+            artwork,
+        ),
+        fold(
+            "details",
+            "Game details",
+            "Descriptions and trailers from IGDB",
+            vec![igdb.into()],
+        ),
+        fold(
+            "nexus",
+            "Nexus Mods",
+            "Mod downloads",
+            vec![
+                Step::new(
+                    "x.nexus",
+                    "Nexus Mods",
+                    "Signing in to Nexus Mods is not offered yet.",
+                    false,
+                )
+                .unavailable("Not yet")
+                .into(),
+            ],
+        ),
+    ];
+
+    let shots = if f.system.kde {
+        vec!["wireplumber", "spectacle"]
+    } else {
+        vec!["wireplumber"]
+    };
+    let sound = Step::new(
+        "x.sound",
+        "Sound and screenshot tools",
+        "For the volume controls and screenshots.",
+        shots.iter().all(|s| f.has(s)),
+    );
+    let sound = if sound.ready {
+        sound.one_line()
+    } else {
+        ctx.repo(sound, &shots)
+    };
+
+    let mut page = Page::titled(
+        "Extras",
+        "Open the ones you want. Everything here can wait.",
+    )
+    .block(Some("Programs"), programs)
+    .block(Some("Keys and accounts"), keys)
+    .block(Some("Also useful"), vec![sound.into()]);
+    page.kicker = ", optional";
+    page.footer_note = "You can come back to this page any time.".into();
+    page
+}
+
+const AWAY: [(&str, &str, &str); 3] = [
+    (
+        "pause",
+        "Pause",
+        "Can hang some games and drop online matches.",
+    ),
+    ("mute", "Mute", "The game keeps running without sound."),
+    ("keep", "Keep running", "The game keeps running with sound."),
+];
+
+/// The values of the "When you leave a game" pick, in order.
+pub(crate) fn away_value(picked: usize) -> &'static str {
+    AWAY.get(picked).map_or("pause", |a| a.0)
+}
+
+pub(super) fn behave(ctx: &Ctx) -> Page {
+    let f = ctx.facts;
+    let c = ctx.config;
+    let mut screens = vec![("".to_owned(), "Main screen".to_owned(), String::new())];
+    screens.extend(
+        f.screens
+            .iter()
+            .map(|s| (s.clone(), s.clone(), String::new())),
+    );
+    // a screen that is not plugged in now stays chosen
+    if !c.output.is_empty() && !f.screens.contains(&c.output) {
+        screens.push((c.output.clone(), c.output.clone(), String::new()));
+    }
+    let set = screens.iter().position(|s| s.0 == c.output).unwrap_or(0);
+    let screen = PickView {
+        id: "screen".into(),
+        name: "Screen".into(),
+        why: "Where Foyer opens.".into(),
+        picked: ctx.choice("screen", set),
+        options: screens,
+        list: true,
+    };
+    let set = AWAY
+        .iter()
+        .position(|a| a.0 == c.game_while_away)
+        .unwrap_or(0);
+    let picked = ctx.choice("away", set).min(AWAY.len() - 1);
+    let away = PickView {
+        id: "away".into(),
+        name: "When you leave a game".into(),
+        why: AWAY[picked].2.into(),
+        options: AWAY
+            .iter()
+            .map(|a| (a.0.into(), a.1.into(), String::new()))
+            .collect(),
+        picked,
+        list: false,
+    };
+    let music = theme_music(f.nxe_text.as_deref());
+    let mut page = Page::titled(
+        "How Foyer behaves",
+        "You can change all of these later in Foyer's settings.",
+    )
+    .block(Some("Screen and controls"), vec![Item::Pick(screen).into()])
+    .block(
+        Some("While you play"),
+        vec![
+            Item::Pick(away).into(),
+            switch(
+                "focus",
+                "Come back when a game ends",
+                "Foyer moves to the front by itself.",
+                ctx.on("focus", c.take_focus),
+            ),
+        ],
+    )
+    .block(
+        Some("Online and sound"),
+        vec![
+            switch(
+                "online",
+                "Look up games online",
+                "Descriptions, ratings and trailers. Sends game names to those sites.",
+                ctx.on("online", c.online_details),
+            ),
+            switch(
+                "music",
+                "Play theme music",
+                "Searches YouTube for the music of your games, by their names.",
+                ctx.on("music", music),
+            ),
+            switch(
+                "login",
+                "Start Foyer when you sign in",
+                "Opens by itself after your PC starts.",
+                ctx.on("login", f.autostart),
+            ),
+        ],
+    );
+    page.kicker = "";
+    page
+}
+
+/// Theme music comes from the net only when both of Foyer's switches are on: the first one is unless set otherwise, the
+/// second one is not.
+pub(crate) fn theme_music(nxe: Option<&str>) -> bool {
+    let doc = nxe.and_then(|t| t.parse::<toml_edit::DocumentMut>().ok());
+    [("game-themes", true), ("game-themes-online", false)]
+        .iter()
+        .all(|(k, or)| {
+            doc.as_ref()
+                .and_then(|d| d.get(k))
+                .and_then(|i| i.as_bool())
+                .unwrap_or(*or)
+        })
+}
+
+/// The command of the "Keep Foyer on this PC" row.
+pub(crate) fn keep_command(image: &std::path::Path) -> Option<Cmd> {
+    let run = quote(image.join("AppRun").to_str()?)?;
+    Some(Cmd::Line {
+        line: format!("{run} --install"),
+        stop: true,
+    })
+}

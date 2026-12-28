@@ -1,0 +1,45 @@
+[package]
+name = "lco-ext"
+description = "Extension host for lutris-console: manifest, discovery, supervisor, JSON-RPC over stdio, broker, cache, secrets, settings, events, registries, lco-ext CLI. No UI code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "lco_ext"
+
+[[bin]]
+name = "lco-ext"
+path = "src/bin/lco-ext.rs"
+
+[dependencies]
+lco-base.workspace = true
+lco-state.workspace = true
+icu_normalizer.workspace = true
+rusqlite.workspace = true
+nix.workspace = true
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+jsonschema.workspace = true
+sha2.workspace = true
+zip.workspace = true
+ureq.workspace = true
+url.workspace = true
+image.workspace = true
+zbus.workspace = true
+tokio.workspace = true
+futures-lite = { version = "=2.6.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# tests only: the Details ranking is held to lco-rules' best_value (M4 ext merge). lco-rules does not
+# depend on lco-ext, so this adds no cycle; the library itself must not depend on lco-rules (spec 5.3)
+lco-rules.workspace = true
+tempfile.workspace = true

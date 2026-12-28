@@ -1,0 +1,151 @@
+// The Collections page of Home, as the game library looks: slate 0 is the list (Favourites and Lutris' categories, the
+// tile of the first game of each, how many games), slate 1 the games of the chosen one (as "Recently played"), slate 2 what is
+// known of the chosen game. Menu on a collection: add or remove games, rename, delete. Menu on a game: its own menu.
+// The app keeps the list in Channels.sub; Channels.sub-current is where the edited one stands after a change, -1 when it is gone.
+import { Channels, Channel, Game, Library, Session, Nav, Lco, Input, Actions } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Slate } from "../components/slate.slint";
+import { RowList } from "../components/list.slint";
+import { TextHead, TextBody } from "../components/text.slint";
+import { Counter } from "../components/counter.slint";
+import { Doors } from "../components/doors.slint";
+import { PageSlates, PageName, GameFacts } from "../screens/library.slint";
+
+export component Screen inherits Page {
+    route: "home";
+    page: "collections";
+    zone: slates.current == 0 ? (list.current > 0 ? "list" : "rows") : root.has-game ? "games" : "rows";
+    own-shoulder: true;
+    own-search: true;
+    own-back: slates.current > 0;
+    /// the collection the list stands on; New collection has none
+    property <bool> on-one: list.current >= 1 && list.current <= Channels.sub.length;
+    property <Channel> c: Channels.sub[list.current - 1];
+    property <int> count: root.on-one ? root.c.items.length : 0;
+    property <bool> has-game: root.count > 0;
+    property <Game> game: root.c.items[games.current].game;
+    property <bool> placed: false;
+    /// the facts of the game come once the app has it as the chosen one
+    property <bool> known: Library.selected.game.key == root.game.key;
+    property <string> source-line: root.known ? Library.selected.source-text : root.game.runner-label;
+    property <string> about: root.known ? Library.selected.about : "";
+    property <int> live-at: Channels.sub-current;
+    changed live-at => {
+        if (root.leaving || !root.placed) { return; }
+        if (root.live-at < 0) { if (slates.current > 0) { slates.jump(0); } list.jump(list.current); }
+        else { list.jump(root.live-at + 1); Nav.remember("collections/row", list.current); }
+        root.chose();
+    }
+    changed count => { if (root.count == 0 && slates.current == 2) { slates.jump(1); } }
+    doors := Doors { leaving: root.leaving; }
+    slates := PageSlates {
+        count: 3;
+        how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; leaving: root.leaving;
+        turned(i) => { Nav.remember("collections/slate", i); }
+    }
+    PageName { text: "Collections"; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; }
+    // ---- the chosen game
+    Slate {
+        index: 2; n: slates.n-of(2); strength: slates.strength-of(2); dim: slates.dim-of(slates.n-of(2)); shown: slates.shown(2);
+        door: slates.current == 2 ? doors.door : 0deg;
+        wanted => { if (root.has-game) { slates.go(2); } }
+        if root.has-game : TextHead { x: 128.7 * Lco.px; baseline: 154.5 * Lco.px; text: root.game.name; shadow: #00000059; width: Math.min(self.text-width, 390 * Lco.px); }
+        if root.has-game : Image {
+            x: 133 * Lco.px; y: 176 * Lco.px; width: 160 * Lco.px; height: 220 * Lco.px; image-fit: contain; horizontal-alignment: left; vertical-alignment: top;
+            source: root.game.has-cover ? root.game.cover : root.game.tile;
+        }
+        if root.has-game : TextBody {
+            x: 310 * Lco.px; baseline: 196 * Lco.px; cap: 15 * Lco.px; shadow: #00000059; width: 210 * Lco.px; wrap: word-wrap;
+            text: root.source-line
+                + "\n" + root.game.played-line
+                + "\n" + root.game.last-text;
+        }
+        if root.has-game && root.about != "" : TextBody {
+            x: 133 * Lco.px; baseline: 430 * Lco.px; cap: 15 * Lco.px; shadow: #00000059; width: 385 * Lco.px; height: 150 * Lco.px; wrap: word-wrap; overflow: elide;
+            text: root.about;
+        }
+    }
+    // ---- the games of the collection
+    Slate {
+        index: 1; n: slates.n-of(1); strength: slates.strength-of(1); dim: slates.dim-of(slates.n-of(1)); shown: slates.shown(1);
+        door: slates.current == 1 ? doors.door : 0deg;
+        wanted => { if (root.on-one) { root.into(1); } }
+        TextHead { x: 128.7 * Lco.px; baseline: 154.5 * Lco.px; text: root.on-one ? root.c.label : Lco.tr("New collection"); shadow: #00000059; width: Math.min(self.text-width, 390 * Lco.px); }
+        games := RowList {
+            active: slates.current == 1; two: true; count: root.count;
+            row-of(i) => { let g = root.c.items[i].game; return { text: g.name, second: g.last-played-text != "" ? g.last-played-text : g.subtitle, second-value: g.hours-text, picture: g.tile, has-picture: true }; }
+            first-y: 175.6 * Lco.px; ink-x: 211.3 * Lco.px; picture-x: 133.3 * Lco.px; cap: 16.5 * Lco.px; bar-strength: doors.bar; fit: 5; down: Input.down == "a"; arrow-x: 514.3 * Lco.px;
+            moved(i) => { Lco.sound("list-click"); Nav.remember("collections/game", i); root.chose(); }
+            chosen => { root.act(); }
+            options(i) => { root.menu-of(); }
+        }
+        if !root.has-game : TextBody {
+            x: 132 * Lco.px; baseline: 200 * Lco.px; width: 380 * Lco.px; shadow: #00000059;
+            text: root.on-one ? Lco.tr("No games yet. Press Menu on the collection to add games.") : Lco.tr("Name it, then choose its games.");
+        }
+    }
+    // ---- the collections
+    Slate {
+        n: slates.n-of(0); strength: slates.strength-of(0); dim: slates.dim-of(slates.n-of(0)); shown: slates.shown(0);
+        door: slates.current == 0 ? doors.door : 0deg;
+        wanted => { slates.go(0); }
+        TextHead { x: 127.3 * Lco.px; baseline: 154.5 * Lco.px; text: Lco.tr("Your collections"); shadow: #00000059; width: Math.min(self.text-width, 400 * Lco.px); }
+        list := RowList {
+            active: slates.current == 0; two: true; count: Channels.sub.length + 1;
+            row-of(i) => {
+                if (i == 0) { return { text: Lco.tr("New collection"), second: Lco.tr("Name it, then add games"), icon: "folder-plus" }; }
+                let g = Channels.sub[i - 1];
+                return { text: g.label, second: g.count-text, picture: g.items[0].game.tile, has-picture: g.items.length > 0, icon: g.items.length > 0 ? "" : "folder" };
+            }
+            first-y: 175.6 * Lco.px; ink-x: 211.3 * Lco.px; picture-x: 133.3 * Lco.px; icon-x: 149.3 * Lco.px; icon-size: 32 * Lco.px; cap: 16.5 * Lco.px; bar-strength: doors.bar; fit: 5;
+            down: Input.down == "a"; arrow-x: 514.3 * Lco.px;
+            moved(i) => { Lco.sound("list-click"); Nav.remember("collections/row", i); games.jump(0); Nav.remember("collections/game", 0); root.chose(); }
+            chosen => { root.act(); }
+            options(i) => { root.menu-of(); }
+        }
+    }
+    Counter { at: Math.round(slates.position); count: slates.count; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : doors.in-at(68, 70); }
+    focused => {
+        slates.begin();
+        if (root.placed) { root.chose(); return; }
+        if (doors.how == "pop" || doors.how == "none") {
+            list.jump(Math.max(0, Nav.recall("collections/row"))); games.jump(Math.max(0, Nav.recall("collections/game")));
+            let s = Math.max(0, Nav.recall("collections/slate"));
+            slates.jump(s == 2 && !root.has-game ? 1 : s);
+        } else {
+            Nav.remember("collections/slate", 0); Nav.remember("collections/row", Channels.sub.length > 0 ? 1 : 0); Nav.remember("collections/game", 0);
+            list.jump(Channels.sub.length > 0 ? 1 : 0); games.jump(0);
+        }
+        root.placed = true;
+        root.chose();
+    }
+    /// the app learns which game stands in the list: its facts come for slate 2
+    function chose() { if (root.has-game && root.game.key != Library.selected.game.key) { Library.select-key(root.game.key); } }
+    /// a key that needs the page ends its way in
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } slates.deal(); }
+    function into(s: int) { if (slates.current != s) { slates.go(s); } root.chose(); }
+    function act() {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (slates.current == 0) { if (list.current == 0) { Actions.invoke("coll.new", ""); } else if (root.on-one) { root.into(1); } }
+        else if (root.has-game) { Nav.go("game", root.game.key); }
+    }
+    function menu-of() {
+        if (doors.deaf) { return; }
+        root.wake();
+        if (slates.current == 0) { if (root.on-one) { Nav.open-layer("context-menu", root.c.id); } }
+        else if (root.has-game) { Nav.open-layer("context-menu", root.game.key); }
+    }
+    function step(d: int, held: bool) { root.wake(); if (slates.current == 0) { list.step(d, held); } else if (slates.current == 1) { games.step(d, held); } }
+    left => { root.wake(); slates.turn(-1); }
+    right => { root.wake(); if (slates.current == 0 && root.on-one) { root.into(1); } else if (slates.current == 1 && root.has-game) { root.into(2); } }
+    up => { root.step(-1, root.repeating); }
+    down => { root.step(1, root.repeating); }
+    wheel(d) => { root.step(d, true); }
+    shoulder(d) => { root.wake(); if (slates.current == 0) { list.page(d); } else if (slates.current == 1) { games.page(d); } }
+    trigger(d) => { root.wake(); if (slates.current == 0) { list.end(d > 0); } else if (slates.current == 1) { games.end(d > 0); } }
+    activate => { root.act(); }
+    secondary => { if (slates.current > 0 && root.has-game && !doors.deaf) { Session.play(root.game.key); } }
+    options => { root.menu-of(); }
+    back => { root.wake(); Lco.sound("back"); slates.turn(-1); }
+}

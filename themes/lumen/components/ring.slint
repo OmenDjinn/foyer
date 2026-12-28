@@ -1,0 +1,103 @@
+// What says "here you are": a line of light round the thing, a small gap away from it. Its brightest point runs round, slowly; a quarter turn on it is half as
+// bright, on the far side barely there. With movement off it is an even bright ring.
+import { Lco, Motion, Params } from "@lco/api.slint";
+import { Look, Clock } from "look.slint";
+
+/// The same light for the overlay over a game, whose renderer has no gradient round a middle and no gradient on a border: four edges whose
+/// brightness is worked out at five places each, and four corners. Fills what it lies in.
+component Lap inherits Rectangle {
+    in property <length> radius;
+    in property <length> line;
+    /// where the brightest point is, in degrees clockwise from above
+    in property <float> turn;
+    pure function light(x: length, y: length) -> color {
+        let a = Math.atan2((x - root.width / 2) / 1px, (root.height / 2 - y) / 1px) / 1deg;
+        let d = Math.abs(Math.mod(a - root.turn + 900, 360) - 180);
+        return #ffffff.with-alpha(d < 90 ? 1 - 0.54 * d / 90 : 0.46 - 0.32 * (d - 90) / 90);
+    }
+    property <length> r: Math.max(root.radius, root.line);
+    property <length> long: root.width - 2 * root.r;
+    property <length> high: root.height - 2 * root.r;
+    property <length> e: root.width;
+    property <length> f: root.height;
+    Rectangle {
+        x: root.r; y: 0px; width: root.long; height: root.line;
+        background: @linear-gradient(90deg, root.light(root.r, 0px) 0%, root.light(root.r + 0.25 * root.long, 0px) 25%, root.light(root.e / 2, 0px) 50%, root.light(root.r + 0.75 * root.long, 0px) 75%, root.light(root.e - root.r, 0px) 100%);
+    }
+    Rectangle {
+        x: root.r; y: root.f - root.line; width: root.long; height: root.line;
+        background: @linear-gradient(90deg, root.light(root.r, root.f) 0%, root.light(root.r + 0.25 * root.long, root.f) 25%, root.light(root.e / 2, root.f) 50%, root.light(root.r + 0.75 * root.long, root.f) 75%, root.light(root.e - root.r, root.f) 100%);
+    }
+    Rectangle {
+        x: 0px; y: root.r; width: root.line; height: root.high;
+        background: @linear-gradient(180deg, root.light(0px, root.r) 0%, root.light(0px, root.r + 0.25 * root.high) 25%, root.light(0px, root.f / 2) 50%, root.light(0px, root.r + 0.75 * root.high) 75%, root.light(0px, root.f - root.r) 100%);
+    }
+    Rectangle {
+        x: root.e - root.line; y: root.r; width: root.line; height: root.high;
+        background: @linear-gradient(180deg, root.light(root.e, root.r) 0%, root.light(root.e, root.r + 0.25 * root.high) 25%, root.light(root.e, root.f / 2) 50%, root.light(root.e, root.r + 0.75 * root.high) 75%, root.light(root.e, root.f - root.r) 100%);
+    }
+    for i in 4 : Rectangle {
+        property <bool> right: i == 1 || i == 2;
+        property <bool> low: i > 1;
+        x: self.right ? root.e - root.r : 0px;
+        y: self.low ? root.f - root.r : 0px;
+        width: root.r;
+        height: root.r;
+        clip: true;
+        Rectangle {
+            x: parent.right ? -root.r : 0px; y: parent.low ? -root.r : 0px; width: 2 * root.r; height: 2 * root.r;
+            border-radius: root.r;
+            border-width: root.line;
+            border-color: root.light(parent.right ? root.e : 0px, parent.low ? root.f : 0px);
+        }
+    }
+}
+
+/// Fills what it lies in and draws outside of it. `corner` is the corner of the thing, in design pixels.
+export component Ring inherits Rectangle {
+    in property <bool> on: true;
+    in property <float> corner: Look.corner;
+    in property <float> gap: 3;
+    in property <float> line: Look.contrast ? 5 : 3;
+    /// high contrast: a thin line stands round it also when it is not in front. For cards, pictures and buttons, not for words and signs
+    in property <bool> edge: root.corner >= 8 && root.corner <= 14;
+    in property <duration> come: Motion.dur(150);
+    in property <duration> leave: Motion.dur(90);
+    /// true: there or gone at once
+    in property <bool> still: false;
+    /// a list's row: bright above, dim below, no gap
+    in property <bool> flat: false;
+    property <length> out: (root.gap + root.line) * Look.u;
+    property <bool> moves: !Look.contrast && !Motion.reduced && Params.flag("ring-light");
+    property <bool> runs: !Lco.overlay && root.moves;
+    /// over a game: only round a card or a picture, not round a disc or a row (guide-view.slint turns the clock there)
+    property <bool> laps: Lco.overlay && root.moves && !root.flat && root.corner >= 8 && root.corner <= 14;
+    /// one round in 3.2 seconds
+    property <angle> turn: root.runs ? Math.mod(Clock.t / 3.2, 1) * 360deg : 0deg;
+    property <float> there: root.on ? 1 : 0;
+    animate there { duration: root.still ? 0ms : root.on ? root.come : root.leave; easing: cubic-bezier(0.2, 0.7, 0.2, 1); }
+    if Look.contrast && root.edge && !root.flat && root.there < 1 : Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height; border-radius: root.corner * Look.u; border-width: Look.edge-w; border-color: Look.edge;
+    }
+    if root.there > 0 && root.laps : Lap {
+        opacity: root.there;
+        x: -root.out;
+        y: -root.out;
+        width: root.width + 2 * root.out;
+        height: root.height + 2 * root.out;
+        radius: root.corner * Look.u + root.out;
+        line: root.line * Look.u;
+        turn: Math.mod(Clock.t / 3.2, 1) * 360;
+    }
+    if root.there > 0 && !root.laps : Rectangle {
+        opacity: root.there;
+        x: -root.out;
+        y: -root.out;
+        width: root.width + 2 * root.out;
+        height: root.height + 2 * root.out;
+        border-radius: root.corner * Look.u + root.out;
+        border-width: root.line * Look.u;
+        border-color: Look.contrast || Lco.overlay || Motion.reduced ? #ffffff : root.flat ? @linear-gradient(180deg, #ffffff 0%, #ffffff66 100%)
+            : @conic-gradient(from root.turn, #ffffff 0deg, #ffffff75 90deg, #ffffff24 180deg, #ffffff75 270deg, #ffffff 360deg);
+    }
+}

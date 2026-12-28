@@ -1,0 +1,92 @@
+# NXE memory probe (ms offsets); the timer samples settled ~16 s, library ~50 s, scrolled ~84 s, idle60 ~146 s
+13000 shot settled
+# Games channel, across all 31 games
+4000 Up
+2000 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+3000 shot library
+# a game page and back, back across, another page, then rest
+2000 A
+3000 shot game
+2000 B
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+500 Left
+1500 A
+2500 B
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+500 Right
+1500 A
+2500 B
+2000 shot scrolled
+# rest
+70000 shot idle60
+4000 quit

@@ -1,0 +1,694 @@
+# Lumen: a quiet, dark console look. Games stand in one row, the picture of the one in front fills the room, everything else is light
+# text on night blue. Every number of the look that the app needs stands here; the rest is in components/look.slint.
+id = "lumen"
+name = "Lumen"
+version = "1.0.0"
+api = "1.49"
+entry = "theme.slint"
+complete = true
+summary = "One row of games, their pictures all over the screen, a control bar over the running game."
+description = "One row of games whose pictures fill the screen, with the page of the game right below it. Light text on night blue, a ring of light that runs round what is chosen, soft sounds and slow ambient music of its own, and a row of cards with a control bar over a running game. Its pictures, signs, sounds and music were made for it, its typeface is Noto Sans; nothing in it comes from any console."
+authors = ["OmenDjinn"]
+license = "GPL-3.0-only"
+assets_license = "Noto Sans: OFL-1.1. All the rest: GPL-3.0-only (NOTICE.md)."
+tags = ["console", "dark", "calm"]
+preview = "preview.png"
+# the text sizes to choose from (Settings, Accessibility): 1.0 as designed
+font_scales = [1.0, 1.1, 1.2, 1.3]
+
+# every size is in pixels of a 1920 x 1080 window: 172 * Look.u
+[design]
+width = 1920
+height = 1080
+aspects = ["16:9", "16:10", "21:9", "32:9"]
+
+[screens]
+implemented = ["home", "library", "collection", "hidden", "game", "details", "search", "settings", "properties", "extensions", "theme-picker", "attract", "splash", "panel", "pictures", "main-menu", "context-menu", "submenu", "add-to-category", "power", "dialog", "osk", "text-entry", "filter", "logo", "toast"]
+pages = ["profile", "figures", "first", "creations", "editor", "group", "collections", "spotify", "intros", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery"]
+params = ["organizer", "rules"]
+after_game = "home"
+
+[overlay]
+file = "overlay/overlay.slint"
+# the guide draws its own shade over the game, and shows the row of cards
+dim = false
+cards = true
+# as large as guide/ draws them, so none is ever scaled: a card in front, the picture of an opened one, the games of the lists and the bar, the
+# same games as large tiles, a capture on the shelf, the game in the question before it is stopped, the picture of a notice
+[overlay.pictures]
+card = [432, 520]
+wide = [520, 292]
+tile = [64, 64]
+cover = [232, 232]
+notice = [64, 64]
+capture = [234, 132]
+ask = [148, 148]
+
+# the wall of captures: as wide as pages/gallery.slint draws it, and twice as far down as one sees
+[gallery]
+columns = 3
+rows = 4
+picture = [504, 284]
+# the newest ones on the card of a game and in the main menu
+latest = true
+
+# what comes by itself (a download that ended, a capture, something earned) is kept in a list, and pops up over a game too
+[notices]
+over_games = true
+awards = true
+
+[launch]
+page = true
+
+# the figure of the profile stands in a room without a floor
+[avatar]
+fill = 0.86
+feet = 0.05
+fov = 24
+mirror = 0
+mirror_length = 0
+shadow = 0.25
+fps = 60
+
+[tokens]
+background = "#04060c"
+surface = "#15191f"
+surface-sunken = "#0c0f15"
+surface-raised = "#24282c"
+surface-pill = "#2f343b"
+line = "#ffffff12"
+text = "#ffffff"
+text-dim = "#ffffffa6"
+accent = "#22a6d8"
+accent-2 = "#1b86b0"
+text-on-accent = "#04060c"
+ring-from = "#ffffff"
+ring-to = "#ffffff40"
+text-on-ring = "#0a0d13"
+glow = "#ffffff38"
+danger = "#e4566f"
+success = "#3be795"
+warning = "#f5c451"
+scrim = "#04060cb8"
+shadow = "#00000080"
+title-strip = "#04060ccc"
+title-text = "#ffffff"
+face-a = "#ffffff"
+face-b = "#ffffff"
+face-x = "#ffffff"
+face-y = "#ffffff"
+face-ink = "#0a0d13"
+plate = "#ffffff"
+plate-ink = "#0a0d13"
+runner-face = "#24282c"
+runner-ink = "#ffffff"
+star = "#f5c451"
+cover-from = "#263043"
+cover-to = "#0c1018"
+radius = 12
+radius-panel = 12
+radius-button = 36
+radius-pill = 36
+ring-width = 3
+line-width = 2
+shadow-blur = 40
+shadow-y = 12
+lift = 1.0
+font-size = 30
+weight = 300
+weight-strong = 500
+weight-title = 300
+font = "Noto Sans"
+font-title = "Noto Sans"
+
+# as designed; the user's motion setting multiplies them
+[motion]
+focus_ms = 150
+move_ms = 280
+panel_ms = 300
+page_ms = 320
+leave_ms = 240
+stagger_ms = 50
+hero_ms = 350
+start_ms = 2400
+toast_ms = 5000
+focus_curve = "out-quad"
+panel_curve = "swift"
+page_curve = "swift"
+
+[input]
+repeat_delay_ms = 380
+repeat_ms = 130
+
+# the app's own question box
+[confirm]
+background = "#15191f"
+text = "#ffffff"
+accent = "#ffffff"
+danger = "#e4566f"
+radius = 12
+font-size = 30
+
+[[font]]
+family = "Noto Sans"
+file = "fonts/NotoSans-Light.ttf"
+license = "OFL-1.1"
+
+[[font]]
+family = "Noto Sans"
+file = "fonts/NotoSans-Regular.ttf"
+license = "OFL-1.1"
+
+[[font]]
+family = "Noto Sans"
+file = "fonts/NotoSans-Medium.ttf"
+license = "OFL-1.1"
+
+[[font]]
+family = "Noto Sans"
+file = "fonts/NotoSans-Bold.ttf"
+license = "OFL-1.1"
+
+[[credits]]
+name = "Noto Sans"
+what = "the typeface of every text (Light, Regular, Medium and Bold, unchanged files)"
+license = "OFL-1.1"
+author = "The Noto Project Authors"
+url = "https://github.com/notofonts/latin-greek-cyrillic"
+
+# ---- what stands on Home. The order of these four is known to screens/home.slint
+[[channel]]
+id = "recent"
+label = "Games"
+items = ["tip:welcome", "running", "latest:14", "page:library"]
+start = true
+
+[[channel]]
+id = "media"
+label = "Media"
+items = ["app:youtube", "app:browser", "spotify", "page:gallery", "page:downloads"]
+
+# the cards under the tile Welcome
+[[channel]]
+id = "board"
+label = "Welcome"
+items = ["last", "page:gallery", "page:downloads", "tip:pads", "profile", "spotify", "page:library", "group:categories", "hidden", "page:shaders", "page:presentmon", "extensions", "themes", "tip:find", "tip:center", "tip:away", "tip:files", "tip:launch"]
+# (the user may move them, take some off and bring them back)
+arrange = true
+
+# the short covers on the page of the tile Game Library
+[[channel]]
+id = "shelf"
+label = "Game Library"
+items = ["all"]
+limit = 30
+
+[[tip]]
+id = "pads"
+label = "Controllers"
+text = "Which are on, and how full their batteries are."
+action = "settings:pads"
+
+[[tip]]
+id = "welcome"
+label = "Welcome"
+text = "What is new, what goes on and where to find things."
+
+[[tip]]
+id = "find"
+label = "Find a game"
+text = "Type a few letters of its name on any page, or press Y on Home."
+action = "search"
+
+[[tip]]
+id = "center"
+label = "The guide"
+text = "The Home button brings it up over a game: cards of what goes on, and sound, controllers and power below."
+
+[[tip]]
+id = "away"
+label = "While you're away"
+text = "A game can pause, go quiet or play on while the guide is open: for every game, or for one."
+action = "settings:overlay"
+
+[[tip]]
+id = "files"
+label = "Your own pictures and sounds"
+text = "The backdrops, sounds and music of this look can be yours. Put them in its folder."
+action = "themes"
+
+[[tip]]
+id = "launch"
+label = "Launch options"
+text = "Wine, DXVK, Gamescope, MangoHud and more, for every game or for one."
+action = "settings:launch"
+
+# ---- pictures the user can replace
+[[slot]]
+id = "backdrop-home"
+kind = "picture"
+label = "Backdrop of Home"
+size = "1920x1080"
+help = "Behind the row when the game in front has no picture of its own."
+fallback = "assets/art/home.jpg"
+
+[[slot]]
+id = "backdrop-media"
+kind = "picture"
+label = "Backdrop of Media"
+size = "1920x1080"
+fallback = "assets/art/media.jpg"
+
+[[slot]]
+id = "backdrop-welcome"
+kind = "picture"
+label = "Backdrop of Welcome"
+size = "1920x1080"
+fallback = "assets/art/welcome.jpg"
+
+[[slot]]
+id = "backdrop-page"
+kind = "picture"
+label = "Backdrop of Settings and the other pages"
+size = "1920x1080"
+fallback = "assets/art/page.png"
+
+# ---- sounds. The app plays the ten of [sounds] by itself, but for move and scroll; the others are slots of this look
+[sounds]
+accept = "assets/sounds/accept.flac"
+back = "assets/sounds/back.flac"
+open = "assets/sounds/open.flac"
+close = "assets/sounds/close.flac"
+launch = "assets/sounds/launch.flac"
+favourite = "assets/sounds/favourite.flac"
+error = "assets/sounds/error.flac"
+move = "assets/sounds/move.flac"
+scroll = "assets/sounds/scroll.flac"
+toast = "assets/sounds/toast.flac"
+
+[[slot]]
+id = "row-step"
+kind = "sound"
+label = "Step along the row of Home"
+fallback = "assets/sounds/row-step.flac"
+
+[[slot]]
+id = "channel"
+kind = "sound"
+label = "Up and down between the parts of a page"
+fallback = "assets/sounds/channel.flac"
+
+[[slot]]
+id = "list-click"
+kind = "sound"
+label = "Step in a list"
+fallback = "assets/sounds/list-click.flac"
+
+[[slot]]
+id = "tab"
+kind = "sound"
+label = "Another tab"
+fallback = "assets/sounds/tab.flac"
+
+[[slot]]
+id = "bump"
+kind = "sound"
+label = "The end of a row or a list"
+fallback = "assets/sounds/bump.flac"
+
+[[slot]]
+id = "key"
+kind = "sound"
+label = "A key of the keyboard"
+fallback = "assets/sounds/key.flac"
+
+[[slot]]
+id = "accept-layer"
+kind = "sound"
+label = "A in a menu or a question"
+fallback = "assets/sounds/accept-layer.flac"
+
+[[slot]]
+id = "back-layer"
+kind = "sound"
+label = "B in a menu or a question"
+fallback = "assets/sounds/back-layer.flac"
+
+[[slot]]
+id = "page-in"
+kind = "sound"
+label = "A page comes"
+fallback = "assets/sounds/page-in.flac"
+
+[[slot]]
+id = "capture"
+kind = "sound"
+label = "A picture or a clip is taken"
+fallback = "assets/sounds/capture.flac"
+
+[[slot]]
+id = "boot"
+kind = "sound"
+label = "The start"
+fallback = "assets/sounds/boot.flac"
+
+[[slot]]
+id = "award"
+kind = "sound"
+label = "Something was earned"
+fallback = "assets/sounds/award.flac"
+
+# ---- music: slow and quiet. Welcome, the library, the Media tab and every other page have one piece. A game in front of the row, and its page,
+# has another, one of the folder, and the same one every time; the two change places while both are heard; under the control bar, a question or
+# the power menu the music steps back to this part of its volume; it goes out when a game starts
+[audio]
+fade_in_ms = 2000
+fade_out_ms = 800
+crossfade = true
+one_each = true
+duck_to = 0.45
+
+[audio.music]
+splash = ""
+default = "assets/music/home.ogg"
+# the sound of the beginning alone; after it the calm piece ("home/start") until something is pressed
+"home/opening" = ""
+# the row while a game is in front ("shelf"; another tile there is a place of another name), the line over it, and the page of the game
+"home/shelf" = "assets/music/hub"
+"home/top" = "assets/music/hub"
+"home/primary" = "assets/music/hub"
+# a text or a picture of the game over its page
+"home/over" = "assets/music/hub"
+"home/next" = "assets/music/hub"
+game = "assets/music/hub"
+details = "assets/music/hub"
+
+# ---- what the user may choose
+[[param]]
+key = "tile-press"
+label = "A on a game"
+kind = "select"
+default = "play"
+section = "Dashboard"
+options = [{ id = "play", label = "Starts it" }, { id = "page", label = "Goes to its page" }]
+help = "Down always goes to its page, where Play is the first button."
+
+[[param]]
+key = "game-art"
+label = "Game backgrounds"
+kind = "select"
+default = "rows"
+section = "Dashboard"
+options = [{ id = "rows", label = "On" }, { id = "none", label = "Off" }]
+help = "The wide picture of the game in front, all over the screen. From SteamGridDB, through the SteamGrid mod of Lutris and its key."
+
+[[param]]
+key = "accent"
+label = "Colour"
+kind = "select"
+default = "sea"
+section = "Dashboard"
+options = [{ id = "sea", label = "Sea" }, { id = "violet", label = "Violet" }, { id = "rose", label = "Rose" }, { id = "amber", label = "Amber" }, { id = "mint", label = "Mint" }, { id = "white", label = "White" }]
+help = "Of bars, switches and marks. The light round what is chosen stays white."
+
+[[param]]
+key = "ring-light"
+label = "Light that runs round"
+kind = "toggle"
+default = true
+section = "Dashboard"
+help = "The light of the ring round what is chosen turns slowly. It rests when nobody is there."
+
+[[param]]
+key = "dust"
+label = "Floating light"
+kind = "toggle"
+default = true
+section = "Dashboard"
+help = "Small lights drift over the backdrop while no game picture is shown."
+
+[[param]]
+key = "prompts"
+label = "Button prompts"
+kind = "select"
+default = "pages"
+section = "Dashboard"
+options = [{ id = "always", label = "Everywhere" }, { id = "pages", label = "Not on Home" }, { id = "never", label = "Nowhere" }]
+
+[[param]]
+key = "contrast"
+label = "High contrast"
+kind = "toggle"
+default = false
+section = "Accessibility"
+help = "Darker pictures, solid panels and full white text."
+
+[[param]]
+key = "bold-text"
+label = "Bold text"
+kind = "toggle"
+default = false
+section = "Accessibility"
+help = "Thicker letters everywhere."
+
+[[param]]
+key = "check-marks"
+label = "Marks in switches"
+kind = "toggle"
+default = false
+section = "Accessibility"
+help = "A switch that is on has a check in it, one that is off a cross."
+
+[[param]]
+key = "attract-wait"
+label = "Begins after"
+kind = "select"
+default = "m5"
+section = "Attract mode"
+options = [{ id = "off", label = "Off" }, { id = "s30", label = "30 seconds" }, { id = "m1", label = "1 minute" }, { id = "m2", label = "2 minutes" }, { id = "m5", label = "5 minutes" }, { id = "m10", label = "10 minutes" }, { id = "m15", label = "15 minutes" }]
+help = "After this long without a button press, your games show themselves. Left and Right: another game. A: its page. Any other button: back. Never while a game runs."
+
+[[param]]
+key = "attract-style"
+label = "Shows"
+kind = "select"
+default = "video"
+section = "Attract mode"
+options = [{ id = "video", label = "Trailers and pictures" }, { id = "slideshow", label = "Pictures only" }, { id = "dim", label = "Dim" }, { id = "black", label = "Black screen" }]
+help = "Trailers are only those already downloaded or your own, without sound. After half an hour the screen goes black."
+
+[[param]]
+key = "boot"
+label = "Opening"
+kind = "toggle"
+default = true
+section = "Dashboard"
+help = "The short light and the sound when the console starts."
+
+[[param]]
+key = "boot-wait"
+label = "Wait for a button"
+kind = "toggle"
+default = false
+section = "Dashboard"
+help = "The opening waits with your picture and name until you press a button."
+
+[settings]
+# settings of the console that change nothing here: it has no blades, no wall of panels, no fact of the day and no greeting of its own
+without = ["category-deck", "category-wall", "fact", "welcome"]
+
+# The words of the prompt line, by place: layer/zone while a layer is open, else route/zone or home/page/zone.
+[hints]
+# Home and the pages with games
+"home/top" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Tab" }]
+"home/shelf" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "lb+rb", label = "Tab" }]
+"home/opening" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "lb+rb", label = "Tab" }]
+"home/start" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "lb+rb", label = "Tab" }]
+"home/tiles" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Tab" }]
+"home/welcome-tile" = [{ key = "a", label = "Select" }, { key = "start", label = "Arrange" }, { key = "lb+rb", label = "Tab" }]
+"home/primary" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"home/covers" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"home/grid" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"home/welcome" = [{ key = "a", label = "Select" }, { key = "start", label = "Arrange" }, { key = "b", label = "Back" }]
+"home/arrange" = [{ key = "a", label = "Pick up" }, { key = "x", label = "Take off" }, { key = "y", label = "As it was" }, { key = "b", label = "Done" }]
+"home/carry" = [{ key = "dpad", label = "Move it" }, { key = "a", label = "Put it here" }, { key = "b", label = "Put it back" }]
+"home/backdrops" = [{ key = "a", label = "Use" }, { key = "y", label = "As it was" }, { key = "b", label = "Done" }]
+"home/aside" = [{ key = "a", label = "Select" }, { key = "y", label = "As it was" }, { key = "b", label = "Done" }]
+"home/over" = [{ key = "b", label = "Close" }]
+"game/over" = [{ key = "b", label = "Close" }]
+"home/next" = [{ key = "dpad-h", label = "Next" }, { key = "b", label = "Close" }]
+"game/next" = [{ key = "dpad-h", label = "Next" }, { key = "b", label = "Close" }]
+"library/list" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "x", label = "Sort" }, { key = "select", label = "Filter" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"library/recent" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "select", label = "Filter" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"library/side" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"library/tabs" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"library/empty" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"collection/list" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "x", label = "Sort" }, { key = "select", label = "Filter" }, { key = "b", label = "Back" }]
+"collection/recent" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"collection/side" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"collection/empty" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"hidden/list" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "x", label = "Sort" }, { key = "b", label = "Back" }]
+"hidden/side" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"hidden/empty" = [{ key = "b", label = "Back" }]
+"search/grid" = [{ key = "a", label = "Open" }, { key = "y", label = "Type" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"search/field" = [{ key = "a", label = "Type" }, { key = "b", label = "Back" }]
+"search/empty" = [{ key = "a", label = "Type" }, { key = "b", label = "Back" }]
+# a game
+"game/primary" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"game/cards" = [{ key = "a", label = "Select" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"details/text" = [{ key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"details/facts" = [{ key = "b", label = "Back" }]
+"details/pictures" = [{ key = "a", label = "View" }, { key = "b", label = "Back" }]
+"details/over" = [{ key = "dpad-h", label = "Next" }, { key = "b", label = "Close" }]
+"pictures/grid" = [{ key = "a", label = "Use" }, { key = "x", label = "Default" }, { key = "lb+rb", label = "Section" }, { key = "b", label = "Back" }]
+"pictures/icon" = [{ key = "a", label = "Use" }, { key = "x", label = "Default" }, { key = "y", label = "Position" }, { key = "lb+rb", label = "Section" }, { key = "b", label = "Back" }]
+"pictures/note" = [{ key = "x", label = "Default" }, { key = "lb+rb", label = "Section" }, { key = "b", label = "Back" }]
+"logo/game" = [{ key = "a", label = "Save" }, { key = "dpad", label = "Move" }, { key = "lb+rb", label = "Size" }, { key = "x", label = "Default" }, { key = "y", label = "All games" }, { key = "b", label = "Cancel" }]
+"logo/all" = [{ key = "a", label = "Save" }, { key = "dpad", label = "Move" }, { key = "lb+rb", label = "Size" }, { key = "x", label = "Default" }, { key = "y", label = "This game" }, { key = "b", label = "Cancel" }]
+# settings, a game's properties, the controller layout
+"settings/pages" = [{ key = "a", label = "Open" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"properties/pages" = [{ key = "a", label = "Open" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"settings/rows" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"properties/rows" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"settings/rows-reset" = [{ key = "a", label = "Select" }, { key = "x", label = "Reset" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"properties/rows-reset" = [{ key = "a", label = "Select" }, { key = "x", label = "Reset" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"settings/rows-more" = [{ key = "a", label = "Select" }, { key = "x", label = "More" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"properties/rows-more" = [{ key = "a", label = "Select" }, { key = "x", label = "More" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"settings/bar" = [{ key = "dpad-h", label = "Change" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"properties/bar" = [{ key = "dpad-h", label = "Change" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"settings/bar-reset" = [{ key = "dpad-h", label = "Change" }, { key = "x", label = "Reset" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"properties/bar-reset" = [{ key = "dpad-h", label = "Change" }, { key = "x", label = "Reset" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"settings/bar-more" = [{ key = "dpad-h", label = "Change" }, { key = "x", label = "More" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"properties/bar-more" = [{ key = "dpad-h", label = "Change" }, { key = "x", label = "More" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"settings/acts" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"properties/acts" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"settings/acts-reset" = [{ key = "a", label = "Select" }, { key = "x", label = "Reset" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"properties/acts-reset" = [{ key = "a", label = "Select" }, { key = "x", label = "Reset" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"settings/acts-more" = [{ key = "a", label = "Select" }, { key = "x", label = "More" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"properties/acts-more" = [{ key = "a", label = "Select" }, { key = "x", label = "More" }, { key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"settings/still" = [{ key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"properties/still" = [{ key = "lb+rb", label = "Page" }, { key = "b", label = "Back" }]
+"settings/rows-one" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"properties/rows-one" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"settings/bar-one" = [{ key = "dpad-h", label = "Change" }, { key = "b", label = "Back" }]
+"properties/bar-one" = [{ key = "dpad-h", label = "Change" }, { key = "b", label = "Back" }]
+"settings/acts-one" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"properties/acts-one" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"settings/still-one" = [{ key = "b", label = "Back" }]
+"properties/still-one" = [{ key = "b", label = "Back" }]
+"settings/choices" = [{ key = "a", label = "Choose" }, { key = "b", label = "Back" }]
+"properties/choices" = [{ key = "a", label = "Choose" }, { key = "b", label = "Back" }]
+"settings/pick" = [{ key = "a", label = "Choose" }, { key = "lb+rb", label = "Tab" }, { key = "y", label = "Together" }, { key = "b", label = "Back" }]
+"properties/pick" = [{ key = "a", label = "Choose" }, { key = "lb+rb", label = "Tab" }, { key = "y", label = "Together" }, { key = "b", label = "Back" }]
+"settings/pick-keys" = [{ key = "a", label = "Choose" }, { key = "b", label = "Back" }]
+"properties/pick-keys" = [{ key = "a", label = "Choose" }, { key = "b", label = "Back" }]
+"settings/gear" = [{ key = "a", label = "Choose" }, { key = "b", label = "Back" }]
+"properties/gear" = [{ key = "a", label = "Choose" }, { key = "b", label = "Back" }]
+"settings/ring" = [{ key = "dpad-h", label = "Turn" }, { key = "b", label = "Close" }]
+"properties/ring" = [{ key = "dpad-h", label = "Turn" }, { key = "b", label = "Close" }]
+"settings/calib" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"theme-picker/grid" = [{ key = "a", label = "Use" }, { key = "x", label = "Settings" }, { key = "b", label = "Back" }]
+"theme-picker/grid-plain" = [{ key = "a", label = "Use" }, { key = "b", label = "Back" }]
+"theme-picker/buttons" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"extensions/list" = [{ key = "a", label = "On/Off" }, { key = "x", label = "Settings" }, { key = "start", label = "Remove" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }]
+"extensions/list-settings" = [{ key = "a", label = "On/Off" }, { key = "x", label = "Settings" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }]
+"extensions/list-remove" = [{ key = "a", label = "On/Off" }, { key = "start", label = "Remove" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }]
+"extensions/list-switch" = [{ key = "a", label = "On/Off" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }]
+"extensions/buttons" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"extensions/empty" = [{ key = "select", label = "Reload" }, { key = "b", label = "Back" }]
+"panel/page" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"panel/note" = [{ key = "b", label = "Back" }]
+"splash/page" = []
+# the pages of the theme
+"home/profile/head" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"home/profile/tabs" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"home/profile/cards" = [{ key = "a", label = "Open" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"home/profile/played" = [{ key = "a", label = "Open" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"home/profile/games" = [{ key = "a", label = "Open" }, { key = "start", label = "Options" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"home/figures/cards" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"home/creations/cards" = [{ key = "a", label = "Take" }, { key = "x", label = "Remove" }, { key = "b", label = "Back" }]
+"home/creations/empty" = [{ key = "b", label = "Back" }]
+"home/editor/cards" = [{ key = "a", label = "Select" }, { key = "lt+rt", label = "Turn" }, { key = "lb+rb", label = "Face" }, { key = "b", label = "Back" }]
+"home/editor/parts" = [{ key = "a", label = "Take" }, { key = "lt+rt", label = "Turn" }, { key = "lb+rb", label = "Face" }, { key = "b", label = "Back" }]
+"home/editor/locked" = [{ key = "lt+rt", label = "Turn" }, { key = "b", label = "Back" }]
+"home/editor/leave" = [{ key = "a", label = "Select" }, { key = "b", label = "Stay" }]
+"home/editor/saving" = []
+"home/first/pills" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"home/first/figures" = [{ key = "a", label = "Choose" }, { key = "x", label = "Others" }, { key = "b", label = "Back" }]
+"home/group/box" = [{ key = "a", label = "Select" }, { key = "x", label = "Play" }, { key = "start", label = "Options" }, { key = "y", label = "Search" }, { key = "b", label = "Back" }]
+"home/group/tile" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"home/group/empty" = [{ key = "b", label = "Back" }]
+"home/group/fill" = [{ key = "a", label = "Library" }, { key = "b", label = "Back" }]
+"home/collections/new" = [{ key = "a", label = "New" }, { key = "b", label = "Back" }]
+"home/collections/list" = [{ key = "a", label = "Open" }, { key = "start", label = "Edit" }, { key = "b", label = "Back" }]
+"home/spotify/note" = [{ key = "b", label = "Back" }]
+"home/spotify/player" = [{ key = "a", label = "Select" }, { key = "x", label = "Play/pause" }, { key = "lb+rb", label = "Songs" }, { key = "lt+rt", label = "10 seconds" }, { key = "b", label = "Back" }]
+"home/spotify/volume" = [{ key = "dpad-h", label = "Adjust" }, { key = "x", label = "Play/pause" }, { key = "lb+rb", label = "Songs" }, { key = "b", label = "Back" }]
+"home/spotify/list" = [{ key = "a", label = "Play" }, { key = "x", label = "Play/pause" }, { key = "lb+rb", label = "Songs" }, { key = "b", label = "Back" }]
+"home/intros/list" = [{ key = "a", label = "Use" }, { key = "y", label = "Watch" }, { key = "b", label = "Back" }]
+"home/intros/have" = [{ key = "a", label = "Use" }, { key = "y", label = "Watch" }, { key = "x", label = "Remove" }, { key = "b", label = "Back" }]
+"home/intros/empty" = [{ key = "b", label = "Back" }]
+"home/gallery/grid" = [{ key = "a", label = "Play" }, { key = "x", label = "Game" }, { key = "start", label = "Options" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"home/gallery/tabs" = [{ key = "x", label = "Game" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"home/presentmon/games" = [{ key = "a", label = "Open" }, { key = "lb+rb", label = "Scroll" }, { key = "b", label = "Back" }]
+"home/presentmon/games-compare" = [{ key = "a", label = "Open" }, { key = "x", label = "Clear picks" }, { key = "lb+rb", label = "Scroll" }, { key = "b", label = "Back" }]
+"home/presentmon/list" = [{ key = "a", label = "Show" }, { key = "y", label = "Compare" }, { key = "select", label = "Trash" }, { key = "lb+rb", label = "Scroll" }, { key = "b", label = "Back" }]
+"home/presentmon/compare" = [{ key = "x", label = "Clear picks" }, { key = "y", label = "Compare" }, { key = "select", label = "Trash" }, { key = "lb+rb", label = "Scroll" }, { key = "b", label = "Back" }]
+"home/presentmon/note" = [{ key = "b", label = "Back" }]
+"home/shaders/games" = [{ key = "a", label = "Open" }, { key = "x", label = "Play" }, { key = "y", label = "Add to queue" }, { key = "b", label = "Back" }]
+"home/shaders/games-noplay" = [{ key = "a", label = "Open" }, { key = "y", label = "Add to queue" }, { key = "b", label = "Back" }]
+"home/shaders/games-ready" = [{ key = "a", label = "Open" }, { key = "x", label = "Play" }, { key = "b", label = "Back" }]
+"home/shaders/games-still" = [{ key = "a", label = "Open" }, { key = "b", label = "Back" }]
+"home/shaders/games-empty" = [{ key = "b", label = "Back" }]
+"home/shaders/off" = [{ key = "b", label = "Back" }]
+"home/shaders/switches" = [{ key = "a", label = "Change" }, { key = "b", label = "Back" }]
+"home/shaders/game" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"home/shaders/queue" = [{ key = "a", label = "Compile next" }, { key = "y", label = "Pause or resume" }, { key = "x", label = "Remove" }, { key = "b", label = "Back" }]
+"home/shaders/queue-empty" = [{ key = "b", label = "Back" }]
+"home/shaders/settings" = [{ key = "a", label = "Change" }, { key = "b", label = "Back" }]
+"home/downloads/list" = [{ key = "y", label = "Pause" }, { key = "x", label = "Cancel" }, { key = "start", label = "All downloads" }, { key = "b", label = "Back" }]
+"home/downloads/paused" = [{ key = "y", label = "Resume" }, { key = "x", label = "Cancel" }, { key = "start", label = "All downloads" }, { key = "b", label = "Back" }]
+"home/downloads/done" = [{ key = "x", label = "Remove" }, { key = "start", label = "All downloads" }, { key = "b", label = "Back" }]
+"home/downloads/failed" = [{ key = "a", label = "Retry" }, { key = "x", label = "Remove" }, { key = "start", label = "All downloads" }, { key = "b", label = "Back" }]
+"home/downloads/empty" = [{ key = "b", label = "Back" }]
+"home/mods/list" = [{ key = "a", label = "On/Off" }, { key = "x", label = "Order" }, { key = "y", label = "Find mods" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"home/mods/fixed" = [{ key = "a", label = "On/Off" }, { key = "y", label = "Find mods" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"home/mods/move" = [{ key = "dpad-v", label = "Move it" }, { key = "a", label = "Put it here" }, { key = "b", label = "Put it back" }]
+"home/mods/empty" = [{ key = "y", label = "Find mods" }, { key = "b", label = "Back" }]
+"home/nexus/browse" = [{ key = "a", label = "Open" }, { key = "x", label = "Search" }, { key = "lb+rb", label = "Tab" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"home/nexus/tabs" = [{ key = "a", label = "Select" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"home/nexus/bare" = [{ key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"home/nexus/bare-game" = [{ key = "x", label = "Search" }, { key = "lb+rb", label = "Tab" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"home/nexus/manage" = [{ key = "a", label = "On/Off" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"home/nexus/move" = [{ key = "dpad-v", label = "Move it" }, { key = "a", label = "Put it here" }, { key = "b", label = "Put it back" }]
+"home/nexus/mod" = [{ key = "a", label = "Files" }, { key = "x", label = "Open on the site" }, { key = "start", label = "Options" }, { key = "b", label = "Back" }]
+"home/nexus/files" = [{ key = "a", label = "Download" }, { key = "x", label = "Open on the site" }, { key = "b", label = "Back" }]
+# what lies over a page
+"menu" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"dialog/dialog" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"osk/keys" = [{ key = "a", label = "Type" }, { key = "x", label = "Backspace" }, { key = "y", label = "Space" }, { key = "rt", label = "Done" }, { key = "b", label = "Cancel" }]
+"osk/suggestions" = [{ key = "a", label = "Pick" }, { key = "x", label = "Backspace" }, { key = "b", label = "Back" }]
+"text-entry/keys" = [{ key = "a", label = "Type" }, { key = "x", label = "Backspace" }, { key = "y", label = "Space" }, { key = "rt", label = "Done" }, { key = "b", label = "Cancel" }]
+"text-entry/suggestions" = [{ key = "a", label = "Pick" }, { key = "x", label = "Backspace" }, { key = "b", label = "Back" }]
+"filter/fields" = [{ key = "a", label = "Select" }, { key = "x", label = "Clear" }, { key = "b", label = "Close" }]
+"filter/plain" = [{ key = "a", label = "Select" }, { key = "b", label = "Close" }]
+"filter/presets" = [{ key = "a", label = "Use" }, { key = "x", label = "Rename" }, { key = "y", label = "Delete" }, { key = "b", label = "Back" }]
+"filter/values" = [{ key = "a", label = "Set" }, { key = "x", label = "Clear" }, { key = "y", label = "Search" }, { key = "b", label = "Back" }]
+"filter/few" = [{ key = "a", label = "Set" }, { key = "x", label = "Clear" }, { key = "b", label = "Back" }]
+"filter/range" = [{ key = "dpad-h", label = "Change" }, { key = "x", label = "Clear" }, { key = "b", label = "Back" }]
+"filter/oneof" = [{ key = "a", label = "Set" }, { key = "b", label = "Back" }]
+"add-to-category/picker" = [{ key = "a", label = "Choose" }, { key = "b", label = "Back" }]
+"add-to-category/picker-multi" = [{ key = "a", label = "Change" }, { key = "start", label = "Done" }, { key = "b", label = "Back" }]
+"add-to-category/picker-done" = [{ key = "a", label = "Done" }, { key = "b", label = "Back" }]
+# the guide
+"main-menu/guide-card" = [{ key = "a", label = "Select" }, { key = "b", label = "Close" }]
+"main-menu/guide" = [{ key = "a", label = "Select" }, { key = "b", label = "Close" }]
+"main-menu/guide-menu" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"main-menu/guide-read" = [{ key = "b", label = "Back" }]
+"main-menu/guide-list" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+"main-menu/guide-list-now" = [{ key = "a", label = "Select" }, { key = "x", label = "Quit game" }, { key = "b", label = "Back" }]
+"main-menu/guide-menu-level" = [{ key = "dpad-h", label = "Adjust" }, { key = "b", label = "Back" }]
+"main-menu/guide-menu-switch" = [{ key = "a", label = "Mute" }, { key = "dpad-h", label = "Adjust" }, { key = "b", label = "Back" }]
+"main-menu/guide-menu-unmute" = [{ key = "a", label = "Unmute" }, { key = "dpad-h", label = "Adjust" }, { key = "b", label = "Back" }]
+"main-menu/quick" = [{ key = "a", label = "Play" }, { key = "x", label = "Options" }, { key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]
+"main-menu/quick-none" = [{ key = "lb+rb", label = "Tab" }, { key = "b", label = "Back" }]

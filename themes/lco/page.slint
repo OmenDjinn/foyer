@@ -1,0 +1,134 @@
+// Contract components (new in 1.9): wired to the API, for the root of a screen.
+import { Nav, Motion, Search } from "api.slint";
+import { NavMath } from "nav.slint";
+import { Curves } from "motion.slint";
+
+/// The root of every screen of a theme. It takes the keys when its page or layer is on top and gives them back, does what B must
+/// do, and turns the key map into names: connect only those you use. Keys that a widget inside does not use arrive here.
+export component Page inherits Rectangle {
+    /// the route this screen draws; "" for a layer
+    in property <string> route;
+    /// a page of the theme's own ([screens] pages): its name; "" = the route itself
+    in property <string> page;
+    /// the layer this screen draws; "" for a route
+    in property <string> layer;
+    /// what Nav.zone says while the keys are here; bind it when your page has several zones
+    in property <string> zone;
+    /// true: B calls back() instead of leaving
+    in property <bool> own-back: false;
+    /// true: LB and RB call shoulder() instead of stepping through Nav.roots
+    in property <bool> own-shoulder: false;
+    /// true: Y calls tertiary() instead of beginning the search; in a layer it always does. "/" and Ctrl+F stay the search on a page
+    in property <bool> own-search: false;
+    /// the keys belong to this screen now
+    out property <bool> on-top: root.layer != "" ? Nav.layer == root.layer : root.here && Nav.layer == "none";
+    /// drawn while it plays its exit ([motion] leave_ms): no keys, no clicks
+    out property <bool> leaving: root.layer == "" && Nav.leaving == root.route && Nav.leaving-page == root.page && !root.here;
+    /// the key that is being handled repeats because it is held: stop at an end instead of going round
+    out property <bool> repeating: false;
+    /// how many steps of about 10 ms since this screen was built, up to 20: `if page.age > 3 : MyBigGrid { }` spreads the building of
+    /// a heavy page, so that the first picture of a move does not wait for it
+    out property <int> age: 0;
+    property <bool> here: Nav.route == root.route && Nav.page == root.page;
+    /// 0 to 1 while the page or the layer comes ([motion] page_ms, panel_ms), back to 0 while it leaves (leave_ms)
+    out property <float> shown: root.age > 0 && (root.layer != "" ? root.on-top : !root.leaving) ? 1 : 0;
+    animate shown { duration: root.layer != "" ? Motion.panel : root.leaving ? Motion.leave : Motion.page; easing: Curves.by-name(root.layer != "" ? Motion.panel-curve : Motion.page-curve); }
+    callback left(); callback right(); callback up(); callback down();
+    callback activate();               // A
+    callback secondary();              // X
+    callback tertiary();               // Y, with own-search or in a layer
+    callback options();                // Start: the context menu of the selected item
+    callback view();                   // Select
+    callback shoulder(int);            // LB -1, RB 1
+    callback trigger(int);             // LT -1, RT 1
+    callback back();                   // B, with own-back
+    callback wheel(int);               // the pointer's wheel over this screen: up -1, down 1 (not where a list inside takes it)
+    callback focused();                // the keys came here
+    property <int> gen: Nav.focus-gen;
+    changed gen => { root.lco-focus(); }
+    changed on-top => { root.lco-focus(); }
+    changed zone => { if (root.on-top && root.zone != "") { Nav.zone = root.zone; } }
+    init => { root.lco-focus(); }
+    public function lco-focus() { if (root.on-top) { fs.focus(); if (root.zone != "") { Nav.zone = root.zone; } root.focused(); } }
+    Timer { interval: root.age == 0 ? 1ms : 10ms; running: root.age < 20; triggered => { root.age += 1; } }
+    ta := TouchArea {
+        scroll-event(e) => {
+            if (e.delta-y != 0) { root.wheel(e.delta-y > 0 ? -1 : 1); return accept; }
+            return reject;
+        }
+        fs := FocusScope {
+            enabled: !root.leaving;
+            focus-on-click: false;
+            key-pressed(e) => {
+                if (!root.on-top) { return reject; }
+                root.repeating = e.repeat;
+                if (e.text == Key.LeftArrow) { root.left(); return accept; }
+                if (e.text == Key.RightArrow) { root.right(); return accept; }
+                if (e.text == Key.UpArrow) { root.up(); return accept; }
+                if (e.text == Key.DownArrow) { root.down(); return accept; }
+                if (e.text == Key.Home || e.text == Key.End) { root.trigger(e.text == Key.Home ? -1 : 1); return accept; }
+                if (e.text == Key.PageUp || e.text == Key.PageDown) {
+                    if (root.own-shoulder) { root.shoulder(e.text == Key.PageUp ? -1 : 1); }
+                    else if (root.layer == "" && !e.repeat) { Nav.step-root(e.text == Key.PageUp ? -1 : 1, false); }
+                    return accept;
+                }
+                // the buttons act once for each press, however long they are held
+                if (e.text == Key.Return) { if (!e.repeat) { root.activate(); } return accept; }
+                if (e.text == Key.Escape) {
+                    if (e.repeat) { return accept; }
+                    if (root.own-back) { root.back(); }
+                    else if (root.layer != "") { Nav.close-layer(); }
+                    else if (Nav.can-back) { Nav.back(); }
+                    else if (root.route != "home") { Nav.go("home", ""); }    // a page the app opens as a root: Library
+                    return accept;
+                }
+                if (e.text == Key.F1 || e.text == Key.Tab) {
+                    if (e.repeat) { return accept; }
+                    if (root.layer == "") { Nav.open-layer("main-menu", ""); } else if (root.layer == "main-menu") { Nav.close-layer(); }
+                    return accept;
+                }
+                if (e.text == Key.F2) { if (!e.repeat) { root.secondary(); } return accept; }
+                if (e.text == Key.F4) { if (!e.repeat) { root.view(); } return accept; }
+                if (e.text == Key.Menu || e.text == Key.F10) { if (!e.repeat) { root.options(); } return accept; }
+                if (e.text == Key.F3 && (root.layer != "" || root.own-search)) { if (!e.repeat) { root.tertiary(); } return accept; }
+                if (e.text == Key.F3 || e.text == "/" || (e.text == "f" && e.modifiers.control)) {
+                    if (root.layer == "" && !e.repeat) { Search.begin(""); }
+                    return accept;
+                }
+                if (root.layer == "" && NavMath.printable(e.text) && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta) {
+                    if (!e.repeat) { Search.begin(e.text); }
+                    return accept;
+                }
+                return reject;
+            }
+            @children
+        }
+    }
+    // a page that leaves takes no click
+    if root.leaving : TouchArea { }
+}
+
+/// A clock for things that move for ever: ripples, a glint, a breathing light. `t` counts seconds, `fps` times a second,
+/// and stands still while nobody is there (Motion.idle) and under reduced motion: then it asks for no frame. `strength` goes from 1 to 0
+/// within a second when it stops, and back: multiply the movement with it, and it comes to rest instead of freezing. One per look.
+export component Ambient {
+    in property <bool> on: true;
+    in property <int> fps: 30;
+    out property <float> t: 0;
+    out property <float> strength: 0;
+    /// 0 to 1, again and again
+    public pure function phase(period: duration) -> float { return Math.mod(root.t, Math.max(0.001, period / 1s)) / Math.max(0.001, period / 1s); }
+    property <bool> go: root.on && !Motion.idle && !Motion.reduced;
+    property <duration> last: 0ms;
+    changed go => { root.last = animation-tick(); if (Motion.reduced) { root.strength = 0; } }
+    Timer {
+        interval: 1000ms / Math.max(1, Math.min(240, root.fps));
+        running: root.go || root.strength > 0;
+        triggered => {
+            let dt = Math.min(0.1, (animation-tick() - root.last) / 1s);
+            root.last = animation-tick();
+            root.t += dt;
+            root.strength = Math.clamp(root.strength + (root.go ? dt : -dt), 0, 1);
+        }
+    }
+}

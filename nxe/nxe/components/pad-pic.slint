@@ -1,0 +1,19 @@
+// A small picture of a controller as it is (the drawings of assets/pads, see NOTICE.md): the guide's rows and header, the layout pages.
+import { Lco } from "@lco/api.slint";
+
+/// The controller `model` ("ds4", "dualsense", anything else is the Xbox Series), as wide as the box, in its middle.
+export component PadPic inherits Image {
+    in property <string> model;
+    image-fit: contain;
+    source: root.model == "ds4" ? @image-url("../assets/pads/ds4.svg") : root.model == "dualsense" ? @image-url("../assets/pads/dualsense.svg") : @image-url("../assets/pads/xbox.svg");
+}
+
+/// The same with a thin light edge, for a dark ground: a black controller is lost on one.
+export component PadMark inherits Rectangle {
+    in property <string> model;
+    property <length> edge: 0.9 * Lco.px;
+    for at in [{ x: -1, y: 0 }, { x: 1, y: 0 }, { x: 0, y: -1 }, { x: 0, y: 1 }] : PadPic {
+        x: at.x * root.edge; y: at.y * root.edge; width: root.width; height: root.height; model: root.model; colorize: #a9b0ac;
+    }
+    PadPic { width: root.width; height: root.height; model: root.model; }
+}

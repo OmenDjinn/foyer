@@ -1,0 +1,41 @@
+// Contract component (new in 1.8): a figure that stands where you say.
+import { Avatar } from "api.slint";
+
+/// A figure on the floor: `center-x` and `feet-y` are where it stands in the parent, `body` is its height from the soles to the top of
+/// the head. It carries its floor shadow and its mirror image with it. Where figures are switched off or cannot be drawn it shows a
+/// plain outline of a person. It costs nothing while it cannot be seen (its picture is asked for only when it is drawn).
+export component Figure inherits Rectangle {
+    /// a name of your own; two figures on the screen need two names
+    in property <string> place: "main";
+    /// an AvatarPreset's id ("me" | "preset:<id>" | "past:<n>" | "file:<id>") | "try:<row>=<choice>" (1.9)
+    in property <string> figure: "me";
+    /// "body" | "back"; for "head" (a square picture) set the width and height yourself
+    in property <string> view: "body";
+    in property <length> center-x: 0px;
+    in property <length> feet-y: 0px;
+    /// 1.9: the default is 424 logical pixels, whatever `Lco.px` says: a look that scales its design passes `424 * Lco.px` itself
+    in property <length> body: 424px;
+    /// the stand-in's colour; transparent = none
+    in property <color> outline: #1c1f19;
+    /// 1 = the picture, 0 = the stand-in
+    out property <bool> real: root.figure != "me" || Avatar.available;
+    height: root.body / Math.max(0.1, Avatar.fill);
+    width: root.view == "head" ? root.height : root.height * Avatar.aspect;
+    x: root.center-x - root.width / 2;
+    y: root.feet-y - root.height * Avatar.feet;
+    accessible-role: image;
+    accessible-label: root.figure == "me" ? Avatar.name : "";
+    if root.real : Image {
+        image-fit: fill;
+        source: Avatar.frame(root.place, root.figure, root.view, root.height);
+    }
+    if !root.real && root.outline.alpha > 0 : Path {
+        // a resting person, in a box of 0.44 x 1; the soles at 0.79, the head 0.68 above them
+        viewbox-width: 440; viewbox-height: 1000; fill: root.outline;
+        commands: "M220 110 C262 110 284 142 282 184 C280 222 262 250 246 262 L246 284 C290 290 322 304 332 344 L350 500 C352 522 350 548 340 566 C332 578 316 576 314 560 C312 548 318 540 316 524 L300 400 L296 500 L300 640 L306 752 C326 762 334 774 332 788 L258 790 C250 788 248 780 250 768 L238 560 L220 540 L202 560 L190 768 C192 780 190 788 182 790 L108 788 C106 774 114 762 134 752 L140 640 L144 500 L140 400 L124 524 C122 540 128 548 126 560 C124 576 108 578 100 566 C90 548 88 522 90 500 L108 344 C118 304 150 290 194 284 L194 262 C178 250 160 222 158 184 C156 142 178 110 220 110 Z";
+    }
+    if !root.real && root.outline.alpha > 0 : Rectangle {
+        x: parent.width * 0.18; y: parent.height * 0.772; width: parent.width * 0.64; height: parent.height * 0.032;
+        background: @radial-gradient(circle, #00000059 0%, #0000002b 55%, #00000000 100%);
+    }
+}

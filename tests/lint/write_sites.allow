@@ -1,0 +1,21 @@
+# lint_write_sites baseline (spec 10.1 "Lints" and "Baselines"; tests/lint/write_sites.sh). Lutris write call sites
+# (`categories::<fn>`, the helper spawn) outside crates/lco-core/src/categories/ and lutris_helper.rs.
+# Format: path | what (enclosing fn, `(top level)` or `*`) | reason | removed by. A line whose hit is gone fails.
+# Seeded by the gate branch from the tree at af53271. Owner: e2e-gate; other agents send a note (12.1).
+crates/lco-themes/src/mock/forms.rs | properties_form | display text, not a write: the mock's no-helper row names the helper's path (state properties-no-helper, spec 6.2); the mock runs nothing | permanent
+# added at the lutris merge (lutris.md notes s3-1 and v2-5, one line per function; the lead's choice in docs/phase4/record.md):
+# the command-line entries of 4.4, 4.8 and 12.1 run before the app, with no UI thread and no bg job
+crates/lco-ui/src/cli_cats.rs | (top level) | cats restore's imports (restore_plan, Writer, open_read_only_quiet): cats restore writes only through Writer::restore under the 4.9 policy, --yes only | permanent
+crates/lco-ui/src/cli_cats.rs | run | --helper-path prints the one helper path (helper_path(), spec 4.4, D73, 12.1); no Lutris write | permanent
+crates/lco-ui/src/cli_cats.rs | check_helper_line | --check-helper runs the helper's info call (spec 4.4, D73); no Lutris write | permanent
+crates/lco-ui/src/cli_cats.rs | with | CliEnv reads the console's data home (data_home_with); no Lutris write | permanent
+crates/lco-ui/src/cli_cats.rs | read_state_identities | cats restore opens state.db read-only (open_read_only_quiet, 4.8, 4.9); no Lutris write | permanent
+# added by the ui row, M2 step 2 (docs/phase4/ui.md): the category writes of 6.1, 6.3 and 6.4
+# added by the ui row, verification 2 (docs/phase4/ui.md, p4-ui-v2-spec-1): the journal reconcile of D56
+
+# added 2026-12-19
+crates/lco-media/src/organize.rs | (top level) | listed 2026-12-19 after the Hub delete: read of links / name check, no new write path | permanent
+crates/lco-ui/src/main.rs | nxe_launch | listed 2026-12-19 after the Hub delete: read of links / name check, no new write path | permanent
+crates/lco-org/src/scan.rs | clean_stale_categories | reads the game's links (categories::game_links), the clear goes through the store callbacks (listed 2026-12-19) | permanent
+# added 2026-12-27 with the updater
+crates/lco-update/src/job.rs | probe | compares the path a new version prints for --helper-path with the one it will lie at; nothing runs the helper, no Lutris write | permanent

@@ -1,0 +1,127 @@
+// Golden theme for the members theme API 1.23 added (the shader pre-compiler `Shaders`, and `Avatar.notice` and `Avatar.gaze`).
+// Like _golden-api122 it is not a design: the part below the marker is generated and reads every member added after 1.22.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { ShaderRow as T_ShaderRow, ShaderCard as T_ShaderCard, ShaderChip as T_ShaderChip, ShaderSwitch as T_ShaderSwitch, ShaderJob as T_ShaderJob, Avatar as G_Avatar, Blanks as G_Blanks, Shaders as G_Shaders } from "@lco/api.slint";
+component GoldenMembers123 inherits Rectangle {
+    property <T_ShaderRow> s-ShaderRow;
+    property <string> f2: s-ShaderRow.kind;
+    property <string> f3: s-ShaderRow.id;
+    property <string> f4: s-ShaderRow.name;
+    property <string> f5: s-ShaderRow.side-text;
+    property <string> f6: s-ShaderRow.state;
+    property <image> f7: s-ShaderRow.art;
+    property <bool> f8: s-ShaderRow.has-art;
+    property <string> f9: s-ShaderRow.initial;
+    property <bool> f10: s-ShaderRow.tile-generated;
+    property <bool> f11: s-ShaderRow.dim;
+    property <T_ShaderCard> s-ShaderCard;
+    property <string> f12: s-ShaderCard.label;
+    property <string> f13: s-ShaderCard.value;
+    property <string> f14: s-ShaderCard.note;
+    property <T_ShaderChip> s-ShaderChip;
+    property <string> f15: s-ShaderChip.text;
+    property <bool> f16: s-ShaderChip.warn;
+    property <T_ShaderSwitch> s-ShaderSwitch;
+    property <string> f17: s-ShaderSwitch.id;
+    property <string> f18: s-ShaderSwitch.label;
+    property <string> f19: s-ShaderSwitch.value;
+    property <string> f20: s-ShaderSwitch.detail;
+    property <bool> f21: s-ShaderSwitch.enabled;
+    property <T_ShaderJob> s-ShaderJob;
+    property <string> f22: s-ShaderJob.id;
+    property <string> f23: s-ShaderJob.name;
+    property <image> f24: s-ShaderJob.art;
+    property <bool> f25: s-ShaderJob.has-art;
+    property <string> f26: s-ShaderJob.initial;
+    property <bool> f27: s-ShaderJob.tile-generated;
+    property <string> f28: s-ShaderJob.number-text;
+    property <string> f29: s-ShaderJob.side-text;
+    property <string> f30: s-ShaderJob.state;
+    property <T_ShaderRow> p31: G_Blanks.shader-row;
+    property <T_ShaderCard> p32: G_Blanks.shader-card;
+    property <T_ShaderChip> p33: G_Blanks.shader-chip;
+    property <T_ShaderSwitch> p34: G_Blanks.shader-switch;
+    property <T_ShaderJob> p35: G_Blanks.shader-job;
+    property <bool> p36: G_Shaders.available;
+    property <string> p37: G_Shaders.state;
+    property <string> p38: G_Shaders.state-text;
+    property <string> p39: G_Shaders.gpu-line;
+    property <int> p40: G_Shaders.tab;
+    property <[string]> p41: G_Shaders.tabs;
+    property <[T_ShaderRow]> p42: G_Shaders.rows;
+    property <int> p43: G_Shaders.cursor;
+    property <string> p44: G_Shaders.position-text;
+    property <string> p45: G_Shaders.empty-text;
+    property <bool> p46: G_Shaders.has-detail;
+    property <string> p47: G_Shaders.detail-name;
+    property <image> p48: G_Shaders.detail-art;
+    property <bool> p49: G_Shaders.detail-has-art;
+    property <string> p50: G_Shaders.detail-initial;
+    property <bool> p51: G_Shaders.detail-tile-generated;
+    property <[string]> p52: G_Shaders.detail-lines;
+    property <[T_ShaderChip]> p53: G_Shaders.detail-chips;
+    property <[T_ShaderCard]> p54: G_Shaders.detail-cards;
+    property <string> p55: G_Shaders.detail-text;
+    property <string> p56: G_Shaders.detail-note;
+    property <[T_ShaderSwitch]> p57: G_Shaders.detail-switches;
+    property <bool> p58: G_Shaders.can-play;
+    property <string> p59: G_Shaders.play-text;
+    property <string> p60: G_Shaders.compile-text;
+    property <bool> p61: G_Shaders.has-now;
+    property <string> p62: G_Shaders.now-head;
+    property <string> p63: G_Shaders.now-count;
+    property <string> p64: G_Shaders.now-name;
+    property <image> p65: G_Shaders.now-art;
+    property <bool> p66: G_Shaders.now-has-art;
+    property <string> p67: G_Shaders.now-initial;
+    property <bool> p68: G_Shaders.now-tile-generated;
+    property <float> p69: G_Shaders.now-progress;
+    property <string> p70: G_Shaders.now-percent-text;
+    property <string> p71: G_Shaders.now-left-text;
+    property <[T_ShaderCard]> p72: G_Shaders.now-cards;
+    property <string> p73: G_Shaders.now-note;
+    property <bool> p74: G_Shaders.paused;
+    property <string> p75: G_Shaders.waiting-head;
+    property <string> p76: G_Shaders.waiting-count;
+    property <[T_ShaderJob]> p77: G_Shaders.waiting;
+    property <string> p78: G_Shaders.done-head;
+    property <string> p79: G_Shaders.done-count;
+    property <[T_ShaderJob]> p80: G_Shaders.done;
+    property <string> p81: G_Shaders.queue-note;
+    property <string> p82: G_Shaders.queue-empty-text;
+    property <string> p83: G_Shaders.move-text;
+    property <string> p84: G_Shaders.pause-text;
+    property <string> p85: G_Shaders.remove-text;
+    property <[T_ShaderSwitch]> p86: G_Shaders.settings;
+    property <string> p87: G_Shaders.version-line;
+    property <string> p88: G_Shaders.blade-line;
+    property <float> p89: G_Shaders.blade-progress;
+    property <bool> p90: G_Shaders.blade-alert;
+    property <int> p91: G_Shaders.blade-count;
+    property <string> p92: G_Shaders.blade-detail;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Avatar.notice("", "");
+        G_Avatar.gaze("", 0.0, 0.0, false);
+        G_Shaders.refresh();
+        G_Shaders.set-tab(0);
+        G_Shaders.select(0);
+        G_Shaders.act("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api123";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers123 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

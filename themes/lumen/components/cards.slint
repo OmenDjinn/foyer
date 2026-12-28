@@ -1,0 +1,125 @@
+// The cards of a game's page, and the head of a row of them.
+import { Field, Lco, MediaItem, Motion, NewsItem } from "@lco/api.slint";
+import { Dissolve } from "stage.slint";
+import { Look } from "look.slint";
+import { T, Lines } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Bar, Busy, Chip, Touch } from "parts.slint";
+
+/// The head of a row of cards. It is not there while the row only looks in from below.
+export component Head inherits T {
+    in property <float> there: 1;
+    x: Look.ox + 172 * Look.u;
+    width: 1200 * Look.u;
+    height: 44 * Look.u;
+    size: 30;
+    opacity: root.there;
+}
+
+/// The glass a card is made of.
+export component Card inherits Rectangle {
+    in property <bool> on: false;
+    callback pressed();
+    callback came();
+    /// 0 to 1: how much of what it says is there (a row that only looks in from below says nothing yet)
+    in property <float> words: 1;
+    y: 0px;
+    border-radius: Look.corner * Look.u;
+    background: Look.card;
+    Rectangle { border-radius: parent.border-radius; clip: true; opacity: root.words; @children }
+    Ring { on: root.on; }
+    Touch { clicked => { root.pressed(); } came => { root.came(); } }
+}
+
+export component Fact inherits Card {
+    in property <Field> f;
+    in property <string> label: f.label;
+    in property <string> text: f.state == "loading" ? "…" : f.text;
+    in property <string> second: f.secondary;
+    in property <string> sign: f.icon;
+    /// 0 to 1: how much of it is there beyond what it is (its sign and name)
+    in property <float> more: 1;
+    property <color> ink: f.has-color ? f.color : f.verdict == "good" ? Look.good : f.verdict == "bad" ? Look.danger : Look.ink;
+    width: 370 * Look.u;
+    height: 208 * Look.u;
+    if root.sign != "" : Icon { x: 28 * Look.u; y: 30 * Look.u; name: root.sign; size: 28; ink: Look.ink-2; }
+    T { x: (root.sign != "" ? 68 : 28) * Look.u; y: 24 * Look.u; width: root.width - self.x - 28 * Look.u; height: 40 * Look.u; text: root.label; size: 24; color: Look.ink-2; }
+    T { x: 28 * Look.u; y: 84 * Look.u; width: root.width - 56 * Look.u; height: 60 * Look.u; opacity: root.more; text: root.text; size: self.character > 14 ? 30 : 42; color: root.ink; property <int> character: root.text.character-count; }
+    if root.second != "" : T { x: 28 * Look.u; y: 148 * Look.u; width: root.width - 56 * Look.u; height: 36 * Look.u; opacity: root.more; text: root.second; size: 24; color: Look.ink-3; }
+    if root.f.live : Rectangle { opacity: root.more; x: root.width - 42 * Look.u; y: 36 * Look.u; width: 14 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.good; }
+}
+
+/// How far the main story is: over a picture, as the cards beside it, or without one.
+export component Story inherits Card {
+    in property <image> picture;
+    in property <bool> has-picture;
+    in property <duration> time: Motion.dur(350);
+    /// 0 to 1, and in words: what was played ("" = nothing yet) and what the story takes
+    in property <float> part;
+    in property <string> played;
+    in property <string> takes;
+    /// 0 to 1: how much of it is there beyond what it is, of the upper half of the card and of the lower one
+    in property <float> half: 1;
+    in property <float> more: 1;
+    property <float> pictured: root.has-picture ? 1 : 0;
+    animate pictured { duration: root.time; easing: ease-in-out; }
+    property <string> percent: Math.round(Math.clamp(root.part, 0, 1) * 100) + " %";
+    width: 504 * Look.u;
+    height: 338 * Look.u;
+    Rectangle {
+        opacity: root.pictured;
+        visible: self.opacity > 0;
+        Dissolve { width: 100%; height: 100%; want: root.picture; time: root.time; }
+        Rectangle { width: 100%; height: 100%; opacity: root.more; background: @linear-gradient(0deg, #04060cf4 0%, #04060cc8 42%, #04060c00 82%); }
+        Chip { x: 24 * Look.u; y: 24 * Look.u; text: Lco.tr("Main story"); size: 22; }
+        T { x: 28 * Look.u; y: 176 * Look.u; width: 448 * Look.u; height: 68 * Look.u; opacity: root.more; text: root.percent; size: 48; }
+        Bar { x: 28 * Look.u; y: 256 * Look.u; width: 448 * Look.u; opacity: root.more; value: root.part; }
+        T {
+            x: 28 * Look.u; y: 281 * Look.u; width: 448 * Look.u; height: 36 * Look.u; opacity: root.more; size: 24; color: Look.ink-2;
+            text: root.played == "" ? Lco.tr("About") + " " + root.takes + " " + Lco.tr("to finish")
+                : root.part < 1 ? root.played + " " + Lco.tr("of about") + " " + root.takes : root.played + " " + Lco.tr("played");
+        }
+    }
+    Rectangle {
+        opacity: 1 - root.pictured;
+        visible: self.opacity > 0;
+        T { x: 28 * Look.u; y: 24 * Look.u; width: 448 * Look.u; height: 40 * Look.u; text: Lco.tr("Main story"); size: 24; color: Look.ink-2; }
+        T { x: 28 * Look.u; y: 100 * Look.u; width: 448 * Look.u; height: 76 * Look.u; opacity: root.half; text: root.percent; size: 54; }
+        Bar { x: 28 * Look.u; y: 200 * Look.u; width: 448 * Look.u; opacity: root.half; value: root.part; }
+        T { x: 28 * Look.u; y: 232 * Look.u; width: 448 * Look.u; height: 36 * Look.u; opacity: root.more; text: root.played == "" ? Lco.tr("Not played yet") : root.played + " " + Lco.tr("played"); size: 24; color: Look.ink-2; }
+        T { x: 28 * Look.u; y: 272 * Look.u; width: 448 * Look.u; height: 36 * Look.u; opacity: root.more; text: Lco.tr("About") + " " + root.takes + " " + Lco.tr("to finish"); size: 24; color: Look.ink-3; }
+    }
+}
+
+export component News inherits Card {
+    in property <NewsItem> n;
+    /// said in its corner where the story has no word of its own for it
+    in property <string> name;
+    /// 0 to 1: how much of it is there beyond its picture and its corner
+    in property <float> more: 1;
+    property <string> corner: root.n.flag-text != "" ? root.n.flag-text : root.name;
+    width: 504 * Look.u;
+    height: 284 * Look.u;
+    if root.n.has-image : Image { width: 100%; height: 100%; source: root.n.image; image-fit: cover; }
+    Rectangle { width: 100%; height: 100%; opacity: root.more; background: root.n.has-image ? @linear-gradient(0deg, #04060cf2 0%, #04060cb8 38%, #04060c00 78%) : transparent; }
+    if root.corner != "" : Chip { x: 24 * Look.u; y: 24 * Look.u; text: root.corner; size: 22; }
+    // (with neither, the day stands at its top: a card with words at its foot alone looks half empty)
+    property <bool> bare: !root.n.has-image && root.corner == "";
+    if root.bare : T { x: 24 * Look.u; y: 20 * Look.u; width: root.width - 48 * Look.u; height: 36 * Look.u; opacity: root.more; text: root.n.byline; size: 24; color: Look.ink-2; }
+    if !root.bare : T { x: 24 * Look.u; y: headline.y - self.height - 4 * Look.u; width: root.width - 48 * Look.u; height: 36 * Look.u; opacity: root.more; text: root.n.byline; size: 24; color: Look.ink-2; }
+    // whole lines, a line is 1.36 of the size: three over a picture, four where there is none. Never over the day or the corner, also with larger text
+    headline := Lines {
+        x: 24 * Look.u; y: root.height - self.height - 22 * Look.u; width: root.width - 48 * Look.u;
+        height: Math.min(self.preferred-height, (root.bare ? 5.5 : 4.15) * self.font-size);
+        opacity: root.more; text: root.n.title; size: 28; bold: 500;
+    }
+}
+
+export component Shot inherits Card {
+    in property <MediaItem> s;
+    width: 504 * Look.u;
+    height: 284 * Look.u;
+    if root.s.has : Image { width: 100%; height: 100%; source: root.s.image; image-fit: cover; }
+    if !root.s.has : Busy { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+}

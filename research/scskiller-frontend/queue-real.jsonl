@@ -1,0 +1,28 @@
+# > add steam:1000001
+# > add steam:1000002
+# > start
+{"event":"queue","running":false,"items":[{"game":"steam:1000001","stage":"Waiting","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":null}]}
+{"event":"queue","running":false,"items":[{"game":"steam:1000001","stage":"Waiting","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":null},{"game":"steam:1000002","stage":"Waiting","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":null}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000001","stage":"Waiting","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":null},{"game":"steam:1000002","stage":"Waiting","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":null}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000002","stage":"Waiting","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":null},{"game":"steam:1000001","stage":"Failed","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":"not ready: its prefix doesn't name the Proton that last ran it: start it once from Steam","started_at":null}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000002","stage":"Indexing","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":"2026-12-20T21:40:00+00:00"},{"game":"steam:1000001","stage":"Failed","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":"not ready: its prefix doesn't name the Proton that last ran it: start it once from Steam","started_at":null}]}
+# > pause
+{"event":"queue","running":true,"items":[{"game":"steam:1000002","stage":"Paused","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":"2026-12-20T21:40:00+00:00"},{"game":"steam:1000001","stage":"Failed","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":"not ready: its prefix doesn't name the Proton that last ran it: start it once from Steam","started_at":null}]}
+# > resume
+{"event":"queue","running":true,"items":[{"game":"steam:1000002","stage":"Indexing","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":"2026-12-20T21:40:00+00:00"},{"game":"steam:1000001","stage":"Failed","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":"not ready: its prefix doesn't name the Proton that last ran it: start it once from Steam","started_at":null}]}
+# > stop
+{"event":"queue","running":false,"items":[{"game":"steam:1000002","stage":"Indexing","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":"2026-12-20T21:40:00+00:00"},{"game":"steam:1000001","stage":"Failed","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":"not ready: its prefix doesn't name the Proton that last ran it: start it once from Steam","started_at":null}]}
+{"event":"queue","running":false,"items":[{"game":"steam:1000001","stage":"Failed","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":"not ready: its prefix doesn't name the Proton that last ran it: start it once from Steam","started_at":null},{"game":"steam:1000002","stage":"Stopped","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":"2026-12-20T21:40:00+00:00"}]}
+# > resume
+{"event":"queue","running":false,"items":[{"game":"steam:1000001","stage":"Failed","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":"not ready: its prefix doesn't name the Proton that last ran it: start it once from Steam","started_at":null},{"game":"steam:1000002","stage":"Stopped","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":"2026-12-20T21:40:00+00:00"}]}
+# > start
+{"event":"queue","running":true,"items":[{"game":"steam:1000002","stage":"Waiting","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":"2026-12-20T21:40:00+00:00"}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000002","stage":"Waiting","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"Starting the compile","note":"Starting the compile","error":null,"started_at":null}]}
+{"event":"queue","running":true,"items":[{"game":"steam:1000002","stage":"Indexing","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":"2026-12-20T21:40:00+00:00"}]}
+# > remove steam:1000001
+{"event":"queue","running":true,"items":[{"game":"steam:1000002","stage":"Indexing","done":null,"total":null,"failed":null,"per_second":null,"eta_seconds":100.5,"text":"","note":null,"error":null,"started_at":"2026-12-20T21:40:00+00:00"}]}
+# > remove steam:1000002
+{"event":"queue","running":true,"items":[]}
+# > wait
+# > quit
+{"event":"idle"}

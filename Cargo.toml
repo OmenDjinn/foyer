@@ -1,0 +1,184 @@
+[workspace]
+resolver = "3"
+members = ["crates/lco-base", "crates/lco-rules", "crates/lco-org", "crates/lco-core", "crates/lco-desktop", "crates/lco-input", "crates/lco-themes", "crates/lco-api", "crates/lco-ui", "crates/lco-state", "crates/lco-ext", "crates/lco-audio", "crates/lco-avatar", "crates/lco-media", "crates/lco-nxe", "crates/lco-services", "crates/lco-overlay", "crates/lco-gyro", "crates/lco-fpv", "crates/lco-update", "crates/lco-setup"]
+exclude = ["vendor"] # other people's crates, built from here (vendor/README.md)
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "GPL-3.0-only"
+rust-version = "1.95"
+authors = ["OmenDjinn"]
+repository = "https://github.com/OmenDjinn/foyer"
+publish = false
+
+# Every dependency is pinned exactly (=x.y.z) or lies in vendor/; the lock file is committed.
+[workspace.dependencies]
+lco-base = { path = "crates/lco-base" }
+lco-core = { path = "crates/lco-core" }
+lco-desktop = { path = "crates/lco-desktop" }
+lco-input = { path = "crates/lco-input" }
+lco-state = { path = "crates/lco-state" }
+lco-ext = { path = "crates/lco-ext" }
+lco-themes = { path = "crates/lco-themes" }
+lco-rules = { path = "crates/lco-rules" }
+lco-org = { path = "crates/lco-org" }
+lco-services = { path = "crates/lco-services" }
+lco-audio = { path = "crates/lco-audio" }
+lco-avatar = { path = "crates/lco-avatar" }
+lco-media = { path = "crates/lco-media" }
+lco-nxe = { path = "crates/lco-nxe" }
+lco-overlay = { path = "crates/lco-overlay" }
+lco-gyro = { path = "crates/lco-gyro" }
+lco-fpv = { path = "crates/lco-fpv" }
+lco-update = { path = "crates/lco-update" }
+lco-api = { path = "crates/lco-api" }
+
+slint = { version = "=1.19.0", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "backend-winit-wayland",
+    "renderer-skia",
+    "renderer-femtovg",
+    "renderer-skia-software", # take_snapshot() for golden tests
+    "renderer-software",      # the in-game overlay draws into wl_shm (crates/lco-overlay)
+    "unstable-winit-030",     # choose the monitor via with_winit_window
+    # Skia's wgpu surface (the default renderer on Linux) calls the rendering notifier only with
+    # this feature; without it the boot guard never saw a frame (realrun of 2026-11-26). The wgpu
+    # API itself is not used.
+    "unstable-wgpu-30",
+    "unstable-fontique-012", # the fonts of a theme's folder (phase nxe1)
+] }
+# The interpreter loads theme files at run time (spec section 2). `internal` is for ComponentContainer
+# hosting (engine agent) and for the global/callback introspection the API tests use.
+slint-interpreter = { version = "=1.19.0", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "backend-winit-wayland",
+    "renderer-skia",
+    "renderer-femtovg",
+    "renderer-skia-software",
+    "internal",
+] }
+# renderer-skia: headless windows whose picture can be taken (crates/lco-themes/src/headless.rs); without a renderer's
+# name the backend is the one that draws nothing, as before
+i-slint-backend-testing = { version = "=1.19.0", features = ["renderer-skia"] }
+# lco-nxe calls it (wgpu_30_surface::purge_gpu_while_away, vendor/slint.patch 4f); it also names the two features its
+# software surface needs to be built without winit's help
+i-slint-renderer-skia = { version = "=1.19.0", default-features = false, features = ["softbuffer", "wayland"] }
+
+# Figures and how they are drawn (the avatars, phase nxe1). gltf, gltf-json, gltf-derive, glam, byteorder and inflections
+# were not in the lock file; they lie in vendor/. The versions of the others are those the lock file had through Slint.
+gltf = { path = "vendor/gltf", default-features = false, features = ["names", "extras", "extensions", "KHR_materials_unlit", "KHR_texture_transform"] }
+glam = { path = "vendor/glam", default-features = false, features = ["std"] }
+wgpu = { version = "=30.0.2", default-features = false, features = ["vulkan", "wgsl", "std", "parking_lot"] }
+bytemuck = { version = "=1.25.2", features = ["derive"] }
+# only for a test that reads the shader without a graphics card
+naga = { version = "=30.0.2", default-features = false, features = ["wgsl-in"] }
+
+# D-Bus for desktop integration (lco-desktop only). tokio feature, no async-io.
+zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
+# a private 1-thread runtime that drives zbus connections (lco-desktop only)
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "rt-multi-thread", "time", "net"] }
+
+# NFKC of the fold (lco-base, D44); already in the lock file through url -> idna. Its case fold,
+# unicase, is pinned in crates/lco-base/Cargo.toml; a version change of it, of icu_normalizer_data (its NFKC
+# tables) or of unicase changes lco_base::FOLD_VERSION.
+icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+libc = "=0.2.191"
+# the picture-in-picture clip player (crates/lco-fpv): libmpv opened at run time, frames through a shared memfd
+libloading = "=0.8.9"
+memmap2 = "=0.9.12"
+# lutris-console's allocator (lco-ui only, crates/lco-ui/src/alloc.rs, which says why): jemalloc 5.4 for the whole
+# process, Skia's C++ included (the override feature replaces the C library's malloc). jemalloc-sys is named as well for
+# its mallctl (the trim's purge) and so that its malloc is linked in. Built from source: needs make and a C compiler.
+tikv-jemallocator = { version = "=0.8.0", default-features = false, features = ["background_threads_runtime_support", "override_allocator_on_supported_platforms"] }
+tikv-jemalloc-sys = { version = "=0.8.0", default-features = false, features = ["background_threads_runtime_support", "override_allocator_on_supported_platforms"] }
+nix = { version = "=0.32.0", default-features = false, features = ["signal", "process", "user", "socket"] }
+sdl3 = { version = "=0.22.1", features = ["use-pkg-config"] }
+
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+toml = "=1.2.1"
+# edits config.toml in place so comments and keys this version does not know survive a save
+toml_edit = { version = "=0.25.19", default-features = false, features = ["parse", "display"] }
+anyhow = "=1.0.104"
+thiserror = "=2.0.21"
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+jsonschema = { version = "=0.61.2", default-features = false }
+tempfile = "=3.27.0"
+sha2 = "=0.10.9"
+# the D40 mask in Rust (lco-core::mask); already in the lock file through jsonschema
+regex = "=1.13.2"
+zip = { version = "=2.4.2", default-features = false, features = ["deflate"] }
+ureq = { version = "=3.5.0", default-features = false, features = ["rustls"] }
+url = "=2.5.8"
+# which of two releases is the newer one (lco-update); already in the lock file
+semver = "=1.0.28"
+
+# UI sounds and theme music (lco-audio only, phase 6a). rodio decodes (symphonia) and mixes; cpal's PipeWire host
+# is the output (ALSA when PipeWire is not there). Both were tried in the prototype sandbox/lco-lbpn/theme-media/audio-proto.
+rodio = { version = "=0.23.0", default-features = false, features = ["playback", "vorbis", "wav", "flac", "mp3"] }
+cpal = { version = "=0.18.2", features = ["pipewire"] }
+# the screens-off source (lco-desktop only, phase 6a): KWin's org_kde_kwin_dpms and wl_output, read only
+wayland-client = "=0.31.15"
+# the in-game overlay's layer-shell surface (crates/lco-overlay); already in the lock file through winit
+smithay-client-toolkit = { version = "=0.20.0", default-features = false }
+wayland-protocols-plasma = { version = "=0.3.12", features = ["client"] }
+# the lock screen's ActiveChanged signal stream (lco-desktop only); already in the lock file through zbus
+futures-util = { version = "=0.3.34", default-features = false }
+
+# Slint's four crates with the project's patch (perspective, masks, reflections, a clock with fractions; themes are run
+# without copying their code) and the two crates of crates.io that vendor/gltf and vendor/gltf-derive ask for: vendor/README.md
+[patch.crates-io]
+i-slint-core = { path = "vendor/slint/i-slint-core" }
+i-slint-compiler = { path = "vendor/slint/i-slint-compiler" }
+i-slint-renderer-skia = { path = "vendor/slint/i-slint-renderer-skia" }
+slint-interpreter = { path = "vendor/slint/slint-interpreter" }
+byteorder = { path = "vendor/byteorder" }
+inflections = { path = "vendor/inflections" }
+
+# nobody edits what lies in vendor/ from one build to the next: compiled like a crate of crates.io, without 1 GB of
+# incremental data in every target folder
+[profile.dev.package."*"]
+incremental = false
+
+# A figure is read, posed and drawn on the CPU in the tests: unoptimised that is ten times slower. And what unpacks a file's pictures
+# and reads its JSON: with them unoptimised one hostile picture takes longer than a test allows. Nothing else is needed (measured).
+[profile.dev.package.lco-avatar]
+opt-level = 2
+[profile.dev.package.image]
+opt-level = 2
+[profile.dev.package.png]
+opt-level = 2
+[profile.dev.package.fdeflate]
+opt-level = 2
+[profile.dev.package."miniz_oxide@0.8.9"]
+opt-level = 2
+[profile.dev.package.crc32fast]
+opt-level = 2
+[profile.dev.package.simd-adler32]
+opt-level = 2
+[profile.dev.package.zune-jpeg]
+opt-level = 2
+[profile.dev.package.zune-core]
+opt-level = 2
+[profile.dev.package.serde_json]
+opt-level = 2
+[profile.dev.package.serde_core]
+opt-level = 2
+[profile.dev.package.gltf]
+opt-level = 2
+[profile.dev.package.gltf-json]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = "symbols"

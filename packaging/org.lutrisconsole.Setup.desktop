@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Foyer Setup
+Comment=Puts Foyer and what it needs on this PC
+Exec=foyer-setup
+Icon=org.lutrisconsole.Setup
+Terminal=false
+Categories=Game;
+StartupWMClass=org.lutrisconsole.Setup
+X-Lutris-Console=true

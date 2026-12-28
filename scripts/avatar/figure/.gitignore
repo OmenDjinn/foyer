@@ -1,0 +1,14 @@
+out/build/
+out/tex/
+out/*.glb
+blender/cache/
+blender/home/
+fast/target/
+fast/libfigfast.so
+render/target/
+stills/
+sheets/
+__pycache__/
+out/check.txt
+out/presets.json
+SHA256SUMS

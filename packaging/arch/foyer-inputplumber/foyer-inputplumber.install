@@ -1,0 +1,3 @@
+post_install() {
+  echo 'foyer-inputplumber: turn it on with: sudo systemctl enable --now inputplumber'
+}

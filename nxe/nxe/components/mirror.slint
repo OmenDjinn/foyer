@@ -1,0 +1,333 @@
+// What stands beside the figure in the editor: the mirror, and at the right, all on one plane that is turned by
+// 16 degrees (measured: nine edges of cards and seven tiles within 2 px), the title, the cards, the tiles, the question.
+import { Avatar, Lco, Motion, Tokens } from "@lco/api.slint";
+import { Figure } from "@lco/figure.slint";
+import { Ease, Timeline } from "@lco/motion.slint";
+import { CapText, Txt, Type } from "text.slint";
+import { Icons } from "icons.slint";
+
+/// The plane: everything on it is placed as if it were not turned; its middle line is x 805.8.
+export component EditorPlane inherits Rectangle {
+    x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+    transform-origin: { x: 805.8 * Lco.px, y: 388 * Lco.px };
+    transform-rotation-y: -16deg;
+    transform-perspective: 997 * Lco.px;
+    transform-perspective-origin: { x: 640 * Lco.px, y: 388 * Lco.px };
+    @children
+}
+
+component Word inherits CapText { font-family: Tokens.font-title; font-weight: Tokens.weight-title; overflow: elide; }
+
+/// What the plane says above its cards or tiles: two lines, and a small third one when the chosen tile cannot be had.
+export component EditorTitle inherits Rectangle {
+    in property <string> text;
+    in property <string> second;
+    /// why it cannot be had
+    in property <string> reason;
+    x: 605.8 * Lco.px; y: 40 * Lco.px; width: 400 * Lco.px; height: 80 * Lco.px;
+    Txt { x: (parent.width - self.width) / 2; baseline: 35.8 * Lco.px; cap: 19.2 * Lco.px; color: #f8f3e6; shadow: #00000080; text: root.text; width: Math.min(self.text-width, parent.width); }
+    Txt { x: (parent.width - self.width) / 2; baseline: 64.6 * Lco.px; cap: 12.8 * Lco.px; color: #e6e4dc; shadow: #00000070; text: root.second; width: Math.min(self.text-width, parent.width); }
+    if root.reason != "" : Txt { x: (parent.width - self.width) / 2; baseline: 84.4 * Lco.px; cap: 9.6 * Lco.px; color: #ffe9a8; shadow: #00000080; text: root.reason; width: Math.min(self.text-width, parent.width + 40 * Lco.px); }
+}
+
+/// The pictures on the cards, by the card's id: people of our own, grey, and in colour on the chosen card (scripts/figure-art.py drew them, "extras"
+/// scripts/nxe/make-part-icons.py).
+global CardArt {
+    pure public function of(id: string, colour: bool) -> image {
+        return colour ? (id == "face" ? @image-url("../assets/figures/card-0.png") : id == "clothes" ? @image-url("../assets/figures/card-1.png") : id == "extras" ? @image-url("../assets/figures/card-extras.png") : id == "random" ? @image-url("../assets/figures/card-2.png")
+                : id == "reset" ? @image-url("../assets/figures/card-3.png") : id == "own-file" ? @image-url("../assets/figures/card-4.png") : id == "first" ? @image-url("../assets/figures/card-5.png") : @image-url("../assets/figures/card-6.png"))
+            : (id == "face" ? @image-url("../assets/figures/card-0-grey.png") : id == "clothes" ? @image-url("../assets/figures/card-1-grey.png") : id == "extras" ? @image-url("../assets/figures/card-extras-grey.png") : id == "random" ? @image-url("../assets/figures/card-2-grey.png")
+                : id == "reset" ? @image-url("../assets/figures/card-3-grey.png") : id == "own-file" ? @image-url("../assets/figures/card-4-grey.png") : id == "first" ? @image-url("../assets/figures/card-5-grey.png") : @image-url("../assets/figures/card-6-grey.png"));
+    }
+}
+
+/// What lies on a card: a picture that fills its left third, with a sign in its corner, and a word. `s` = how much larger than a card it is.
+component CardInside inherits Rectangle {
+    in property <string> card;
+    /// how much lower than usual the card is; its picture is that much smaller, and the word moves into the room that leaves
+    in property <float> low: 1;
+    in property <bool> chosen;
+    in property <float> s: 1;
+    in property <string> text;
+    in property <string> sign;
+    Rectangle {
+        x: parent.width / 2 - 132 * root.s * Lco.px; y: (parent.height - self.height) / 2; width: 88 * root.s * root.low * Lco.px; height: 69.4 * root.s * root.low * Lco.px; clip: true;
+        Image { width: 100%; height: 100%; image-fit: fill; source: CardArt.of(root.card, root.chosen); }
+        if root.sign != "" : Image { x: 56 * root.s * root.low * Lco.px; y: 34 * root.s * root.low * Lco.px; width: 34 * root.s * root.low * Lco.px; height: self.width; image-fit: fill; source: Icons.flat(root.sign); colorize: root.chosen ? #22340a : #343f48; }
+    }
+    Word {
+        x: parent.width / 2 + ((root.chosen ? 53.3 : 41) - 44 * root.s * (1 - root.low)) * Lco.px - self.width / 2; baseline: parent.height / 2 + (root.chosen ? 9.8 : 7.6) * Lco.px; cap: (root.chosen ? 16.6 : 13) * Lco.px; tracking: Type.own-title ? 0 : root.chosen ? 0.054 : 0.033;
+        color: root.chosen ? #142800 : #101416; text: root.text; width: Math.min(self.text-width, 183 * root.s * Lco.px);
+    }
+}
+
+/// One of the cards, a pale pane. Nothing in it depends on which one is chosen, so a step draws none of them anew.
+export component EditorCard inherits Rectangle {
+    in property <int> at;
+    /// whose picture it shows: the id of the card
+    in property <string> card;
+    /// from one card to the next; seven stand 81.73 apart, and more of them are nearer and as much lower
+    in property <float> pitch: 81.73;
+    in property <bool> off;
+    in property <string> text;
+    in property <string> sign;
+    callback clicked();
+    property <int> k: Math.mod(root.at, 4);
+    width: 294 * Lco.px; height: 100 * root.pitch / 81.73 * Lco.px;
+    x: 805.8 * Lco.px - self.width / 2; y: (121.1 + root.pitch * root.at) * Lco.px - self.height / 2;
+    opacity: root.off ? 0.52 : 1;
+    Rectangle {
+        cache-rendering-hint: true;
+        Image { width: 100%; height: 100%; image-fit: fill; source: root.k == 0 ? @image-url("../assets/parts/card-0.svg") : root.k == 1 ? @image-url("../assets/parts/card-1.svg") : root.k == 2 ? @image-url("../assets/parts/card-2.svg") : @image-url("../assets/parts/card-3.svg"); }
+        CardInside { width: 100%; height: 100%; card: root.card; low: root.pitch / 81.73; text: root.text; sign: root.sign; }
+    }
+    TouchArea { clicked => { if (!root.off) { root.clicked(); } } }
+}
+
+/// The chosen card: lime, 1.3 times as large, over the one it replaces; it grows about its middle.
+export component EditorChosenCard inherits Rectangle {
+    in property <int> at;
+    in property <string> card;
+    in property <float> pitch: 81.73;
+    in property <bool> off;
+    in property <string> text;
+    in property <string> sign;
+    callback clicked();
+    width: 376 * Lco.px; height: 124 * root.pitch / 81.73 * Lco.px;
+    x: 805.8 * Lco.px - self.width / 2; y: (121.7 + root.pitch * root.at) * Lco.px - self.height / 2;
+    opacity: root.off ? 0.52 : 1;
+    grow := Timeline { length: 120ms; scale: Motion.scale; }
+    changed at => { if (!Motion.reduced) { grow.play(); } }
+    Rectangle {
+        transform-scale: grow.running ? 0.8 + 0.2 * Ease.out-1(grow.t / 120ms) : 1;
+        Image { width: 100%; height: 100%; image-fit: fill; source: @image-url("../assets/parts/card-chosen.svg"); }
+        CardInside { width: 100%; height: 100%; card: root.card; low: root.pitch / 81.73; chosen: true; s: 1.3; text: root.text; sign: root.sign; }
+    }
+    TouchArea { clicked => { if (!root.off) { root.clicked(); } } }
+}
+
+/// What a tile shows of a figure's picture: which picture ("head" is a square; "air" from the front and "back" from behind are 0.44 wide, soles at 0.79), and
+/// where in it, in parts of its height. A tile shows `w` by 1.04 `w`.
+struct Cut { view: string, x: float, y: float, w: float }
+global Crop {
+    pure function head(x: float, y: float, w: float) -> Cut { return { view: "head", x: x, y: y, w: w }; }
+    /// about the figure's middle
+    pure function front(y: float, w: float) -> Cut { return { view: "air", x: 0.22 - w / 2, y: y, w: w }; }
+    pure function behind(y: float, w: float) -> Cut { return { view: "back", x: 0.22 - w / 2, y: y, w: w }; }
+    /// `figure` = the choice it shows: what is larger than the others of its row is seen from further away. `near` = `FormRow.camera`: a scarf's colours are
+    /// near, a cape's are not, and a cape is seen from behind; the colours of a hat are near, but not a party hat's; a bag is near when a cape hides it from behind, so that only its strap in front shows.
+    pure public function of(row: string, figure: string, near: bool) -> Cut {
+        if (row == "head") { return root.head(0.16, 0.06, 0.72); }
+        if (row == "skin") { return root.head(0.40, 0.46, 0.34); }
+        if (row == "hair") { return root.head(0.22, 0.05, 0.62); }
+        if (row == "hair-color") { return root.head(0.28, 0.07, 0.48); }
+        if (row == "eyes") { return root.head(0.33, 0.33, 0.44); }
+        if (row == "brows") { return root.head(0.33, 0.26, 0.44); }
+        if (row == "mouth") { return root.head(0.385, 0.56, 0.36); }
+        if (row == "marks") { return root.head(0.29, 0.40, 0.52); }
+        if (row == "glasses") { return root.head(0.25, 0.22, 0.60); }
+        if (figure == "try:hat=party" || ((row == "hat-color" || row == "hat-trim") && !near)) { return root.front(0.02, 0.34); }
+        if (row == "hat" || row == "hat-color" || row == "hat-trim") { return root.head(0.12, 0, 0.78); }
+        if (row == "outfit") { return root.front(0.075, 0.70); }
+        if (row == "outfit-color" || row == "outfit-trim") { return root.front(0.26, 0.42); }
+        if (figure == "try:top=hood") { return root.front(0.09, 0.44); }
+        if (figure == "try:top=trench") { return root.front(0.24, 0.46); }
+        if (figure == "try:top=poncho") { return root.front(0.25, 0.35); }
+        if (row == "top" || row == "top-color") { return root.front(0.26, 0.32); }
+        // cords, buttons, a zip, the sleeves, the edge of a poncho
+        if (row == "top-trim") { return root.front(0.27, 0.24); }
+        if (row == "top-pattern") { return root.front(0.29, 0.22); }
+        if (row == "print") { return root.front(0.30, 0.20); }
+        if (figure == "try:bottom=overalls") { return root.front(0.28, 0.52); }
+        if (row == "bottom" || row == "bottom-color" || row == "bottom-trim") { return root.front(0.45, 0.36); }
+        if (row == "bottom-pattern") { return root.front(0.49, 0.22); }
+        if (row == "shoes" || row == "shoe-color") { return { view: "air", x: 0.095, y: 0.64, w: 0.205 }; }
+        if (figure == "try:scarf=cape") { return root.behind(0.12, 0.60); }
+        if (row == "scarf-color" && !near) { return root.behind(0.20, 0.46); }
+        // a cape's second colour: the cord, and the inside of the cape behind the legs (a poncho hides the cord)
+        if (row == "scarf-trim" && !near) { return root.front(0.275, 0.42); }
+        if (row == "scarf" || row == "scarf-color" || row == "scarf-trim") { return root.front(0.17, 0.28); }
+        if ((row == "bag" || row == "bag-color" || row == "bag-trim") && near) { return root.front(0.26, 0.27); }
+        if (row == "bag") { return root.behind(0.26, 0.40); }
+        if (row == "bag-color" || row == "bag-trim") { return root.behind(0.32, 0.26); }
+        if (row == "prop") { return root.front(0.29, 0.32); }
+        if (row == "prop-color") { return root.front(0.31, 0.24); }
+        return root.front(0.08, 0.72);
+    }
+}
+
+/// The pictures of the parts in the first grid: one close picture for each row of the form, grey, and in colour on the chosen tile (scripts/figure-art.py drew
+/// them, scripts/nxe/make-part-icons.py the newer ones). A row of the form that has none shows the own figure.
+global PartArt {
+    pure public function has(row: string) -> bool {
+        return row == "body" || row == "height" || row == "width" || row == "head" || row == "face-shape" || row == "nose" || row == "ears" || row == "skin" || row == "hair" || row == "hair-color"
+            || row == "eyes" || row == "brows" || row == "mouth" || row == "marks" || row == "glasses" || row == "top" || row == "top-color" || row == "bottom" || row == "bottom-color" || row == "shoes" || row == "shoe-color"
+            || row == "hat" || row == "hat-color" || row == "scarf" || row == "scarf-color" || row == "bag" || row == "bag-color"
+            || row == "outfit" || row == "outfit-color" || row == "outfit-trim" || row == "hat-trim" || row == "top-trim" || row == "top-pattern" || row == "print" || row == "bottom-trim" || row == "bottom-pattern" || row == "scarf-trim" || row == "bag-trim" || row == "prop" || row == "prop-color";
+    }
+    /// The colours of the scarf have a picture of their own while it is a cape: `near` (`FormRow.camera`) says which it is.
+    pure function name(row: string, near: bool) -> string {
+        return row == "scarf-color" && !near ? "cape-color" : row == "scarf-trim" && !near ? "cape-trim" : row;
+    }
+    pure function grey(row: string) -> image {
+        return row == "body" ? @image-url("../assets/figures/part-body-grey.png") : row == "height" ? @image-url("../assets/figures/part-height-grey.png") : row == "width" ? @image-url("../assets/figures/part-width-grey.png") :
+            row == "head" ? @image-url("../assets/figures/part-head-grey.png") : row == "face-shape" ? @image-url("../assets/figures/part-face-shape-grey.png") : row == "nose" ? @image-url("../assets/figures/part-nose-grey.png") :
+            row == "ears" ? @image-url("../assets/figures/part-ears-grey.png") : row == "skin" ? @image-url("../assets/figures/part-skin-grey.png") : row == "hair" ? @image-url("../assets/figures/part-hair-grey.png") :
+            row == "hair-color" ? @image-url("../assets/figures/part-hair-color-grey.png") : row == "eyes" ? @image-url("../assets/figures/part-eyes-grey.png") : row == "brows" ? @image-url("../assets/figures/part-brows-grey.png") :
+            row == "mouth" ? @image-url("../assets/figures/part-mouth-grey.png") : row == "marks" ? @image-url("../assets/figures/part-marks-grey.png") : row == "glasses" ? @image-url("../assets/figures/part-glasses-grey.png") :
+            row == "top" ? @image-url("../assets/figures/part-top-grey.png") : row == "top-color" ? @image-url("../assets/figures/part-top-color-grey.png") : row == "bottom" ? @image-url("../assets/figures/part-bottom-grey.png") :
+            row == "bottom-color" ? @image-url("../assets/figures/part-bottom-color-grey.png") : row == "shoes" ? @image-url("../assets/figures/part-shoes-grey.png") : row == "shoe-color" ? @image-url("../assets/figures/part-shoe-color-grey.png") :
+            row == "hat" ? @image-url("../assets/figures/part-hat-grey.png") : row == "hat-color" ? @image-url("../assets/figures/part-hat-color-grey.png") : row == "scarf" ? @image-url("../assets/figures/part-scarf-grey.png") :
+            row == "scarf-color" ? @image-url("../assets/figures/part-scarf-color-grey.png") : row == "bag" ? @image-url("../assets/figures/part-bag-grey.png") : row == "bag-color" ? @image-url("../assets/figures/part-bag-color-grey.png") :
+            row == "outfit" ? @image-url("../assets/figures/part-outfit-grey.png") : row == "outfit-color" ? @image-url("../assets/figures/part-outfit-color-grey.png") : row == "outfit-trim" ? @image-url("../assets/figures/part-outfit-trim-grey.png") :
+            row == "hat-trim" ? @image-url("../assets/figures/part-hat-trim-grey.png") : row == "top-trim" ? @image-url("../assets/figures/part-top-trim-grey.png") : row == "top-pattern" ? @image-url("../assets/figures/part-top-pattern-grey.png") :
+            row == "print" ? @image-url("../assets/figures/part-print-grey.png") : row == "bottom-trim" ? @image-url("../assets/figures/part-bottom-trim-grey.png") : row == "bottom-pattern" ? @image-url("../assets/figures/part-bottom-pattern-grey.png") :
+            row == "scarf-trim" ? @image-url("../assets/figures/part-scarf-trim-grey.png") : row == "bag-trim" ? @image-url("../assets/figures/part-bag-trim-grey.png") : row == "prop" ? @image-url("../assets/figures/part-prop-grey.png") :
+            row == "cape-color" ? @image-url("../assets/figures/part-cape-color-grey.png") : row == "cape-trim" ? @image-url("../assets/figures/part-cape-trim-grey.png") :
+            row == "prop-color" ? @image-url("../assets/figures/part-prop-color-grey.png") : @image-url("../assets/figures/part-head-grey.png");
+    }
+    pure function colour(row: string) -> image {
+        return row == "body" ? @image-url("../assets/figures/part-body.png") : row == "height" ? @image-url("../assets/figures/part-height.png") : row == "width" ? @image-url("../assets/figures/part-width.png") :
+            row == "head" ? @image-url("../assets/figures/part-head.png") : row == "face-shape" ? @image-url("../assets/figures/part-face-shape.png") : row == "nose" ? @image-url("../assets/figures/part-nose.png") :
+            row == "ears" ? @image-url("../assets/figures/part-ears.png") : row == "skin" ? @image-url("../assets/figures/part-skin.png") : row == "hair" ? @image-url("../assets/figures/part-hair.png") :
+            row == "hair-color" ? @image-url("../assets/figures/part-hair-color.png") : row == "eyes" ? @image-url("../assets/figures/part-eyes.png") : row == "brows" ? @image-url("../assets/figures/part-brows.png") :
+            row == "mouth" ? @image-url("../assets/figures/part-mouth.png") : row == "marks" ? @image-url("../assets/figures/part-marks.png") : row == "glasses" ? @image-url("../assets/figures/part-glasses.png") :
+            row == "top" ? @image-url("../assets/figures/part-top.png") : row == "top-color" ? @image-url("../assets/figures/part-top-color.png") : row == "bottom" ? @image-url("../assets/figures/part-bottom.png") :
+            row == "bottom-color" ? @image-url("../assets/figures/part-bottom-color.png") : row == "shoes" ? @image-url("../assets/figures/part-shoes.png") : row == "shoe-color" ? @image-url("../assets/figures/part-shoe-color.png") :
+            row == "hat" ? @image-url("../assets/figures/part-hat.png") : row == "hat-color" ? @image-url("../assets/figures/part-hat-color.png") : row == "scarf" ? @image-url("../assets/figures/part-scarf.png") :
+            row == "scarf-color" ? @image-url("../assets/figures/part-scarf-color.png") : row == "bag" ? @image-url("../assets/figures/part-bag.png") : row == "bag-color" ? @image-url("../assets/figures/part-bag-color.png") :
+            row == "outfit" ? @image-url("../assets/figures/part-outfit.png") : row == "outfit-color" ? @image-url("../assets/figures/part-outfit-color.png") : row == "outfit-trim" ? @image-url("../assets/figures/part-outfit-trim.png") :
+            row == "hat-trim" ? @image-url("../assets/figures/part-hat-trim.png") : row == "top-trim" ? @image-url("../assets/figures/part-top-trim.png") : row == "top-pattern" ? @image-url("../assets/figures/part-top-pattern.png") :
+            row == "print" ? @image-url("../assets/figures/part-print.png") : row == "bottom-trim" ? @image-url("../assets/figures/part-bottom-trim.png") : row == "bottom-pattern" ? @image-url("../assets/figures/part-bottom-pattern.png") :
+            row == "scarf-trim" ? @image-url("../assets/figures/part-scarf-trim.png") : row == "bag-trim" ? @image-url("../assets/figures/part-bag-trim.png") : row == "prop" ? @image-url("../assets/figures/part-prop.png") :
+            row == "cape-color" ? @image-url("../assets/figures/part-cape-color.png") : row == "cape-trim" ? @image-url("../assets/figures/part-cape-trim.png") :
+            row == "prop-color" ? @image-url("../assets/figures/part-prop-color.png") : @image-url("../assets/figures/part-head.png");
+    }
+    pure public function of(row: string, near: bool, coloured: bool) -> image { return coloured ? root.colour(root.name(row, near)) : root.grey(root.name(row, near)); }
+}
+
+/// What lies on a tile: a part of a figure's picture, or a sign. `s` = how much larger than a tile it is.
+component TileInside inherits Rectangle {
+    in property <int> at;
+    in property <bool> chosen;
+    in property <float> s: 1;
+    in property <angle> askew;
+    in property <string> about;
+    in property <string> figure;
+    /// the figure is shown close while this row's choices are (`FormRow.camera`)
+    in property <bool> near;
+    in property <string> sign;
+    in property <bool> ticked;
+    in property <bool> brush;
+    /// it cannot be had now, or it would not show: its picture is faint; `sign-off` is why, as a sign in the corner of the brush ("lock"; "" = none)
+    in property <bool> off;
+    in property <string> sign-off;
+    /// it stands for the part, not for a choice
+    in property <bool> part;
+    property <bool> drawn: root.part && PartArt.has(root.about);
+    Rectangle {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 78 * root.s * Lco.px; height: 81 * root.s * Lco.px;
+        clip: true;
+        opacity: root.off ? 0.52 : 1;
+        transform-rotation: root.askew;
+        if root.drawn : Image { width: 100%; height: 100%; image-fit: fill; source: PartArt.of(root.about, root.near, root.chosen); }
+        if root.figure != "" && root.sign == "" && !root.drawn : Image {
+            property <Cut> cut: Crop.of(root.about, root.figure, root.near);
+            property <length> h: parent.width / self.cut.w;
+            x: -self.cut.x * self.h; y: -self.cut.y * self.h; width: self.cut.view == "head" ? self.h : self.h * Avatar.aspect; height: self.h; image-fit: fill;
+            // asked for in the size of the chosen tile, so that it does not change when the bar comes
+            source: Avatar.frame("editor " + root.at, root.figure, self.cut.view, 117 * Lco.px / self.cut.w);
+        }
+        if root.sign != "" : Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 62 * root.s * Lco.px; height: self.width; image-fit: fill; source: Icons.flat(root.sign); colorize: root.chosen ? #2d5208 : #1d2a36; }
+    }
+    if root.brush || root.sign-off != "" : Rectangle {
+        x: parent.width / 2 - 40 * root.s * Lco.px; y: parent.height / 2 + 12 * root.s * Lco.px; width: 28 * root.s * Lco.px; height: self.width; border-radius: self.width / 2; background: #f2f4ecd0;
+        Image { x: parent.width * 0.16; y: parent.height * 0.16; width: parent.width * 0.68; height: self.width; image-fit: fill; source: Icons.flat(root.brush ? "themes" : root.sign-off); colorize: #1d2a36; }
+    }
+    if root.ticked : Image {
+        x: parent.width / 2 + 24 * root.s * Lco.px; y: parent.height / 2 + 22 * root.s * Lco.px; width: 28 * root.s * Lco.px; height: self.width; image-fit: fill; source: @image-url("../assets/signs/dialog-ok.svg");
+    }
+}
+
+/// A tile of the grid. `at` is its place (0 to 8); what is in it does not depend on which one is chosen.
+export component EditorTile inherits Rectangle {
+    in property <int> at;
+    /// the row of the form it is about, and whose picture it shows ("" = none)
+    in property <string> about;
+    in property <string> figure;
+    /// the figure is shown close while this row's choices are (`FormRow.camera`)
+    in property <bool> near;
+    /// a sign instead of a picture
+    in property <string> sign;
+    /// this choice is the one in use
+    in property <bool> ticked;
+    /// a row of colours: a brush in its corner
+    in property <bool> brush;
+    /// it cannot be had now or would not show, and the sign of why ("" = none)
+    in property <bool> off;
+    in property <string> sign-off;
+    /// it stands for a part of the figure, not for a choice: a grey picture of that part
+    in property <bool> part;
+    /// where its middle is; the grid is the usual place
+    in property <float> mid-x: 805.8 + 104.5 * (Math.mod(root.at, 3) - 1);
+    in property <float> mid-y: 220 + 108.8 * Math.floor(root.at / 3);
+    callback clicked();
+    property <int> k: Math.mod(root.at, 4);
+    width: 111 * Lco.px; height: 116 * Lco.px;
+    x: root.mid-x * Lco.px - self.width / 2; y: root.mid-y * Lco.px - self.height / 2;
+    Image { width: 100%; height: 100%; image-fit: fill; source: root.k == 0 ? @image-url("../assets/parts/tile-0.svg") : root.k == 1 ? @image-url("../assets/parts/tile-1.svg") : root.k == 2 ? @image-url("../assets/parts/tile-2.svg") : @image-url("../assets/parts/tile-3.svg"); }
+    TileInside { width: 100%; height: 100%; at: root.at; about: root.about; figure: root.figure; near: root.near; sign: root.sign; ticked: root.ticked; brush: root.brush; off: root.off; sign-off: root.sign-off; part: root.part; askew: root.k == 0 ? -1.4deg : root.k == 1 ? 0.7deg : root.k == 2 ? 3.4deg : -2.6deg; }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+/// The chosen tile: lime, 1.5 times as large, over the one it replaces; it grows about its middle.
+export component EditorChosenTile inherits Rectangle {
+    in property <int> at;
+    in property <string> about;
+    in property <string> figure;
+    /// the figure is shown close while this row's choices are (`FormRow.camera`)
+    in property <bool> near;
+    in property <string> sign;
+    in property <bool> ticked;
+    in property <bool> brush;
+    in property <bool> off;
+    in property <string> sign-off;
+    in property <bool> part;
+    in property <float> mid-x: 805.8 + 104.5 * (Math.mod(root.at, 3) - 1);
+    in property <float> mid-y: 220 + 108.8 * Math.floor(root.at / 3);
+    callback clicked();
+    width: 164 * Lco.px; height: 172 * Lco.px;
+    x: root.mid-x * Lco.px - self.width / 2; y: root.mid-y * Lco.px - self.height / 2;
+    grow := Timeline { length: 120ms; scale: Motion.scale; }
+    changed at => { if (!Motion.reduced) { grow.play(); } }
+    Rectangle {
+        transform-scale: grow.running ? 0.7 + 0.3 * Ease.out-1(grow.t / 120ms) : 1;
+        Image { width: 100%; height: 100%; image-fit: fill; source: @image-url("../assets/parts/tile-chosen.svg"); }
+        TileInside { width: 100%; height: 100%; at: root.at; chosen: true; s: 1.5; about: root.about; figure: root.figure; near: root.near; sign: root.sign; ticked: root.ticked; brush: root.brush; off: root.off; sign-off: root.sign-off; part: root.part; askew: 5.2deg; }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+/// A large pale card with a few lines of text (the question before leaving, "Saving").
+export component EditorSheet inherits Rectangle {
+    in property <string> text;
+    x: 668 * Lco.px; y: 146 * Lco.px; width: 276 * Lco.px; height: 256 * Lco.px;
+    Rectangle { x: -3 * Lco.px; y: 1 * Lco.px; width: parent.width + 8 * Lco.px; height: parent.height + 6 * Lco.px; border-radius: 4 * Lco.px; background: #00000030; }
+    Rectangle { border-radius: 2 * Lco.px; background: #22303f; transform-rotation: -0.4deg; }
+    Rectangle { x: 5 * Lco.px; y: 5 * Lco.px; width: parent.width - 10 * Lco.px; height: parent.height - 10 * Lco.px; background: @linear-gradient(180deg, #c9cbc3 0%, #dcdcd4 14%, #e6e5dd 50%, #dddcd4 88%, #c6c8c0 100%); }
+    Word { x: 24 * Lco.px; width: parent.width - 48 * Lco.px; baseline: 110 * Lco.px; cap: 12.6 * Lco.px; pitch: 27 * Lco.px; wrap: word-wrap; horizontal-alignment: center; color: #11181d; text: root.text; }
+    @children
+}
+
+/// The standing mirror with the figure's back in it; its frame and its glass are drawn in their own perspective.
+export component Mirror inherits Rectangle {
+    in property <string> figure: "me";
+    x: 175 * Lco.px; y: 143 * Lco.px; width: 204 * Lco.px; height: 384 * Lco.px;
+    Image { x: -10 * Lco.px; y: 385 * Lco.px; width: 240 * Lco.px; height: 40 * Lco.px; image-fit: fill; source: @image-url("../assets/parts/floor-shadow.png"); opacity: 0.7; }
+    Image { width: 100%; height: 100%; image-fit: fill; source: @image-url("../assets/parts/mirror.svg"); }
+    Rectangle {
+        x: 26 * Lco.px; y: 26 * Lco.px; width: 152 * Lco.px; height: 325 * Lco.px; clip: true;
+        Figure { place: "mirror"; figure: root.figure; view: "back"; center-x: 121 * Lco.px; feet-y: 358 * Lco.px; body: 300 * Lco.px; outline: #061a22; }
+    }
+    Image { width: 100%; height: 100%; image-fit: fill; source: @image-url("../assets/parts/mirror-light.svg"); }
+}

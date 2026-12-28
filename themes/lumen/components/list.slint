@@ -1,0 +1,253 @@
+// A list of rows: settings, pages, files, games. One cursor; the rows slide under it when it comes near an end. Only rows that can be seen exist,
+// however long the list is.
+import { Lco, Motion } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T, Lines } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Bar, Switch, Touch } from "parts.slint";
+
+export struct Line {
+    text: string,
+    /// at the right, grey
+    value: string,
+    /// a second line under the text, smaller
+    under: string,
+    /// a sign before the text
+    icon: string,
+    /// "" a plain row | "head" a word over a group (the cursor passes it by) | "switch" | "bar" (see `level`; `value` stands beside it) |
+    /// "check" (a mark before the text when `on`) | "note" words to read, over the whole width
+    kind: string,
+    on: bool,
+    /// 0 to 1; below 0 nobody knows
+    level: float,
+    /// it cannot be chosen now
+    off: bool,
+    /// something of it has changed and is not saved: a dot
+    mark: bool,
+    danger: bool,
+    /// a small square picture before the text, in place of the sign
+    picture: image,
+    has-picture: bool,
+    /// a disc of a colour at the right
+    tint: color,
+    has-tint: bool,
+    /// A opens something from this row: a chevron at its right end
+    opens: bool,
+}
+
+/// The light on the row in front: a soft fill from the left and a line on its edge, bright above and dim below.
+export component Beam inherits Rectangle {
+    in property <bool> on;
+    in property <float> corner: 4;
+    /// the rows under it are others now: it goes out at once
+    in property <bool> still;
+    opacity: root.on ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: root.on ? Motion.dur(150) : root.still ? 0ms : Motion.dur(90); easing: ease-out; }
+    border-radius: root.corner * Look.u;
+    background: Look.contrast ? #ffffff40 : @linear-gradient(90deg, #ffffff30 0%, #ffffff12 55%, #ffffff08 100%);
+    Ring { corner: root.corner; gap: -3; flat: true; come: 0ms; }
+}
+
+export component RowList inherits Rectangle {
+    in property <int> count;
+    /// what row `i` says; the page answers
+    pure callback line(int) -> Line;
+    /// it has the keys
+    in property <bool> on: true;
+    /// another list or a small menu has them: the row that stands open there stays bright, the others go dim
+    in property <bool> rest: false;
+    in property <float> pitch: 98;
+    in property <float> size: 30;
+    /// where the words begin and end, from the row's edges
+    in property <float> inset: 24;
+    /// thin lines between the rows
+    in property <bool> rules: true;
+    in-out property <int> current;
+    /// the cursor went to row `i`
+    callback moved(int);
+    /// a row was pressed with the mouse (it is `current` already)
+    callback chosen();
+    /// a row was pressed with the other button of the mouse
+    callback options();
+    /// a click on a row's bar turns it a step (the list's user answers `slid`)
+    in property <bool> slides: false;
+    /// the bar of row `i` was clicked: below its end (-1) or beyond it (1)
+    callback slid(int, int);
+    /// how many rows can be seen, and whether there are more
+    out property <int> fit: Math.max(1, Math.floor(root.height / Look.u / root.pitch + 0.02));
+    out property <bool> more-above: root.scroll > 0.05;
+    out property <bool> more-below: root.scroll + root.fit < root.count - 0.05;
+    /// where the row in front stands, in design pixels from the list's top: a small menu opens beside it
+    out property <float> at: (root.current - root.top) * root.pitch;
+
+    /// the first row that can be seen
+    out property <int> top;
+    property <duration> glide;
+    property <float> scroll: root.top;
+    animate scroll { duration: root.glide; easing: ease-out; }
+    property <int> slots: Math.min(root.count, root.fit + 2);
+    property <int> base: Math.clamp(Math.floor(root.scroll + 0.001), 0, Math.max(0, root.count - root.slots));
+
+    pure function solid(i: int) -> bool { return i >= 0 && i < root.count && root.line(i).kind != "head"; }
+    function place() {
+        let last = Math.max(0, root.count - root.fit);
+        if (root.fit < 3) { root.top = Math.clamp(root.current, 0, last); }
+        else if (root.current - 1 < root.top) { root.top = Math.clamp(root.current - 1, 0, last); }
+        else if (root.current + 2 > root.top + root.fit) { root.top = Math.clamp(root.current + 2 - root.fit, 0, last); }
+        else if (root.top > last) { root.top = last; }
+    }
+    // the last move was a jump: the light left behind would lie round a row that was never chosen
+    property <bool> jumped;
+    function to(i: int, glide: duration) { root.jumped = false; root.glide = glide; root.current = i; root.place(); root.moved(i); }
+    /// one row down (1) or up (-1). false: there is none
+    public function step(d: int, held: bool) -> bool {
+        let a = root.current + d;
+        let b = root.solid(a) ? a : root.solid(a + d) ? a + d : root.solid(a + 2 * d) ? a + 2 * d : -1;
+        if (b < 0) {
+            // the word over the first row comes into view
+            if (d < 0 && root.top > 0) { root.glide = Motion.dur(180); root.top = 0; }
+            if (!held) { Lco.sound("bump"); }
+            return false;
+        }
+        root.to(b, Motion.dur(180));
+        Lco.sound("scroll");
+        return true;
+    }
+    /// a screenful down (1) or up (-1)
+    public function page(d: int) { root.end-at(root.current + d * Math.max(1, root.fit - 1), d); }
+    /// to the end (true) or the beginning
+    public function end(last: bool) { root.end-at(last ? root.count - 1 : 0, last ? 1 : -1); }
+    // row `i` can be chosen, and lies in that direction from the cursor
+    pure function ahead(i: int, d: int) -> bool { return (i - root.current) * d > 0 && root.solid(i); }
+    function end-at(i: int, d: int) {
+        let a = Math.clamp(i, 0, Math.max(0, root.count - 1));
+        // where nothing can be chosen, the nearest row before it, else the one after
+        let b = root.ahead(a, d) ? a : root.ahead(a - d, d) ? a - d : root.ahead(a - 2 * d, d) ? a - 2 * d : root.ahead(a - 3 * d, d) ? a - 3 * d
+            : root.ahead(a - 4 * d, d) ? a - 4 * d : root.ahead(a + d, d) ? a + d : root.ahead(a + 2 * d, d) ? a + 2 * d : root.current;
+        if (b == root.current) { Lco.sound("bump"); } else { root.to(b, Motion.dur(220)); Lco.sound("scroll"); }
+    }
+    /// there at once, without a sound: another page of rows, or the place the user left
+    public function jump(i: int) {
+        let a = Math.clamp(i, 0, Math.max(0, root.count - 1));
+        root.glide = 0ms;
+        root.jumped = true;
+        root.current = root.solid(a) ? a : root.solid(a + 1) ? a + 1 : root.solid(a + 2) ? a + 2 : a;
+        root.top = Math.clamp(root.top, Math.max(0, root.current - root.fit + 1), Math.max(0, root.current));
+        root.place();
+    }
+    /// the same with row `from` at the top, where that can be: the place the user left stands as it was
+    public function back-to(i: int, from: int) { root.top = from; root.jump(i); }
+    // the rows may come late, and may go
+    changed count => { if (root.count > 0) { root.jump(root.current); } }
+    // more or fewer can be seen now: the row in front still can
+    changed fit => { root.place(); }
+
+    // ---- two lights take turns: the one goes out where the cursor was, the other comes where it is
+    property <bool> turn;
+    property <int> at-a;
+    property <int> at-b;
+    function light() { root.turn = !root.turn; if (root.turn) { root.at-a = root.current; } else { root.at-b = root.current; } }
+    changed current => { root.light(); }
+    init => { root.light(); root.place(); }
+
+    clip: true;
+    Beam { visible: root.count > 0; still: root.jumped; y: (root.at-a - root.scroll) * root.pitch * Look.u; height: root.pitch * Look.u; on: root.on && root.turn; }
+    Beam { visible: root.count > 0; still: root.jumped; y: (root.at-b - root.scroll) * root.pitch * Look.u; height: root.pitch * Look.u; on: root.on && !root.turn; }
+    for k in root.slots : r := Rectangle {
+        property <int> i: root.base + k;
+        property <Line> d: root.line(self.i);
+        property <float> down: self.i - root.scroll;
+        property <bool> head: self.d.kind == "head";
+        property <bool> here: self.i == root.current;
+        property <float> before: self.d.has-picture ? 88 : self.d.icon != "" ? 60 : self.d.kind == "check" ? 46 : 0;
+        // the chevron, at the far right of the row
+        property <float> sign: self.d.opens && !self.head && self.d.kind != "switch" && self.d.kind != "bar" ? 40 : 0;
+        property <length> room: (value.visible ? value.width + 28 * Look.u : self.d.kind == "switch" ? 92 * Look.u : self.d.has-tint ? 62 * Look.u : 0px) + self.sign * Look.u;
+        // whether the pitch holds two lines: words that do not fit in one then take a second
+        property <bool> tall: root.pitch >= 2 * 1.37 * root.size * Look.fs + 1;
+        // the value is smaller than the words, so it may still have its second line where they have not
+        property <bool> tall-value: root.pitch >= (Look.fs > 1.1 ? 2 * 1.37 * 26 * Look.fs + 12 : 2 * 1.36 * 26 * Look.fs);
+        // at a large size of the words a long value stands smaller rather than cut, or than with its two lines on the row's edges
+        property <float> value-size: !self.tall-value && root.pitch >= 2 * 1.36 * 22 * Look.fs ? 22 : 26;
+        // a row of two lines at a large size of the words: the two stand by their true heights, a little smaller where the row is low
+        property <bool> two: Look.fs > 1.1 && self.d.under != "" && self.d.kind != "note" && !self.head;
+        property <bool> snug: self.two && root.pitch < 1.37 * (root.size + 24) * Look.fs + 12;
+        property <float> head-size: self.snug ? Math.min(root.size, 28) : root.size;
+        property <float> under-size: self.snug ? 22 : 24;
+        // (where even that is too much for the row, the lines come closer: under 1.28 a T stands on the floor of its box, so nothing is cut)
+        property <float> lead: Math.clamp((root.pitch - 8) / ((self.head-size + self.under-size) * Look.fs), 1.08, 1.37);
+        property <length> head-high: self.lead * self.head-size * Look.fs * Look.u;
+        property <length> under-high: self.lead * self.under-size * Look.fs * Look.u;
+        y: self.down * root.pitch * Look.u;
+        height: root.pitch * Look.u;
+        opacity: Math.clamp(Math.min(self.down + 1, root.fit - self.down), 0, 1) * (root.rest && !self.here ? 0.45 : 1);
+        visible: self.opacity > 0;
+        if root.rules && !r.head && r.down > 0.5 && root.line(r.i - 1).kind != "head" : Rectangle { x: root.inset * Look.u; width: root.width - 2 * root.inset * Look.u; height: 2 * Look.u; background: Look.line; y: 0px; }
+        if r.d.has-picture : Rectangle {
+            // (whole pixels: the overlay has no filter, and its host makes the picture exactly so large)
+            x: root.inset * Look.u; y: (parent.height - self.height) / 2; width: Math.round(64 * Look.u / 1phx) * 1phx; height: self.width; border-radius: 6 * Look.u; clip: true; background: Look.panel-flat;
+            Image { width: 100%; height: 100%; source: r.d.picture; image-fit: cover; }
+        }
+        if !r.d.has-picture && r.d.icon != "" : Icon { x: root.inset * Look.u; y: (parent.height - self.height) / 2; name: r.d.icon; size: 38; ink: r.d.off ? Look.ink-4 : r.d.danger ? Look.danger : Look.ink; }
+        if r.d.kind == "check" && r.d.on : Icon { x: root.inset * Look.u; y: (parent.height - self.height) / 2; name: "check"; size: 32; }
+        // how long the words and the value are in one line (their own widths would hang on whether they wrap)
+        said := T { visible: false; text: r.d.text; size: r.head ? 24 : root.size; }
+        worth := T { visible: false; text: r.d.value; size: 26; }
+        words := T {
+            x: (root.inset + r.before) * Look.u;
+            // words a little too long for one line at a large size stand smaller instead of taking a second
+            property <float> one-size: Look.fs > 1.1 && !r.head && r.d.under == "" && said.preferred-width > self.width && said.preferred-width * 0.86 <= self.width ? Math.floor(root.size * self.width / said.preferred-width) : root.size;
+            property <bool> long: r.tall && !r.head && r.d.under == "" && self.one-size == root.size && said.preferred-width > self.width;
+            y: r.head ? parent.height - self.height - 8 * Look.u : r.two ? (parent.height - r.head-high - r.under-high) / 2 + (r.lead < 1.28 ? 2 * Look.u : 0px) : r.d.under != "" ? parent.height / 2 - self.height + 4 * Look.fs * Look.u : (parent.height - self.height) / 2;
+            width: Math.max(0px, root.width - self.x - r.room - root.inset * Look.u);
+            height: self.long ? Math.min(parent.height, 2.74 * self.font-size) : r.two ? r.head-high : (r.head ? 36 : 44) * Look.fs * Look.u;
+            wrap: self.long ? word-wrap : no-wrap;
+            visible: r.d.kind != "note";
+            text: r.d.text;
+            size: r.head ? 24 : r.two ? r.head-size : self.one-size;
+            color: r.head ? Look.ink-3 : r.d.off ? Look.ink-4 : r.d.danger ? Look.danger : Look.ink;
+        }
+        if r.d.mark : Rectangle { x: words.x + Math.min(said.preferred-width, words.width) + 14 * Look.u; y: words.y + 8 * Look.u; width: 10 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.accent; }
+        if r.d.under != "" && r.d.kind != "note" : T {
+            x: words.x; y: r.two ? words.y + words.height : parent.height / 2 + 4 * Look.fs * Look.u; width: words.width; height: r.two ? r.under-high : 34 * Look.fs * Look.u; text: r.d.under; size: r.under-size; color: r.d.off ? Look.ink-4 : Look.ink-3;
+        }
+        if r.d.kind == "note" : Lines { x: words.x; y: (parent.height - self.height) / 2; width: root.width - words.x - root.inset * Look.u; height: Math.min(self.preferred-height, parent.height); text: r.d.text; size: 24; color: Look.ink-2; }
+        value := T {
+            // a long value may take what the words leave, and then a second line
+            property <length> most: r.d.kind == "bar" ? 0.3 * root.width : Math.max(0.45 * root.width, root.width - (2 * root.inset + r.before + r.sign + 28) * Look.u - said.preferred-width);
+            x: root.width - self.width - (root.inset + r.sign) * Look.u;
+            property <bool> long: (r.tall-value || r.value-size < 26) && worth.preferred-width > self.most;
+            width: Math.min(worth.preferred-width, self.most);
+            // two lines at most: more would stand out of the box at the top (the words under the list say all of it)
+            y: (parent.height - self.height) / 2;
+            height: self.long ? Math.min(parent.height, 2.74 * self.font-size) : parent.height;
+            wrap: self.long ? word-wrap : no-wrap;
+            vertical-alignment: self.long ? TextVerticalAlignment.top : TextVerticalAlignment.center;
+            visible: r.d.value != "" && !r.head;
+            text: r.d.value;
+            size: self.long ? r.value-size : 26;
+            color: r.d.off ? Look.ink-4 : Look.ink-value;
+            horizontal-alignment: right;
+        }
+        if r.sign > 0 : Icon { x: root.width - self.width - (root.inset - 8) * Look.u; y: (parent.height - self.height) / 2; name: "chevron-right"; size: 30; ink: r.d.off ? Look.ink-4 : Look.ink-3; }
+        if r.d.kind == "bar" : Bar { x: root.width - (root.inset + 130 + 260) * Look.u; y: (parent.height - self.height) / 2; width: 260 * Look.u; knob: true; value: r.d.level; ink: r.d.off ? Look.ink-4 : Look.ink; }
+        if r.d.has-tint : Rectangle { x: root.width - self.width - root.inset * Look.u; y: (parent.height - self.height) / 2; width: 34 * Look.u; height: self.width; border-radius: self.width / 2; background: r.d.tint; border-width: 2 * Look.u; border-color: #ffffff55; }
+        if r.d.kind == "switch" : Switch { x: root.width - self.width - root.inset * Look.u; y: (parent.height - self.height) / 2; on: r.d.on; enabled: !r.d.off; }
+        if !r.head : Touch {
+            came => { if (root.on && r.i != root.current) { root.to(r.i, 0ms); } }
+            clicked => { if (r.i != root.current) { root.to(r.i, 0ms); } root.chosen(); }
+            pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { if (r.i != root.current) { root.to(r.i, 0ms); } root.options(); } }
+        }
+        if root.slides && r.d.kind == "bar" && !r.d.off : Touch {
+            x: root.width - (root.inset + 130 + 260 + 16) * Look.u; width: 292 * Look.u;
+            came => { if (root.on && r.i != root.current) { root.to(r.i, 0ms); } }
+            clicked => { if (r.i != root.current) { root.to(r.i, 0ms); } root.slid(r.i, self.mouse-x < (16 + r.d.level * 260) * Look.u ? -1 : 1); }
+            pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { if (r.i != root.current) { root.to(r.i, 0ms); } root.options(); } }
+        }
+    }
+    // there is more: a small sign in the margin at the right end of the rows, where no word and no value ever stands
+    if root.more-above : Icon { x: root.width - self.width - 1 * Look.u; y: 6 * Look.u; name: "chevron-up"; size: Math.min(22, root.inset - 2); ink: Look.ink-2; }
+    if root.more-below : Icon { x: root.width - self.width - 1 * Look.u; y: root.fit * root.pitch * Look.u - self.height - 6 * Look.u; name: "chevron-down"; size: Math.min(22, root.inset - 2); ink: Look.ink-2; }
+}

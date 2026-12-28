@@ -1,0 +1,12 @@
+game:
+  args: -windowed -lang en
+  exe: @FX@/bench/shape-wine.exe
+  prefix: @FX@/prefixes/shape-wine
+system:
+  env:
+    DXVK_HUD: fps
+    SHAPE_LEVEL: game
+wine:
+  dxvk: true
+  esync: false
+  version: lutris-fixture-1.0

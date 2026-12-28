@@ -1,0 +1,3 @@
+Application,ProcessID,SwapChainAddress,PresentRuntime,PresentMode,TimeInSeconds,MsBetweenPresents,MsBetweenDisplayChange
+game.exe,100,0xAAA,DXGI,Hardware: Independent Flip,0.016700,16.7000,16.7000
+game.exe,100,0xAAA,DXGI,Hardware: Independent Flip,0.050100,33.4000,33.4000

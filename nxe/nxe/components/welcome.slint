@@ -1,0 +1,811 @@
+// The text cards of the Welcome channel: each card has a face of its own, drawn here from NXE's own
+// pictograms and shapes (no pictures of the original). A card with a picture of the user's own (its
+// `picture` slot) keeps the common look of face.slint. Faces are kept as pictures, so nothing here moves.
+// Every size is in the 420 x 320 of a panel, times Lco.px.
+//
+// Each card belongs to a topic (WelcomeLook.topic): the topic gives it its colours (NXE's own panel gradient with
+// the hue turned, the same light from top to bottom) and the small tag over its title. Basics stay NXE's green.
+import { ChannelItem, Lco, Tokens } from "@lco/api.slint";
+import { Faces } from "look.slint";
+import { Txt, TextCardTitle, TextCardBody } from "text.slint";
+import { Disc } from "prompts.slint";
+
+/// Where the words stand on a card, and where its drawing: "left" (words on the left, drawing on the right), "right", "top"
+/// (drawing in a band above the words), "bottom" or "plain" (words over the whole card, a large faint sign under them).
+/// A card's topic: "basics" | "apps" | "you" | "pads" | "perf" | "system", and the colours of each.
+export global WelcomeLook {
+    pure public function layout(id: string) -> string {
+        return id == "tip:keys" || id == "tip:collections" || id == "tip:saves" || id == "tip:attract" || id == "tip:menus" || id == "tip:youtube"
+                || id == "tip:modes" || id == "tip:files" ? "left"
+            : id == "tip:figure" || id == "tip:dlss" || id == "tip:music" || id == "tip:intros" || id == "tip:sources" || id == "tip:away"
+                || id == "tip:hidden" || id == "tip:profile" ? "right"
+            : id == "tip:guide" || id == "tip:launch" || id == "tip:steam" || id == "tip:hide" || id == "tip:pads" || id == "tip:art" ? "top"
+            : id == "tip:search" || id == "tip:controllers" || id == "tip:game-page" || id == "tip:backdrop" || id == "tip:chords"
+                || id == "tip:browser" || id == "tip:filter" || id == "tip:presentmon" ? "bottom"
+            : "plain";
+    }
+    pure public function topic(id: string) -> string {
+        return id == "tip:browser" || id == "tip:youtube" ? "apps"
+            : id == "tip:figure" || id == "tip:profile" || id == "tip:backdrop" || id == "tip:art" || id == "tip:music" || id == "tip:intros"
+                || id == "tip:files" ? "you"
+            : id == "tip:controllers" || id == "tip:menus" || id == "tip:pads" || id == "tip:chords" ? "pads"
+            : id == "tip:launch" || id == "tip:dlss" || id == "tip:modes" || id == "tip:presentmon" ? "perf"
+            : id == "tip:steam" || id == "tip:away" || id == "tip:saves" || id == "tip:hide" ? "system"
+            : "basics";
+    }
+    /// the word of the tag over a card's title
+    pure public function tag(t: string) -> string {
+        return t == "apps" ? Lco.tr("APPS") : t == "you" ? Lco.tr("MAKE IT YOURS") : t == "pads" ? Lco.tr("CONTROLLERS") : t == "perf" ? Lco.tr("PERFORMANCE")
+            : t == "system" ? Lco.tr("SYSTEM") : Lco.tr("THE BASICS");
+    }
+    /// light chips and their dark words, wells, light and bright accents
+    pure public function paper(t: string) -> color {
+        return t == "apps" ? #effffc : t == "you" ? #fcf6ff : t == "pads" ? #f3f9ff : t == "perf" ? #fff8ec : t == "system" ? #f5f8fa : #f8fff0;
+    }
+    pure public function ink(t: string) -> color {
+        return t == "apps" ? #053b37 : t == "you" ? #35134f : t == "pads" ? #0b2f58 : t == "perf" ? #4d2600 : t == "system" ? #1f2b34 : #1f3b04;
+    }
+    pure public function deep(t: string) -> color {
+        return t == "apps" ? #021f1c : t == "you" ? #1a0a2b : t == "pads" ? #04182e : t == "perf" ? #2a1400 : t == "system" ? #0d141a : #0b1d04;
+    }
+    pure public function lite(t: string) -> color {
+        return t == "apps" ? #a6f6ec : t == "you" ? #e0c8ff : t == "pads" ? #bcdeff : t == "perf" ? #ffd99e : t == "system" ? #cddbe5 : #c8f59a;
+    }
+    pure public function hot(t: string) -> color {
+        return t == "apps" ? #3fe3d2 : t == "you" ? #b98aff : t == "pads" ? #5fb4ff : t == "perf" ? #ffb340 : t == "system" ? #a3c3d9 : #8cf04a;
+    }
+    /// the face: NXE's panel gradient (A 68.3) with the hue turned; the basics keep NXE's own three greens
+    pure public function face(t: string, id: string) -> brush {
+        return t == "apps" ? @linear-gradient(180deg, #00c0bc 0.62%, #00c1bd 3.75%, #00c0bc 8.12%, #00c0bb 15.00%, #00c0bb 20.00%, #00c0bc 27.50%, #00bfbb 35.00%, #00bdb8 42.50%, #00bab6 50.00%, #00b8b4 55.00%, #00b8b4 60.00%, #00b0ad 65.00%, #009996 70.00%, #008380 75.00%, #006c6a 80.00%, #005957 85.00%, #004240 90.00%, #003130 95.00%, #001f1e 99.06%)
+            : t == "you" ? @linear-gradient(180deg, #b585ff 0.62%, #b586ff 3.75%, #b585ff 8.12%, #b484ff 15.00%, #b484ff 20.00%, #b585ff 27.50%, #b483ff 35.00%, #b280ff 42.50%, #b17dff 50.00%, #b07aff 55.00%, #af79ff 60.00%, #a973f9 65.00%, #9362da 70.00%, #7e52bb 75.00%, #68439c 80.00%, #553681 85.00%, #3f2860 90.00%, #2f1c49 95.00%, #1c132c 99.06%)
+            : t == "pads" ? @linear-gradient(180deg, #5facff 0.62%, #60acff 3.75%, #5eacff 8.12%, #5eabff 15.00%, #5dabff 20.00%, #5facff 27.50%, #5cabff 35.00%, #57a8ff 42.50%, #53a6ff 50.00%, #4ea4ff 55.00%, #4ca4ff 60.00%, #3b9dff 65.00%, #1586eb 70.00%, #0b72cb 75.00%, #085ea9 80.00%, #044d8c 85.00%, #063968 90.00%, #022a50 95.00%, #071a30 99.06%)
+            : t == "perf" ? @linear-gradient(180deg, #f88f00 0.62%, #f99000 3.75%, #f78f00 8.12%, #f78f00 15.00%, #f78f00 20.00%, #f88f00 27.50%, #f68e00 35.00%, #f38d00 42.50%, #f08b00 50.00%, #ee8900 55.00%, #ed8900 60.00%, #e48300 65.00%, #c67200 70.00%, #aa6000 75.00%, #8d4f00 80.00%, #744000 85.00%, #582f00 90.00%, #422200 95.00%, #2b1400 99.06%)
+            : t == "system" ? @linear-gradient(180deg, #88abbe 0.62%, #89acbe 3.75%, #88abbe 8.12%, #87abbe 15.00%, #87abbe 20.00%, #87abbf 27.50%, #86aabe 35.00%, #84a8bc 42.50%, #82a6ba 50.00%, #80a4b8 55.00%, #7fa4b8 60.00%, #799eb1 65.00%, #68889a 70.00%, #587484 75.00%, #48606d 80.00%, #3a4f59 85.00%, #2b3a42 90.00%, #1f2b31 95.00%, #141a1e 99.06%)
+            : id == "tip:search" || id == "tip:filter" ? Faces.disc
+            : id == "tip:guide" || id == "tip:hidden" || id == "tip:game-page" ? Faces.cool
+            : Faces.plain;
+    }
+}
+
+/// a round light
+component Glow inherits Rectangle {
+    in property <color> c: white;
+    in property <float> a: 0.3;
+    border-radius: self.width / 2;
+    background: @radial-gradient(circle, c.with-alpha(a) 0%, c.with-alpha(0.55 * a) 35%, c.with-alpha(0.18 * a) 65%, c.with-alpha(0) 100%);
+}
+
+/// one of NXE's flat pictograms in one colour
+component Sign inherits Image {
+    in property <string> name;
+    in property <color> tint: #fbfcf8;
+    image-fit: contain;
+    colorize: root.tint;
+    source: root.name == "pad" ? @image-url("../assets/icons/flat/pad.svg") : root.name == "home" ? @image-url("../assets/icons/flat/home.svg")
+        : root.name == "favourites" ? @image-url("../assets/icons/flat/favourites.svg") : root.name == "library" ? @image-url("../assets/icons/flat/library.svg")
+        : root.name == "figure" ? @image-url("../assets/icons/flat/figure.svg") : root.name == "settings" ? @image-url("../assets/icons/flat/settings.svg")
+        : root.name == "power" ? @image-url("../assets/icons/flat/power.svg") : root.name == "search" ? @image-url("../assets/icons/flat/search.svg")
+        : root.name == "categories" ? @image-url("../assets/icons/flat/categories.svg") : root.name == "cloud" ? @image-url("../assets/icons/flat/cloud.svg")
+        : root.name == "clock" ? @image-url("../assets/icons/flat/clock.svg") : root.name == "music" ? @image-url("../assets/icons/flat/music.svg")
+        : root.name == "hidden" ? @image-url("../assets/icons/flat/hidden.svg") : root.name == "exit" ? @image-url("../assets/icons/flat/exit.svg")
+        : root.name == "themes" ? @image-url("../assets/icons/flat/themes.svg") : root.name == "check" ? @image-url("../assets/icons/flat/check.svg")
+        : root.name == "motion" ? @image-url("../assets/icons/flat/motion.svg") : root.name == "sound" ? @image-url("../assets/icons/flat/sound.svg")
+        : root.name == "screenshot" ? @image-url("../assets/icons/flat/screenshot.svg") : root.name == "stop" ? @image-url("../assets/icons/flat/stop.svg")
+        : root.name == "all-games" ? @image-url("../assets/icons/flat/all-games.svg") : root.name == "web" ? @image-url("../assets/icons/flat/source-web.svg")
+        : root.name == "tv" ? @image-url("../assets/icons/flat/tv.svg") : root.name == "profile" ? @image-url("../assets/icons/flat/profile.svg")
+        : root.name == "stats" ? @image-url("../assets/icons/flat/stats.svg") : root.name == "wine" ? @image-url("../assets/icons/flat/source-wine.svg")
+        : root.name == "recent" ? @image-url("../assets/icons/flat/recent.svg") : root.name == "sleep" ? @image-url("../assets/icons/flat/sleep.svg")
+        : root.name == "presentmon" ? @image-url("../assets/icons/flat/presentmon.svg") : root.name == "shaders" ? @image-url("../assets/icons/flat/shaders.svg") : root.name == "game-page" ? @image-url("../assets/icons/flat/game-page.svg")
+        : root.name == "heart" ? @image-url("../assets/icons/flat/heart.svg") : @image-url("");
+}
+
+/// a small word on a drawing
+component Word inherits Txt {
+    cap: 10.5 * Lco.px;
+    spacing: 0.04;
+    cast: false;
+    color: #f6f8f2;
+}
+
+/// a round button with its letter
+component Key inherits Rectangle {
+    in property <string> letter;
+    in property <color> ring: #fbfcf8;
+    width: 32 * Lco.px;
+    height: 32 * Lco.px;
+    border-radius: self.width / 2;
+    background: #00000033;
+    border-width: 2.2 * Lco.px;
+    border-color: root.ring;
+    k := Txt { cap: 12 * Lco.px; cast: false; color: root.ring; text: root.letter; x: (parent.width - self.width) / 2; baseline: 21.2 * Lco.px; }
+}
+
+/// a shoulder button or trigger, its name on a rounded plate
+component Btn inherits Rectangle {
+    in property <string> label;
+    in property <color> ring: #fbfcf8;
+    height: 20 * Lco.px;
+    width: t.text-width + 14 * Lco.px;
+    border-radius: 5 * Lco.px;
+    background: #00000030;
+    border-width: 1.6 * Lco.px;
+    border-color: root.ring;
+    t := Txt { cap: 9 * Lco.px; spacing: 0.06; cast: false; color: root.ring; text: root.label; x: 7 * Lco.px; baseline: 14.6 * Lco.px; }
+}
+
+/// an on/off switch as the settings draw it
+component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <color> ink: #2e4e06;
+    in property <color> paper: #f8fff0;
+    width: 46 * Lco.px;
+    height: 22 * Lco.px;
+    border-radius: self.height / 2;
+    background: root.on ? root.paper : #00000040;
+    border-width: root.on ? 0 : 1.5 * Lco.px;
+    border-color: #ffffff80;
+    Rectangle { x: root.on ? parent.width - 19 * Lco.px : 3 * Lco.px; y: 3 * Lco.px; width: 16 * Lco.px; height: 16 * Lco.px; border-radius: 8 * Lco.px; background: root.on ? root.ink : #ffffffc0; }
+}
+
+/// a game's cover as a drawing: its colours, a light, a strip with its name
+component Cover inherits Rectangle {
+    in property <color> a;
+    in property <color> b;
+    in property <bool> chosen;
+    border-radius: 4 * Lco.px;
+    clip: true;
+    background: @linear-gradient(160deg, root.a 0%, root.b 100%);
+    Glow { x: -0.3 * root.width; y: -0.35 * root.height; width: 1.1 * root.width; height: 1.1 * root.width; a: 0.35; }
+    Rectangle { y: parent.height * 0.74; height: parent.height * 0.26; background: #00000059; }
+    Rectangle { x: parent.width * 0.14; y: parent.height * 0.83; width: parent.width * 0.6; height: Math.max(2px, parent.height * 0.06); border-radius: 1px; background: #ffffffb0; }
+    Rectangle { border-radius: 4 * Lco.px; border-width: root.chosen ? 2.5 * Lco.px : 1 * Lco.px; border-color: root.chosen ? #ffffff : #ffffff40; }
+}
+
+/// a screen on a little stand, as a television is drawn here; what it shows goes inside
+component Screen inherits Rectangle {
+    in property <color> frame: #fbfcf8;
+    in property <brush> glass: #000000a0;
+    border-radius: 7 * Lco.px;
+    clip: true;
+    background: root.glass;
+    @children
+    Rectangle { border-radius: 7 * Lco.px; border-width: 3 * Lco.px; border-color: root.frame; }
+}
+
+/// The face of a Welcome card: its topic's colours and a drawing of its own (`item.id` is "tip:<id>").
+export component WelcomeFace inherits Rectangle {
+    in property <ChannelItem> item;
+    property <string> id: root.item.id;
+    property <length> u: Lco.px;
+    property <string> layout: WelcomeLook.layout(root.id);
+    property <string> topic: WelcomeLook.topic(root.id);
+    property <color> paper: WelcomeLook.paper(root.topic);
+    property <color> ink: WelcomeLook.ink(root.topic);
+    property <color> deep: WelcomeLook.deep(root.topic);
+    property <color> lite: WelcomeLook.lite(root.topic);
+    property <color> hot: WelcomeLook.hot(root.topic);
+    background: WelcomeLook.face(root.topic, root.id);
+    // a light over each face, where its drawing stands
+    Glow {
+        x: (root.layout == "left" ? 200 : -90) * root.u;
+        y: (root.layout == "bottom" ? 120 : -110) * root.u;
+        width: 300 * root.u; height: 300 * root.u;
+        c: root.topic == "basics" ? #fffbd0 : #ffffff;
+        a: root.id == "tip:hide" ? 0.12 : root.topic == "basics" ? 0.28 : 0.22;
+    }
+    // a sheen over the top, as on NXE's panels
+    Path { width: 100%; height: 100%; viewbox-width: 420; viewbox-height: 320; commands: "M 0 0 L 420 0 L 420 64 Q 210 26 0 104 Z";
+        fill: @linear-gradient(180deg, #ffffff1c 0%, #ffffff08 70%, #ffffff00 100%); }
+
+    // ---- left and right
+    if root.id == "tip:keys" : Rectangle {
+        Glow { x: 270 * root.u; y: 20 * root.u; width: 140 * root.u; height: 140 * root.u; a: 0.35; }
+        Sign { name: "pad"; x: 280 * root.u; y: 36 * root.u; width: 120 * root.u; height: 120 * root.u; }
+        Key { letter: "Y"; ring: #ffeaa0; x: 324 * root.u; y: 176 * root.u; }
+        Key { letter: "X"; ring: #b4dcff; x: 288 * root.u; y: 212 * root.u; }
+        Key { letter: "B"; ring: #ffb4a8; x: 360 * root.u; y: 212 * root.u; }
+        Key { letter: "A"; ring: #d4ff9a; x: 324 * root.u; y: 248 * root.u; }
+    }
+    if root.id == "tip:collections" : Rectangle {
+        // the bright one is drawn last, on top
+        for r[i] in [-15, 15, 0] : Rectangle {
+            x: 286 * root.u; y: 72 * root.u; width: 80 * root.u; height: 110 * root.u;
+            transform-origin: { x: 40 * root.u, y: 150 * root.u };
+            transform-rotation: r * 1deg;
+            border-radius: 6 * root.u;
+            border-width: 2.2 * root.u;
+            border-color: #ffffffd0;
+            background: i == 2 ? @linear-gradient(180deg, root.paper 0%, root.lite 100%) : root.deep.with-alpha(i == 0 ? 0.55 : 0.4);
+            if i == 2 : Sign { name: "categories"; tint: root.ink; x: 18 * root.u; y: 33 * root.u; width: 44 * root.u; height: 44 * root.u; }
+        }
+        for w[i] in [Lco.tr("Couch"), Lco.tr("To finish"), Lco.tr("Favourites")] : Word { x: 290 * root.u; baseline: (238 + i * 18) * root.u; text: w; opacity: 0.85 - i * 0.15; }
+    }
+    if root.id == "tip:saves" : Rectangle {
+        Sign { name: "cloud"; x: 276 * root.u; y: 34 * root.u; width: 124 * root.u; height: 124 * root.u; }
+        Rectangle {
+            x: 346 * root.u; y: 118 * root.u; width: 54 * root.u; height: 54 * root.u; border-radius: 27 * root.u; background: root.paper;
+            Sign { name: "clock"; tint: root.ink; x: 9 * root.u; y: 9 * root.u; width: 36 * root.u; height: 36 * root.u; }
+        }
+        for b[i] in 3 : Rectangle {
+            x: 280 * root.u; y: (196 + i * 28) * root.u; width: 120 * root.u; height: 20 * root.u; border-radius: 4 * root.u;
+            background: root.deep.with-alpha(0.35); border-width: 1.2 * root.u; border-color: #ffffffa0; opacity: 1 - i * 0.28;
+            Rectangle { x: 6 * root.u; y: 6 * root.u; width: 8 * root.u; height: 8 * root.u; border-radius: 4 * root.u; background: root.lite; }
+            Rectangle { x: 22 * root.u; y: 8 * root.u; width: (70 - i * 12) * root.u; height: 4 * root.u; border-radius: 2 * root.u; background: #ffffffb0; }
+        }
+    }
+    if root.id == "tip:attract" : Rectangle {
+        // a screen showing your games by themselves, the pad asleep under it
+        Screen {
+            x: 270 * root.u; y: 40 * root.u; width: 138 * root.u; height: 94 * root.u;
+            glass: @linear-gradient(180deg, root.deep.with-alpha(0.9) 0%, root.deep.with-alpha(0.6) 100%);
+            Glow { x: 30 * root.u; y: -30 * root.u; width: 90 * root.u; height: 90 * root.u; a: 0.3; }
+            for c[i] in [{ a: #ff9f6a, b: #8a2a3a, x: 12, s: 0.82 }, { a: #ffe08a, b: #c0560e, x: 46, s: 1 }, { a: #8ac8ff, b: #23306e, x: 92, s: 0.82 }] : Cover {
+                x: c.x * root.u; y: (20 + (1 - c.s) * 30) * root.u; width: 38 * c.s * root.u; height: 56 * c.s * root.u; a: c.a; b: c.b; chosen: i == 1;
+                opacity: i == 1 ? 1 : 0.7;
+            }
+            Rectangle { x: 44 * root.u; y: 82 * root.u; width: 50 * root.u; height: 3 * root.u; border-radius: 1.5 * root.u; background: #ffffff40;
+                Rectangle { x: 0; width: 40%; border-radius: 1.5 * root.u; background: #ffffffd0; } }
+        }
+        Rectangle { x: 329 * root.u; y: 134 * root.u; width: 20 * root.u; height: 12 * root.u; background: #ffffffc0; }
+        Rectangle { x: 311 * root.u; y: 146 * root.u; width: 56 * root.u; height: 5 * root.u; border-radius: 2 * root.u; background: #ffffffc0; }
+        Sign { name: "pad"; opacity: 0.9; x: 290 * root.u; y: 176 * root.u; width: 62 * root.u; height: 62 * root.u; }
+        Word { x: 356 * root.u; baseline: 194 * root.u; cap: 13 * root.u; text: "Z"; opacity: 0.9; }
+        Word { x: 370 * root.u; baseline: 180 * root.u; cap: 10 * root.u; text: "z"; opacity: 0.7; }
+        Word { x: 381 * root.u; baseline: 169 * root.u; cap: 8 * root.u; text: "z"; opacity: 0.5; }
+        Rectangle { x: 290 * root.u; y: 252 * root.u; width: 96 * root.u; height: 28 * root.u; border-radius: 14 * root.u; background: root.paper;
+            Sign { name: "clock"; tint: root.ink; x: 8 * root.u; y: 5 * root.u; width: 18 * root.u; height: 18 * root.u; }
+            Word { x: 32 * root.u; baseline: 18.5 * root.u; cap: 11 * root.u; color: root.ink; text: Lco.tr("5 min"); } }
+    }
+    if root.id == "tip:menus" : Rectangle {
+        // a ring of keys under a stick, the stick on one of them
+        Path { width: 100%; height: 100%; viewbox-width: 420; viewbox-height: 320; fill: root.deep.with-alpha(0.45); stroke: #ffffff70; stroke-width: 1.2 * root.u;
+            commands: "M 316.3 49.9 A 62 62 0 0 1 359.7 49.9 L 346.9 81.4 A 28 28 0 0 0 329.1 81.4 Z M 396.1 86.3 A 62 62 0 0 1 396.1 129.7 L 364.6 116.9 A 28 28 0 0 0 364.6 99.1 Z M 394.4 133.7 A 62 62 0 0 1 363.7 164.4 L 350.5 133.1 A 28 28 0 0 0 363.1 120.5 Z M 359.7 166.1 A 62 62 0 0 1 316.3 166.1 L 329.1 134.6 A 28 28 0 0 0 346.9 134.6 Z M 312.3 164.4 A 62 62 0 0 1 281.6 133.7 L 312.9 120.5 A 28 28 0 0 0 325.5 133.1 Z M 279.9 129.7 A 62 62 0 0 1 279.9 86.3 L 311.4 99.1 A 28 28 0 0 0 311.4 116.9 Z M 281.6 82.3 A 62 62 0 0 1 312.3 51.6 L 325.5 82.9 A 28 28 0 0 0 312.9 95.5 Z"; }
+        Path { width: 100%; height: 100%; viewbox-width: 420; viewbox-height: 320; fill: root.paper;
+            commands: "M 363.7 51.6 A 62 62 0 0 1 394.4 82.3 L 363.1 95.5 A 28 28 0 0 0 350.5 82.9 Z"; }
+        for k[i] in [{ t: "Q", x: 338, y: 63 }, { t: "E", x: 369.8, y: 76.2 }, { t: "R", x: 383, y: 108 }, { t: "F", x: 369.8, y: 139.8 },
+            { t: "G", x: 338, y: 153 }, { t: "C", x: 306.2, y: 139.8 }, { t: "Z", x: 293, y: 108 }, { t: "X", x: 306.2, y: 76.2 }] : Word {
+            x: k.x * root.u - self.width / 2; baseline: (k.y + 4.5) * root.u; text: k.t; color: i == 1 ? root.ink : #f6f8f2; opacity: i == 1 ? 1 : 0.85;
+        }
+        Rectangle { x: 318 * root.u; y: 88 * root.u; width: 40 * root.u; height: 40 * root.u; border-radius: 20 * root.u; background: root.deep.with-alpha(0.65); border-width: 1.5 * root.u; border-color: #ffffffa0;
+            Rectangle { x: 19.1 * root.u; y: 4.9 * root.u; width: 16 * root.u; height: 16 * root.u; border-radius: 8 * root.u; background: root.paper; } }
+        // sets of buttons, and a layer while one is held
+        Rectangle { x: 280 * root.u; y: 196 * root.u; width: 120 * root.u; height: 26 * root.u; border-radius: 4 * root.u; background: root.paper.with-alpha(0.92);
+            Word { x: 10 * root.u; baseline: 17.5 * root.u; color: root.ink; text: Lco.tr("Default set"); } }
+        Rectangle { x: 280 * root.u; y: 230 * root.u; width: 120 * root.u; height: 26 * root.u; border-radius: 4 * root.u; background: root.deep.with-alpha(0.35); border-width: 1.2 * root.u; border-color: #ffffff70;
+            Word { x: 10 * root.u; baseline: 17.5 * root.u; text: Lco.tr("Driving"); opacity: 0.85; } }
+        Btn { x: 280 * root.u; y: 266 * root.u; label: "LB"; }
+        Word { x: 316 * root.u; baseline: 280.5 * root.u; text: Lco.tr("held: a layer"); opacity: 0.85; }
+    }
+    if root.id == "tip:youtube" : Rectangle {
+        // a television: big tiles to pick from with the pad, one playing
+        Screen {
+            x: 268 * root.u; y: 34 * root.u; width: 140 * root.u; height: 100 * root.u;
+            glass: @linear-gradient(180deg, root.deep.with-alpha(0.92) 0%, root.deep.with-alpha(0.7) 100%);
+            Rectangle { x: 9 * root.u; y: 9 * root.u; width: 74 * root.u; height: 46 * root.u; border-radius: 3 * root.u; clip: true;
+                background: @linear-gradient(160deg, #ffd27a 0%, #e0602e 55%, #5a1e5e 100%);
+                Path { width: 100%; height: 100%; viewbox-width: 74; viewbox-height: 46; fill: #00000070; commands: "M 0 46 L 0 32 L 18 22 L 32 32 L 50 16 L 74 30 L 74 46 Z"; }
+                Rectangle { x: 25 * root.u; y: 11 * root.u; width: 24 * root.u; height: 24 * root.u; border-radius: 12 * root.u; background: #ffffffe6;
+                    Path { x: 8.5 * root.u; y: 6 * root.u; width: 10 * root.u; height: 12 * root.u; viewbox-width: 10; viewbox-height: 12; fill: root.ink; commands: "M 0 0 L 10 6 L 0 12 Z"; } }
+                Rectangle { border-radius: 3 * root.u; border-width: 2 * root.u; border-color: #ffffff; }
+            }
+            for t[i] in [{ a: #7ad0ff, b: #1d3d80 }, { a: #b0f08a, b: #2a6a20 }] : Rectangle {
+                x: 89 * root.u; y: (9 + i * 24) * root.u; width: 42 * root.u; height: 21 * root.u; border-radius: 2 * root.u; opacity: 0.8;
+                background: @linear-gradient(160deg, t.a 0%, t.b 100%);
+            }
+            for t[i] in 4 : Rectangle {
+                x: (9 + i * 31) * root.u; y: 62 * root.u; width: 27 * root.u; height: 17 * root.u; border-radius: 2 * root.u; opacity: 0.55 - i * 0.08;
+                background: [#ff8a7a, #ffe08a, #a6f6ec, #d4b0ff][i];
+            }
+            Rectangle { x: 9 * root.u; y: 86 * root.u; width: 122 * root.u; height: 3 * root.u; border-radius: 1.5 * root.u; background: #ffffff30;
+                Rectangle { x: 0; width: 38%; border-radius: 1.5 * root.u; background: root.hot; } }
+        }
+        Rectangle { x: 328 * root.u; y: 134 * root.u; width: 20 * root.u; height: 12 * root.u; background: #ffffffc0; }
+        Rectangle { x: 310 * root.u; y: 146 * root.u; width: 56 * root.u; height: 5 * root.u; border-radius: 2 * root.u; background: #ffffffc0; }
+        // the pad as a remote
+        Sign { name: "pad"; x: 274 * root.u; y: 180 * root.u; width: 56 * root.u; height: 56 * root.u; }
+        Path { x: 334 * root.u; y: 186 * root.u; width: 40 * root.u; height: 44 * root.u; viewbox-width: 40; viewbox-height: 44; stroke: #ffffff; stroke-width: 2.4 * root.u; opacity: 0.85;
+            commands: "M 4 14 A 10 10 0 0 1 4 30 M 13 7 A 18 18 0 0 1 13 37 M 22 1 A 26 26 0 0 1 22 43"; }
+        Sign { name: "tv"; x: 370 * root.u; y: 190 * root.u; width: 36 * root.u; height: 36 * root.u; }
+        Word { x: 276 * root.u; baseline: 268 * root.u; text: Lco.tr("Made for the TV"); opacity: 0.9; }
+        Word { x: 276 * root.u; baseline: 286 * root.u; text: Lco.tr("and the couch"); opacity: 0.65; }
+    }
+    if root.id == "tip:modes" : Rectangle {
+        // one scene, sharp on one side and quick on the other, and the modes kept for the game
+        Rectangle {
+            x: 268 * root.u; y: 34 * root.u; width: 140 * root.u; height: 88 * root.u; border-radius: 6 * root.u; clip: true;
+            background: @linear-gradient(180deg, #ffe3a6 0%, #ff9f4a 50%, #7a3e8a 100%);
+            Glow { x: 74 * root.u; y: 8 * root.u; width: 44 * root.u; height: 44 * root.u; c: #fff6c0; a: 0.95; }
+            Path { width: 100%; height: 100%; viewbox-width: 140; viewbox-height: 88; fill: #2a1708; commands: "M 0 88 L 0 58 L 24 40 L 44 54 L 74 26 L 104 54 L 140 42 L 140 88 Z"; }
+            // the quick half: coarse steps
+            Rectangle { x: 70 * root.u; width: 70 * root.u;
+                for c[i] in 28 : Rectangle {
+                    x: Math.mod(i, 7) * 10 * root.u; y: (48 + Math.floor(i / 7) * 10) * root.u; width: 10 * root.u; height: 10 * root.u;
+                    background: Math.mod(i + Math.floor(i / 7), 2) == 0 ? #3a2210 : #2a1708; opacity: 0.6;
+                }
+            }
+            Rectangle { x: 69 * root.u; width: 2 * root.u; background: #ffffff; }
+            Rectangle { x: 62 * root.u; y: 36 * root.u; width: 16 * root.u; height: 16 * root.u; border-radius: 8 * root.u; background: #ffffff;
+                Path { x: 3 * root.u; y: 4.5 * root.u; width: 10 * root.u; height: 7 * root.u; viewbox-width: 10; viewbox-height: 7; fill: root.ink; commands: "M 0 3.5 L 3 0 L 3 7 Z M 10 3.5 L 7 0 L 7 7 Z"; } }
+            Rectangle { x: 6 * root.u; y: 6 * root.u; width: 26 * root.u; height: 15 * root.u; border-radius: 3 * root.u; background: #00000070;
+                Word { x: 5 * root.u; baseline: 11.3 * root.u; cap: 8 * root.u; text: "4K"; } }
+            Rectangle { x: 92 * root.u; y: 6 * root.u; width: 42 * root.u; height: 15 * root.u; border-radius: 3 * root.u; background: #00000070;
+                Word { x: 5 * root.u; baseline: 11.3 * root.u; cap: 8 * root.u; text: "120 fps"; } }
+        }
+        for m[i] in [{ n: Lco.tr("Performance"), on: true }, { n: Lco.tr("Fidelity"), on: false }, { n: Lco.tr("Balanced"), on: false }] : Rectangle {
+            x: 268 * root.u; y: (138 + i * 34) * root.u; width: 140 * root.u; height: 28 * root.u; border-radius: 4 * root.u;
+            background: m.on ? root.paper : root.deep.with-alpha(0.4); border-width: (m.on ? 0 : 1.2) * root.u; border-color: #ffffff60;
+            opacity: i == 2 ? 0.7 : 1;
+            Word { x: 10 * root.u; baseline: 18.5 * root.u; cap: 11 * root.u; text: m.n; color: m.on ? root.ink : #f6f8f2; }
+            if m.on : Sign { name: "check"; tint: root.ink; x: 114 * root.u; y: 6 * root.u; width: 16 * root.u; height: 16 * root.u; }
+        }
+        Word { x: 270 * root.u; baseline: 266 * root.u; cap: 18 * root.u; text: "+"; opacity: 0.85; }
+        Word { x: 286 * root.u; baseline: 264 * root.u; text: Lco.tr("Save as a mode"); opacity: 0.85; }
+    }
+    if root.id == "tip:files" : Rectangle {
+        // fonts, sounds and pictures going into the theme's folder
+        Rectangle { x: 268 * root.u; y: 40 * root.u; width: 50 * root.u; height: 50 * root.u; border-radius: 6 * root.u; background: root.paper;
+            transform-rotation: -10deg;
+            Word { x: (parent.width - self.width) / 2; baseline: 34 * root.u; cap: 22 * root.u; color: root.ink; text: "Aa"; } }
+        Rectangle { x: 334 * root.u; y: 26 * root.u; width: 50 * root.u; height: 50 * root.u; border-radius: 25 * root.u; background: root.deep.with-alpha(0.5);
+            border-width: 2 * root.u; border-color: #ffffffd0;
+            Sign { name: "music"; x: 13 * root.u; y: 13 * root.u; width: 24 * root.u; height: 24 * root.u; } }
+        Rectangle { x: 318 * root.u; y: 98 * root.u; width: 62 * root.u; height: 46 * root.u; border-radius: 5 * root.u; clip: true; transform-rotation: 8deg;
+            background: @linear-gradient(180deg, root.lite 0%, root.hot 100%);
+            Glow { x: 30 * root.u; y: -2 * root.u; width: 22 * root.u; height: 22 * root.u; c: #ffffff; a: 0.95; }
+            Path { width: 100%; height: 100%; viewbox-width: 62; viewbox-height: 46; fill: root.deep.with-alpha(0.75); commands: "M 0 46 L 0 32 L 16 22 L 28 32 L 42 18 L 62 34 L 62 46 Z"; }
+            Rectangle { border-radius: 5 * root.u; border-width: 2.5 * root.u; border-color: #ffffff; } }
+        // the folder, open
+        Path { x: 266 * root.u; y: 168 * root.u; width: 142 * root.u; height: 104 * root.u; viewbox-width: 142; viewbox-height: 104; fill: root.deep.with-alpha(0.55);
+            stroke: #ffffffc0; stroke-width: 2 * root.u; commands: "M 4 14 L 4 100 L 138 100 L 138 22 L 64 22 L 54 8 L 10 8 Q 4 8 4 14 Z"; }
+        Path { x: 266 * root.u; y: 168 * root.u; width: 142 * root.u; height: 104 * root.u; viewbox-width: 142; viewbox-height: 104;
+            fill: @linear-gradient(180deg, root.paper 0%, root.lite 100%); commands: "M 0 42 L 142 42 L 132 100 L 10 100 Z"; }
+        for d[i] in [{ x: 300, y: 104 }, { x: 314, y: 128 }, { x: 352, y: 158 }] : Rectangle {
+            x: d.x * root.u; y: d.y * root.u; width: 5 * root.u; height: 5 * root.u; border-radius: 2.5 * root.u; background: #ffffff; opacity: 0.5 + i * 0.15;
+        }
+    }
+    if root.id == "tip:figure" : Rectangle {
+        Rectangle { x: 22 * root.u; y: 200 * root.u; width: 124 * root.u; height: 26 * root.u; border-radius: 13 * root.u;
+            background: @radial-gradient(circle, root.deep.with-alpha(0.5) 0%, root.deep.with-alpha(0) 70%); }
+        Sign { name: "figure"; opacity: 0.3; x: 0 * root.u; y: 106 * root.u; width: 80 * root.u; height: 150 * root.u; }
+        Sign { name: "figure"; opacity: 0.3; x: 88 * root.u; y: 106 * root.u; width: 80 * root.u; height: 150 * root.u; }
+        Sign { name: "figure"; x: 26 * root.u; y: 52 * root.u; width: 116 * root.u; height: 222 * root.u; }
+    }
+    if root.id == "tip:profile" : Rectangle {
+        // your card, a few numbers and the time each game took
+        Rectangle {
+            x: 16 * root.u; y: 30 * root.u; width: 144 * root.u; height: 62 * root.u; border-radius: 6 * root.u; background: root.deep.with-alpha(0.5);
+            border-width: 1 * root.u; border-color: #ffffff40;
+            Rectangle { x: 7 * root.u; y: 7 * root.u; width: 48 * root.u; height: 48 * root.u; border-radius: 4 * root.u; background: root.paper;
+                Sign { name: "figure"; tint: root.ink; x: 10 * root.u; y: 4 * root.u; width: 28 * root.u; height: 42 * root.u; } }
+            Rectangle { x: 64 * root.u; y: 14 * root.u; width: 64 * root.u; height: 9 * root.u; border-radius: 3 * root.u; background: #ffffffe0; }
+            Rectangle { x: 64 * root.u; y: 31 * root.u; width: 42 * root.u; height: 6 * root.u; border-radius: 3 * root.u; background: #ffffff80; }
+            Rectangle { x: 64 * root.u; y: 43 * root.u; width: 52 * root.u; height: 6 * root.u; border-radius: 3 * root.u; background: #ffffff50; }
+        }
+        for s[i] in [{ w: Lco.tr("Games"), v: "46" }, { w: Lco.tr("This week"), v: "6 h" }, { w: Lco.tr("All your time"), v: "312 h" }] : Rectangle {
+            x: 18 * root.u; y: (106 + i * 26) * root.u; width: 140 * root.u; height: 22 * root.u;
+            Word { baseline: 15 * root.u; cap: 11 * root.u; text: s.w; opacity: 0.85; }
+            Word { x: parent.width - self.width; baseline: 15 * root.u; cap: 11 * root.u; text: s.v; }
+            Rectangle { y: 21 * root.u; height: 1 * root.u; background: #ffffff30; }
+        }
+        for g[i] in [{ a: #ff9f6a, b: #8a2a3a, f: 0.78 }, { a: #8ac8ff, b: #23306e, f: 0.46 }, { a: #b0f08a, b: #2a6a20, f: 0.22 }] : Rectangle {
+            x: 18 * root.u; y: (196 + i * 30) * root.u; width: 140 * root.u; height: 22 * root.u;
+            Cover { x: 0; y: 0; width: 22 * root.u; height: 22 * root.u; a: g.a; b: g.b; }
+            Rectangle { x: 30 * root.u; y: 5 * root.u; width: 110 * root.u; height: 12 * root.u; border-radius: 6 * root.u; background: root.deep.with-alpha(0.65);
+                Rectangle { x: 0; width: parent.width * g.f; border-radius: 6 * root.u; background: @linear-gradient(90deg, root.hot 0%, root.lite 100%); } }
+        }
+    }
+    if root.id == "tip:dlss" : Rectangle {
+        // a lens over an edge: steps on one side, a clean line on the other
+        Rectangle {
+            x: 18 * root.u; y: 34 * root.u; width: 112 * root.u; height: 112 * root.u; border-radius: 56 * root.u; clip: true;
+            background: @linear-gradient(180deg, root.deep.with-alpha(0.75) 0%, root.deep.with-alpha(0.45) 100%);
+            Path { width: 100%; height: 100%; viewbox-width: 112; viewbox-height: 112; fill: @linear-gradient(180deg, root.paper 0%, root.lite 100%);
+                commands: "M 0 112 L 0 98 L 14 98 L 14 84 L 28 84 L 28 70 L 42 70 L 42 56 L 56 56 L 56 112 Z M 56 56 L 112 0 L 112 112 L 56 112 Z"; }
+            Rectangle { x: 55 * root.u; width: 2 * root.u; background: root.ink; opacity: 0.6; }
+            Glow { x: -20 * root.u; y: -30 * root.u; width: 90 * root.u; height: 90 * root.u; a: 0.25; }
+        }
+        Rectangle { x: 18 * root.u; y: 34 * root.u; width: 112 * root.u; height: 112 * root.u; border-radius: 56 * root.u; border-width: 4 * root.u; border-color: #ffffff; }
+        Rectangle { x: 108 * root.u; y: 128 * root.u; width: 13 * root.u; height: 40 * root.u; border-radius: 6.5 * root.u; background: #ffffff;
+            transform-origin: { x: 6.5 * root.u, y: 0px }; transform-rotation: -45deg; }
+        Word { x: 46 * root.u - self.width / 2; baseline: 198 * root.u; text: Lco.tr("Before"); opacity: 0.75; }
+        Word { x: 102 * root.u - self.width / 2; baseline: 198 * root.u; text: "DLSS"; }
+        Rectangle { x: 14 * root.u; y: 222 * root.u; width: 120 * root.u; height: 28 * root.u; border-radius: 14 * root.u; background: root.paper;
+            Word { x: (parent.width - self.width) / 2; baseline: 18.5 * root.u; cap: 11 * root.u; color: root.ink; text: Lco.tr("NVIDIA cards"); } }
+    }
+    if root.id == "tip:music" : Rectangle {
+        Rectangle { x: 22 * root.u; y: 40 * root.u; width: 128 * root.u; height: 128 * root.u; border-radius: 64 * root.u;
+            background: @radial-gradient(circle, root.paper 0%, root.paper 13%, root.deep 14%, root.deep.with-alpha(0.8) 40%, root.deep 41%, root.deep.with-alpha(0.8) 60%, root.deep 61%, root.deep.with-alpha(0.9) 100%);
+            border-width: 2 * root.u; border-color: #ffffffa0; }
+        Sign { name: "music"; tint: root.ink; x: 74 * root.u; y: 92 * root.u; width: 24 * root.u; height: 24 * root.u; }
+        for h[i] in [28, 52, 38, 70, 46, 60, 30, 44] : Rectangle {
+            x: (20 + i * 17) * root.u; y: (290 - h) * root.u; width: 11 * root.u; height: h * root.u; border-radius: 3 * root.u;
+            background: @linear-gradient(180deg, root.paper 0%, root.lite 100%); opacity: 0.6 + Math.mod(i, 3) * 0.15;
+        }
+    }
+    if root.id == "tip:sources" : Rectangle {
+        // Select in Games: the same games, by where they come from
+        Rectangle {
+            x: 18 * root.u; y: 26 * root.u; width: 140 * root.u; height: 40 * root.u; border-radius: 6 * root.u;
+            background: root.paper.with-alpha(0.92);
+            Word { x: 12 * root.u; baseline: 26 * root.u; cap: 12.5 * root.u; color: root.ink; text: Lco.tr("Games"); }
+            Disc { x: 104 * root.u; y: 5 * root.u; r: 15 * root.u; glyph: "select"; down: false; }
+        }
+        Path { x: 74 * root.u; y: 72 * root.u; width: 28 * root.u; height: 30 * root.u; viewbox-width: 28; viewbox-height: 30; stroke: #ffffff; stroke-width: 3 * root.u;
+            commands: "M 14 2 L 14 26 M 5 17 L 14 26 L 23 17"; }
+        for s[i] in [{ e: @image-url("../assets/icons/source-store.svg"), n: 86 }, { e: @image-url("../assets/icons/source-wine.svg"), n: 56 }, { e: @image-url("../assets/icons/source-emulator.svg"), n: 34 }] : Rectangle {
+            x: 18 * root.u; y: (110 + i * 54) * root.u; width: 140 * root.u; height: 46 * root.u; border-radius: 5 * root.u;
+            background: root.deep.with-alpha(0.35); border-width: (i == 0 ? 2 : 1) * root.u; border-color: i == 0 ? #ffffff : #ffffff60;
+            Image { x: 9 * root.u; y: 8 * root.u; width: 30 * root.u; height: 30 * root.u; image-fit: contain; colorize: #fbfcf8; source: s.e; }
+            Rectangle { x: 48 * root.u; y: 15 * root.u; width: s.n * root.u; height: 5 * root.u; border-radius: 2 * root.u; background: #ffffffc0; }
+            Rectangle { x: 48 * root.u; y: 26 * root.u; width: (s.n * 0.6) * root.u; height: 4 * root.u; border-radius: 2 * root.u; background: #ffffff60; }
+        }
+    }
+    if root.id == "tip:hidden" : Rectangle {
+        // one game taken off the row, waiting in Hidden games
+        for c[i] in [{ a: #ff9f6a, b: #8a2a3a }, { a: #8ac8ff, b: #23306e }, { a: #b0f08a, b: #2a6a20 }] : Rectangle {
+            x: (20 + i * 48) * root.u; y: 34 * root.u; width: 40 * root.u; height: 56 * root.u;
+            if i != 1 : Cover { a: c.a; b: c.b; }
+            if i == 1 : Rectangle { border-radius: 4 * root.u; border-width: 1.5 * root.u; border-color: #ffffff70; background: root.deep.with-alpha(0.25); }
+        }
+        Path { x: 78 * root.u; y: 96 * root.u; width: 24 * root.u; height: 28 * root.u; viewbox-width: 24; viewbox-height: 28; stroke: #ffffff; stroke-width: 3 * root.u;
+            commands: "M 12 2 L 12 24 M 4 16 L 12 24 L 20 16"; }
+        Rectangle { x: 68 * root.u; y: 128 * root.u; width: 40 * root.u; height: 56 * root.u; opacity: 0.55;
+            Cover { a: #8ac8ff; b: #23306e; } }
+        Rectangle { x: 74 * root.u; y: 140 * root.u; width: 28 * root.u; height: 28 * root.u; border-radius: 14 * root.u; background: root.deep.with-alpha(0.85);
+            Sign { name: "hidden"; x: 5 * root.u; y: 5 * root.u; width: 18 * root.u; height: 18 * root.u; } }
+        Rectangle {
+            x: 18 * root.u; y: 202 * root.u; width: 146 * root.u; height: 40 * root.u; border-radius: 5 * root.u; background: root.paper.with-alpha(0.92);
+            Sign { name: "hidden"; tint: root.ink; x: 9 * root.u; y: 10 * root.u; width: 20 * root.u; height: 20 * root.u; }
+            Word { x: 34 * root.u; baseline: 24.5 * root.u; cap: 10 * root.u; color: root.ink; text: Lco.tr("Hidden games"); }
+        }
+        Word { x: 20 * root.u; baseline: 268 * root.u; text: Lco.tr("in System"); opacity: 0.7; }
+    }
+    if root.id == "tip:away" : Rectangle {
+        // the game stands still behind the guide
+        Screen {
+            x: 18 * root.u; y: 30 * root.u; width: 140 * root.u; height: 92 * root.u;
+            glass: @linear-gradient(180deg, root.lite 0%, root.hot 55%, root.deep 100%);
+            Path { width: 100%; height: 100%; viewbox-width: 140; viewbox-height: 92; fill: root.deep.with-alpha(0.9); commands: "M 0 92 L 0 64 L 30 44 L 52 60 L 82 34 L 112 62 L 140 50 L 140 92 Z"; }
+            Rectangle { background: #00000060; }
+            Rectangle { x: 55 * root.u; y: 28 * root.u; width: 11 * root.u; height: 36 * root.u; border-radius: 2 * root.u; background: root.paper; }
+            Rectangle { x: 74 * root.u; y: 28 * root.u; width: 11 * root.u; height: 36 * root.u; border-radius: 2 * root.u; background: root.paper; }
+        }
+        Rectangle { x: 78 * root.u; y: 122 * root.u; width: 20 * root.u; height: 10 * root.u; background: #ffffffc0; }
+        Rectangle { x: 62 * root.u; y: 132 * root.u; width: 52 * root.u; height: 5 * root.u; border-radius: 2 * root.u; background: #ffffffc0; }
+        // what it does meanwhile: one of three, and a game of its own way
+        for c[i] in [Lco.tr("Pause"), Lco.tr("Mute"), Lco.tr("Keep playing")] : Rectangle {
+            x: 18 * root.u; y: (156 + i * 38) * root.u; width: 140 * root.u; height: 30 * root.u; border-radius: 4 * root.u;
+            background: i == 0 ? root.paper.with-alpha(0.92) : root.deep.with-alpha(0.35); border-width: (i == 0 ? 0 : 1.2) * root.u; border-color: #ffffff60;
+            if i == 0 : Rectangle { Rectangle { x: 13 * root.u; y: 8 * root.u; width: 5 * root.u; height: 14 * root.u; background: root.ink; }
+                Rectangle { x: 21 * root.u; y: 8 * root.u; width: 5 * root.u; height: 14 * root.u; background: root.ink; } }
+            if i == 1 : Rectangle { Sign { name: "sound"; x: 10 * root.u; y: 6 * root.u; width: 18 * root.u; height: 18 * root.u; opacity: 0.85; }
+                Path { x: 9 * root.u; y: 5 * root.u; width: 20 * root.u; height: 20 * root.u; viewbox-width: 20; viewbox-height: 20; stroke: #ffffff; stroke-width: 2 * root.u; commands: "M 2 18 L 18 2"; } }
+            if i == 2 : Path { x: 13 * root.u; y: 7 * root.u; width: 14 * root.u; height: 16 * root.u; viewbox-width: 14; viewbox-height: 16; fill: #ffffff; opacity: 0.85; commands: "M 1 1 L 13 8 L 1 15 Z"; }
+            Word { x: 38 * root.u; baseline: 19.5 * root.u; text: c; color: i == 0 ? root.ink : #f6f8f2; opacity: i == 0 ? 1 : 0.85; }
+            if i == 0 : Sign { name: "check"; tint: root.ink; x: 114 * root.u; y: 6 * root.u; width: 18 * root.u; height: 18 * root.u; }
+        }
+        Word { x: 20 * root.u; baseline: 288 * root.u; text: Lco.tr("For each game too"); opacity: 0.75; }
+    }
+    if root.id == "tip:intros" : Rectangle {
+        Rectangle {
+            x: 30 * root.u; y: 18 * root.u; width: 112 * root.u; height: 284 * root.u; background: root.deep.with-alpha(0.75); border-radius: 4 * root.u;
+            for h[i] in 12 : Rectangle { x: 6 * root.u; y: (8 + i * 23) * root.u; width: 9 * root.u; height: 11 * root.u; border-radius: 2 * root.u; background: #ffffffa0; }
+            for h[i] in 12 : Rectangle { x: 97 * root.u; y: (8 + i * 23) * root.u; width: 9 * root.u; height: 11 * root.u; border-radius: 2 * root.u; background: #ffffffa0; }
+            for f[i] in 3 : Rectangle {
+                x: 22 * root.u; y: (12 + i * 90) * root.u; width: 68 * root.u; height: 80 * root.u; border-radius: 3 * root.u;
+                background: i == 1 ? @linear-gradient(180deg, root.paper 0%, root.hot 100%) : @linear-gradient(180deg, root.hot.with-alpha(0.55) 0%, root.deep.with-alpha(0.6) 100%);
+                if i == 1 : Path { x: 22 * root.u; y: 24 * root.u; width: 28 * root.u; height: 32 * root.u; viewbox-width: 28; viewbox-height: 32; fill: root.ink; commands: "M 2 2 L 26 16 L 2 30 Z"; }
+            }
+        }
+    }
+
+    // ---- a band above the words
+    if root.id == "tip:guide" : Rectangle {
+        // Home: tap in a game for the guide, hold to come back
+        Rectangle {
+            x: 18 * root.u; y: 24 * root.u; width: 76 * root.u; height: 76 * root.u; border-radius: 38 * root.u;
+            background: @radial-gradient(circle, #f0ffe0 0%, #e2ffc4 50%, #8cf04a 72%, #3fae12 92%, #2c8a08 100%);
+            border-width: 2 * root.u; border-color: #ffffffb0;
+            Sign { name: "home"; tint: #1f3b04; x: 18 * root.u; y: 17 * root.u; width: 40 * root.u; height: 40 * root.u; }
+        }
+        Rectangle {
+            x: 110 * root.u; y: 30 * root.u; width: 296 * root.u; height: 64 * root.u; border-radius: 8 * root.u;
+            background: root.deep.with-alpha(0.7); border-width: 1 * root.u; border-color: #ffffff30;
+            for s[i] in ["favourites", "all-games", "figure", "pad", "settings"] : Rectangle {
+                x: (12 + i * 56) * root.u; y: 8 * root.u; width: 48 * root.u; height: 48 * root.u; border-radius: 5 * root.u;
+                background: i == 4 ? root.paper : transparent;
+                Sign { name: s; tint: i == 4 ? root.ink : #f0f4ea; opacity: i == 4 ? 1 : 0.8; x: 10 * root.u; y: 10 * root.u; width: 28 * root.u; height: 28 * root.u; }
+            }
+        }
+        Word { x: 112 * root.u; baseline: 112 * root.u; text: Lco.tr("Tap: the guide"); opacity: 0.85; }
+        Word { x: 262 * root.u; baseline: 112 * root.u; text: Lco.tr("Hold: the dashboard"); opacity: 0.85; }
+    }
+    if root.id == "tip:launch" : Rectangle {
+        Rectangle {
+            x: 15 * root.u; y: 12 * root.u; width: 390 * root.u; height: 102 * root.u; border-radius: 6 * root.u; background: root.deep.with-alpha(0.4);
+            border-width: 1 * root.u; border-color: #ffffff30;
+            for o[i] in [{ n: "DXVK", on: true }, { n: "Gamescope", on: false }, { n: "MangoHud", on: true }] : Rectangle {
+                y: (6 + i * 31) * root.u; height: 30 * root.u;
+                Txt { x: 16 * root.u; baseline: 21 * root.u; cap: 13 * root.u; cast: false; color: #f6f8f2; text: o.n; }
+                Rectangle { x: 120 * root.u; y: 14.5 * root.u; width: 190 * root.u; height: 1 * root.u; background: #ffffff30; }
+                Switch { x: 326 * root.u; y: 4 * root.u; on: o.on; ink: root.ink; paper: root.paper; }
+            }
+        }
+    }
+    if root.id == "tip:pads" : Rectangle {
+        // each controller: its player, its name, a ping to find it
+        for p[i] in [{ n: "DualSense", k: "1" }, { n: "Pro Controller", k: "2" }] : Rectangle {
+            x: 15 * root.u; y: (14 + i * 54) * root.u; width: 250 * root.u; height: 46 * root.u; border-radius: 5 * root.u;
+            background: i == 0 ? root.paper.with-alpha(0.92) : root.deep.with-alpha(0.35); border-width: (i == 0 ? 0 : 1.2) * root.u; border-color: #ffffff60;
+            Rectangle { x: 8 * root.u; y: 11 * root.u; width: 24 * root.u; height: 24 * root.u; border-radius: 12 * root.u; background: i == 0 ? root.ink : #ffffffc0;
+                Word { x: (parent.width - self.width) / 2; baseline: 16.5 * root.u; text: p.k; color: i == 0 ? root.paper : root.ink; } }
+            Sign { name: "pad"; tint: i == 0 ? root.ink : #f0f4ea; x: 40 * root.u; y: 7 * root.u; width: 32 * root.u; height: 32 * root.u; }
+            Word { x: 82 * root.u; baseline: 27.5 * root.u; cap: 12 * root.u; text: p.n; color: i == 0 ? root.ink : #f6f8f2; opacity: i == 0 ? 1 : 0.85; }
+            if i == 0 : Path { x: 196 * root.u; y: 0px; width: 46 * root.u; height: 46 * root.u; viewbox-width: 46; viewbox-height: 46; stroke: root.ink; stroke-width: 2.4 * root.u;
+                commands: "M 8 16 A 9 9 0 0 1 8 30 M 16 10 A 15 15 0 0 1 16 36 M 24 5 A 21 21 0 0 1 24 41"; }
+        }
+        // a stick being calibrated
+        Rectangle {
+            x: 292 * root.u; y: 14 * root.u; width: 100 * root.u; height: 100 * root.u; border-radius: 50 * root.u;
+            background: root.deep.with-alpha(0.35); border-width: 2 * root.u; border-color: #ffffff;
+            Rectangle { x: 10 * root.u; y: 49 * root.u; width: 80 * root.u; height: 1.5 * root.u; background: #ffffff60; }
+            Rectangle { x: 49 * root.u; y: 10 * root.u; width: 1.5 * root.u; height: 80 * root.u; background: #ffffff60; }
+            Rectangle { x: 25 * root.u; y: 25 * root.u; width: 50 * root.u; height: 50 * root.u; border-radius: 25 * root.u; border-width: 1.2 * root.u; border-color: #ffffff70; }
+            Rectangle { x: 58 * root.u; y: 26 * root.u; width: 14 * root.u; height: 14 * root.u; border-radius: 7 * root.u; background: root.paper; }
+        }
+    }
+    if root.id == "tip:art" : Rectangle {
+        // covers to choose from, and the game's logo moved and sized over its wide picture
+        for c[i] in [{ a: #8ac8ff, b: #23306e }, { a: #ffd27a, b: #a03a18 }, { a: #d4b0ff, b: #3a1a6a }] : Rectangle {
+            x: (16 + i * 58) * root.u; y: (i == 1 ? 14 : 22) * root.u; width: (i == 1 ? 56 : 50) * root.u; height: (i == 1 ? 82 : 72) * root.u;
+            opacity: i == 1 ? 1 : 0.75;
+            Cover { a: c.a; b: c.b; chosen: i == 1; }
+        }
+        Rectangle { x: 60 * root.u; y: 6 * root.u; width: 20 * root.u; height: 20 * root.u; border-radius: 10 * root.u; background: root.paper;
+            Sign { name: "check"; tint: root.ink; x: 3.5 * root.u; y: 3.5 * root.u; width: 13 * root.u; height: 13 * root.u; } }
+        Rectangle {
+            x: 196 * root.u; y: 14 * root.u; width: 210 * root.u; height: 96 * root.u; border-radius: 5 * root.u; clip: true;
+            background: @linear-gradient(180deg, #4a6ad8 0%, #a070e0 55%, #f0a0c0 100%);
+            Glow { x: 150 * root.u; y: 4 * root.u; width: 40 * root.u; height: 40 * root.u; c: #fff6c0; a: 0.95; }
+            Path { width: 100%; height: 100%; viewbox-width: 210; viewbox-height: 96; fill: #1c1238; commands: "M 0 96 L 0 70 L 30 48 L 52 62 L 90 30 L 128 64 L 158 46 L 210 70 L 210 96 Z"; }
+            // the logo, moved where it looks best, and its frame
+            Rectangle { x: 16 * root.u; y: 14 * root.u; width: 86 * root.u; height: 38 * root.u; border-width: 1.2 * root.u; border-color: #ffffffc0;
+                Word { x: 8 * root.u; baseline: 17 * root.u; cap: 11 * root.u; spacing: 0.08; text: "BLUE"; }
+                Word { x: 8 * root.u; baseline: 32 * root.u; cap: 11 * root.u; spacing: 0.08; color: #ffd27a; text: "HARBOR"; }
+                for h[i] in 4 : Rectangle { x: (Math.mod(i, 2) == 0 ? -3 : 83) * root.u; y: (i < 2 ? -3 : 35) * root.u; width: 6 * root.u; height: 6 * root.u; background: #ffffff; }
+            }
+            Path { x: 108 * root.u; y: 18 * root.u; width: 28 * root.u; height: 28 * root.u; viewbox-width: 28; viewbox-height: 28; fill: #ffffff;
+                commands: "M 14 0 L 19 6 L 16 6 L 16 12 L 22 12 L 22 9 L 28 14 L 22 19 L 22 16 L 16 16 L 16 22 L 19 22 L 14 28 L 9 22 L 12 22 L 12 16 L 6 16 L 6 19 L 0 14 L 6 9 L 6 12 L 12 12 L 12 6 L 9 6 Z"; }
+            Rectangle { x: 162 * root.u; y: 70 * root.u; width: 40 * root.u; height: 18 * root.u; border-radius: 3 * root.u; background: #00000080;
+                Word { x: (parent.width - self.width) / 2; baseline: 13 * root.u; cap: 9 * root.u; text: "100 %"; } }
+        }
+    }
+    if root.id == "tip:steam" : Rectangle {
+        // the shader step and the agreement are answered for you; Steam itself stays out of sight
+        Word { x: 18 * root.u; baseline: 28 * root.u; text: Lco.tr("Processing shaders"); opacity: 0.85; }
+        Rectangle { x: 18 * root.u; y: 38 * root.u; width: 148 * root.u; height: 10 * root.u; border-radius: 5 * root.u; background: #ffffff22;
+            Rectangle { x: 0; width: 62%; border-radius: 5 * root.u; background: @linear-gradient(90deg, root.lite 0%, #ffffff 100%); } }
+        Rectangle { x: 180 * root.u; y: 30 * root.u; width: 54 * root.u; height: 26 * root.u; border-radius: 4 * root.u; background: root.paper;
+            Word { x: (parent.width - self.width) / 2; baseline: 17.5 * root.u; color: root.ink; text: Lco.tr("Skip"); } }
+        Rectangle { x: 240 * root.u; y: 30 * root.u; width: 110 * root.u; height: 26 * root.u; border-radius: 4 * root.u; border-width: 1.2 * root.u; border-color: #ffffff70;
+            Word { x: (parent.width - self.width) / 2; baseline: 17.5 * root.u; text: Lco.tr("Cancel launch"); opacity: 0.75; } }
+        Rectangle { x: 18 * root.u; y: 66 * root.u; width: 314 * root.u; height: 44 * root.u; border-radius: 5 * root.u; background: root.deep.with-alpha(0.45);
+            Word { x: 12 * root.u; baseline: 27 * root.u; text: Lco.tr("Agreement"); opacity: 0.8; }
+            Rectangle { x: 132 * root.u; y: 9 * root.u; width: 84 * root.u; height: 26 * root.u; border-radius: 4 * root.u; background: root.paper;
+                Sign { name: "check"; tint: root.ink; x: 8 * root.u; y: 5 * root.u; width: 16 * root.u; height: 16 * root.u; }
+                Word { x: 30 * root.u; baseline: 17.5 * root.u; text: Lco.tr("Accept"); color: root.ink; } }
+            Rectangle { x: 224 * root.u; y: 9 * root.u; width: 80 * root.u; height: 26 * root.u; border-radius: 4 * root.u; border-width: 1.2 * root.u; border-color: #ffffff60;
+                Word { x: (parent.width - self.width) / 2; baseline: 17.5 * root.u; text: Lco.tr("Decline"); opacity: 0.6; } }
+        }
+        Sign { name: "hidden"; x: 358 * root.u; y: 22 * root.u; width: 46 * root.u; height: 46 * root.u; }
+        Sign { name: "exit"; opacity: 0.85; x: 364 * root.u; y: 78 * root.u; width: 34 * root.u; height: 34 * root.u; }
+    }
+    if root.id == "tip:hide" : Rectangle {
+        // the row of cards fading away
+        for p[i] in 5 : Rectangle {
+            x: (22 + i * 78) * root.u; y: 34 * root.u; width: 64 * root.u; height: 50 * root.u; border-radius: 4 * root.u;
+            border-width: 1.4 * root.u; border-color: root.lite; background: root.hot.with-alpha(0.15); opacity: 0.5 - i * 0.1;
+        }
+        Rectangle {
+            x: 164 * root.u; y: 14 * root.u; width: 92 * root.u; height: 92 * root.u; border-radius: 46 * root.u;
+            background: root.deep; border-width: 2 * root.u; border-color: #ffffff90;
+            Sign { name: "hidden"; tint: root.lite; x: 22 * root.u; y: 22 * root.u; width: 48 * root.u; height: 48 * root.u; }
+        }
+    }
+
+    // ---- a band under the words
+    if root.id == "tip:search" : Rectangle {
+        Rectangle {
+            x: 15 * root.u; y: 202 * root.u; width: 390 * root.u; height: 36 * root.u; border-radius: 18 * root.u; background: root.paper.with-alpha(0.94);
+            Sign { name: "search"; tint: root.ink; x: 14 * root.u; y: 8 * root.u; width: 20 * root.u; height: 20 * root.u; }
+            typed := Txt { x: 44 * root.u; baseline: 23.5 * root.u; cap: 12.5 * root.u; cast: false; color: root.ink; text: "hal"; }
+            Rectangle { x: typed.x + typed.width + 3 * root.u; y: 9 * root.u; width: 2 * root.u; height: 18 * root.u; background: root.ink; }
+            Word { x: parent.width - self.width - 16 * root.u; baseline: 23 * root.u; color: root.ink; opacity: 0.6; text: Lco.tr("6 games"); }
+        }
+        for t[i] in [{ a: #ffd27a, b: #c0560e }, { a: #8ac8ff, b: #23306e }, { a: #ff9f9f, b: #7a1a2a }, { a: #b0f08a, b: #2a6a20 }, { a: #d4b0ff, b: #3a1a6a }, { a: #a6f6ec, b: #0a4a44 }] : Rectangle {
+            x: (15 + i * 66.8) * root.u; y: (i == 0 ? 246 : 252) * root.u; width: (i == 0 ? 60 : 54) * root.u; height: (i == 0 ? 64 : 56) * root.u;
+            opacity: i == 0 ? 1 : 0.92 - i * 0.1;
+            Cover { a: t.a; b: t.b; chosen: i == 0; }
+        }
+    }
+    if root.id == "tip:filter" : Rectangle {
+        // the library, narrowed: the games that are left, and what narrows them
+        Rectangle {
+            x: 15 * root.u; y: 202 * root.u; width: 226 * root.u; height: 104 * root.u; border-radius: 5 * root.u; background: root.deep.with-alpha(0.45);
+            border-width: 1 * root.u; border-color: #ffffff30;
+            for g[i] in [{ a: #ffd27a, b: #c0560e, h: "48 h" }, { a: #8ac8ff, b: #23306e, h: "31 h" }, { a: #d4b0ff, b: #3a1a6a, h: "12 h" }] : Rectangle {
+                x: 6 * root.u; y: (6 + i * 32) * root.u; width: 214 * root.u; height: 28 * root.u; border-radius: 3 * root.u;
+                background: i == 0 ? root.paper.with-alpha(0.92) : transparent;
+                Cover { x: 4 * root.u; y: 3 * root.u; width: 22 * root.u; height: 22 * root.u; a: g.a; b: g.b; }
+                Rectangle { x: 34 * root.u; y: 8 * root.u; width: (90 - i * 14) * root.u; height: 6 * root.u; border-radius: 3 * root.u; background: i == 0 ? root.ink : #ffffffb0; }
+                Rectangle { x: 34 * root.u; y: 18 * root.u; width: 50 * root.u; height: 4 * root.u; border-radius: 2 * root.u; background: i == 0 ? root.ink.with-alpha(0.4) : #ffffff50; }
+                Word { x: parent.width - self.width - 10 * root.u; baseline: 18.5 * root.u; text: g.h; color: i == 0 ? root.ink : #f6f8f2; opacity: i == 0 ? 1 : 0.8; }
+            }
+        }
+        Rectangle {
+            x: 250 * root.u; y: 202 * root.u; width: 155 * root.u; height: 104 * root.u; border-radius: 5 * root.u; background: root.paper.with-alpha(0.94);
+            for f[i] in [{ w: Lco.tr("Runner"), v: "Wine" }, { w: Lco.tr("Playtime"), v: "10 h +" }, { w: Lco.tr("Sort"), v: Lco.tr("Hours") }] : Rectangle {
+                x: 8 * root.u; y: (8 + i * 31) * root.u; width: 139 * root.u; height: 26 * root.u;
+                Word { baseline: 17 * root.u; text: f.w; color: root.ink; opacity: 0.75; }
+                Rectangle { x: parent.width - self.width; y: 2 * root.u; width: v.text-width + 18 * root.u; height: 22 * root.u; border-radius: 11 * root.u; background: root.ink;
+                    v := Word { x: 9 * root.u; baseline: 15 * root.u; color: root.paper; text: f.v; } }
+                if i < 2 : Rectangle { y: 28.5 * root.u; height: 1 * root.u; background: root.ink.with-alpha(0.2); }
+            }
+        }
+    }
+    if root.id == "tip:browser" : Rectangle {
+        // a page in the browser: its tabs, its address, the pointer; and the buttons that work it
+        Rectangle {
+            x: 15 * root.u; y: 200 * root.u; width: 236 * root.u; height: 106 * root.u; border-radius: 6 * root.u; clip: true;
+            background: root.deep.with-alpha(0.55); border-width: 1 * root.u; border-color: #ffffff40;
+            for t[i] in [Lco.tr("Guides"), Lco.tr("News"), Lco.tr("Wiki")] : Rectangle {
+                x: (6 + i * 66) * root.u; y: 6 * root.u; width: 62 * root.u; height: 18 * root.u; border-radius: 4 * root.u;
+                background: i == 0 ? root.paper : root.deep.with-alpha(0.4);
+                Word { x: 8 * root.u; baseline: 13 * root.u; cap: 8.5 * root.u; text: t; color: i == 0 ? root.ink : #f6f8f2; opacity: i == 0 ? 1 : 0.7; }
+            }
+            Rectangle { x: 6 * root.u; y: 28 * root.u; width: 224 * root.u; height: 16 * root.u; border-radius: 8 * root.u; background: #ffffffd8;
+                Sign { name: "web"; tint: root.ink; x: 5 * root.u; y: 2.5 * root.u; width: 11 * root.u; height: 11 * root.u; }
+                Rectangle { x: 22 * root.u; y: 6 * root.u; width: 92 * root.u; height: 4 * root.u; border-radius: 2 * root.u; background: root.ink.with-alpha(0.55); } }
+            Rectangle { x: 6 * root.u; y: 50 * root.u; width: 104 * root.u; height: 50 * root.u; border-radius: 3 * root.u; clip: true;
+                background: @linear-gradient(160deg, root.lite 0%, root.hot 60%, root.deep 100%);
+                Path { width: 100%; height: 100%; viewbox-width: 104; viewbox-height: 50; fill: root.deep.with-alpha(0.6); commands: "M 0 50 L 0 34 L 22 22 L 40 32 L 64 14 L 104 36 L 104 50 Z"; } }
+            for l[i] in 5 : Rectangle { x: 118 * root.u; y: (54 + i * 9.5) * root.u; width: (i == 0 ? 90 : 116 - Math.mod(i, 2) * 30) * root.u; height: (i == 0 ? 6 : 4) * root.u;
+                border-radius: 2 * root.u; background: i == 0 ? #ffffffe0 : #ffffff70; }
+            // the pointer
+            Path { x: 82 * root.u; y: 66 * root.u; width: 16 * root.u; height: 22 * root.u; viewbox-width: 16; viewbox-height: 22; fill: #ffffff; stroke: root.ink; stroke-width: 1.2 * root.u;
+                commands: "M 1 1 L 1 18 L 5.5 13.5 L 9 21 L 12 19.5 L 8.5 12.5 L 15 12.5 Z"; }
+        }
+        for b[i] in [{ k: "RT", w: Lco.tr("Click") }, { k: "LT", w: Lco.tr("Right click") }, { k: "LB RB", w: Lco.tr("Tabs") }, { k: "Y+LB RB", w: Lco.tr("History") }] : Rectangle {
+            x: 260 * root.u; y: (201 + i * 27) * root.u; width: 146 * root.u; height: 22 * root.u;
+            Btn { x: 0; y: 1 * root.u; label: b.k; }
+            Word { x: 74 * root.u; baseline: 15.5 * root.u; text: b.w; opacity: 0.9; }
+        }
+    }
+    if root.id == "tip:presentmon" : Rectangle {
+        // the figures of a session: the frame rate, the worst of it, and the frame times under the cap
+        Rectangle {
+            x: 15 * root.u; y: 200 * root.u; width: 128 * root.u; height: 106 * root.u; border-radius: 5 * root.u; background: root.deep.with-alpha(0.5);
+            border-width: 1 * root.u; border-color: #ffffff30;
+            Txt { x: 10 * root.u; baseline: 40 * root.u; cap: 26 * root.u; cast: false; color: #ffffff; text: "60.0"; }
+            Word { x: 12 * root.u; baseline: 56 * root.u; cap: 8.5 * root.u; spacing: 0.12; text: Lco.tr("FPS AVERAGE"); opacity: 0.75; }
+            Rectangle { x: 10 * root.u; y: 66 * root.u; width: 108 * root.u; height: 32 * root.u; border-radius: 4 * root.u; background: root.paper;
+                Word { x: 8 * root.u; baseline: 12.5 * root.u; cap: 7.2 * root.u; spacing: 0.1; color: root.ink; opacity: 0.7; text: Lco.tr("1% LOW"); }
+                Word { x: 8 * root.u; baseline: 26 * root.u; cap: 10 * root.u; color: root.ink; text: "59.1 fps"; } }
+        }
+        Rectangle {
+            x: 152 * root.u; y: 200 * root.u; width: 253 * root.u; height: 106 * root.u; border-radius: 5 * root.u; background: root.deep.with-alpha(0.5); clip: true;
+            border-width: 1 * root.u; border-color: #ffffff30;
+            Word { x: 10 * root.u; baseline: 16 * root.u; cap: 8.5 * root.u; spacing: 0.12; text: Lco.tr("FRAME TIMES (MS)"); opacity: 0.8; }
+            for g[i] in 3 : Rectangle { x: 10 * root.u; y: (36 + i * 22) * root.u; width: 233 * root.u; height: 1 * root.u; background: #ffffff20; }
+            // the cap: frames can come no faster than this
+            Rectangle { x: 10 * root.u; y: 64 * root.u; width: 233 * root.u; height: 1.5 * root.u; background: root.lite; opacity: 0.8; }
+            Rectangle { x: 192 * root.u; y: 50 * root.u; width: 50 * root.u; height: 12 * root.u; border-radius: 3 * root.u; background: root.lite;
+                Word { x: (parent.width - self.width) / 2; baseline: 9 * root.u; cap: 7 * root.u; spacing: 0.08; color: root.ink; text: Lco.tr("CAP 60"); } }
+            Path { x: 10 * root.u; y: 30 * root.u; width: 233 * root.u; height: 70 * root.u; viewbox-width: 233; viewbox-height: 70;
+                fill: @linear-gradient(180deg, root.hot.with-alpha(0.35) 0%, root.hot.with-alpha(0) 100%);
+                commands: "M 0 36 L 14 34 L 26 35 L 38 33 L 50 35 L 60 18 L 66 34 L 80 35 L 96 34 L 110 33 L 124 35 L 134 26 L 140 34 L 156 35 L 172 33 L 190 34 L 206 35 L 220 34 L 233 35 L 233 70 L 0 70 Z"; }
+            Path { x: 10 * root.u; y: 30 * root.u; width: 233 * root.u; height: 70 * root.u; viewbox-width: 233; viewbox-height: 70; stroke: root.paper; stroke-width: 2 * root.u;
+                commands: "M 0 36 L 14 34 L 26 35 L 38 33 L 50 35 L 60 18 L 66 34 L 80 35 L 96 34 L 110 33 L 124 35 L 134 26 L 140 34 L 156 35 L 172 33 L 190 34 L 206 35 L 220 34 L 233 35"; }
+        }
+    }
+    if root.id == "tip:controllers" : Rectangle {
+        // a button for another one
+        Key { letter: "A"; x: 20 * root.u; y: 214 * root.u; }
+        Path { x: 58 * root.u; y: 220 * root.u; width: 40 * root.u; height: 20 * root.u; viewbox-width: 40; viewbox-height: 20; stroke: #ffffff; stroke-width: 3 * root.u; commands: "M 2 10 L 36 10 M 28 3 L 36 10 L 28 17"; }
+        Key { letter: "X"; ring: #b4dcff; x: 102 * root.u; y: 214 * root.u; }
+        Word { x: 22 * root.u; baseline: 282 * root.u; text: Lco.tr("Remap"); }
+        // each player, each game
+        Sign { name: "pad"; x: 168 * root.u; y: 206 * root.u; width: 50 * root.u; height: 50 * root.u; }
+        Sign { name: "pad"; opacity: 0.7; x: 226 * root.u; y: 206 * root.u; width: 50 * root.u; height: 50 * root.u; }
+        Word { x: 186 * root.u; baseline: 268 * root.u; text: "1"; }
+        Word { x: 245 * root.u; baseline: 268 * root.u; text: "2"; opacity: 0.7; }
+        Word { x: 170 * root.u; baseline: 290 * root.u; text: Lco.tr("Per game, per player"); opacity: 0.85; }
+        // aim by tilting the pad
+        Sign { name: "pad"; x: 326 * root.u; y: 222 * root.u; width: 60 * root.u; height: 60 * root.u; }
+        Path { width: 100%; height: 100%; viewbox-width: 420; viewbox-height: 320; stroke: #ffffff; stroke-width: 2.5 * root.u;
+            commands: "M 312 232 A 48 48 0 0 1 400 232 M 304 246 A 60 60 0 0 1 408 246"; opacity: 0.85; }
+        Word { x: 340 * root.u; baseline: 300 * root.u; text: Lco.tr("Gyro"); }
+    }
+    if root.id == "tip:backdrop" : Rectangle {
+        // the skies, the cursor on one
+        for t[i] in [@image-url("../assets/skies/thumb-classic.png"), @image-url("../assets/skies/thumb-spectrum.png"), @image-url("../assets/skies/thumb-night.png"), @image-url("../assets/skies/thumb-aurora.png")] : Rectangle {
+            x: (15 + i * 100.3) * root.u; y: (i == 1 ? 208 : 216) * root.u; width: 88 * root.u; height: 50 * root.u; border-radius: 4 * root.u; clip: true;
+            Image { width: 100%; height: 100%; image-fit: cover; source: t; opacity: i == 1 ? 1 : 0.8; }
+            Rectangle { border-radius: 4 * root.u; border-width: (i == 1 ? 2.5 : 1.2) * root.u; border-color: i == 1 ? #ffffff : #ffffff70; }
+        }
+        Rectangle { x: 80 * root.u; y: 222 * root.u; width: 18 * root.u; height: 18 * root.u; border-radius: 9 * root.u; background: root.paper;
+            Sign { name: "check"; tint: root.ink; x: 3 * root.u; y: 3 * root.u; width: 12 * root.u; height: 12 * root.u; } }
+        for w[i] in [Lco.tr("Classic green"), Lco.tr("Spectrum"), Lco.tr("Night"), Lco.tr("Aurora")] : Word {
+            x: (59 + i * 100.3) * root.u - self.width / 2; baseline: 290 * root.u; text: w; opacity: i == 1 ? 1 : 0.7;
+        }
+    }
+    if root.id == "tip:chords" : Rectangle {
+        // hold Guide, then a button
+        Rectangle {
+            x: 15 * root.u; y: 210 * root.u; width: 64 * root.u; height: 64 * root.u; border-radius: 32 * root.u;
+            background: @radial-gradient(circle, #f0ffe0 0%, #e2ffc4 50%, #8cf04a 72%, #3fae12 92%, #2c8a08 100%);
+            border-width: 2 * root.u; border-color: #ffffffb0;
+            Sign { name: "home"; tint: #1f3b04; x: 15 * root.u; y: 14 * root.u; width: 34 * root.u; height: 34 * root.u; }
+        }
+        Word { x: 47 * root.u - self.width / 2; baseline: 298 * root.u; text: Lco.tr("Hold"); opacity: 0.85; }
+        Word { x: 94 * root.u; baseline: 250 * root.u; cap: 18 * root.u; text: "+"; }
+        for c[i] in [{ l: "RB", r: #fbfcf8, s: "screenshot", w: Lco.tr("Screenshot") }, { l: "B", r: #ffb4a8, s: "stop", w: Lco.tr("Quit") },
+            { l: "", r: #fbfcf8, s: "sound", w: Lco.tr("Volume") }, { l: "Y", r: #ffeaa0, s: "power", w: Lco.tr("Pad off") }] : Rectangle {
+            x: (128 + i * 72) * root.u; y: 206 * root.u; width: 64 * root.u; height: 100 * root.u;
+            Key { letter: c.l; ring: c.r; x: 16 * root.u; y: 4 * root.u; }
+            if i == 2 : Path { x: 22 * root.u; y: 8 * root.u; width: 20 * root.u; height: 24 * root.u; viewbox-width: 20; viewbox-height: 24; fill: #fbfcf8;
+                commands: "M 10 2 L 17 10 L 3 10 Z M 10 22 L 17 14 L 3 14 Z"; }
+            Sign { name: c.s; x: 18 * root.u; y: 44 * root.u; width: 28 * root.u; height: 28 * root.u; opacity: 0.9; }
+            Word { x: 32 * root.u - self.width / 2; baseline: 92 * root.u; text: c.w; opacity: 0.85; }
+        }
+    }
+    if root.id == "tip:game-page" : Rectangle {
+        for l[i] in 4 : Rectangle {
+            x: (15 + i * 101.3) * root.u; y: 204 * root.u; width: 87 * root.u; height: 96 * root.u; border-radius: 5 * root.u; clip: true;
+            background: root.deep.with-alpha(0.4); border-width: (i == 2 ? 2.5 : 1.2) * root.u; border-color: i == 2 ? #ffffff : #ffffff90;
+            // dashboard: a picture, then boxes
+            if i == 0 : Rectangle { Rectangle { x: 6 * root.u; y: 6 * root.u; width: 75 * root.u; height: 40 * root.u; background: root.lite; border-radius: 2 * root.u; }
+                for b[j] in 3 : Rectangle { x: (6 + j * 26) * root.u; y: 52 * root.u; width: 23 * root.u; height: 36 * root.u; background: #ffffff70; border-radius: 2 * root.u; } }
+            // slates: a list of rows
+            if i == 1 : Rectangle { for b[j] in 5 : Rectangle { x: 6 * root.u; y: (8 + j * 17) * root.u; width: (j == 0 ? 75 : 60) * root.u; height: 11 * root.u; background: j == 0 ? root.lite : #ffffff60; border-radius: 2 * root.u; } }
+            // hub: a cover and its facts
+            if i == 2 : Rectangle { Rectangle { x: 6 * root.u; y: 6 * root.u; width: 32 * root.u; height: 44 * root.u; background: root.lite; border-radius: 2 * root.u; }
+                for b[j] in 3 : Rectangle { x: 44 * root.u; y: (8 + j * 13) * root.u; width: (36 - j * 8) * root.u; height: 6 * root.u; background: #ffffffa0; border-radius: 2 * root.u; }
+                Rectangle { x: 6 * root.u; y: 58 * root.u; width: 75 * root.u; height: 30 * root.u; background: #ffffff50; border-radius: 2 * root.u; } }
+            // cinema: the trailer over all of it
+            if i == 3 : Rectangle { Rectangle { background: @linear-gradient(180deg, root.hot 0%, root.deep 100%); }
+                Path { x: 32 * root.u; y: 30 * root.u; width: 24 * root.u; height: 28 * root.u; viewbox-width: 24; viewbox-height: 28; fill: root.paper; commands: "M 2 2 L 22 14 L 2 26 Z"; }
+                Rectangle { x: 6 * root.u; y: 78 * root.u; width: 75 * root.u; height: 8 * root.u; background: #00000060; border-radius: 2 * root.u; } }
+        }
+    }
+
+    // ---- words over all of it
+    if root.layout == "plain" : Sign { name: "themes"; opacity: 0.16; x: 236 * root.u; y: 120 * root.u; width: 210 * root.u; height: 210 * root.u; }
+    // a thin light along the edge, the panel's rim
+    Rectangle { border-radius: 6 * root.u; border-width: 1 * root.u; border-color: #ffffff1f; }
+}
+
+/// The words of a Welcome card, where its layout has room for them: the topic's tag, the title, the text.
+export component WelcomeText inherits Rectangle {
+    in property <ChannelItem> item;
+    property <string> layout: WelcomeLook.layout(root.item.id);
+    property <string> topic: WelcomeLook.topic(root.item.id);
+    property <length> u: Lco.px;
+    property <bool> column: root.layout == "left" || root.layout == "right";
+    property <length> left: (root.layout == "right" ? 172 : 15.4) * root.u;
+    property <length> wide: (root.layout == "left" ? 242 : root.layout == "right" ? 234 : 389) * root.u;
+    /// the top of the tag; the title stands under it
+    property <length> head: (root.layout == "top" ? 126 : 18) * root.u;
+    property <length> top: root.head + 41 * root.u;
+    Rectangle {
+        x: root.left; y: root.head; height: 16 * root.u; width: tag.text-width + 16 * root.u; border-radius: 8 * root.u;
+        background: WelcomeLook.deep(root.topic).with-alpha(0.32); border-width: 1 * root.u; border-color: #ffffff59;
+        tag := Txt { x: 8 * root.u; baseline: 11.9 * root.u; cap: 7.6 * root.u; spacing: 0.16; cast: false; color: #ffffffe6; text: WelcomeLook.tag(root.topic); }
+    }
+    TextCardTitle { x: root.left; baseline: root.top; color: #ffffff; shadow: #00000060; text: root.item.label; width: Math.min(self.text-width, root.wide); }
+    TextCardBody {
+        x: root.left - 0.2 * root.u; baseline: root.top + 35.1 * root.u; width: root.wide; spacing: 0.025; embolden: 0; shadow: #00000060; text: root.item.detail;
+        height: (root.column || root.layout == "plain" ? 7 : 4) * 30 * root.u + 1px;
+        color: #f6f8f2;
+    }
+}

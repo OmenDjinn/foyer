@@ -1,0 +1,330 @@
+// Widget library, part 5: layers and bars: hints, toasts, dialogs, the on-screen keyboard and the
+// text entry box.
+
+import { Hint, ToastItem, DialogSpec, OskRow } from "api.slint";
+import { NavMath } from "nav.slint";
+import { Glyph, Keycap } from "glyphs.slint";
+import { WStyle, WDefaults, Focusable, Button, ProgressBar, ProgressRing } from "widgets-core.slint";
+
+/// The button prompts of the current zone: `Input.hints` drawn with glyphs of the active pad. A
+/// hint that does not fit whole in the bar's width is not drawn, nor the ones after it (base's
+/// rule), so a bar that ends where the theme's next element starts never runs under it.
+export component HintBar inherits Rectangle {
+    in property <[Hint]> hints;
+    in property <string> glyph-set: "xbox";
+    in property <string> device: "pad";
+    in property <WStyle> st: WDefaults.dracula;
+    /// the guide button's hint ("Main menu") takes no room and is not drawn: for a theme whose bar
+    /// has its own "Main menu" group that a click opens (phase 4 spec 6.6), as base's has, so the
+    /// label is not shown twice
+    in property <bool> without-guide: false;
+    height: root.st.font * 2.6;
+    HorizontalLayout {
+        spacing: root.st.font * 1.6; alignment: start;
+        padding-left: root.st.font * 1.5; padding-right: root.st.font * 1.5;
+        for h in root.hints : HorizontalLayout {
+            property <bool> skip: root.without-guide && h.glyph == "guide";
+            spacing: root.st.font * 0.5;
+            width: self.skip ? 0px : self.preferred-width;
+            opacity: self.skip || self.x + self.width > root.width ? 0.0 : (h.enabled ? 1.0 : 0.4);
+            // `lb+rb` is one prompt for the shoulder pair: both glyphs
+            Glyph { glyph: h.glyph == "lb+rb" ? "lb" : h.glyph; set: root.glyph-set; device: root.device; st: root.st; size: root.st.font * 1.6; y: (parent.height - self.height) / 2; }
+            if h.glyph == "lb+rb" : Glyph { glyph: "rb"; set: root.glyph-set; device: root.device; st: root.st; size: root.st.font * 1.6; y: (parent.height - self.height) / 2; }
+            Text { text: h.label; color: root.st.text; font-size: Math.max(root.st.min-text, root.st.font * 0.9); font-weight: 600; vertical-alignment: center; }
+        }
+    }
+}
+
+/// Notifications, newest at the bottom. They never take keys. The stack is 24 text heights wide;
+/// with `max-w` set it is as wide as its widest toast (text and action) up to `max-w`, so a long
+/// text such as the hide toast of spec 6.6 ("<name> hidden. Find it in Main menu > Hidden games")
+/// is shown whole where the window has room.
+export component ToastStack inherits Rectangle {
+    in property <[ToastItem]> items;
+    in property <WStyle> st: WDefaults.dracula;
+    /// 1.2: the widest the stack may grow to fit its toasts; 0 keeps the fixed width
+    in property <length> max-w: 0px;
+    /// 1.2: a click on a toast that has an action (`action-label`, "Undo"): the theme calls
+    /// `Toasts.activate(id)`. A toast takes no key (spec 6.6); a toast with no action is not clickable
+    callback activated(string);
+    /// the sizes of the toast's text and action label, each at least the text floor (the tests read them)
+    out property <length> text-font: Math.max(root.st.min-text, root.st.font * 0.92);
+    out property <length> action-font: Math.max(root.st.min-text, root.st.font * 0.9);
+    width: root.max-w > 0 ? Math.min(root.max-w, Math.max(root.st.font * 12, lay.preferred-width)) : root.st.font * 24;
+    height: lay.preferred-height;
+    lay := VerticalLayout {
+        spacing: root.st.font * 0.5;
+        for t in root.items : Rectangle {
+            height: root.st.font * (t.progress >= 0.0 ? 3.6 : 2.8);
+            // what the toast needs on one line: its row's paddings, ring, text and action
+            preferred-width: hl.preferred-width + 1px;
+            border-radius: root.st.radius-button;
+            background: root.st.surface-raised;
+            border-width: 1px; border-color: root.st.text.with-alpha(0.11);
+            drop-shadow-blur: 14px; drop-shadow-color: #00000090; drop-shadow-offset-y: 4px;
+            Rectangle {
+                x: 0px; width: 5px; border-radius: 3px;
+                background: t.kind == "ok" ? root.st.success : t.kind == "warn" ? root.st.warning : t.kind == "error" ? root.st.danger : root.st.accent-2;
+            }
+            hl := HorizontalLayout {
+                padding-left: root.st.font * 1.1; padding-right: root.st.font; spacing: root.st.font * 0.7;
+                if t.kind == "busy" : ProgressRing { value: -1.0; size: root.st.font * 1.5; thickness: 3px; fill: root.st.accent-2; track: root.st.surface-pill; y: (parent.height - self.height) / 2; }
+                VerticalLayout {
+                    alignment: center; spacing: 4px;
+                    Text { text: t.text; color: root.st.text; font-size: root.text-font; overflow: elide; }
+                    if t.progress >= 0.0 : ProgressBar { value: t.progress; fill: root.st.accent-2; track: root.st.surface-pill; motion: root.st.motion; }
+                }
+                // the action is found as "Toast: <label>" (spec 7.3); its text stays its own label
+                if t.action-label != "" : Rectangle {
+                    width: act-text.preferred-width;
+                    accessible-role: button;
+                    accessible-label: "Toast: " + t.action-label;
+                    act-text := Text { text: t.action-label; color: root.st.accent; font-size: root.action-font; font-weight: 800; vertical-alignment: center; }
+                }
+            }
+            if t.action-label != "" : TouchArea { clicked => { root.activated(t.id); } }
+        }
+    }
+}
+
+/// A modal question or message. Left/Right (or Up/Down) pick a button, Return answers, Escape
+/// answers with the cancel button. `spec.default-index` starts selected (Cancel for dangerous
+/// questions, chosen by Rust), the danger button is drawn red.
+export component DialogShell inherits Rectangle {
+    in property <DialogSpec> spec;
+    in property <string> glyph-set: "xbox";
+    in property <WStyle> st: WDefaults.dracula;
+    in-out property <int> selected: 0;
+    out property <bool> has-focus: fs.has-focus;
+    /// the button really selected (`selected` kept inside the buttons)
+    out property <int> sel: NavMath.clamp-index(root.selected, root.spec.buttons.length);
+    callback responded(int);
+    public function take-focus() {
+        root.selected = Math.max(0, Math.min(root.spec.default-index, root.spec.buttons.length - 1));
+        fs.focus();
+    }
+    // a different dialog in the same place (a progress dialog replaced by a confirm, a new question):
+    // start on its own default button. A progress update of the same dialog keeps the choice.
+    property <string> spec-key: root.spec.id + "|" + root.spec.kind + "|" + root.spec.title + "|" + root.spec.buttons.length;
+    changed spec-key => { root.selected = Math.max(0, Math.min(root.spec.default-index, root.spec.buttons.length - 1)); }
+    width: root.st.font * 30;
+    height: lay.preferred-height + root.st.font * 2.6;
+    background: root.st.surface;
+    border-radius: root.st.radius-panel * 1.4;
+    border-width: 1px; border-color: root.st.text.with-alpha(0.13);
+    drop-shadow-blur: 40px; drop-shadow-color: #000000b0; drop-shadow-offset-y: 12px;
+    fs := Focusable {
+        moved(dir) => {
+            if (dir == "left" || dir == "up") { root.selected = NavMath.clamp-step(root.sel, -1, root.spec.buttons.length, false); }
+            else if (dir == "right" || dir == "down") { root.selected = NavMath.clamp-step(root.sel, 1, root.spec.buttons.length, false); }
+        }
+        activated => { if (root.spec.buttons.length > 0) { root.responded(root.sel); } }
+        cancelled => { root.responded(root.spec.cancel-index >= 0 ? root.spec.cancel-index : root.spec.buttons.length - 1); }
+    }
+    lay := VerticalLayout {
+        padding: root.st.font * 1.5; spacing: root.st.font;
+        y: root.st.font * 0.3;
+        Text { text: root.spec.title; color: root.st.text; font-size: root.st.font * 1.35; font-weight: 800; wrap: word-wrap; }
+        if root.spec.body != "" : Text { text: root.spec.body; color: root.st.text-dim; font-size: root.st.font; wrap: word-wrap; }
+        if root.spec.progress >= 0.0 : ProgressBar { value: root.spec.progress; fill: root.st.accent; track: root.st.surface-raised; motion: root.st.motion; height: 8px; }
+        HorizontalLayout {
+            spacing: root.st.font; alignment: end;
+            for b[i] in root.spec.buttons : Button {
+                label: b;
+                kind: i == root.spec.danger-index ? "danger" : (i == root.sel ? "primary" : "secondary");
+                focused: fs.has-focus && i == root.sel;
+                st: root.st;
+            }
+        }
+    }
+}
+
+/// The text field of the keyboard layer: title, the text (already masked by Rust for secrets), a
+/// blinking caret, the placeholder when empty, and the validation message. The caret sits after the
+/// first `cursor` characters: Slint cannot cut a string, so the host passes those characters as
+/// `before-cursor` (the text is measured up to there). With `cursor` -1 (the default) the caret is
+/// at the end of `value`. Text wider than the box slides left so the caret stays visible; the start
+/// fades out. The blink timer runs only while `shown`, so a layer that is always instantiated but
+/// hidden does not wake the app, and it stops about 10 s after the box opened or its text or cursor
+/// last changed, with the caret on (GTK's cursor-blink-timeout, 10 s by default; design only), so
+/// an open box that nobody types in does not keep the app awake (phase 6a: ambient motion is
+/// finite).
+export component TextEntryBox inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    in property <string> placeholder;
+    in property <string> error;
+    /// 1.1: TextEntry.cursor (characters before the caret); -1 = at the end of `value`
+    in property <int> cursor: -1;
+    /// 1.1: TextEntry.before-cursor (the text before the caret, masked like `value`)
+    in property <string> before-cursor;
+    /// the box is on screen; the caret timer stops while it is not
+    in property <bool> shown: true;
+    in property <WStyle> st: WDefaults.dracula;
+    /// the caret is on (blinks with a slow timer while motion is on, steady with motion 0 and once
+    /// the blink has stopped)
+    out property <bool> caret-on: root.blink || !root.blinking;
+    property <bool> blink: true;
+    // the blink's half-periods since the box opened or its text or cursor last changed: 20 of them
+    // (about 10.6 s), then the timer stops with the caret on
+    property <int> blinks: 0;
+    property <bool> blinking: root.shown && root.st.motion > 0 && root.blinks < 20;
+    property <length> pad: root.st.font;
+    property <length> caret-w: 2px;
+    // the room for text: the clip width less the caret's offset (2px) and its own width, so a caret at
+    // the end of the text is drawn whole inside the clip
+    property <length> inner-w: root.width - 2 * root.pad - 2px - root.caret-w;
+    /// where the caret's right edge is, measured from the left edge of the clipped text area (tests
+    /// compare it with the clip width, `width - 2 * pad`)
+    out property <length> caret-right: root.caret-x - root.shift + 2px + root.caret-w;
+    out property <length> clip-w: root.width - 2 * root.pad;
+    // the caret's distance from the start of the text: the width of the text before it. A "|" is
+    // added and taken off again because Slint may drop trailing spaces when it measures.
+    out property <length> caret-x: root.value == "" ? 0px : max(0px, mark.preferred-width - bar.preferred-width);
+    // how far the text is shifted left so that the caret stays inside the box
+    out property <length> shift: Math.max(0px, root.caret-x - root.inner-w);
+    changed shown => { root.blink = true; root.blinks = 0; }
+    changed value => { root.blink = true; root.blinks = 0; }
+    changed cursor => { root.blink = true; root.blinks = 0; }
+    changed before-cursor => { root.blink = true; root.blinks = 0; }
+    height: root.st.font * (root.error != "" ? 6.2 : (root.title != "" ? 5.2 : 3.2));
+    blinker := Timer {
+        interval: 530ms;
+        running: root.blinking;
+        triggered => { root.blink = !root.blink; root.blinks += 1; }
+    }
+    mark := Text { visible: false; text: (root.cursor < 0 ? root.value : root.before-cursor) + "|"; font-size: root.st.font * 1.15; }
+    bar := Text { visible: false; text: "|"; font-size: root.st.font * 1.15; }
+    VerticalLayout {
+        spacing: root.st.font * 0.4;
+        if root.title != "" : Text { text: root.title; color: root.st.text-dim; font-size: Math.max(root.st.min-text, root.st.font * 0.9); font-weight: 700; }
+        box := Rectangle {
+            height: root.st.font * 2.8;
+            border-radius: root.st.radius-button;
+            background: root.st.surface-raised;
+            border-width: 2px; border-color: root.error != "" ? root.st.danger : root.st.accent;
+            clip: true;
+            Rectangle {
+                x: root.pad; width: parent.width - 2 * root.pad; clip: true;
+                Text {
+                    x: -root.shift;
+                    text: root.value != "" ? root.value : root.placeholder;
+                    color: root.value != "" ? root.st.text : root.st.text-dim;
+                    font-size: root.st.font * 1.15;
+                    vertical-alignment: center; height: parent.height;
+                }
+                // the caret follows the cursor in the visible text
+                Rectangle {
+                    x: root.caret-x - root.shift + 2px; width: root.caret-w; height: root.st.font * 1.5; y: (parent.height - self.height) / 2;
+                    background: root.st.accent;
+                    visible: root.caret-on;
+                }
+            }
+            // start elision: the left edge fades into the field while the text is shifted
+            Rectangle {
+                x: root.pad; width: root.st.font * 1.6; height: parent.height - 4px; y: 2px;
+                visible: root.shift > 0px;
+                background: @linear-gradient(90deg, root.st.surface-raised 0%, root.st.surface-raised.with-alpha(0.0) 100%);
+            }
+        }
+        if root.error != "" : Text { text: root.error; color: root.st.danger; font-size: Math.max(root.st.min-text, root.st.font * 0.9); }
+    }
+}
+
+/// The on-screen keyboard: rows of keys from `TextEntry.keys`. Arrows move across keys of
+/// different widths, Return presses, and the console keys do the common things: F2 backspace,
+/// F3 space, Menu done, PageUp/PageDown cursor left/right, Home shift, End symbols page.
+/// Printable physical keys are reported as `typed(text)`. Press and typing go out as callbacks
+/// the theme forwards to `TextEntry.press` and `TextEntry.type`.
+export component OskGrid inherits Rectangle {
+    in property <[OskRow]> rows;
+    /// TextEntry.page: "alpha" | "symbols" | "numeric"
+    in property <string> page: "alpha";
+    in property <WStyle> st: WDefaults.dracula;
+    /// Input.last-device: with a keyboard, Return means done and Home and End are not shift and
+    /// symbols; with a pad, Return presses the focused key
+    in property <string> device: "pad";
+    in-out property <int> key-row: 0;
+    in-out property <int> key-col: 0;
+    /// 1.2: TextEntry.multiline: a keyboard Return types a newline ("enter"); Menu commits
+    in property <bool> multiline: false;
+    out property <bool> has-focus: fs.has-focus;
+    callback pressed(string);
+    callback typed(string);
+    callback cancelled();
+    /// 1.2: Up on the top key row (a fresh press): the theme moves to the suggestions above the keys
+    callback up-edge();
+    /// the focused key really changed by an arrow key (its row and column): a theme plays
+    /// `Lco.sound("move")` from it. Not when the keyboard opens or the app moves the focus, not at an
+    /// edge, not for a keyboard's Left and Right (they move the text cursor) (6a gate, record M5-o3)
+    callback moved(int, int);
+    public function take-focus() { fs.focus(); }
+    property <int> units: Math.max(Math.max(Math.max(NavMath.osk-units(root.rows[0].keys), NavMath.osk-units(root.rows[1].keys)), Math.max(NavMath.osk-units(root.rows[2].keys), NavMath.osk-units(root.rows[3].keys))), Math.max(NavMath.osk-units(root.rows[4].keys), NavMath.osk-units(root.rows[5].keys)));
+    property <int> r: Math.max(0, Math.min(root.key-row, root.rows.length - 1));
+    property <int> c: Math.max(0, Math.min(root.key-col, root.rows[root.r].keys.length - 1));
+    property <length> gap: root.st.font * 0.35;
+    property <length> unit-w: (root.width + root.gap) / Math.max(1, root.units);
+    property <length> key-h: root.st.font * 2.7;
+    height: root.rows.length * (root.key-h + root.gap) - root.gap;
+    fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.cancelled(); return accept; }
+            if (e.text == Key.Return) { if (root.device == "pad") { root.press-current(); } else { root.pressed(root.multiline ? "enter" : "done"); } return accept; }
+            if (e.text == Key.F2 || e.text == Key.Backspace) { root.pressed("backspace"); return accept; }
+            if (e.text == Key.F3 || e.text == " ") { root.pressed("space"); return accept; }
+            if (e.text == Key.Menu) { root.pressed("done"); return accept; }
+            if (e.text == Key.PageUp) { root.pressed("left"); return accept; }
+            if (e.text == Key.PageDown) { root.pressed("right"); return accept; }
+            if (root.device == "pad" && e.text == Key.Home) { root.pressed("shift"); return accept; }
+            if (root.device == "pad" && e.text == Key.End) { root.pressed(root.page == "symbols" ? "alpha" : "symbols"); return accept; }
+            // a keyboard moves the text cursor and deletes forward; a pad moves the key focus
+            if (root.device != "pad" && e.text == Key.LeftArrow) { root.pressed("left"); return accept; }
+            if (root.device != "pad" && e.text == Key.RightArrow) { root.pressed("right"); return accept; }
+            if (root.device != "pad" && e.text == Key.Delete) { root.pressed("delete"); return accept; }
+            if (e.text == Key.LeftArrow) { let was = root.c; root.key-col = Math.max(0, root.c - 1); if (root.c != was) { root.moved(root.r, root.c); } return accept; }
+            if (e.text == Key.RightArrow) { let was = root.c; root.key-col = Math.min(root.rows[root.r].keys.length - 1, root.c + 1); if (root.c != was) { root.moved(root.r, root.c); } return accept; }
+            if (e.text == Key.UpArrow) { if (root.r == 0 && !e.repeat) { root.up-edge(); } else { root.vmove(-1); } return accept; }
+            if (e.text == Key.DownArrow) { root.vmove(1); return accept; }
+            // printable text only: the special keys arrive as private-use characters (U+F700 to U+F8FF)
+            if ((NavMath.printable(e.text) || e.text.character-count > 1) && !e.modifiers.control && !e.modifiers.meta && !e.modifiers.alt) {
+                root.typed(e.text);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    function press-current() {
+        if (root.rows.length > 0 && root.rows[root.r].keys[root.c].enabled) { root.pressed(root.rows[root.r].keys[root.c].action); }
+    }
+    function vmove(d: int) {
+        let nr = root.r + d;
+        if (nr >= 0 && nr < root.rows.length) {
+            // rows are centred, so their keys start at half the width difference: compare positions
+            // in the keyboard, not in the row (x2 is twice the unit position)
+            let x2 = (root.units - NavMath.osk-units(root.rows[root.r].keys)) + NavMath.osk-center2(root.rows[root.r].keys, root.c);
+            root.key-row = nr;
+            root.key-col = NavMath.osk-col-at(root.rows[nr].keys, Math.max(0, x2 - (root.units - NavMath.osk-units(root.rows[nr].keys))));
+            root.moved(root.r, root.c);
+        }
+    }
+    for rw[ri] in root.rows : Rectangle {
+        y: ri * (root.key-h + root.gap);
+        height: root.key-h;
+        for k[ci] in rw.keys : Keycap {
+            st: root.st;
+            // each row is centred (rows differ in width)
+            x: (root.width - (NavMath.osk-units(rw.keys) * root.unit-w - root.gap)) / 2 + NavMath.osk-unit-x(rw.keys, ci) * root.unit-w;
+            width: k.wide * root.unit-w - root.gap;
+            size: root.key-h;
+            label: k.label;
+            focused: fs.has-focus && ri == root.r && ci == root.c;
+            active: k.active;
+            enabled: k.enabled;
+            face: k.kind == "done" ? root.st.accent-2 : k.kind == "char" || k.kind == "space" ? root.st.surface-raised : root.st.surface-pill;
+            text-color: k.kind == "done" ? root.st.text-on-accent : root.st.text;
+            face-active: root.st.accent;
+            ring: root.st.accent;
+            motion: root.st.motion;
+        }
+    }
+}

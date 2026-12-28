@@ -1,0 +1,21 @@
+id = "dev.example.protondb-tier"
+name = "ProtonDB Tier"
+version = "0.1.0"
+api = "1"
+summary = "Example: shows the ProtonDB tier. Sends each game's Steam app id to www.protondb.com (unofficial API)."
+author = "Foyer"
+license = "GPL-3.0-only"
+kinds = ["metadata"]
+
+[run]
+command = ["python3", "main.py"]
+idle_exit_s = 60
+
+[permissions]
+network = ["www.protondb.com"]
+
+[metadata]
+fields = ["protondb_tier"]
+match = ["steam_appid"]
+priority = 50
+rate_per_s = 1

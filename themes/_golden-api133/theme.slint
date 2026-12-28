@@ -1,0 +1,31 @@
+// Golden theme for the members theme API 1.33 added (the Mods slot of `GamePage`: a mod manager extension's words).
+// Like _golden-api132 it is not a design: the part below the marker is generated and reads every member added after 1.32.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { GamePage as G_GamePage } from "@lco/api.slint";
+component GoldenMembers133 inherits Rectangle {
+    property <string> p0: G_GamePage.mods-state;
+    property <string> p1: G_GamePage.mods-text;
+    property <string> p2: G_GamePage.mods-detail;
+    property <string> p3: G_GamePage.mods-id;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_GamePage.open-mods();
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api133";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers133 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}
+

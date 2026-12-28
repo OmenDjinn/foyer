@@ -1,0 +1,3 @@
+# The files here are other people's; scripts/vendor-slint.sh check and scripts/vendor-figure.py --check tell when one is
+# not as it came. `cargo fmt --all` and an editor's "format on save" leave them alone because of this line.
+disable_all_formatting = true

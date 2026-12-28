@@ -1,0 +1,172 @@
+// The stick calibration (Theme API 1.26 `Calibration`): the steps of the Xbox Accessories app, drawn in the settings' big panel in place of the
+// form's rows and its column while `Calibration.step` is not "". The words, the buttons, the cursor, the turns, the edge and the verdicts all come
+// from the host; this file only lays them out: the text, the chart's legend and the buttons at the left, and at the right the pad drawn close up
+// round the stick in question, with the ring, the trace of the edge and the dot of the stick over it.
+// Under the pad, the result says what was written (`Calibration.written-text`, 1.37) and the measured facts.
+import { Lco, Calibration, PadTest, Input } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { TextSetting, TextBody, TextCounter, TextName } from "../components/text.slint";
+import { RowList, ListRow } from "../components/list.slint";
+import { PadArt, PadSpots } from "pad-art.slint";
+import { Pal } from "pad-parts.slint";
+
+/// The chart's mark: a tick on lime for good, a bang on amber for bad, an empty ring while the host has not judged yet.
+component Verdict inherits Rectangle {
+    in property <string> verdict;
+    width: 26 * Lco.px;
+    height: 26 * Lco.px;
+    border-radius: 13 * Lco.px;
+    background: root.verdict == "good" ? Pal.lime : root.verdict == "bad" ? #f0b429 : transparent;
+    border-width: root.verdict == "" ? 2 * Lco.px : 0px;
+    border-color: #ffffff55;
+    if root.verdict == "good" : Path {
+        width: parent.width; height: parent.height; viewbox-x: 0; viewbox-y: 0; viewbox-width: 26; viewbox-height: 26;
+        stroke: Pal.ink; stroke-width: 3 * Lco.px;
+        MoveTo { x: 7; y: 13.5; }
+        LineTo { x: 11.5; y: 18; }
+        LineTo { x: 19.5; y: 8.5; }
+    }
+    if root.verdict == "bad" : Rectangle { x: 11.5 * Lco.px; y: 5.5 * Lco.px; width: 3 * Lco.px; height: 10 * Lco.px; border-radius: 1.5 * Lco.px; background: Pal.ink; }
+    if root.verdict == "bad" : Rectangle { x: 11.5 * Lco.px; y: 17.5 * Lco.px; width: 3 * Lco.px; height: 3 * Lco.px; border-radius: 1.5 * Lco.px; background: Pal.ink; }
+}
+
+/// A line of the chart's legend: the mark, the word and the note under it.
+component Legend inherits Rectangle {
+    in property <string> verdict;
+    in property <string> word;
+    in property <string> note;
+    width: 400 * Lco.px;
+    height: 48 * Lco.px;
+    Verdict { x: 0px; y: 4 * Lco.px; verdict: root.verdict; }
+    TextBody { x: 42 * Lco.px; baseline: 19 * Lco.px; cap: 16.6 * Lco.px; color: Look.head; shadow: #00000059; text: root.word; width: Math.min(self.text-width, 350 * Lco.px); wrap: no-wrap; }
+    TextCounter { x: 42 * Lco.px; baseline: 42 * Lco.px; cap: 13.4 * Lco.px; color: Look.counter-in; shadow: #00000059; text: root.note; width: Math.min(self.text-width, 350 * Lco.px); }
+}
+
+/// A bar that fills from the left.
+component Bar inherits Rectangle {
+    in property <float> part;
+    height: 8 * Lco.px;
+    border-radius: 4 * Lco.px;
+    background: #ffffff22;
+    Rectangle { x: 0px; y: 0px; width: Math.max(0, Math.min(1, root.part)) * parent.width; height: parent.height; border-radius: 4 * Lco.px; background: Pal.lime; }
+}
+
+/// The pad drawn close up round the stick in question (the art grown round the stick's middle, which stands at the middle of the box), the white
+/// ring the stick is judged against, the trace of how far it reached in each direction (the rotate step) and the dot of where it is, with a lead
+/// from the middle. 360 x 360.
+component StickCloseUp inherits Rectangle {
+    // the art that is drawn: anything but the two PlayStation models is the Xbox Series
+    property <string> art: PadTest.model == "ds4" ? "ds4" : PadTest.model == "dualsense" ? "dualsense" : "xbox";
+    property <string> stick: Calibration.stick;
+    property <float> sx: PadSpots.stick-x(root.art, root.stick);
+    property <float> sy: PadSpots.stick-y(root.art, root.stick);
+    /// the middle of the box and the ring's radius, in design px
+    property <float> c: 180;
+    property <float> ring: 128;
+    property <float> grow: 2.2;
+    property <float> mag: Math.sqrt(Calibration.x * Calibration.x + Calibration.y * Calibration.y);
+    property <float> k: root.mag > 1 ? 1 / root.mag : 1;
+    property <float> dx: Calibration.x * root.k * root.ring;
+    property <float> dy: Calibration.y * root.k * root.ring;
+    property <bool> chart: Calibration.step == "test" || Calibration.step == "done";
+    property <color> dot: root.chart && Calibration.centre-verdict == "good" ? Pal.lime : root.chart && Calibration.centre-verdict == "bad" ? #f0b429 : #f3fbff;
+    width: 360 * Lco.px;
+    height: 360 * Lco.px;
+    clip: true;
+    border-radius: 16 * Lco.px;
+    background: @radial-gradient(circle, #141a1f 0%, #090c0f 100%);
+    border-width: 1 * Lco.px;
+    border-color: #ffffff18;
+    PadArt {
+        k: root.grow; x: root.c * Lco.px - root.sx * self.u; y: root.c * Lco.px - root.sy * self.u;
+        model: PadTest.model; buttons: PadTest.buttons; lx: PadTest.lx; ly: PadTest.ly; rx: PadTest.rx; ry: PadTest.ry; lt: PadTest.lt; rt: PadTest.rt;
+    }
+    // a dark veil over the pad, so that the ring and the dot stand out
+    Rectangle { width: parent.width; height: parent.height; background: #06080a66; }
+    // the ring
+    Rectangle {
+        x: (root.c - root.ring) * Lco.px; y: self.x; width: 2 * root.ring * Lco.px; height: self.width; border-radius: self.width / 2;
+        background: transparent; border-width: 3 * Lco.px; border-color: #f2f6f8;
+        drop-shadow-blur: 6 * Lco.px; drop-shadow-color: #00000080;
+    }
+    // the edge as reached so far in each direction (the rotate step): a dot where the stick went farthest that way, lime once the host counts
+    // it (`rim-reached`), amber while it fell short, none where the stick has not been
+    for v[i] in Calibration.rim : Rectangle {
+        property <angle> a: i * 360deg / Calibration.rim.length;
+        property <float> r: Math.min(1, v) * root.ring;
+        width: 8 * Lco.px; height: 8 * Lco.px; border-radius: 4 * Lco.px;
+        x: (root.c + Math.cos(self.a) * self.r) * Lco.px - self.width / 2; y: (root.c + Math.sin(self.a) * self.r) * Lco.px - self.height / 2;
+        background: Calibration.rim-reached[i] ? Pal.lime : #f0b429; opacity: v > 0 ? 1 : 0;
+        animate opacity { duration: 120ms; }
+    }
+    // the lead from the middle to the dot (nothing of it shows while the stick rests in the middle)
+    Rectangle {
+        x: root.c * Lco.px; y: root.c * Lco.px - 1.5 * Lco.px; height: 3 * Lco.px; width: Math.min(1, root.mag) * root.ring * Lco.px;
+        background: #c5f04ccc; border-radius: 1.5 * Lco.px;
+        transform-origin: { x: 0px, y: 1.5 * Lco.px };
+        transform-rotation: Math.atan2(root.dy, root.dx);
+    }
+    Rectangle {
+        width: 18 * Lco.px; height: 18 * Lco.px; border-radius: 9 * Lco.px;
+        x: (root.c + root.dx) * Lco.px - self.width / 2; y: (root.c + root.dy) * Lco.px - self.height / 2;
+        background: root.dot; border-width: 2 * Lco.px; border-color: #0a0f12;
+        drop-shadow-blur: 8 * Lco.px; drop-shadow-color: root.dot;
+    }
+}
+
+/// The panel: laid out over the big panel of the settings (its own origin), with the text and the buttons where the form's rows stand and the
+/// close-up where its column stands.
+export component CalibrationPanel inherits Rectangle {
+    in property <float> strength: 1;
+    property <string> step: Calibration.step;
+    property <bool> chart: root.step == "test" || root.step == "done";
+    property <bool> measuring: root.step == "rotate" || root.step == "centre";
+    property <int> buttons: Calibration.buttons.length;
+    /// the host's cursor: the list follows it (and tells the host where the pointer went)
+    property <int> host-cur: Calibration.current;
+    changed host-cur => { if (list.current != root.host-cur) { list.jump(root.host-cur); } }
+    changed step => { list.jump(Calibration.current); }
+    init => { list.jump(Calibration.current); }
+    opacity: root.strength;
+    // ---- the words
+    TextSetting { x: 220 * Lco.px; baseline: 156 * Lco.px; text: Calibration.heading; shadow: #00000059; width: Math.min(self.text-width, 420 * Lco.px); }
+    TextBody { x: 221 * Lco.px; y: 168 * Lco.px; baseline: 24 * Lco.px; cap: 16.2 * Lco.px; color: Look.head-value; shadow: #00000059; text: Calibration.body; width: 410 * Lco.px; height: 120 * Lco.px; }
+    // ---- the chart's legend (the test and the result)
+    if root.chart : Legend { x: 221 * Lco.px; y: 296 * Lco.px; verdict: Calibration.centre-verdict; word: Calibration.legend[0]; note: Calibration.legend[1]; }
+    if root.chart : Legend { x: 221 * Lco.px; y: 356 * Lco.px; verdict: Calibration.range-verdict; word: Calibration.legend[2]; note: Calibration.legend[3]; }
+    // ---- the rotations: how many are done, and how much of the edge this one has reached
+    if root.step == "rotate" : TextName { x: 221 * Lco.px; baseline: 352 * Lco.px; shadow: #00000059; text: Calibration.turns + "/" + Calibration.turns-total; width: Math.min(self.text-width, 200 * Lco.px); }
+    if root.step == "rotate" : Bar { x: 221 * Lco.px; y: 380 * Lco.px; width: 400 * Lco.px; part: Calibration.progress; }
+    // ---- the rest: how long the stick has been still
+    if root.step == "centre" : Bar { x: 221 * Lco.px; y: 320 * Lco.px; width: 400 * Lco.px; part: Calibration.progress; }
+    // ---- the help: the controller's own routine, a line each, with room for two rows of text
+    if root.step == "help" : Rectangle {
+        x: 221 * Lco.px; y: 272 * Lco.px; width: 410 * Lco.px; height: 240 * Lco.px; clip: true;
+        for l[i] in Calibration.lines : Rectangle {
+            x: 0px; y: i * 48 * Lco.px; width: 410 * Lco.px; height: 48 * Lco.px;
+            Rectangle { x: 0px; y: 5 * Lco.px; width: 8 * Lco.px; height: 8 * Lco.px; border-radius: 4 * Lco.px; background: Pal.lime; }
+            TextBody { x: 20 * Lco.px; y: 0px; baseline: 13 * Lco.px; cap: 13.6 * Lco.px; pitch: 21 * Lco.px; color: Look.head-value; shadow: #00000059; text: l; width: 390 * Lco.px; height: 46 * Lco.px; }
+        }
+    }
+    // ---- the buttons, at the foot of the rows (none while a step measures)
+    list := RowList {
+        x: 0px; y: 0px;
+        count: root.buttons;
+        row-of(i) => { return { text: Calibration.buttons[i] }; }
+        bar-x: 209.3 * Lco.px; bar-w: 422.8 * Lco.px; ink-x: 220.8 * Lco.px;
+        first-y: (520 - 45 * Math.max(0, root.buttons - 1)) * Lco.px;
+        fit: 10; arrow-x: 0px; counter-right: 0px;
+        bar-strength: root.strength; down: Input.down == "a"; soft: true;
+        moved(i) => { Calibration.pointed(i); }
+        chosen => { Calibration.activate(list.current); }
+    }
+    if Calibration.hint != "" : TextCounter { x: 221 * Lco.px; baseline: 586 * Lco.px; cap: 11.4 * Lco.px; color: Look.counter-in; shadow: #00000059; text: Calibration.hint; width: Math.min(self.text-width, 420 * Lco.px); }
+    // ---- the stick, close up, and under it the facts of the result
+    StickCloseUp { x: 683 * Lco.px; y: 118 * Lco.px; }
+    if root.step == "done" : Rectangle {
+        x: 683 * Lco.px; y: 490 * Lco.px; width: 360 * Lco.px; height: 106 * Lco.px;
+        // what was written (1.37), over the facts
+        TextBody { x: 0px; baseline: 14 * Lco.px; cap: 14.6 * Lco.px; color: Look.head; shadow: #00000059; text: Calibration.written-text; width: Math.min(self.text-width, 360 * Lco.px); wrap: no-wrap; }
+        for l[i] in Calibration.lines : TextCounter { x: 0px; baseline: (34 + i * 19) * Lco.px; cap: 13.4 * Lco.px; color: Look.counter-in; shadow: #00000059; text: l; width: Math.min(self.text-width, 360 * Lco.px); }
+    }
+}

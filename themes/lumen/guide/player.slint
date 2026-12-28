@@ -1,0 +1,113 @@
+// The song another player on this computer has loaded: its cover, its words, how far it is, and three buttons: the song before, on or off, the song after.
+// The card of the song opens into this, and the control "Music" of the bar has it in its panel. All of it is the host's card (GuideMenu.cards,
+// kind "music"); here it only gets its places.
+import { ActionItem, GuideCard, Motion } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Bar } from "../components/parts.slint";
+import { Press, Signs } from "bits.slint";
+
+/// The three buttons stand in the order of the song: before, on or off, after. The host's rows have an order of their own.
+export global Song {
+    /// the row of the host on place `p` (0 to 2), -1 without it
+    public pure function row(c: GuideCard, p: int) -> int {
+        let id = p == 0 ? "music.previous" : p == 1 ? "music.toggle" : "music.next";
+        return c.rows.length > 0 && c.rows[0].id == id ? 0 : c.rows.length > 1 && c.rows[1].id == id ? 1 : c.rows.length > 2 && c.rows[2].id == id ? 2 : -1;
+    }
+    /// the row beside row `r`, `d` places on; -1 where there is none
+    public pure function beside(c: GuideCard, r: int, d: int) -> int {
+        let p = (self.row(c, 0) == r ? 0 : self.row(c, 2) == r ? 2 : 1) + d;
+        return p < 0 || p > 2 ? -1 : self.row(c, p);
+    }
+}
+
+/// The cover, a square as wide as a card in front is: the host makes it exactly so large.
+export component Cover inherits Image {
+    width: Math.round(432 * Look.u / 1phx) * 1phx;
+    height: self.width;
+    image-fit: cover;
+}
+
+export component Player inherits Rectangle {
+    in property <GuideCard> c;
+    /// the row of the host that is in front
+    in property <int> at;
+    in property <bool> on;
+    in property <bool> still;
+    /// the words stand beside the cover, not under it
+    in property <bool> beside;
+    /// how far the card has opened into this: the cover goes to its place, the words come after it
+    in property <float> part: 1;
+    /// the card closes: the cover goes with the words, before the panel lets the small card be seen
+    in property <bool> going;
+    callback chosen(int);
+    callback came(int);
+    property <length> u: Look.u;
+    // what is drawn stays the same while it goes
+    property <GuideCard> kept: root.c;
+    property <GuideCard> incoming: root.c;
+    changed incoming => { if (root.incoming.id != "") { root.kept = root.incoming; } }
+    out property <float> wide: root.beside ? 1014 : 520;
+    out property <float> tall: root.beside ? 480 : 810;
+    width: root.wide * root.u;
+    height: root.tall * root.u;
+    property <float> pic-x: root.beside ? 34 : 44 * root.part;
+    property <float> pic-y: root.beside ? 24 : 44 * root.part;
+    // the column of the words, and the middle of the three buttons
+    property <float> col-x: root.beside ? 500 : 44;
+    property <float> col-w: root.beside ? 480 : 432;
+    property <float> top: root.beside ? 26 : 492;
+    property <float> disc-y: root.beside ? 408 : 738;
+    property <float> bar-y: root.disc-y - 48 - 28;
+    property <bool> large: Look.fs > 1;
+
+    Rectangle {
+        x: root.pic-x * root.u; y: root.pic-y * root.u; width: cover.width; height: cover.height;
+        opacity: root.going ? Math.clamp(root.part * 2 - 0.7, 0, 1) : 1;
+        background: Look.panel-flat;
+        cover := Cover { x: 0px; y: 0px; visible: root.kept.has-picture; source: root.kept.picture; }
+        if !root.kept.has-picture : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "music"; size: 132; ink: #ffffff26; }
+    }
+    Rectangle {
+    x: 0px; y: 0px; width: root.width; height: root.height;
+    opacity: Math.clamp(root.part * 2 - 0.7, 0, 1);
+        // whose song it is stands first beside the cover, and last under it
+        if root.beside : T { x: root.col-x * root.u; y: root.top * root.u; width: root.col-w * root.u; height: 40 * root.u; text: root.kept.head; size: 26; color: Look.ink-2; }
+        title := Lines {
+            x: root.col-x * root.u; y: (root.top + (root.beside ? 48 : 0)) * root.u; width: root.col-w * root.u;
+            height: Math.min(self.preferred-height, (root.beside ? 148 : 99) * (root.large && !root.beside ? 0.5 * Look.fs : Math.max(1, Look.fs)) * root.u);
+            text: root.kept.title; size: 36;
+        }
+        artist := T { x: root.col-x * root.u; y: title.y + title.height + 4 * root.u; width: root.col-w * root.u; height: root.kept.line == "" ? 0px : 38 * root.u; text: root.kept.line; size: 26; color: Look.ink-2; }
+        T {
+            // (a name of two lines leaves no room for it above the time line)
+            visible: self.y + self.height <= (root.bar-y - 6) * root.u;
+            x: root.col-x * root.u; y: artist.y + artist.height; width: root.col-w * root.u; height: 36 * root.u;
+            text: root.beside ? root.kept.text : root.kept.head; size: 24; color: Look.ink-3;
+        }
+        if root.kept.progress >= 0 : Bar { x: root.col-x * root.u; y: root.bar-y * root.u; width: root.col-w * root.u; value: root.kept.progress; }
+        for p in 3 : disc := Rectangle {
+            property <int> r: Song.row(root.kept, p);
+            property <ActionItem> does: root.kept.rows[self.r];
+            property <bool> here: root.on && self.r >= 0 && self.r == root.at;
+            property <float> size: p == 1 ? 96 : 76;
+            visible: self.r >= 0;
+            x: (root.col-x + root.col-w / 2 + (p - 1) * 126 - self.size / 2) * root.u;
+            y: (root.disc-y - self.size / 2) * root.u;
+            width: self.size * root.u;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: self.here ? Look.ink : Look.glass;
+            animate background { duration: root.still || !disc.here ? 0ms : Motion.dur(120); easing: ease-out; }
+            accessible-role: button;
+            accessible-label: self.does.label;
+            accessible-item-selected: self.here;
+            accessible-action-default => { root.chosen(self.r); }
+            Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: Signs.of(disc.does.id, disc.does.icon); size: p == 1 ? 48 : 38; ink: disc.here ? Look.dark : Look.ink; }
+            Ring { on: disc.here; corner: disc.size / 2; still: root.still; edge: true; }
+            Press { clicked => { root.chosen(disc.r); } came => { root.came(disc.r); } }
+        }
+    }
+}

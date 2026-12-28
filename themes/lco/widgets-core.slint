@@ -1,0 +1,396 @@
+// Widget library, part 1: style, focus helpers and small controls.
+//
+// RULES FOR EVERY WIDGET OF THE LIBRARY
+//   * Style comes in through `in property <WStyle> st` (colours, sizes, motion), never from a global,
+//     so any theme can restyle every widget. `WDefaults.dracula` is only a starting value.
+//   * Data comes in as API structs (`Game`, `Field`, `ActionItem`...) and user intent goes out as
+//     widget callbacks; the theme wires those to the contract globals. Widgets read no contract
+//     global, so they can be previewed with plain data.
+//     (The one file that reads the contract is style.slint: `Style.st` is the style of a theme's tokens, and a theme passes it as `st`.)
+//   * Widgets that take keys are FocusScopes with `public function take-focus()`. They handle the
+//     console key map (Up Down Left Right Return Escape F2 F3 F4 Menu PageUp PageDown Home End).
+//   * All durations are `st.motion * N ms`: motion 0 = reduced motion.
+
+import { NavMath } from "nav.slint";
+import { WStyle, WDefaults, Style, St } from "style.slint";
+export { WStyle, WDefaults, Style, St }
+
+/// A ring that frames its children: a gradient border (optionally doubled with a dark inner
+/// line), used for the focus ring of tiles and cards.
+export component RingFrame inherits Rectangle {
+    in property <bool> active: false;
+    in property <length> thickness: 3px;
+    in property <length> radius: 12px;
+    in property <color> from: #bd93f9;
+    in property <color> to: #ff79c6;
+    /// draw a dark line between the ring and the content (reads on any art)
+    in property <bool> double: true;
+    in property <color> inner-color: #15161b;
+    in property <bool> pulse: false;
+    in property <float> motion: 1.0;
+    in property <color> face-color: #000000;
+    border-radius: root.radius;
+    // the pulse is driven by a slow timer that only runs while a pulsing ring is shown with
+    // motion on, so an idle screen schedules no frames (no per-frame clock)
+    property <float> ph: 0.0;
+    /// true while the pulse timer runs: three pulses (about 10 s), then the ring rests at full strength
+    out property <bool> pulsing: root.active && root.pulse && root.motion > 0 && root.ph < 18.9;
+    changed active => { root.ph = 0.0; }
+    pulse-timer := Timer {
+        interval: 100ms;
+        running: root.pulsing;
+        triggered => { root.ph += 0.2; }
+    }
+    ring := Rectangle {
+        border-radius: root.radius;
+        background: @linear-gradient(135deg, root.from 0%, root.to 100%);
+        opacity: root.active ? (root.pulsing ? 0.78 + 0.22 * Math.sin(root.ph * 1rad) : 1.0) : 0.0;
+        animate opacity { duration: root.pulsing ? 0ms : root.motion * 100ms; }
+    }
+    inner := Rectangle {
+        x: root.active ? root.thickness : 0px;
+        y: root.active ? root.thickness : 0px;
+        width: parent.width - (root.active ? 2 * root.thickness : 0px);
+        height: parent.height - (root.active ? 2 * root.thickness : 0px);
+        border-radius: Math.max(0px, root.radius - (root.active ? root.thickness : 0px));
+        background: root.double && root.active ? root.inner-color : root.face-color;
+        animate x, y, width, height { duration: root.motion * 100ms; }
+        face := Rectangle {
+            x: root.double && root.active ? root.thickness * 0.5 : 0px;
+            y: root.double && root.active ? root.thickness * 0.5 : 0px;
+            width: parent.width - (root.double && root.active ? root.thickness : 0px);
+            height: parent.height - (root.double && root.active ? root.thickness : 0px);
+            border-radius: Math.max(0px, parent.border-radius - (root.double && root.active ? root.thickness * 0.5 : 0px));
+            background: root.face-color;
+            clip: true;
+            animate x, y, width, height { duration: root.motion * 100ms; }
+            @children
+        }
+    }
+}
+
+/// A focus scope that maps the console key map to callbacks. Use it as the root of a zone.
+export component Focusable inherits FocusScope {
+    callback activated();
+    callback cancelled();
+    /// "up" | "down" | "left" | "right" | "page-up" | "page-down" | "home" | "end"
+    callback moved(string);
+    /// Menu: the context menu of the item
+    callback menu();
+    /// F2: secondary (sort, favourite, backspace)
+    callback option();
+    /// F3: search
+    callback search();
+    /// F4: view options (filter, details)
+    callback view();
+    /// F1: the guide (main menu)
+    callback guide();
+    /// a printable key (not Return, Escape, space or a shortcut): the text of the key. A '/' is
+    /// `search()` instead, Ctrl+F too.
+    callback typed(string);
+    /// the key being handled is an auto-repeat of a held key (true while `moved` and the other
+    /// callbacks run for it; a list uses it to stop at its edge instead of leaving it)
+    out property <bool> repeating: false;
+    public function take-focus() { root.focus(); }
+    key-pressed(e) => {
+        if (!root.enabled) { return reject; }
+        root.repeating = e.repeat;
+        if (e.text == Key.Return) { root.activated(); return accept; }
+        if (e.text == Key.Escape) { root.cancelled(); return accept; }
+        if (e.text == Key.UpArrow) { root.moved("up"); return accept; }
+        if (e.text == Key.DownArrow) { root.moved("down"); return accept; }
+        if (e.text == Key.LeftArrow) { root.moved("left"); return accept; }
+        if (e.text == Key.RightArrow) { root.moved("right"); return accept; }
+        if (e.text == Key.PageUp) { root.moved("page-up"); return accept; }
+        if (e.text == Key.PageDown) { root.moved("page-down"); return accept; }
+        if (e.text == Key.Home) { root.moved("home"); return accept; }
+        if (e.text == Key.End) { root.moved("end"); return accept; }
+        if (e.text == Key.Menu) { root.menu(); return accept; }
+        if (e.text == Key.F2) { root.option(); return accept; }
+        if (e.text == Key.F3) { root.search(); return accept; }
+        if (e.text == Key.F4) { root.view(); return accept; }
+        if (e.text == Key.F1) { root.guide(); return accept; }
+        if (e.text == "/" || (e.text == "f" && e.modifiers.control)) { root.search(); return accept; }
+        if (NavMath.printable(e.text) && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta) { root.typed(e.text); return accept; }
+        return reject;
+    }
+}
+
+/// Image fitting: "cover" crops from the centre (or the top with `anchor`), "contain" letterboxes,
+/// "fill" stretches. Without pixels it draws a generated gradient so a frame is never empty.
+export component CoverArt inherits Rectangle {
+    in property <image> source;
+    in property <string> fit: "cover";
+    /// "center" | "top"
+    in property <string> anchor: "center";
+    in property <length> radius: 0px;
+    in property <brush> letterbox: transparent;
+    in property <color> fallback-from: #343646;
+    in property <color> fallback-to: #15161b;
+    border-radius: root.radius;
+    clip: true;
+    background: root.letterbox;
+    if root.source.width == 0 : Rectangle {
+        background: @linear-gradient(160deg, root.fallback-from 0%, root.fallback-to 100%);
+    }
+    if root.source.width > 0 : Image {
+        source: root.source;
+        width: parent.width; height: parent.height;
+        image-fit: root.fit == "contain" ? ImageFit.contain : root.fit == "fill" ? ImageFit.fill : ImageFit.cover;
+        vertical-alignment: root.anchor == "top" ? ImageVerticalAlignment.top : ImageVerticalAlignment.center;
+    }
+}
+
+/// A small label capsule. `tone`: neutral good warn bad accent (any other word is neutral).
+export component Pill inherits Rectangle {
+    in property <string> label;
+    in property <string> tone: "neutral";
+    in property <WStyle> st: WDefaults.dracula;
+    in property <bool> outline: false;
+    /// the widest the capsule may be: a longer label is elided inside it
+    in property <length> max-w: 100000px;
+    property <color> c: root.tone == "good" ? root.st.success : root.tone == "warn" ? root.st.warning : root.tone == "bad" ? root.st.danger : root.tone == "accent" ? root.st.accent : root.st.surface-pill;
+    property <bool> strong: root.tone == "good" || root.tone == "warn" || root.tone == "bad" || root.tone == "accent";
+    accessible-role: text;
+    accessible-label: root.label;
+    height: root.st.font * 1.5;
+    width: Math.min(t.preferred-width + root.st.font * 1.1, root.max-w);
+    border-radius: self.height / 2;
+    background: root.outline ? transparent : root.c;
+    border-width: root.outline ? 1px : 0px;
+    border-color: root.c;
+    t := Text {
+        text: root.label;
+        color: root.outline ? root.c : (root.strong ? root.st.text-on-accent : root.st.text);
+        font-size: Math.max(root.st.min-text, root.st.font * 0.9);
+        font-weight: 700; overflow: elide;
+        horizontal-alignment: center; vertical-alignment: center;
+        x: root.st.font * 0.55; width: parent.width - root.st.font * 1.1;
+    }
+}
+
+export component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <bool> focused: false;
+    in property <bool> removable: false;
+    in property <WStyle> st: WDefaults.dracula;
+    height: root.st.font * 1.9;
+    width: t.preferred-width + root.st.font * (root.removable ? 2.4 : 1.4);
+    border-radius: self.height / 2;
+    background: root.selected ? root.st.accent-2 : root.st.surface-raised;
+    border-width: root.focused ? 2px : 0px;
+    border-color: root.st.accent;
+    animate background { duration: root.st.motion * 100ms; }
+    t := Text {
+        text: root.label + (root.removable ? "  x" : "");
+        color: root.selected ? root.st.text-on-accent : root.st.text;
+        font-size: Math.max(root.st.min-text, root.st.font * 0.85);
+        font-weight: 600;
+        x: root.st.font * 0.7; y: (parent.height - self.height) / 2;
+    }
+}
+
+/// A button. `kind`: "primary" (filled accent) | "secondary" | "danger" | "ghost".
+export component Button inherits Rectangle {
+    in property <string> label;
+    in property <string> kind: "secondary";
+    in property <bool> focused: false;
+    in property <bool> enabled: true;
+    in property <image> icon;
+    in property <WStyle> st: WDefaults.dracula;
+    property <color> base: root.kind == "primary" ? root.st.accent : root.kind == "danger" ? root.st.danger : root.kind == "ghost" ? transparent : root.st.surface-raised;
+    property <bool> filled: root.kind == "primary" || root.kind == "danger";
+    height: root.st.font * 2.6;
+    width: Math.max(root.st.font * 6, tt.preferred-width + root.st.font * 2.8 + (root.icon.width > 0 ? root.st.font * 1.8 : 0px));
+    border-radius: root.st.radius-button;
+    background: root.base;
+    border-width: root.focused ? 3px : 0px;
+    border-color: root.filled ? root.st.text : root.st.accent;
+    opacity: root.enabled ? 1.0 : 0.4;
+    transform-scale: root.focused ? 1.04 : 1.0;
+    animate transform-scale { duration: root.st.motion * 120ms; }
+    animate background { duration: root.st.motion * 100ms; }
+    HorizontalLayout {
+        alignment: center; spacing: root.st.font * 0.5; padding-left: root.st.font; padding-right: root.st.font;
+        if root.icon.width > 0 : Image { source: root.icon; width: root.st.font * 1.3; height: root.st.font * 1.3; colorize: root.filled ? root.st.text-on-accent : root.st.text; y: (parent.height - self.height) / 2; }
+        tt := Text {
+            text: root.label;
+            color: root.filled ? root.st.text-on-accent : root.st.text;
+            font-size: root.st.font; font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// An on/off switch.
+export component Toggle inherits Rectangle {
+    in property <bool> on: false;
+    in property <bool> focused: false;
+    in property <bool> enabled: true;
+    in property <WStyle> st: WDefaults.dracula;
+    width: root.st.font * 3; height: root.st.font * 1.65;
+    border-radius: self.height / 2;
+    background: root.on ? root.st.accent-2 : root.st.surface-pill;
+    border-width: root.focused ? 2px : 0px;
+    border-color: root.st.accent;
+    opacity: root.enabled ? 1.0 : 0.4;
+    animate background { duration: root.st.motion * 120ms; }
+    Rectangle {
+        width: root.height * 0.74; height: self.width; border-radius: self.width / 2;
+        y: (parent.height - self.height) / 2;
+        x: root.on ? parent.width - self.width - (parent.height - self.height) / 2 : (parent.height - self.height) / 2;
+        background: root.st.text;
+        animate x { duration: root.st.motion * 120ms; easing: ease-out; }
+    }
+}
+
+/// A bar for 0..1 values.
+export component ProgressBar inherits Rectangle {
+    in property <float> value: 0.0;
+    in property <color> fill: #bd93f9;
+    in property <color> track: #343646;
+    /// the style's motion: 0 = the bar jumps
+    in property <float> motion: 1.0;
+    height: 6px;
+    border-radius: self.height / 2;
+    background: root.track;
+    clip: true;
+    /// the width of the filled part now (it glides unless motion is 0)
+    out property <length> fill-w: fillr.width;
+    fillr := Rectangle {
+        width: parent.width * Math.max(0.0, Math.min(1.0, root.value));
+        background: root.fill;
+        animate width { duration: root.motion * 150ms; }
+    }
+}
+
+/// A circular progress indicator, 0..1. A value of -1 shows a spinning arc (busy).
+export component ProgressRing inherits Rectangle {
+    in property <float> value: 0.0;
+    in property <length> size: 40px;
+    in property <length> thickness: 4px;
+    in property <color> fill: #bd93f9;
+    in property <color> track: #343646;
+    in property <float> motion: 1.0;
+    property <float> p: Math.max(0.0, Math.min(0.9999, root.value));
+    // the busy arc turns in 24 degree steps of a 60 ms timer, only while busy and motion is on
+    property <int> step: 0;
+    spin := Timer {
+        interval: 60ms;
+        running: root.value < 0 && root.motion > 0;
+        triggered => { root.step = Math.mod(root.step + 1, 15); }
+    }
+    property <angle> a0: root.value < 0 ? root.step * 24deg : 0deg;
+    property <angle> span: root.value < 0 ? 100deg : root.p * 360deg;
+    width: root.size; height: root.size;
+    Rectangle { border-radius: root.size / 2; border-width: root.thickness; border-color: root.track; }
+    Path {
+        viewbox-width: 100; viewbox-height: 100;
+        stroke: root.fill; stroke-width: root.thickness / root.size * 100px;
+        commands: "M " + (50 + 45 * Math.sin(root.a0)) + " " + (50 - 45 * Math.cos(root.a0)) + " A 45 45 0 " + (root.span > 180deg ? 1 : 0) + " 1 " + (50 + 45 * Math.sin(root.a0 + root.span)) + " " + (50 - 45 * Math.cos(root.a0 + root.span));
+    }
+}
+
+/// A placeholder block for a value that is still loading.
+export component Skeleton inherits Rectangle {
+    in property <color> base: #343646;
+    in property <bool> active: true;
+    in property <float> motion: 1.0;
+    border-radius: Math.min(self.height / 2, 8px);
+    background: root.base;
+    property <float> ph: 0.0;
+    /// true while the shimmer timer runs: three cycles (about 13 s), then it rests, so a field that
+    /// stays offline does not keep the app awake
+    out property <bool> shimmering: root.active && root.motion > 0 && root.ph < 18.9;
+    changed active => { root.ph = 0.0; }
+    shimmer := Timer {
+        interval: 100ms;
+        running: root.shimmering;
+        triggered => { root.ph += 0.143; }
+    }
+    opacity: root.shimmering ? 0.5 + 0.25 * (1 + Math.sin(root.ph * 1rad)) / 2 : 0.6;
+}
+
+/// Text that scrolls back and forth when it is wider than its box and `active`: three slow
+/// cycles, then it rests at the start. Inactive text is elided ("...") instead. With `motion` 0
+/// it never moves. A 60 ms timer runs only while it scrolls, so a resting row schedules no frames.
+export component Marquee inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    in property <color> text-color: #f8f8f2;
+    in property <length> font-size: 16px;
+    in property <int> font-weight: 600;
+    in property <float> motion: 1.0;
+    /// how far the text is shifted left now
+    out property <length> shift: root.moving ? root.over * (0.5 - 0.5 * Math.cos((root.tick * 60ms / 7000ms) * 360deg)) : 0px;
+    /// true while the timer runs
+    out property <bool> moving: root.active && root.over > 0px && root.motion > 0 && root.tick < 350;
+    /// how wide the text is laid out: the box while inactive (the rest is elided), the whole text while active
+    out property <length> text-w: t.width;
+    property <length> over: Math.max(0px, t.preferred-width - root.width);
+    property <int> tick: 0;
+    // restart the three cycles whenever the row becomes active or its text changes
+    changed active => { root.tick = 0; }
+    changed text => { root.tick = 0; }
+    scroll := Timer {
+        interval: 60ms;
+        running: root.moving;
+        triggered => { root.tick += 1; }
+    }
+    clip: true;
+    height: t.preferred-height;
+    t := Text {
+        text: root.text;
+        color: root.text-color;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        overflow: root.active ? TextOverflow.clip : TextOverflow.elide;
+        x: -root.shift;
+        width: root.active ? Math.max(root.width, self.preferred-width) : root.width;
+    }
+}
+
+/// A gradient from clear to `color`. `to`: "bottom" | "top" | "left" | "right".
+export component ScrimGradient inherits Rectangle {
+    in property <string> to: "bottom";
+    in property <color> tint: #15161b;
+    in property <float> strength: 1.0;
+    opacity: root.strength;
+    background: root.to == "bottom" ? @linear-gradient(180deg, transparent 0%, root.tint 100%)
+        : root.to == "top" ? @linear-gradient(0deg, transparent 0%, root.tint 100%)
+        : root.to == "left" ? @linear-gradient(270deg, transparent 0%, root.tint 100%)
+        : @linear-gradient(90deg, transparent 0%, root.tint 100%);
+}
+
+/// Fades and slides its children in whenever `page-key` changes. `direction` is Nav.action:
+/// "push" slides in from the right, "pop" from the left, anything else fades only.
+export component PageTransition inherits Rectangle {
+    in property <string> page-key;
+    in property <string> direction: "none";
+    in property <length> distance: 40px;
+    in property <float> motion: 1.0;
+    property <bool> armed: false;
+    property <bool> snap: false;
+    changed page-key => {
+        root.snap = true;
+        root.armed = true;
+        restart.running = true;
+    }
+    restart := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.snap = false;
+            root.armed = false;
+        }
+    }
+    body := Rectangle {
+        opacity: root.armed && root.motion > 0 ? 0.0 : 1.0;
+        x: root.armed && root.motion > 0 ? (root.direction == "push" ? root.distance : root.direction == "pop" ? -root.distance : 0px) : 0px;
+        animate opacity { duration: root.snap ? 0ms : root.motion * 180ms; easing: ease-out; }
+        animate x { duration: root.snap ? 0ms : root.motion * 220ms; easing: ease-out; }
+        @children
+    }
+}

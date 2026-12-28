@@ -1,0 +1,4 @@
+# Foyer: the logged-in user may read the motion sensors of a pad (gyro aiming)
+ACTION=="remove", GOTO="foyer_motion_end"
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", ENV{ID_INPUT_ACCELEROMETER}=="1", TAG+="uaccess"
+LABEL="foyer_motion_end"
