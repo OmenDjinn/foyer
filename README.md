@@ -18,7 +18,7 @@ Foyer is a full-screen, **controller-first console** for the PC games in your **
 
 | Feature | What you get |
 |---|---|
-| **Your library** | Reads Lutris's list of games and starts them through Lutris, so your runners, Proton or Wine versions and launch options apply. |
+| **Your library** | Reads Lutris's list of games and starts them through Lutris, so your runners, Proton or Wine versions and launch options apply. Games you hide in Steam are hidden here too. |
 | **Two looks** | **NXE**: a 3D dashboard with rows of channels, avatar figures, and game pages with details, trailers and collections. **Lumen**: one calm row of tiles over full-screen art, with the page of each game under it. |
 | **Cinema mode** | A game's page with its trailer playing over the whole screen behind it. |
 | **Your own pictures** | Covers, backgrounds and logos from SteamGridDB, with your own key. Each look keeps its own choice, and Lumen uses square covers. |
@@ -26,7 +26,8 @@ Foyer is a full-screen, **controller-first console** for the PC games in your **
 | **Controllers** | Controller order, button layouts per game and per player, gyro aim and stick calibration, through InputPlumber. |
 | **Clips and screenshots** | Save screenshots and recordings. With background recording switched on (it is off at first), the last minutes of a game are kept, so you can save a clip afterwards. |
 | **Performance** | Launch options for all games or one, graphics modes, frame limits and frame-time recordings with PresentMon, and shader compiling with SCSKiller. |
-| **Extras** | Save backups through Ludusavi, downloads, theme music and your own songs, boot intros, extensions and themes. |
+| **Save backups** | One page shows which games are backed up and which are not, and puts an older save back. Ludusavi does the copying. |
+| **Extras** | Downloads, theme music and your own songs, boot intros, extensions and themes. |
 | **Careful with your data** | Of Lutris's files it writes only `pga.db` (with dated backups) and a game's own settings file when you save it (with a backup). No telemetry, no account. |
 
 Several of these need parts that the setup wizard installs.
@@ -64,11 +65,12 @@ Game names, art and trailers in these pictures belong to their publishers. Foyer
 
 * A 64-bit Intel or AMD processor (x86-64) and a graphics card with **Vulkan**.
 * **KDE Plasma 6 on Wayland.** Plasma 5 is not supported. That includes Kubuntu 24.04.
-* **glibc 2.39 or newer**: Ubuntu 24.04, Debian 13, Fedora 40 or newer, or a rolling distribution. A new enough glibc does not help without Plasma 6.
+* **glibc 2.38 or newer**: Kubuntu 24.10, Debian 13, Fedora 40 or newer, or a rolling distribution. A new enough glibc does not help without Plasma 6.
 
 | Your system | What you get |
 |---|---|
 | **Arch Linux or CachyOS** with KDE Plasma 6 on Wayland | Everything. The wizard installs the parts Foyer needs, our build of Lutris among them. |
+| **EndeavourOS, Garuda or Manjaro** with KDE Plasma 6 on Wayland | The wizard offers the same install buttons. Nobody has tried it on a real PC with these yet. |
 | **Another distribution** with KDE Plasma 6 on Wayland | Foyer runs, but the wizard cannot install our Arch packages. What needs them is missing, and the wizard's last page says "Not supported here yet". Install Lutris 0.5.17 or newer from your distribution (not the Flatpak). |
 | **Another desktop, X11, or Plasma 5** | Not supported. |
 
@@ -76,17 +78,17 @@ Foyer has been used on Arch-based Linux with an NVIDIA card. Other set-ups are u
 
 ## Download
 
-1. Take **`Foyer-0.2.0-x86_64.AppImage`** from [**Releases**](https://github.com/OmenDjinn/foyer/releases/latest). You do not need the other files there: Foyer reads some of them when it updates itself. You can check the download against `SHA256SUMS`.
+1. Take **`Foyer-0.2.1-x86_64.AppImage`** from [**Releases**](https://github.com/OmenDjinn/foyer/releases/latest). You do not need the other files there: Foyer reads some of them when it updates itself. You can check the download against `SHA256SUMS`.
 2. Make it runnable (or right click it, Properties, Permissions):
    ```sh
-   chmod +x Foyer-0.2.0-x86_64.AppImage
+   chmod +x Foyer-0.2.1-x86_64.AppImage
    ```
-3. Start it. The first start opens **Foyer Setup**, a wizard that explains the rest. It shows what it will run before you run it.
+3. Start it. The first start opens **Foyer Setup**, a wizard that explains the rest. It shows what it will run before you run it. If you close it before the end, the next start opens it again where you stopped, with **Open Foyer anyway** to stop that.
 
 To keep a copy in `~/Applications` and add Foyer to the app menu:
 
 ```sh
-./Foyer-0.2.0-x86_64.AppImage --install
+./Foyer-0.2.1-x86_64.AppImage --install
 ```
 
 If it does not start and the message names FUSE, install your distribution's `fuse3` package.
@@ -115,7 +117,7 @@ The bar at the bottom of a screen shows what the buttons do there. Lumen leaves 
 
 ## Known limits
 
-* Only Arch Linux and CachyOS get every part. See the table above.
+* Only Arch Linux and CachyOS get every part and have been used with it. See the table above.
 * Plasma 5, other desktops, Flatpak Lutris and Flatpak Steam are not supported.
 * Your package manager does not update the packages that the wizard installs. After a big system update one of them can stop starting until a newer one is installed.
 * A Lutris newer than 0.5.23 that your system already has is left in place. Then some things may not work.

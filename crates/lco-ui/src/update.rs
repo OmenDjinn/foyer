@@ -135,7 +135,11 @@ fn hand_over(c: Command, env: &[(&str, &str)]) -> std::io::Error {
 fn exec(mut c: Command, env: &[(&str, &str)]) -> std::io::Error {
     use std::os::unix::process::CommandExt;
     c.args(std::env::args_os().skip(1));
-    c.envs(env.iter().copied()).exec()
+    // what covers the screen meanwhile is taken away by that program
+    lco_desktop::entrance::hand_on(&mut c);
+    let e = c.envs(env.iter().copied()).exec();
+    lco_desktop::entrance::hold_again();
+    e
 }
 
 /// The AppImage that lies in the place of the one that runs, when it is another one by now and can be started.

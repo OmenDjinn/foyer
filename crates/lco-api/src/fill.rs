@@ -48,6 +48,8 @@ pub struct LcoState {
     pub returning: bool,
     /// `Lco.arriving` (1.51): the console comes in over a running game (`"dark"`, `"in"`)
     pub arriving: String,
+    /// `Lco.entering` (1.54): the entrance of this theme goes
+    pub entering: bool,
 }
 
 impl Default for LcoState {
@@ -68,6 +70,7 @@ impl Default for LcoState {
             starting: false,
             returning: false,
             arriving: String::new(),
+            entering: false,
         }
     }
 }
@@ -105,6 +108,8 @@ pub struct StyleState {
     pub aspects: Vec<String>,
     /// `[motion]` of the active theme (1.9), as designed: focus, move, panel, page, leave, stagger, hero (ms)
     pub motion_ms: [i32; 7],
+    /// 1.53: the `motion` of the select options that have one: the param's key, the option's id, its times
+    pub motion_of: Vec<(String, String, std::collections::BTreeMap<String, i64>)>,
     /// `[motion]` curve names (1.9): focus, panel, page
     pub curves: [String; 3],
     /// `[tokens]` of the active theme (1.9), as written, with the variant's and the palette's already laid over them
@@ -143,6 +148,7 @@ impl Default for StyleState {
             preview_id: String::new(),
             aspects: vec![],
             motion_ms: MOTION_MS_DEFAULT,
+            motion_of: vec![],
             curves: ["out-quad".into(), "out-quad".into(), "swift".into()],
             tokens: Default::default(),
             slot_fonts: Default::default(),
@@ -170,6 +176,14 @@ impl StyleState {
                 self.curves[i] = v.to_string();
             }
         }
+        self.motion_of = m
+            .param
+            .iter()
+            .filter(|p| p.kind == "select")
+            .flat_map(|p| p.options.iter().map(move |o| (p, o)))
+            .filter(|(_, o)| !o.motion.is_empty())
+            .map(|(p, o)| (p.key.clone(), o.id.clone(), o.motion.clone()))
+            .collect();
         self.tokens = m.tokens.clone();
         self.slot_fonts = m
             .slot
@@ -177,6 +191,21 @@ impl StyleState {
             .filter(|s| s.kind == "font")
             .map(|s| (s.id.clone(), s.fallback.clone().unwrap_or_default()))
             .collect();
+    }
+
+    /// The `[motion]` times with those of the chosen options in their place (1.53).
+    pub fn paced_ms(&self) -> [i32; 7] {
+        let mut ms = self.motion_ms;
+        for (key, id, times) in &self.motion_of {
+            if self.params.iter().any(|p| p.key == *key && p.text == *id) {
+                for (i, k) in MOTION_KEYS.iter().enumerate() {
+                    if let Some(v) = times.get(*k) {
+                        ms[i] = (*v).clamp(0, 10_000) as i32;
+                    }
+                }
+            }
+        }
+        ms
     }
 }
 
@@ -1098,7 +1127,7 @@ impl FiguresState {
 
 /// 1.21 `GuideMenu`: the guide's lists, sorted from the rows (the Hub draws no guide; the lists are filled for a theme that does).
 fn push_guide_menu(h: &mut ApiHost, main: &[ActionItem], power: &[ActionItem]) {
-    use lco_core::guide_menu::{self as menu, Fact, Slot};
+    use lco_core::guide_menu::{self as menu, Fact, HotRows, Slot, Wishes};
     fn fact(a: &ActionItem) -> Fact<'_> {
         Fact {
             id: &a.id,
@@ -1109,7 +1138,7 @@ fn push_guide_menu(h: &mut ApiHost, main: &[ActionItem], power: &[ActionItem]) {
     }
     let mf: Vec<Fact> = main.iter().map(fact).collect();
     let pf: Vec<Fact> = power.iter().map(fact).collect();
-    let l = menu::sort(&mf, &pf, false);
+    let l = menu::arrange(&mf, &pf, false, &HotRows::default(), &Wishes::default());
     let row = |sl: &Slot| -> Option<ActionItem> {
         let mut a = match sl {
             Slot::Main(i) => main[*i].clone(),
@@ -1120,12 +1149,14 @@ fn push_guide_menu(h: &mut ApiHost, main: &[ActionItem], power: &[ActionItem]) {
                     label: menu::quick_label(),
                     group: "quick".into(),
                     enabled: true,
+                    sign: menu::sign("quick").into(),
                     ..Default::default()
                 });
             }
-            // 1.35: the Hub has no hot settings (it never calls `place_hot`), so the sort gives no such place
-            Slot::HotPlayer(_) | Slot::HotSystem(_) => return None,
+            // 1.35, 1.53: the Hub has no hot settings and wishes for no menu, so the lists have no such place
+            Slot::HotPlayer(_) | Slot::HotSystem(_) | Slot::PowerMenu => return None,
         };
+        a.sign = menu::sign(&a.id).into();
         if menu::blank_icon(&a.group, &a.id, &a.hint) {
             a.icon.clear();
         }
@@ -1290,6 +1321,9 @@ pub fn push_figures(h: &mut ApiHost, f: &FiguresState) {
         "cards",
         &Vec::<super::mirror::GuideCard>::new(),
     );
+    // 1.53: the card at the foot of a tab, and what stands beside a list (a host that has one fills it)
+    h.set("GuideMenu", "foot", &super::mirror::GuideCard::default());
+    h.set("Library", "side", &super::mirror::SideGame::default());
     h.set("Avatar", "available", &f.available);
     h.set("Avatar", "live", &f.live);
     h.set("Avatar", "tick", &f.tick);
@@ -1656,6 +1690,7 @@ impl ApiState {
         h.set("Lco", "starting", &l.starting);
         h.set("Lco", "returning", &l.returning);
         h.set("Lco", "arriving", &l.arriving);
+        h.set("Lco", "entering", &l.entering);
         h.know_features(&l.features);
     }
 
@@ -1681,6 +1716,7 @@ impl ApiState {
             &s.font_scale
                 .clamp(FONT_SCALE_MIN as f32, FONT_SCALE_MAX as f32),
         );
+        let ms = s.paced_ms();
         for (i, k) in [
             "focus-ms",
             "move-ms",
@@ -1693,7 +1729,7 @@ impl ApiState {
         .iter()
         .enumerate()
         {
-            h.set("Motion", k, &s.motion_ms[i]);
+            h.set("Motion", k, &ms[i]);
         }
         for (i, k) in ["focus-curve", "panel-curve", "page-curve"]
             .iter()
@@ -1922,7 +1958,11 @@ impl ApiState {
             "Session",
             "splash",
             &SplashInfo {
-                line: lco_core::ui_words::splash_line(&s.splash.message, s.splash.slow),
+                line: lco_core::ui_words::splash_line(
+                    &s.splash.message,
+                    s.splash.slow,
+                    s.splash.active,
+                ),
                 ..s.splash.clone()
             },
         );

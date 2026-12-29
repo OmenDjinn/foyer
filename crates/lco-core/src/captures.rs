@@ -250,8 +250,8 @@ pub fn line(c: &Capture, now: SystemTime) -> String {
 /// are `n` captures.
 pub fn empty_text(n: usize, one_game: bool) -> String {
     match (n, one_game) {
-        (0, true) => tr("No captures of this game yet"),
-        (0, false) => tr("No captures yet"),
+        (0, true) => tr("This game's clips and screenshots show up here."),
+        (0, false) => tr("Your clips and screenshots show up here."),
         _ => String::new(),
     }
 }

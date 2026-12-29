@@ -1,0 +1,37 @@
+// What a page says while it has nothing to show: the sign of the page, one line, a sentence about what would be here, and what the button does.
+import { Lco } from "@lco/api.slint";
+import { Icons } from "icons.slint";
+import { TextTitle, TextBody } from "text.slint";
+import { Look } from "look.slint";
+
+export component Empty inherits Rectangle {
+    /// a sign of NXE (Icons.face)
+    in property <string> sign;
+    in property <string> title;
+    in property <string> text;
+    /// the middle of it, in the page's coordinates
+    in property <length> mid-x: 640 * Lco.px;
+    in property <length> mid-y: 336 * Lco.px;
+    in property <length> broad: 620 * Lco.px;
+    /// how wide its words lie: on one line where they fit, else on two of the same length, so that no word stands alone under them
+    property <length> most: root.mid-x == 640 * Lco.px ? Math.max(root.broad, 700 * Lco.px) : root.broad;
+    property <length> line: one.text-width + 2 * Lco.px;
+    width: 1280 * Lco.px; height: 720 * Lco.px;
+    property <length> tall: 132 * Lco.px + (root.title != "" ? 42 * Lco.px : 0px) + (root.text != "" ? words.height + 8 * Lco.px : 0px);
+    property <length> top: root.mid-y - root.tall / 2;
+    Image {
+        x: root.mid-x - self.width / 2; y: root.top; width: 118 * Lco.px; height: self.width * 1.25; image-fit: fill; source: Icons.under(root.sign); opacity: 0.55;
+    }
+    Image { x: root.mid-x - self.width / 2; y: root.top; width: 118 * Lco.px; height: self.width; image-fit: fill; source: Icons.face(root.sign); opacity: 0.92; }
+    if root.title != "" : TextTitle {
+        x: root.mid-x - self.width / 2; baseline: root.top + 160 * Lco.px; cap: 19 * Lco.px; color: #ffffff; cast: false; shadow: #00000066;
+        text: root.title; width: Math.min(self.text-width, root.broad);
+    }
+    one := TextBody { visible: false; cap: 14.8 * Lco.px; spacing: 0.02; wrap: no-wrap; text: root.text; }
+    words := TextBody {
+        visible: root.text != "";
+        x: root.mid-x - self.width / 2; baseline: root.top + (root.title != "" ? 194 : 160) * Lco.px; cap: 14.8 * Lco.px; pitch: 25 * Lco.px; spacing: 0.02; color: Look.name; shadow: #00000059;
+        horizontal-alignment: center; text: root.text;
+        width: root.line <= root.most ? root.line : root.line < 1.7 * root.most ? 0.58 * root.line : root.most;
+    }
+}

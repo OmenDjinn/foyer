@@ -118,13 +118,14 @@ export component FormPage inherits Page {
     property <bool> two: root.listed || root.facts || root.pictured;
     property <length> rx: (root.tests ? 556 : root.two ? 436 : 211) * Lco.px;
     property <length> rw: (root.tests ? 616 : root.two ? 736 : 858) * Lco.px;
-    property <length> y0: 122 * Lco.px;
+    property <length> y0: 118 * Lco.px;
     property <length> pitch: 45 * Lco.px;
     property <bool> noted: Forms.current.footer != "" && !root.message;
     /// the facts of a page that has sisters lie under its rows
     property <bool> told: root.listed && root.facts && !root.calib && !root.tests && !root.message;
-    property <length> foot: (root.noted ? 566 : 589) * Lco.px;
-    property <length> last: root.told ? 522 * Lco.px - details.height : (root.noted ? 492 : 532) * Lco.px;
+    property <length> foot: (root.noted ? 558 : 582) * Lco.px;
+    // (the launch options have long help and always more rows than fit: they give one row to it)
+    property <length> last: root.told ? 522 * Lco.px - details.height : (root.noted ? 492 : root.props ? 500 : 532) * Lco.px;
     property <int> room: Math.max(3, Math.floor((root.last - root.y0 + 1 * Lco.px) / root.pitch));
     property <length> rows-end: root.told ? details.y + details.height : list.first-y + Math.min(root.room, root.rows.length) * root.pitch;
 
@@ -139,7 +140,6 @@ export component FormPage inherits Page {
     property <bool> new-a: true;
     changed a-down => { if (!root.a-down) { root.new-a = true; } }
     BigPanel {
-        left: 96 * Lco.px; broad: 1088 * Lco.px;
         strength: doors.fade;
         // ---- the pages
         side := RowList {
@@ -155,7 +155,7 @@ export component FormPage inherits Page {
             moved(i) => { if (root.on-pages) { Lco.sound("list-click"); Forms.look(i); } else if (root.at-side) { Lco.sound("list-click"); root.visit(i); } }
             chosen(i) => { root.page-pressed(i); }
         }
-        if side.visible : Rectangle { x: 425 * Lco.px; y: 124 * Lco.px; width: 1.3 * Lco.px; height: 456 * Lco.px; background: #ffffff22; }
+        if side.visible : Rectangle { x: 425 * Lco.px; y: 120 * Lco.px; width: 1.3 * Lco.px; height: 460 * Lco.px; background: #ffffff22; }
         // ---- the rows of the page
         list := RowList {
             visible: !root.calib;
@@ -181,7 +181,8 @@ export component FormPage inherits Page {
         // ---- the words about the row in front
         if !root.calib && !root.message && root.tells != "" : Rectangle {
             x: root.rx + 14 * Lco.px; y: 0px; width: root.rw - (list.slots < root.rows.length ? 50 : 28) * Lco.px; height: 720 * Lco.px;
-            property <length> top: root.rows-end + 4 * Lco.px;
+            // air between the last row and its help
+            property <length> top: root.rows-end + 11 * Lco.px;
             property <length> free: root.foot - self.top;
             // as they are at their usual size: too tall, and they are drawn smaller
             usual := TextBody { visible: false; cap: 14.2 * Lco.px; pitch: 22.5 * Lco.px; width: parent.width; text: root.tells; }
@@ -210,16 +211,21 @@ export component FormPage inherits Page {
             property <length> high: root.listed ? Math.min(180 * Lco.px, 526 * Lco.px - root.rows-end) : 200 * Lco.px;
             x: root.listed ? root.rx + root.rw - 14 * Lco.px - self.width : 112 * Lco.px; y: root.listed ? 526 * Lco.px - self.high : 150 * Lco.px;
             width: root.listed ? self.high * 1.52 : 304 * Lco.px; height: self.high;
-            visible: self.model != "" && !root.facts && self.high > 90 * Lco.px && !root.calib && !root.tests;
+            visible: self.model != "" && !root.facts && self.high > 110 * Lco.px && !root.calib && !root.tests;
             if pad-of.model != "" : PadPic { width: 100%; height: 100%; model: pad-of.model; }
         }
         // the looks of the profile corner are shown, not only named: the corner of the dashboard as it is there, with the one under the cursor
         corner-try := Rectangle {
             property <bool> on: !root.props && root.on-sub && !root.on-pairs && root.owner.id == "corner";
-            x: root.rx + 14 * Lco.px; y: 138 * Lco.px; width: 395 * Lco.px; height: 206 * Lco.px; clip: true; border-radius: 3 * Lco.px;
+            x: root.rx + 14 * Lco.px; y: 165 * Lco.px; width: 341 * Lco.px; height: 178 * Lco.px; clip: true; border-radius: 3 * Lco.px;
             visible: self.on;
-            if corner-try.on : Image { x: parent.width - self.width; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px; image-fit: fill; source: Skies.of(Params.text("backdrop")); }
-            if corner-try.on : Corner { x: 0px; y: 0px; width: 100%; height: 100%; dx: parent.width - 1280 * Lco.px; look: root.owner.choices[drop.current].id; place: "corner-try"; }
+            // 395 by 206 of it, drawn a little smaller, so that every look stands in it as a whole
+            if corner-try.on : Rectangle {
+                x: 0px; y: 0px; width: 395 * Lco.px; height: 206.2 * Lco.px;
+                transform-scale-x: 341 / 395; transform-scale-y: 341 / 395; transform-origin: { x: 0px, y: 0px };
+                Image { x: parent.width - self.width; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px; image-fit: fill; source: Skies.of(Params.text("backdrop")); }
+                Corner { x: 0px; y: 0px; width: 100%; height: 100%; dx: parent.width - 1280 * Lco.px; look: root.owner.choices[drop.current].id; place: "corner-try"; }
+            }
         }
         // ---- the choices of a row (or its pairs) in a small list over it; a click beside it closes it
         if root.on-sub : TouchArea { x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px; clicked => { root.out-of(); } }

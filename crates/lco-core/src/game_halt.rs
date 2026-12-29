@@ -9,11 +9,13 @@
 //! What it froze or muted is
 //! written to `frozen` in the runtime directory first, so [`recover`] can undo it after a crash.
 //! What records the game ([`Witness`]) is told in between, so that a pause leaves no trace in a clip.
+//! A volume that was chosen for the game while it stood still ([`crate::game_volume`]) is set when it goes on.
 //! Only the game's own processes are touched: never Steam, the console and what it started
 //! (the overlay), Lutris's wrapper, the reaper or the runtime's helpers.
 //! SPDX-License-Identifier: GPL-3.0-only
 
-use crate::{procinfo, tracker};
+use crate::game_volume::{self, OnTheirWay};
+use crate::{limited, procinfo, tracker};
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
 use std::collections::{HashMap, HashSet};
@@ -229,6 +231,9 @@ pub struct Stream {
     pub muted: bool,
     /// The stream's PipeWire node (`object.id`), which takes the soft mute.
     pub node: Option<u32>,
+    /// Its process, when that sets the volume of the stream itself (a native client of PipeWire). `None`: the sound
+    /// server does it for it (a client of its Pulse side).
+    pub native: Option<u32>,
 }
 
 fn num(v: &serde_json::Value) -> Option<u64> {
@@ -245,36 +250,39 @@ pub fn parse_streams(clients: &str, sink_inputs: &str, pids: &[u32]) -> Vec<Stre
     ) else {
         return Vec::new();
     };
-    let pid_of = |o: &serde_json::Value| num(&o["properties"]["application.process.id"]);
-    let mine = |p: Option<u64>| p.is_some_and(|p| pids.iter().any(|q| u64::from(*q) == p));
-    let clients: HashSet<u64> = c
+    let mine = |o: &serde_json::Value| {
+        let p = u32::try_from(num(&o["properties"]["application.process.id"])?).ok()?;
+        pids.contains(&p).then_some(p)
+    };
+    let clients: HashMap<u64, u32> = c
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|o| mine(pid_of(o)))
-        .filter_map(|o| num(&o["index"]))
+        .filter_map(|o| Some((num(&o["index"])?, mine(o)?)))
         .collect();
     s.as_array()
         .into_iter()
         .flatten()
-        .filter(|o| num(&o["client"]).is_some_and(|c| clients.contains(&c)) || mine(pid_of(o)))
         .filter_map(|o| {
+            let of = num(&o["client"]).and_then(|c| clients.get(&c).copied());
+            let pid = of.or_else(|| mine(o))?;
+            let p = &o["properties"];
             Some(Stream {
                 index: u32::try_from(num(&o["index"])?).ok()?,
                 muted: o["mute"].as_bool().unwrap_or(false),
-                node: num(&o["properties"]["object.id"]).and_then(|n| u32::try_from(n).ok()),
+                node: num(&p["object.id"]).and_then(|n| u32::try_from(n).ok()),
+                native: (p["client.api"] != "pipewire-pulse").then_some(pid),
             })
         })
         .collect()
 }
 
+/// `pactl` answers in milliseconds; more than this is no answer.
+const PACTL_WAIT: Duration = Duration::from_secs(3);
+
 fn pactl(args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new("pactl")
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
+    let mut cmd = std::process::Command::new("pactl");
+    let out = limited::output(cmd.args(args), PACTL_WAIT).ok()?;
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
@@ -454,6 +462,7 @@ pub fn recover(dir: &Path, proc_root: &Path, use_pactl: bool) {
     let (frozen, mut muted) = read_record(dir);
     muted.extend(read_tagged(dir, "U "));
     let hard = read_tagged(dir, "M ");
+    let chosen = game_volume::take(dir, proc_root);
     if frozen.is_empty() && muted.is_empty() && hard.is_empty() {
         let _ = std::fs::remove_file(record_path(dir));
         return;
@@ -463,7 +472,13 @@ pub fn recover(dir: &Path, proc_root: &Path, use_pactl: bool) {
         frozen.len(),
         muted.len() + hard.len()
     );
+    let mut volumes = OnTheirWay::default();
+    if use_pactl {
+        volumes.ask(chosen);
+        volumes.go_ahead();
+    }
     cont(proc_root, &frozen);
+    volumes.see_to_it();
     if use_pactl {
         soft_unmute(&muted);
         for m in hard {
@@ -617,8 +632,8 @@ impl Work {
     fn mute_new(&mut self, targets: &[Target]) {
         let pids: Vec<u32> = targets.iter().map(|t| t.pid).collect();
         let Some(list) = streams_of(&pids) else {
-            tracing::warn!("game halt: pactl is not available, the sound is not muted");
-            self.pactl = false;
+            static SAID: Once = Once::new();
+            SAID.call_once(|| tracing::warn!("game halt: no answer from pactl, not muted"));
             return;
         };
         for s in list.iter().filter(|s| !s.muted) {
@@ -631,8 +646,8 @@ impl Work {
         }
     }
 
-    /// The sound first, so that nothing of it is missing once the game goes on. Then the witness (none: whatever
-    /// records is not waited for), and the game last.
+    /// The sound first, so that nothing of it is missing once the game goes on, and at the volume that was chosen
+    /// meanwhile. Then the witness (none: whatever records is not waited for), and the game last.
     fn resume(&mut self, witness: Option<&dyn Witness>) -> Mode {
         let Some(mode) = self.mode.take() else {
             return Mode::Keep;
@@ -640,17 +655,25 @@ impl Work {
         let muted = std::mem::take(&mut self.muted);
         // the record first: see keep_muted
         write_record(&self.dir, &self.frozen, &[], &muted);
+        let mut volumes = OnTheirWay::default();
         if self.pactl {
             soft_unmute(&muted);
+            volumes.ask(game_volume::take(&self.dir, &self.root));
         }
         if mode == Mode::Pause
             && let Some(w) = witness
         {
             w.join();
         }
+        volumes.go_ahead();
         cont(&self.root, &self.frozen);
+        if self.pactl {
+            // one more, if it was chosen while the game was being let go
+            volumes.ask(game_volume::take(&self.dir, &self.root));
+        }
         self.frozen.clear();
         write_record(&self.dir, &[], &[], &[]);
+        volumes.see_to_it();
         mode
     }
 

@@ -1,6 +1,6 @@
 # Theme authoring guide
 
-Status: theme API 1.51 (`themes/lco/api.slint`; 1.2 is the phase 4 contract, see section 3.1; 1.3 is phase perf, see section 3.2; 1.4 adds `Motion.idle` and `Params.aspect`, phase 6a, see section 3.3; 1.6 adds game details, pictures, decks and logo places, see section 3.4; 1.7 and 1.8 add music, launch options, channels and the avatar, see sections 3.5 and 3.6; 1.9 adds the look as data, drop-in slots, the guide over a running game and the rules for actions, dialogs and forms that every host follows, see sections 3.7 to 3.9; 1.10 makes the NXE host answer the public globals and adds `Intros` and `Pads`, see sections 3.10 and 3.11; 1.11 adds `Forms.choose-id` and `Forms.toggle-id`, see section 3.13; 1.12 adds `Frames`, PresentMon for Linux, see section 3.14; 1.13 adds `Modes`, the graphics modes of a game, see section 3.15; 1.14 adds `PadTest`, `GuidePages`, the Details panel of a form and the ranks of a game's facts, and NXE fills `Saves`, see section 3.16; 1.15 adds `DialogSpec.subject-kind`, see section 3.17; 1.16 is held for the API of the built-in web browser and adds nothing yet; 1.17 adds `GamePage`, `Scenery`, `WideCovers`, `LogoEditor` and `Blanks`, see section 3.18; 1.18 adds `Browser`, the built-in web browser and its bar, see section 3.19; 1.19 adds the keyboard of a clicked page field, zoom and download notices, see section 3.20; 1.20 adds the browser's tab strip, see section 3.21; 1.21 moves the words and small decisions a theme used to work out itself to the host, see section 3.22; 1.22 moves the leftover words (joins, counts with their noun, on and off words, which mode is next) to the host, see section 3.23; 1.23 adds `Shaders`, the shader pre-compiler SCSKiller, and `Avatar.notice` and `Avatar.gaze`, see section 3.24; 1.25 adds the guide's Share tab, see section 3.25; 1.30 adds `Downloads`, the download queue, see section 3.27; 1.31 and 1.32 add `Nexus`, see section 3.28; 1.33 adds the Mods slot of a game's page, see section 3.29; 1.34 adds the Share tab's Save gameplay dropdown and the strip and preview of the newest captures, see "Share tab and captures (1.34)"; 1.35 adds the guide's hot settings (volume, brightness, the game's own volume), see section 3.30; 1.37 adds `Calibration.written` and `written-text` (what the stick calibration wrote), see section 3.31; 1.38 adds the mods of a whole game (`ModList`), see section 3.32; 1.39 adds the small menu of a row of the guide (`GuideMenu.menu-id`, `menu-items` and `menu-close()`), see section 3.33; 1.40 adds the Mods menu of a game (`ModsMenu`, `GamePage.mods-button`); 1.41 adds the profile in words (`Profile.fact-line` and `card`), see section 3.34; 1.42 adds `Gallery`, the page of all captures, see section 3.34a; 1.43 adds the batteries of the controllers, see section 3.35; 1.44 adds the pictures of the controllers, see section 3.36; 1.45 adds skipping in a clip, see section 3.37; 1.46 adds trimming a clip, see section 3.38; 1.47 adds the Extensions panel, see section 3.39; 1.50 adds square covers, see section 3.48; 1.51 adds the way from a running game to the app, see section 3.49; there is no 1.5, see "Versions"). Verified by the repo's own tests: loading,
+Status: theme API 1.54 (`themes/lco/api.slint`; 1.2 is the phase 4 contract, see section 3.1; 1.3 is phase perf, see section 3.2; 1.4 adds `Motion.idle` and `Params.aspect`, phase 6a, see section 3.3; 1.6 adds game details, pictures, decks and logo places, see section 3.4; 1.7 and 1.8 add music, launch options, channels and the avatar, see sections 3.5 and 3.6; 1.9 adds the look as data, drop-in slots, the guide over a running game and the rules for actions, dialogs and forms that every host follows, see sections 3.7 to 3.9; 1.10 makes the NXE host answer the public globals and adds `Intros` and `Pads`, see sections 3.10 and 3.11; 1.11 adds `Forms.choose-id` and `Forms.toggle-id`, see section 3.13; 1.12 adds `Frames`, PresentMon for Linux, see section 3.14; 1.13 adds `Modes`, the graphics modes of a game, see section 3.15; 1.14 adds `PadTest`, `GuidePages`, the Details panel of a form and the ranks of a game's facts, and NXE fills `Saves`, see section 3.16; 1.15 adds `DialogSpec.subject-kind`, see section 3.17; 1.16 is held for the API of the built-in web browser and adds nothing yet; 1.17 adds `GamePage`, `Scenery`, `WideCovers`, `LogoEditor` and `Blanks`, see section 3.18; 1.18 adds `Browser`, the built-in web browser and its bar, see section 3.19; 1.19 adds the keyboard of a clicked page field, zoom and download notices, see section 3.20; 1.20 adds the browser's tab strip, see section 3.21; 1.21 moves the words and small decisions a theme used to work out itself to the host, see section 3.22; 1.22 moves the leftover words (joins, counts with their noun, on and off words, which mode is next) to the host, see section 3.23; 1.23 adds `Shaders`, the shader pre-compiler SCSKiller, and `Avatar.notice` and `Avatar.gaze`, see section 3.24; 1.25 adds the guide's Share tab, see section 3.25; 1.30 adds `Downloads`, the download queue, see section 3.27; 1.31 and 1.32 add `Nexus`, see section 3.28; 1.33 adds the Mods slot of a game's page, see section 3.29; 1.34 adds the Share tab's Save gameplay dropdown and the strip and preview of the newest captures, see "Share tab and captures (1.34)"; 1.35 adds the guide's hot settings (volume, brightness, the game's own volume), see section 3.30; 1.37 adds `Calibration.written` and `written-text` (what the stick calibration wrote), see section 3.31; 1.38 adds the mods of a whole game (`ModList`), see section 3.32; 1.39 adds the small menu of a row of the guide (`GuideMenu.menu-id`, `menu-items` and `menu-close()`), see section 3.33; 1.40 adds the Mods menu of a game (`ModsMenu`, `GamePage.mods-button`); 1.41 adds the profile in words (`Profile.fact-line` and `card`), see section 3.34; 1.42 adds `Gallery`, the page of all captures, see section 3.34a; 1.43 adds the batteries of the controllers, see section 3.35; 1.44 adds the pictures of the controllers, see section 3.36; 1.45 adds skipping in a clip, see section 3.37; 1.46 adds trimming a clip, see section 3.38; 1.47 adds the Extensions panel, see section 3.39; 1.50 adds square covers, see section 3.48; 1.51 adds the way from a running game to the app, see section 3.49; 1.52 adds the switches of the overlays in a game, see section 3.50, and makes the small picture of a game its square cover, see section 3.51; 1.53 adds a game's own pictures for Home, beside a list and in the guide, see section 3.52; 1.54 adds the page of the save backups, see section 3.54, what the screen shows while the app starts again with a theme, see section 3.55, and switching off a part of the theme file, see section 3.56; there is no 1.5, see "Versions"). Verified by the repo's own tests: loading,
 validation, fallback and the golden themes `_golden-api*`. The old Hub host, its live reload (`lco-theme dev`), the conformance driver and the shipped themes (`base` and the four looks) were deleted 2026-12-19; sections that describe them are history (copy in ~/Documents/Foyer-shelved-themes-reference). Not yet
 verified on a real GPU at 2560x1440@240 with HDR (a live round is planned).
 
@@ -342,13 +342,15 @@ theme's Home is made of, now open to every theme.
   ```
 
   Item tokens: `last`, `profile`, `recent[:n]`, `latest[:n]` (1.49), `all`, `favourites`, `categories`, `running`, `figures`, `more`,
-  `search`, `themes`, `settings`, `extensions` (1.47), `power`, `page:library`, `page:hidden`, `hidden` (1.49), `group:categories`,
-  `tip:<id>`. A tip's `action` is `page:<route>`, `settings`, `settings:<page>`, `search`, `themes` or `power`; the NXE look also knows
+  `search`, `themes`, `settings`, `extensions` (1.47), `power`, `page:library`, `page:hidden`, `hidden` (1.49), `page:downloads` (1.30),
+  `page:gallery` (1.42), `page:presentmon`, `page:shaders`, `page:saves` (1.54), `group:categories`, `spotify`, `app:<id>`, `tip:<id>`.
+  A game the user hid is in none of them: `page:hidden` leads to the list of those. A tip's `action` is `page:<route>`, `settings`, `settings:<page>`, `search`, `themes` or `power`; the NXE look also knows
   `guide` (opens the guide), `collections` (the Collections page), `sources` (the games by source, as Select in the Games channel),
   `library` (the Game library), `filter` (the Game library with its filter open), `hidden` (Hidden games), `app:<id>`
-  (starts an app of the Apps channel, `app:browser` or `app:youtube`, as its own panel does) and `hide-welcome` (asks, then sets the console's
+  (starts an app, `app:browser` or `app:youtube`, as its own panel does) and `hide-welcome` (asks, then sets the console's
   `welcome = false`, which hides the channel with the id `welcome`; Settings › Customization › Dashboard › Welcome
-  channel shows it again). Without `[[channel]]` you get recent, all games, favourites and categories.
+  channel shows it again). Without `[[channel]]` you get recent, all games, favourites and categories. `enabled = false` at a
+  `[[channel]]`, a `[[tip]]` or a `[[slot]]` (1.54) switches it off: it stays in the file and is nowhere to be seen.
 * **`Profile`**: the account's name and initial, the avatar's portrait, `last` (the game played last) and `facts`
   (games, installed, playtime, last played, favourites, longest: `Field`s with their state). Nothing is made up: a
   fact the console does not know has the state `unknown`.
@@ -396,7 +398,9 @@ reads every new member.
   (`Spring`, `Stagger`, `Table`).
 * **Starting**: `Lco.starting` is true for `[motion] start_ms` after the app started, and again after a game has ended,
   until the first key; `Lco.returning` says it is the second case. Never after a theme switch or a reload, never under
-  reduced motion, and it holds no key back.
+  reduced motion, and it holds no key back. After a game (1.53) it is said the moment the game's window closes; the game leaves
+  `Session.running` seconds later. When Home stood in front as the game ended only `returning` is said: play nothing, for the
+  user is looking at it, but go back to the place of the game if your Home has one.
 * **Pages of the theme's own**: `[screens] pages = ["group", "first", ...]` names pages that your Home file draws while
   `Nav.page` has that name (`Nav.open-page(name)` opens one; B goes back; `recall` and `leaving` work). Two names mean
   something to the app: "group" (the second level of channels, `Channels.sub`) and "first" (opened once, the first time
@@ -424,7 +428,10 @@ reads every new member.
   source the app opens the page named "group" if the theme declares one, else its own list page.
   `ChannelItem` ids may also be "source:<id>" and "group:<id>" (compare ids, never indexes).
 * **The start of a game**: NXE goes to the route `splash` when a game starts and back when it has ended or failed (the console
-  does not have the route). `[launch] page` is declared and checked by the schema, but no host reads it yet: NXE always goes to
+  does not have the route). The page stands until the game's own window has filled its screen for a few seconds, however long Steam
+  and the game take; then the route is `home` again (`Nav.action` "none"), behind the game, where nobody sees the change. So it can
+  stand for a minute and more: give it something that moves slowly, draw `Session.splash.line`, and never leave it by a timer.
+  `[launch] page` is declared and checked by the schema, but no host reads it yet: NXE always goes to
   `splash`, the console never does, whatever it says. Do not rely on it to turn the splash on or off. `Session.cancel-launch()` and the Steam prompts are in section 3.8.
 * **Overlay**: `Lco.overlay` and `[overlay] file`, the guide over a running game: see "The guide over a running game" below
   and `docs/overlay-api.md`. Since 1.49 the console starts the overlay with the file of the theme it shows, and with NXE's when that theme names none. A theme with a `guide/guide-view.slint` still names an `[overlay] file` (the overlay finds the theme from the file it is started with); an `[overlay] file` that is not a file of the theme is the warning `overlay-file`, and a guide without that key or without the other files the overlay draws it with is the warning `overlay-guide`.
@@ -469,8 +476,8 @@ work on both.
   300 ms, same `id`, `kind`, `title` and number of buttons, a new `body` or `progress`), without playing the open
   animation again. `SplashInfo` has `active`, `key`, `name`, `art`, `has-art`, `logo`, `has-logo`, `status`, `elapsed-s`,
   `slow`, `failed`, `message` and `can-cancel` (NXE fills `active`, `key`, `name`, `status`, `slow`, `failed`, `message` and
-  `can-cancel`, and leaves `art`, `logo` and `elapsed-s` empty; draw nothing for an empty text or picture. Since 1.49 a theme of its own gets `art`, the game's wide picture, and `logo` with `has-art` and `has-logo`, as far as there are any; either may come a moment after the page, so let it fade in. Not for an app). B on the splash calls `Session.cancel-launch()` and then `Nav.back()`: it forgets the launch (Play works again
-  at once), it does not stop a game that has started and it does not leave the page.
+  `can-cancel`, and leaves `art`, `logo` and `elapsed-s` empty; draw nothing for an empty text or picture. Since 1.49 a theme of its own gets `art`, the game's wide picture, and `logo` with `has-art` and `has-logo`, as far as there are any; either may come a moment after the page, so let it fade in. Not for an app). B on the splash calls `Session.cancel-launch()`: the launch ends (Play works again at once), and so does a
+  game that is there already but has no window yet. A game that has the screen goes on.
   `Session.stop(key)` asks the host to stop a game and, once the user confirms, kills it (SIGKILL: there is no soft stop;
   for a Steam game only the subtree of the reaper Steam started for it, never Steam itself).
 * **Host-optional fields.** A host fills what it knows and leaves the rest at the default; a theme draws nothing for
@@ -701,7 +708,7 @@ SCSKiller compiles a game's shaders into the graphics driver's cache before the 
   * The structs: `ShaderRow` (a row of the games list: `kind` "head" for a section head or "game", `id`, `name`, `side-text`, `state` "stale" | "ready" | "warm" | "record" | "blocked" for the dot, the square cover `art`, `has-art`, `initial`, `tile-generated`, and `dim` for a game that can't be compiled), `ShaderCard` (a figure: `label`, `value`, `note`), `ShaderChip` (`text`, `warn`), `ShaderSwitch` (a row A changes: `id`, `label`, `value`, `detail`, `enabled`) and `ShaderJob` (a row of the queue: `id`, `name`, the cover fields, `number-text`, `side-text`, `state`).
   * The data: `available` (false: SCSKiller isn't installed and the feature word `shaders` is off; draw no panel and no page), `state` ("" not read yet, "ok", "old", "failed") with `state-text`, `gpu-line`, the tabs (`tabs`, `tab`), the games list (`rows` with its section heads, `cursor`, `position-text`, `empty-text`), the game in front (`has-detail` and the `detail-*` members: name, cover, lines, chips, cards, text, note, switches; `can-play`, `play-text`, `compile-text`), the queue (`has-now` and the `now-*` members with `now-progress` from 0 to 1; `paused`; `waiting` and `done` with their heads and counts; `queue-note`, `queue-empty-text`, `move-text`, `pause-text`, `remove-text`), the `settings` rows and `version-line`, and the System panel (`blade-line`, `blade-progress`, -1 for none, `blade-alert`, `blade-count`, `blade-detail`).
   * The callbacks: `Shaders.refresh()`, `set-tab(i)`, `select(i)` and `act(what)`: "compile", "play", "toggle:<id>", "pause", "resume", "next" (the waiting game in front goes first), "remove", "stop", "setting:<id>". The host keeps the tab and the cursor, so a theme swap keeps them.
-  * Who fills it: NXE, when SCSKiller is found (a `scskiller` on PATH, or its AppImage in `~/.local/bin` or `~/Applications`); it reads SCSKiller's `status --json` and keeps one `queue --json` running while there is work. The page is `shaders` of the route `home`, opened from the panel `page:shaders` of the System channel. The console and the in-game overlay leave the defaults. After a graphics driver update NXE asks once, through `Dialog`, whether to compile the games that need it again.
+  * Who fills it: NXE, when SCSKiller is found (a `scskiller` on PATH, or its AppImage in `~/.local/bin` or `~/Applications`); it reads SCSKiller's `status --json` and keeps one `queue --json` running while there is work. The page is `shaders` of the route `home`, opened from the panel `page:shaders` of a channel (NXE: Tools). The console and the in-game overlay leave the defaults. After a graphics driver update NXE asks once, through `Dialog`, whether to compile the games that need it again.
 
 Figures that notice: `Avatar.notice(place, what)` and `Avatar.gaze(place, x, y, on)` let a theme say what happened beside a figure and where the user is looking; the host picks the reaction. New react faces: face:laugh, cool, flat, teeth, soft.
 
@@ -778,7 +785,7 @@ allows an endorsement 15 minutes after a download, which the host remembers from
 section 5) is asked `mods.summary` when a game's page opens, and what it says is `GamePage.mods-state` ("none" | "ready" |
 "count"), `mods-text`, `mods-detail` and `mods-id`. A theme draws the slot when the state is not "none" (NXE adds a tile
 after the facts) and may offer `GamePage.open-mods()`; the host also puts a "Mods" row (`ext.mods`) in the game's
-Options. Opening asks the extension `mods.open`: a notice, a web page, or its own page, which the host fetches
+Options. All of it is there only while the extension is switched on. Opening asks the extension `mods.open`: a notice, a web page, or its own page, which the host fetches
 (`panels.get`) and shows as `Panels.page` on the route "panel" (params "<extension id>/<panel id>"), where a link or
 button row goes back through `Panels.activate` and the page is fetched again. Extensions get the console's queue
 (`host.downloads.*`, with `Downloads` showing whose a file is), Nexus Mods through the console's key (`host.nexus.*`) and
@@ -875,7 +882,7 @@ NXE offers seven looks of the block in its own parameter `corner`; `Profile` doe
 
 1.42 only adds (what it added is read by `themes/_golden-api142`). Every addition carries a "1.42" comment and is listed in `api-reference.md`.
 
-The Home channel has a tile "page:gallery" that opens the page "gallery" of the route "home". `Gallery` is that page: a wall of `columns` x `rows` cards (`CaptureItem`, as in the guide's Share tab), newest first.
+A channel can have the tile "page:gallery" (in NXE and Lumen it stands in Media). It opens the page "gallery" of the route "home". `Gallery` is that page: a wall of `columns` x `rows` cards (`CaptureItem`, as in the guide's Share tab), newest first.
 
   * The host scans the folders, filters by tab (`kinds`, `kind`) and by game (`game-text`), turns the pages, makes the thumbnails, keeps the cursor, plays the preview, deletes and words everything. A theme draws `items`, which is the page in front only, and the grown picture.
   * The wall: the d-pad is `move-by(x, y)`, LB and RB are `turn(-1)` and `turn(1)`, X is `next-game()`, A is `act("open")`, Start is `act("menu")`. Up from the top row goes to the tabs, where Left and Right call `set-kind`.
@@ -925,7 +932,7 @@ A part that is being saved is saved even when the preview, the guide or the page
 
 ### 3.39 The Extensions panel (1.47)
 
-1.47 adds two words and no member. A theme gets a button for the Extensions page by naming the item `extensions` in a `[[channel]]` row of its `theme.toml`; NXE has it in its System row. The host makes the panel: the ChannelItem `page:extensions` of the kind "page", its label, its sign ("extensions") and its `detail`, how many extensions are installed ("1 installed"). `Channels.activate` of it opens the route `extensions`, where `Extensions` lists them and `Extensions.set-enabled` turns one on or off.
+1.47 adds two words and no member. A theme gets a button for the Extensions page by naming the item `extensions` in a `[[channel]]` row of its `theme.toml`; NXE and Lumen have it in their row Tools. The host makes the panel: the ChannelItem `page:extensions` of the kind "page", its label, its sign ("extensions") and its `detail`, how many extensions are installed ("1 installed"). `Channels.activate` of it opens the route `extensions`, where `Extensions` lists them and `Extensions.set-enabled` turns one on or off.
 
 A theme without channel rows opens the same page with `Nav.go("extensions", "")`. A host before 1.47 leaves the item out.
 
@@ -1079,9 +1086,9 @@ shape = "square"   # or "upright", which is what a theme without the table gets
 * **The guide over a game** has the same squares in `Game.tile`, `Game.cover`, `RunningInfo.tile`, `DialogSpec.subject-picture` and `ToastItem.picture`, in the sizes of `[overlay.pictures]`. The picture of a `GuideCard` stays upright, because a card is.
 * **`Artwork.kinds`** are "hero", "logo" and "square" then. "wide" and "cover" are not there: they are the covers of Lutris, which such a theme does not show. A theme that builds its tabs from `kinds` has this by itself.
 
-**Every theme has its own pictures.** What the user chooses through `Artwork` in your theme is chosen for your theme: the wide picture, the logo and the square cover are kept under its id, as its logo places are, and NXE and other themes go on showing theirs. The first time your theme is shown it begins with the wide pictures and logos NXE has at that moment. The two upright kinds, "cover" and "wide", are the exception: they are the covers of Lutris itself, so a theme that draws them has the same ones as NXE. This needs the SteamGrid mod that knows squares; an older one keeps one choice for all.
+**Every theme has its own pictures.** What the user chooses through `Artwork` in your theme is chosen for your theme: the wide picture, the logo and the square cover are kept under its id, as its logo places are, and NXE and other themes go on showing theirs. The first time your theme is shown it begins with the wide pictures, the logos and (since 1.52) the square covers NXE has at that moment. The two upright kinds, "cover" and "wide", are the exception: they are the covers of Lutris itself, so a theme that draws them has the same ones as NXE. This needs the SteamGrid mod that knows squares; an older one keeps one choice for all.
 
-What a theme without the table gets has not changed.
+What a theme without the table gets has not changed (until 1.52, see 3.51).
 
 ### 3.49 From a game to the app (1.51)
 
@@ -1101,6 +1108,127 @@ arrive_ms = 420
 * This is not `Lco.returning` (1.9), which is said when a game has ended.
 
 The new member is read by `themes/_golden-api151`.
+
+### 3.50 MangoHud and PresentMon in the running game (1.52)
+
+This part of 1.52 adds a word and no member. While a game runs that has a frame rate overlay in it, the player's tab of the guide has a row for it, after the Game volume of 1.35: **MangoHud** and **PresentMon**. The row says whether the overlay is shown now, and A shows or hides it, in the game that is running, with no restart.
+
+* Such a row is an `ActionItem` of `GuideMenu.player` whose `group` is "toggle", a new word of this field. Read the group; the ids are `hot.mangohud` and `hot.presentmon`, for a sign of your own.
+* `checked` says that the overlay is shown, and `hint` says it in words: "Shown" or "Hidden". Draw the words in the row: they are what the user looks for. There is no meter and there are no steps, so left and right do there what they do on every other row.
+* A calls `Actions.invoke(id, "")`, as on every row. The host switches it, writes the row again and leaves the guide open.
+* `enabled` false: the overlay is in the game and cannot be switched. `hint` says why: "Fixed at launch" (all of MangoHud's settings came with the launch, in `MANGOHUD_CONFIG`), "No settings file" (MangoHud found none when the game started, so it watches none), "Settings locked" or "Needs an update" (see below). Draw it dim, with the hint.
+* A row is there only while the overlay is really loaded in that game, not when it was merely asked for. The host looks when the guide opens and every two seconds while it is up.
+
+An older theme draws them as plain rows with "Shown" or "Hidden" as the hint, and A works. NXE draws them so, and Lumen has a control for each in the bar, with the word after its name.
+
+**What the host does.** MangoHud reads its settings file again whenever it changes, so the host writes one line at the end of the file this game uses, `no_display=0` or `no_display=1` with a comment that names Foyer, and takes it out again when the game has ended (after a crash or a restart of the computer, at the next start of Foyer). The rest of the file is not touched, and other games that use the same file at that moment follow it. If the user hides MangoHud with its own keys, the row does not know. MangoHud up to 0.8.4 can crash a game when that file changes, and most of all a DirectX 12 game that Foyer paused for the guide. So the host writes the line only for a MangoHud that says it can take it, which is Foyer's build of 0.8.4 (`packaging/arch/mangohud`); with any other the row is dim. PresentMon has a command for it (`presentmon overlay show`), and starts hidden unless `PRESENTMON_OVERLAY` is 1.
+
+Not in the API yet: MangoHud inside gamescope (`mangoapp`), which is a program of its own beside the game.
+
+### 3.51 The small picture of a game is its square cover (1.52)
+
+`Game.tile` is what a theme draws in the rows of a list, in the question before a game is stopped and wherever else there is room for a small square. In a theme with upright covers it was cut out of the upper part of the upright one, and the name of the game was often in what went. Since 1.52 it is the game's square cover, in every theme, and no theme has to do anything for it.
+
+* **Where it is from**: the same place as the covers of 3.48. The square the user chose in this theme, else SteamGridDB's. `Game.tile` and `MediaSet.tile` are all of it, 192 by 192 pixels. A game that has no square keeps what it had, and so does every game until its square is there.
+* **`Game.cover` has not changed**: upright, or a square for a theme with `[covers] shape = "square"`. The same over a game, with one exception: a theme that asks for a square there, such as `cover = [34, 34]` in `[overlay.pictures]`, has it made of the square cover.
+* **The recorded sessions** have it as `FrameSession.tile` and `FrameGame.tile`, beside `art`, which is the cover and is meant for a larger place. There is one when `has-art` is true. `themes/_golden-api152` reads both.
+* **The guide over a game** has them too, in `Game.tile`, `RunningInfo.tile` and `DialogSpec.subject-picture`. Name `tile`, `cover` and `ask` in `[overlay.pictures]` (3.42) and they are as sharp there as in the app.
+* **`Artwork.kinds`** has a fifth kind for a theme with upright covers: "square", with the label "Square cover", after "hero", "wide", "logo" and "cover". A theme that builds its tabs from `kinds` has it by itself; one that knows the four by name goes on showing these. `Artwork.auto` and `Artwork.reset("")` are about all five. For a theme with `[covers] shape = "square"` nothing changes.
+
+### 3.52 The game's own pictures on Home, beside a list and in the guide (1.53)
+
+A theme that wanted a game's art outside its page had to take the large background, 2560 pixels wide, and shrink it. 1.53 lets a theme name a place and its size. The app picks the best picture, cuts it to exactly that size on a thread of its own, keeps it, and says what it is:
+
+```toml
+[pictures]            # [width, height] in pixels of your [design]
+last = [420, 320]     # the first panel of Home, the game played last
+side = [366, 171]     # what stands beside a list about the game in front
+
+[overlay.pictures]
+foot = [205, 96]      # the card at the foot of the guide
+```
+
+A place that is not named gets nothing and costs nothing. Draw the pictures at the size you named, `Math.round(420 * Lco.px)` physical pixels and so on, and they are sharp.
+
+* **The game played last on Home**: the panel "last" of `Channels` has `art` (its wide background, cut to `last`), `logo` with `has-logo` to lie on it, and `line`, one line for under the name: "Playing now", or "Played yesterday, 12 h played". While the picture is still being made, `has-art` is false: draw what you drew before 1.53.
+* **The library on Home**: the panel "page:library" has `covers`, the covers of the three games played last. They are the pictures the rows have anyway. Fewer than three with a cover: the list is empty.
+* **Beside a list**: `Library.side` is the game in front, ready to draw. It waits until the selection rests, so a held key does not make it flicker. `kind` says what `picture` is: "wide" (the game's name is on it), "hero" (it is not: lay `logo` on it), "cover" (upright, show all of it), "tile" (a square) or "name" (a made picture: write the name on it). `facts` are label and value, in the order to draw, and only those that are known. Pick nothing yourself and compare no words.
+* **At the foot of the guide**: `GuideMenu.foot` is one card for a tab with room under its rows: the game that runs ("Playing now", how long), else the one played last. Its `action` is "" and it takes no key, unless the theme asks for its menu (3.53). It is there in the app's own guide and in the one over a game.
+* **Signs for the rows of the guide**: `ActionItem.sign` is one word, such as "library", "sound" or "off", for a picture of your own before the row. The doc comment has the list. Draw nothing for a word you do not know. `icon` stays what it was.
+* **An option that changes the pace**: an `options` entry of a `[[param]]` of the kind select may have `motion = { page_ms = 1500, leave_ms = 750 }`. While the user has chosen it, these times stand in for those of `[motion]`, in `Motion` and in the app itself. NXE has its quick page turns and the slow ones of the Xbox 360 this way.
+* **`Blanks.side-game`** is an empty `SideGame`.
+
+The new members are read by `themes/_golden-api153`.
+
+### 3.53 Which rows the guide has, and what they are called (1.53)
+
+The rows of the guide are the app's, and a theme draws the lists as they come. With the table `[guide]` it says what it wants of them, and the app builds the lists that way, in its own guide and over a game:
+
+```toml
+[guide]
+power = "menu"                  # one row "Power" in place of Sleep, Restart, Shut down and Quit
+card = "menu"                   # A on the card at the foot opens a menu about its game
+leave_out = ["nav.profile"]     # rows this guide does not have
+[guide.names]
+"nav.settings" = "System settings"
+```
+
+Every key may be left out; without the table nothing changes.
+
+* **`power = "menu"`**: `GuideMenu.system` has one row `power.menu` (group "menu", `has-submenu`). It opens the small menu of 3.39, with `menu-id` "power.menu" and the rows `power.sleep`, `power.restart` and `power.shutdown`, whichever the computer allows, then `power.quit` ("Quit", which ends the console) at the very end. Over a game there is no Quit, as ever. The row "Power" is always the last one of the tab: the app puts it in after everything else, so no row that is added one day can stand under it. A menu that would be empty has no such row. Restart and Shut down ask first, as ever.
+* **Sleep over a game** is new with it: the computer goes to sleep under the open guide, so the game still stands when it wakes.
+* **`card = "menu"`** (needs `foot` in `[overlay.pictures]`, or there is no card; `lco-theme check` says so): `GuideMenu.foot.action` is "hot.card" while there is something to do with that game. Let the user go to the card and run it like any row, `Actions.invoke(GuideMenu.foot.action, "")`. `menu-id` is then "hot.card". While the game runs `menu-items` hold what can be changed in it and nothing else: its volume (a "hot" row), MangoHud and PresentMon while they are in it (group "toggle": draw a switch from `checked`). For the game played last, which does not run, they are Play, its page and its options. Run a row with `Actions.invoke(row.id, "")`, as in every small menu: the app knows which game it is. The menu stays open while a value or a switch is changed and closes when something else is done.
+* The volume and the switches of the running game are not in `GuideMenu.player` for such a theme: they have one place. So the card must always be reachable; let the rows scroll before you leave it out.
+* **`leave_out`** and **`[guide.names]`** go by the ids of the rows, wherever a row stands: in a tab or in a small menu. A name is a word of yours and goes through `Lco.tr` like the app's own. An id that no row has does nothing.
+
+NXE uses all of it; Lumen says nothing and has its rows as before.
+
+### 3.54 The page of the save backups (1.54)
+
+Until now the backups Ludusavi makes were a list of games in Settings. The page "saves" shows how they stand: which games are safe, which were played after their last backup, how many backups there are, what they cost and what is in one. It is a tile like the others, `page:saves` in a `[[channel]]`, and it opens the page "saves" of the theme (`[screens] pages`, 3.7). A theme that does not name that page keeps the ones in Settings.
+
+Everything on it comes from the global `Backups`, ready to draw: the words, the numbers and the order.
+
+* **`state`** says whether there is anything to draw: "ok", "off" (the user switched save backups off; `act("on")` switches them on), "nowhere" (no folder is chosen) or "" (not read yet). `available` is false while Ludusavi is missing.
+* **The overview** (`tab` 0): `ring` with `ring-text` and `ring-note`, `verdict` with its lines, four `facts`, the last thirty `days`, the `parts` that take the space and a `note`. `share` is always 0..1 of what is drawn, so a bar is `share * height`. A part with `rest` stands for all the other games: give it a colour that no game has. A `ring` of -1 means no ring.
+* **`rows`** is the list of the tab in front. A "head" is a heading: the cursor never stands on it. `state` says how the saves of a game stand ("safe", "changed", "never", "none", "unknown", "out", "" while it is not looked at yet): draw a sign for each, and never by colour alone.
+* **Beside the list** stands the game in front: the `detail-` members, real only while `has-detail`.
+* **One game** (`game-open`): `copies` with `copy-cursor`, `copy-facts` for the backup in front, and `shot`, the picture the game keeps among its saves, or else its wide one.
+* **What the user does** goes back as a word: `Backups.act("open")`, "close", "back-up", "all", "stop", "lock", "note". Putting a backup back asks first, in the app's own question. `select(i)` moves the cursor of `rows`, or of `copies` while `game-open`.
+* **`progress`** and `progress-text` say what is being copied. The page stays usable meanwhile.
+
+`refresh()` when the page opens is enough: the host looks after the saves of the games you play first and tells each answer as it comes.
+
+### 3.55 From one look to the other (1.54)
+
+When the user changes the theme, and when an update goes in, the app starts again. Until 1.54 the window closed, the desktop stood there, and a second later a new window opened. Now the old look goes dark, a sign stands in the middle, and the new one draws itself behind it before it goes. A theme says what that is in its `theme.toml`:
+
+```toml
+[entrance]
+color = "#04070a"         # the whole screen
+out_ms = 650              # how long it takes to go
+[[entrance.picture]]      # up to four, from the back to the front, in the middle of the screen
+file = "assets/entrance/glow.png"
+size = 620                # its height, on a screen 1920 x 1080
+breathe = 0.45            # how much of it comes and goes while it waits
+[[entrance.picture]]
+file = "assets/entrance/ball.png"
+size = 240
+to = { right = 184, down = 411, size = 96 }   # where it goes in the end
+```
+
+It is the entrance of the look that comes, so your theme's is seen on the way to it. It is drawn before your theme is even read, so it holds pictures only and no code. Without the table the app shows its own sign on black, and your theme needs nothing.
+
+* **`to`** lets a picture go to the place where your theme has the same one: `left` or `right` to the middle of the picture from that edge, `down` from the middle of the screen, `size` its height there. Leave your own away meanwhile: `visible: !Lco.entering;`. The one of the entrance lies exactly on it when it fades. NXE's ball rolls to its corner like this.
+* **`Lco.entering`** is true while the entrance goes. `Lco.starting` begins at the same moment, so `[motion] start_ms` plays as it always does, and is seen from its first moment. The app draws a few pictures of your start before it lets the entrance go: what your theme does in the first of them is never seen half done.
+* **Under reduced motion** the pictures do not move or breathe, and `entering` stays false.
+* `lco-theme check` warns `entrance-picture` when a file is not in the theme's folder or is no picture.
+
+### 3.56 Switching off a part of the theme file (1.54)
+
+`enabled = false` in a `[[channel]]`, a `[[tip]]` or a `[[slot]]` switches it off: it stays in the file, and nothing of it is seen, listed or loaded. NXE keeps its old channel "System" this way.
+
+The words of `ChannelItem.sign` grew by "saves" and "download". The new members are read by `themes/_golden-api154`.
 
 ## 4. What a theme must draw
 
@@ -1167,7 +1295,7 @@ change, not a recompile. `Params.items` lists the same values for a screen that 
 settings list itself.
 
 In the console a parameter stands in Settings > Customization. `section` says on which page: "Dashboard", "Game page" or
-"Attract mode", "Profile" for the page of that name, or "Accessibility" (1.49, 3.45). One with another `section`, or with none, is on the
+"Attract mode", "Movement" (1.53, under the speed of everything), "Profile" for the page of that name, or "Accessibility" (1.49, 3.45). One with another `section`, or with none, is on the
 Dashboard page (1.49; before that it was not listed).
 
 Under a theme's own settings stand the console's: what the console does, whatever theme is shown. Their keys are `motto`, `fact`,
@@ -1458,7 +1586,7 @@ theme has NXE's (before 1.49 it was NXE's for all of them). "The theme" below is
   the panel by its size, not by a transform (the software renderer ignores transform-scale), and run animations at
   `Motion.scale` like the console (NXE reads `Calm.scale`, which follows `Motion.scale`; the overlay gets the user's motion setting from the console's
   snapshot, and 0 with reduced motion); draw no Clock or orb glint; and hide the
-  now-playing block and the "quit the console" row (`ActionItem.quit`, never matched by id). `Lco.has("overlay")` is a
+  now-playing block and the row that quits the console (`ActionItem.quit`, never matched by id). `Lco.has("overlay")` is a
   different thing: it says that the host can run the overlay, not that this instance is that guide.
 * **Seeded and not seeded.** In the overlay process these are filled: `Lco`, `Motion`, `Nav` (`route` is "" and `layer`
   is "main-menu" at the start), `Library` (`recent`, `games` and `favourites` only), `Profile` (`name`, `initial`,

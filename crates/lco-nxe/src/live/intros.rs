@@ -263,7 +263,7 @@ impl Live {
         self.put("Intro", "ready", b(false));
         self.music_play();
         if self.intros.then_start.replace(false) {
-            self.start_clock();
+            self.start_clock(true);
             self.focus();
         }
     }
@@ -310,6 +310,9 @@ impl Live {
     }
     pub(super) fn intro_open(self: &Rc<Live>) {
         self.go("home", "", "intros");
+    }
+    /// What the page shows: asked for by `go`, so that every way onto it fills it.
+    pub(super) fn intro_enter(self: &Rc<Live>) {
         if !self.intros.asked.replace(true) || self.intros.list.borrow().is_none() {
             self.intros.failed.borrow_mut().clear();
             let _ = self.intro_jobs().send(Job::List);
@@ -820,5 +823,26 @@ mod tests {
         assert_eq!(many(999), "999");
         assert_eq!(many(1234), "1.2k");
         assert_eq!(many(23_456), "23k");
+    }
+}
+
+#[cfg(test)]
+mod enter_tests {
+    use super::*;
+    use crate::live::own_theme_tests::rig;
+
+    /// The Welcome tip goes by `page:intros`, not by the store's own route.
+    #[test]
+    fn every_way_to_the_intros_page_fills_it() {
+        let r = rig(false);
+        let l = &r.live;
+        // a list is there already: nothing is asked of the net
+        l.intros.asked.set(true);
+        *l.intros.list.borrow_mut() = Some(Vec::new());
+        l.go("home", "", "intros");
+        let Value::String(note) = r.get("Intros", "note") else {
+            panic!("no note");
+        };
+        assert_eq!(note.as_str(), "The store has none.");
     }
 }

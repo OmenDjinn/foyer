@@ -26,7 +26,7 @@ for p in "$@"; do
     (cd "$c" && { git ls-files -z -co --exclude-standard -- . ':!third_party'; git ls-files -z --recurse-submodules -- third_party \
         | grep -zv '^third_party/pyrofling/Granite/'
       # the licences of the Vulkan headers lie beside them
-      find third_party/pyrofling/Granite/third_party/{khronos/vulkan-headers/{include,LICENSE.md,LICENSES},stb} -type f -print0; } \
+      find third_party/pyrofling/Granite/third_party/{khronos/vulkan-headers/{include,LICENSE.md,LICENSES},stb} -name .git -prune -o -type f -print0; } \
       | tar --null -T - --owner=0 --group=0 --sort=name --transform "s,^,$p-$v/,S" -czf "$OUT/work/$p/$p-$v.tar.gz")
   fi
   if grep -q '^makedepends=(cargo' "$HERE/$p/PKGBUILD"; then

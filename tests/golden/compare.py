@@ -2,7 +2,7 @@
 """Compare golden PNGs with fresh renders.
 
 usage: compare.py GOLDEN_DIR NEW_DIR [NAME...]   tolerance: per-channel 3, at most 200 pixels differ
-       compare.py --exact DIR_A DIR_B             byte-identical pixels required
+       compare.py --exact DIR_A DIR_B             the same pixels required (GOLDEN_STEP=1: a channel may be one step off)
        compare.py --consistent GOLDEN_DIR NAME... every NAME has a golden and every golden has a NAME
        compare.py --region X0 Y0 X1 Y1 A.png B.png  not one pixel of the rectangle may differ (tolerance 0)
        compare.py --env-check                     the font environment is the one env.txt records (exit 3)
@@ -202,7 +202,7 @@ def main(argv):
             print(f"FAIL {n}: size {a.size} vs {b.size}"); bad += 1; continue
         diff = ImageChops.difference(a, b)
         raw = diff.tobytes()
-        tol = 0 if exact else CH_TOL
+        tol = (1 if os.environ.get("GOLDEN_STEP") == "1" else 0) if exact else CH_TOL
         w = a.width
         changed = [(i // 4 % w, i // 4 // w) for i in range(0, len(raw), 4) if max(raw[i:i + 4]) > tol]
         n_bad = len(changed)

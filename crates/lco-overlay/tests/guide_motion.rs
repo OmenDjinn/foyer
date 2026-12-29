@@ -19,6 +19,7 @@ fn data(motion: GuideMotion) -> PreviewData {
             uuid: format!("uuid-{i}"),
             name: format!("Game {i}"),
             thumbnail: None,
+            cover: None,
         })
         .collect();
     let snap = GuideSnapshot {
@@ -37,6 +38,8 @@ fn data(motion: GuideMotion) -> PreviewData {
         context: GuideContext::InGame,
         portrait: None,
         running_thumbnail: None,
+        running_wide: None,
+        power_rows: None,
         motion,
         page: String::new(),
         share: None,

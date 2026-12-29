@@ -63,8 +63,8 @@ fn the_system_row_has_the_tile_and_it_opens_the_page() {
         };
         let row = rows
             .iter()
-            .find(|c| text(&field(c, "id")) == "system")
-            .expect("the System row");
+            .find(|c| text(&field(c, "id")) == "tools")
+            .expect("the Tools row");
         let Value::Model(items) = field(&row, "items") else {
             panic!("no items");
         };

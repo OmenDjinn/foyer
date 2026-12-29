@@ -6,9 +6,10 @@ import { Timeline } from "@lco/motion.slint";
 import { BigPanel } from "../components/big.slint";
 import { Bar } from "../components/bar.slint";
 import { Triangle } from "../components/list.slint";
-import { TextBody, Txt, TextPage } from "../components/text.slint";
+import { TextBody, Txt } from "../components/text.slint";
 import { Doors } from "../components/doors.slint";
-import { Mouse } from "../components/look.slint";
+import { Mouse, Look } from "../components/look.slint";
+import { Empty } from "../components/empty.slint";
 import { PageName, Working } from "library.slint";
 
 /// One of them: its picture, or a frame with a padlock while it is locked.
@@ -34,7 +35,7 @@ component Tile inherits Rectangle {
     }
 }
 
-component Line inherits Txt { x: 247 * Lco.px; cap: 16.4 * Lco.px; spacing: 0.024; color: #aeb8bb; shadow: #00000059; }
+component Line inherits Txt { x: 128 * Lco.px; cap: 16.4 * Lco.px; spacing: 0.024; color: Look.value; shadow: #00000059; }
 
 export component Screen inherits Page {
     route: "achievements";
@@ -47,7 +48,7 @@ export component Screen inherits Page {
     /// the first row in sight
     property <int> top: 0;
     property <AchievementItem> now: Achievements.items[root.current];
-    pure function x-of(i: int) -> length { return (244.3 + 100 * Math.mod(i, 8)) * Lco.px; }
+    pure function x-of(i: int) -> length { return (130 + 133 * Math.mod(i, 8)) * Lco.px; }
     pure function y-of(i: int) -> length { return (267.7 + 100 * (Math.floor(i / 8) - root.top)) * Lco.px; }
     doors := Doors { leaving: root.leaving; fades: true; }
     PageName { how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: Lco.tr("Achievements"); }
@@ -55,14 +56,14 @@ export component Screen inherits Page {
         strength: doors.fade;
         if root.n > 0 : Rectangle {
             x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
-            Rectangle { x: 233.7 * Lco.px; y: 121 * Lco.px; width: 810.6 * Lco.px; height: 139.3 * Lco.px; border-radius: 5 * Lco.px; background: #0000003e; }
-            Line { baseline: 151.3 * Lco.px; text: Library.selected.game.name; width: Math.min(self.text-width, 780 * Lco.px); }
-            Line { baseline: 183.3 * Lco.px; text: root.now.shown-name; width: Math.min(self.text-width, 690 * Lco.px); }
-            Line { baseline: 215.3 * Lco.px; text: root.now.shown-description; width: Math.min(self.text-width, 780 * Lco.px); }
-            Line { baseline: 247.3 * Lco.px; text: root.now.unlocked-text; width: Math.min(self.text-width, 780 * Lco.px); }
-            if root.now.points > 0 : Line { x: 996 * Lco.px - self.width; baseline: 183.6 * Lco.px; text: root.now.points; width: Math.min(self.text-width, 80 * Lco.px); }
+            Rectangle { x: 108 * Lco.px; y: 118 * Lco.px; width: 1064 * Lco.px; height: 139.3 * Lco.px; border-radius: 5 * Lco.px; background: #0000003e; }
+            Line { baseline: 151.3 * Lco.px; text: Library.selected.game.name; color: Look.header; width: Math.min(self.text-width, 1000 * Lco.px); }
+            Line { baseline: 183.3 * Lco.px; text: root.now.shown-name; color: #ffffff; width: Math.min(self.text-width, 900 * Lco.px); }
+            Line { baseline: 215.3 * Lco.px; text: root.now.shown-description; width: Math.min(self.text-width, 1020 * Lco.px); }
+            Line { baseline: 247.3 * Lco.px; text: root.now.unlocked-text; width: Math.min(self.text-width, 1020 * Lco.px); }
+            if root.now.points > 0 : Line { x: 1124 * Lco.px - self.width; baseline: 183.6 * Lco.px; text: root.now.points; width: Math.min(self.text-width, 80 * Lco.px); }
             if root.now.points > 0 : Rectangle {
-                x: 1007 * Lco.px; y: 164 * Lco.px; width: 24 * Lco.px; height: 24 * Lco.px; border-radius: 12 * Lco.px; background: #a6b0b2;
+                x: 1135 * Lco.px; y: 164 * Lco.px; width: 24 * Lco.px; height: 24 * Lco.px; border-radius: 12 * Lco.px; background: #a6b0b2;
                 Image { x: 5 * Lco.px; y: 4.6 * Lco.px; width: 14 * Lco.px; height: 14 * Lco.px; source: Lco.icon("star"); colorize: #37434b; }
             }
             Bar { x: root.x-of(root.before); y: root.y-of(root.before); width: 90.7 * Lco.px; height: 88.6 * Lco.px; strength: ghost.running && root.before >= 0 ? 1 - ghost.at(0ms, 467ms) : 0; visible: self.strength > 0 && self.y > 260 * Lco.px && self.y < 500 * Lco.px; }
@@ -79,12 +80,12 @@ export component Screen inherits Page {
                     clicked => { root.go(i); }
                 }
             }
-            TextBody { x: 244.4 * Lco.px; baseline: 579.3 * Lco.px; wrap: no-wrap; spacing: 0.018; color: #edf5fc; shadow: #00000059; text: Achievements.summary; width: Math.min(self.text-width, 600 * Lco.px); }
-            if 8 * root.top + 24 < root.n : Triangle { x: 1000.2 * Lco.px; y: 560.2 * Lco.px; }
-            if root.top > 0 : Triangle { up: true; x: 970.3 * Lco.px; y: 560.2 * Lco.px; }
+            TextBody { x: 128 * Lco.px; baseline: 577 * Lco.px; wrap: no-wrap; spacing: 0.018; color: Look.body; shadow: #00000059; text: Achievements.summary; width: Math.min(self.text-width, 600 * Lco.px); }
+            if 8 * root.top + 24 < root.n : Triangle { x: 1150 * Lco.px; y: 570 * Lco.px; }
+            if root.top > 0 : Triangle { up: true; x: 1122 * Lco.px; y: 570 * Lco.px; }
         }
         if root.n == 0 && Achievements.state == "loading" : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
-        if root.n == 0 && Achievements.state != "loading" : TextPage { text: Achievements.empty-text; }
+        if root.n == 0 && Achievements.state != "loading" : Empty { sign: "favourites"; text: Achievements.empty-text; }
     }
     property <int> moves: 0;
     ghost := Timeline { length: 467ms; scale: Motion.scale; }

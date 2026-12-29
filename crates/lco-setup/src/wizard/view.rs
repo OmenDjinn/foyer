@@ -3,8 +3,31 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 
 use super::Wizard;
+use crate::facts::Facts;
 use crate::model::*;
 use crate::pages::{self, Cmd, Entry, Page, Step};
+use crate::settings;
+use crate::shell;
+
+/// The "Install all missing" of a page, where its footer has that button.
+fn offered(page: &Page) -> Option<(Cmd, Vec<&'static str>)> {
+    pages::batch(page).filter(|(_, ids)| {
+        // a page that cannot be skipped is only held up by what it needs
+        page.skip_text.is_some()
+            || page
+                .steps()
+                .iter()
+                .any(|s| s.required && ids.contains(&s.id))
+    })
+}
+
+fn in_words(n: usize) -> String {
+    const WORDS: [&str; 11] = [
+        "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
+    ];
+    let word = n.checked_sub(2).and_then(|i| WORDS.get(i));
+    word.map_or_else(|| n.to_string(), |w| (*w).to_owned())
+}
 
 fn button(label: &str, action: Action) -> ButtonView {
     ButtonView {
@@ -26,7 +49,7 @@ impl Wizard {
     }
 
     fn mark(&self, id: PageId) -> Mark {
-        let Some(page) = self.built(id) else {
+        let Some(page) = self.built(id).filter(|_| !self.unsaved.contains_key(&id)) else {
             return Mark::Number;
         };
         if page.skip_text.is_some() && self.notes.skips(id) {
@@ -46,6 +69,75 @@ impl Wizard {
         } else {
             Mark::Number
         }
+    }
+
+    /// A settings file that cannot be read, on the pages whose switches would show what is in it.
+    fn unreadable(&self, page: PageId) -> Vec<(String, String)> {
+        let shows = matches!(
+            page,
+            PageId::Overlay | PageId::Steam | PageId::Recording | PageId::Behave | PageId::Finish
+        );
+        let Some(facts) = self.facts.as_ref().filter(|_| shows) else {
+            return Vec::new();
+        };
+        let own = if page == PageId::Finish {
+            ""
+        } else {
+            " The switches here show Foyer's own defaults."
+        };
+        self.broken_files(page, facts)
+            .into_iter()
+            .map(|(name, error)| {
+                let text = format!(
+                    "{name} cannot be read, and is left as it is. {}{own}",
+                    settings::where_it_breaks(&error)
+                );
+                ("Settings file".to_owned(), text)
+            })
+            .collect()
+    }
+
+    /// The settings files this page writes to that cannot be read: the path as shown, and why.
+    fn broken_files(&self, page: PageId, facts: &Facts) -> Vec<(String, String)> {
+        let paths = settings::Paths::of(self.host.as_ref());
+        let files = [
+            (
+                paths.config_toml(),
+                facts.config_text.as_deref().and_then(|t| {
+                    lco_core::config::Config::parse(t, "config.toml")
+                        .err()
+                        .map(|e| e.to_string())
+                }),
+                true,
+            ),
+            (
+                paths.nxe_toml(),
+                facts.nxe_text.as_deref().and_then(|t| {
+                    t.parse::<toml_edit::DocumentMut>()
+                        .err()
+                        .map(|e| e.to_string())
+                }),
+                matches!(page, PageId::Behave | PageId::Finish),
+            ),
+        ];
+        files
+            .into_iter()
+            .filter(|(_, _, used)| *used)
+            .filter_map(|(path, error, _)| {
+                Some((settings::shown(self.host.as_ref(), &path), error?))
+            })
+            .collect()
+    }
+
+    /// Why the choices of this page are not being saved.
+    fn not_saved(&self) -> Option<String> {
+        let shows = matches!(self.page, PageId::Overlay | PageId::Behave);
+        let why = self.unsaved.get(&self.page).cloned().or_else(|| {
+            let facts = self.facts.as_ref().filter(|_| shows)?;
+            let (name, _) = self.broken_files(self.page, facts).into_iter().next()?;
+            Some(format!("{name} cannot be read."))
+        })?;
+        Some(format!("Not saved: {why}"))
     }
 
     fn row(&self, step: &Step, skipped: bool) -> RowView {
@@ -98,6 +190,8 @@ impl Wizard {
                 && command.is_none()
                 && state == State::Hand
                 && !step.id.starts_with("end.")
+                // no look at the PC changes this one
+                && step.id != "pc.system"
             {
                 buttons.push(button("Check again", Action::Check));
             }
@@ -114,6 +208,8 @@ impl Wizard {
             name: step.name.clone(),
             why: step.why.clone(),
             one_line: step.one_line && command.is_none(),
+            copy_only: step.copy_only,
+            no_copy: step.no_copy,
             command,
             buttons,
             fields,
@@ -166,15 +262,7 @@ impl Wizard {
 
     fn footer(&self, page: &Page, skipped: bool) -> Footer {
         let here = self.run.on(self.page);
-        let batch = pages::batch(page).filter(|(_, ids)| {
-            // a page that cannot be skipped is only held up by what it needs
-            !skipped
-                && (page.skip_text.is_some()
-                    || page
-                        .steps()
-                        .iter()
-                        .any(|s| s.required && ids.contains(&s.id)))
-        });
+        let batch = offered(page).filter(|_| !skipped);
         let mut enabled = true;
         let primary = if here {
             enabled = false;
@@ -211,10 +299,29 @@ impl Wizard {
         }
     }
 
+    /// Counted from what is missing now, not from what was when the user left.
+    fn welcome_box(&self) -> Option<Welcome> {
+        let facts = self.facts.as_ref()?;
+        let more = match pages::how_many_missing(&self.ctx(facts)) {
+            0 => None,
+            1 => Some("One thing Foyer needs is not done yet.".to_owned()),
+            n => Some(format!(
+                "{} things Foyer needs are not done yet.",
+                in_words(n)
+            )),
+        };
+        Some(Welcome {
+            hello: "Welcome back. You stopped here last time.".into(),
+            more,
+            out: button("Open Foyer anyway", Action::OpenFoyer),
+        })
+    }
+
     pub fn view(&self) -> PageView {
         let id = self.page;
         let Some(page) = self.built(id) else {
             return PageView {
+                welcome: None,
                 id,
                 kicker: format!("Page {} of 12", id.number()),
                 title: id.name().into(),
@@ -234,11 +341,17 @@ impl Wizard {
         let skipped = page.skip_text.is_some() && self.notes.skips(id);
         let footer = self.footer(&page, skipped);
         PageView {
+            welcome: self.welcome.then(|| self.welcome_box()).flatten(),
             id,
             kicker: format!("Page {} of 12{}", id.number(), page.kicker),
             title: page.title.clone(),
             lead: page.lead.clone(),
-            notes: page.notes.clone(),
+            notes: page
+                .notes
+                .iter()
+                .cloned()
+                .chain(self.unreadable(id))
+                .collect(),
             skipped: page.skip_text.filter(|_| skipped).map(str::to_owned),
             blocks: page
                 .blocks
@@ -276,7 +389,12 @@ impl Wizard {
                 .rows
                 .iter()
                 .filter_map(|r| match r.0 {
-                    "lutris.ours" => Some("lutris"),
+                    "lutris.ours" => Some(
+                        match self.facts.as_ref().is_some_and(|f| f.has("lutris-git")) {
+                            true => "lutris-git",
+                            false => "lutris",
+                        },
+                    ),
                     "pads.inputplumber" => Some("inputplumber"),
                     "pm.ours" => Some("presentmon-linux"),
                     _ => None,
@@ -295,7 +413,7 @@ impl Wizard {
                     true,
                 );
             }
-            return if matches!(job.cmd, Cmd::Line { .. }) {
+            return if matches!(job.cmd, Cmd::Line { .. }) && !shell::uses_sudo(&line) {
                 view(
                     "Running",
                     true,
@@ -316,6 +434,7 @@ impl Wizard {
         if let Some((head, text)) = &self.run.result {
             return view("Idle", false, head, text, false);
         }
+        let not_saved = self.not_saved();
         let waiting = self.facts.as_ref().is_some_and(|f| f.foyer_running);
         let page = self
             .built(self.page)
@@ -323,7 +442,7 @@ impl Wizard {
         let runs = page
             .as_ref()
             .is_some_and(|p| p.steps().iter().any(|s| s.runnable()));
-        let batch = page.as_ref().and_then(pages::batch).map(|(_, ids)| {
+        let batch = page.as_ref().and_then(offered).map(|(_, ids)| {
             format!(
                 "Press Run or {}. Every command shows here before and while it runs.",
                 self.batch_label(&ids)
@@ -353,6 +472,10 @@ impl Wizard {
                     "There is nothing to choose on this desktop.",
                 )
             }
+            PageId::Overlay | PageId::Behave if not_saved.is_some() => (
+                "Nothing to run on this page",
+                not_saved.as_deref().unwrap_or_default(),
+            ),
             PageId::Overlay => (
                 "Nothing to run on this page",
                 "Your choice is saved when you leave the page. You can change it later.",

@@ -73,7 +73,22 @@ if [[ ${1:-} == --inner ]]; then
   act look "$CPID"; expect_report "a window behind another one counts" "look: Ok(true)"
   kdotool windowminimize "$(win C)"; sleep 0.5
   act look "$CPID"; expect_report "a minimized window counts" "look: Ok(true)"
-  expect_active G "the question changes no focus"
+  # the question "how much of the screen has the game?" (its start page waits for that)
+  act shows "$GPID"; expect_report "a fullscreen game fills its screen" "shows: Ok(Full)"
+  act shows 999999; expect_report "a game without a window shows nothing" "shows: Ok(Nothing)"
+  act shows "$CPID"; expect_report "a minimized window is not seen" "shows: Ok(Nothing)"
+  WPID=$(cat "$OUT/Foyer.pid")
+  act shows "$WPID"; expect_report "a window leaves the screen free" "shows: Ok(Part)"
+  kdotool windowmove "$(win Foyer)" 0 0 windowsize "$(win Foyer)" 1280 720; sleep 0.7
+  act shows "$WPID"; expect_report "a window as large as the screen fills it" "shows: Ok(Full)"
+  act shows 999999 "$WPID" "$GPID"; expect_report "one of several processes is enough" "shows: Ok(Full)"
+  got=$(dbus-send --session --print-reply --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded string:lutris-console-shows 2>&1 | awk '/boolean/{print $2}')
+  if [[ $got == false ]]; then echo "PASS the shows script is unloaded" >> "$R"; else echo "FAIL the shows script is unloaded (isScriptLoaded=$got)" >> "$R"; fi
+  # KWin gives two scripts that come and go at the same time one number, so ours take turns
+  ids=(); for _ in $(seq 10); do for w in look shows; do "$ACT" $w "$GPID" >> "$OUT/many.txt" 2>&1 & ids+=($!); done; done; wait "${ids[@]}"
+  got=$(grep -c "^look: Ok(true)$\|^shows: Ok(Full)$" "$OUT/many.txt")
+  if [[ $got == 20 ]]; then echo "PASS twenty questions at once are all answered" >> "$R"; else echo "FAIL twenty questions at once ($got answered: $(sort "$OUT/many.txt" | uniq -c | tr '\n' ';'))" >> "$R"; fi
+  expect_active G "the questions change no focus"
   # G ends while a leftover of the game (a sleep) still runs
   sleep 60 & LEFT=$!
   kill "$GPID"; for _ in $(seq 50); do kill -0 "$GPID" 2>/dev/null || break; sleep 0.02; done
@@ -114,7 +129,8 @@ for want in "PASS setup: fullscreen G" "PASS KwinScript brings C above fullscree
   "PASS KWin reports success for the real pid" "PASS KWin reports success for the minimized window" \
   "PASS the chain reports KwinScript" "PASS KWin reports no window for a pid that has none" \
   "PASS a chain with a wrong pid falls through to the WindowsRunner" \
-  "PASS the chain reports WindowsRunner for a wrong pid"; do
+  "PASS the chain reports WindowsRunner for a wrong pid" "PASS a fullscreen game fills its screen" \
+  "PASS a window leaves the screen free" "PASS twenty questions at once are all answered" "PASS the questions change no focus"; do
   grep -qF "$want" "$OUT/result.txt" || { echo "missing: $want"; bad=1; }
 done
 [[ -f $OUT/done ]] || { echo "the inner script did not finish"; bad=1; }

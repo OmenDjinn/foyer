@@ -789,10 +789,11 @@ fn the_more_options_hold_six_rows_and_settings_has_the_controller_pages() {
             "game.hide"
         ]
     );
-    assert_eq!(FORMS.len(), 46);
+    assert_eq!(FORMS.len(), 47);
     let at = |id: &str| FORMS.iter().position(|f| f.0 == id).unwrap();
     assert_eq!(FORMS[at("overlay")], ("overlay", "Overlay options", ""));
-    assert_eq!(at("controllers"), at("launch") + 1);
+    assert_eq!(FORMS[at("launch") + 1], ("hidden", "Hidden games", ""));
+    assert_eq!(at("controllers"), at("launch") + 2);
     assert_eq!(FORMS[at("controllers")].1, "Controllers");
     for p in Page::ALL {
         let f = FORMS[at(&format!("controllers-{}", p.id()))];

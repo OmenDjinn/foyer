@@ -11,16 +11,11 @@
 1000 Up
 1500 shot n03-games
 400 Up
-1500 shot n03a-apps
+1500 shot n03a-media
 400 Up
 1500 shot n04-collections
 400 Up
-1500 shot n05-system
-400 Right
-400 Right
-1500 shot n05b-extensions-tile
-400 Left
-400 Left
+1500 shot n05-tools
 400 Up
 1500 shot n06-welcome
 400 Down
@@ -406,6 +401,15 @@
 # ---- 2026-12-21 (Theme API 1.25, Share): the guide over a running game has a Share tab (1.27: before System, one Right from the player's tab); Settings -> Captures
 1500 go home
 500 share-game
+# 1.52: the overlays in that game, MangoHud shown and PresentMon hidden, then switched where they stand
+500 overlays
+2500 Guide
+400 Down
+400 Down
+800 shot n88i-guide-overlays
+800 A
+800 shot n88j-guide-overlay-hidden
+1000 B
 2500 Guide
 800 Right
 2000 shot n88-guide-share
@@ -479,10 +483,11 @@
 1500 go settings nexus
 2500 shot n96-nexus-settings
 # ---- B through settings that stand on settings: Controller layouts, the guide's Controller settings over it, B, B, B
-# (the game of the Share pictures still runs: the guide has the volume row, so Controllers is its fifth row)
+# (the game of the Share pictures still runs: the guide has the volume row and those of the two overlays, so Controllers is its seventh row)
 1500 go home .
 1500 go settings .
 1500 Down
+300 Down
 300 Down
 300 Down
 300 Down
@@ -491,6 +496,8 @@
 1500 A
 1500 Guide
 1500 Down
+500 Down
+500 Down
 500 Down
 500 Down
 500 Down
@@ -573,14 +580,16 @@
 600 B
 1000 shot n100f-game-collections-back
 600 B
-# ---- 2026-12-24 (Theme API 1.42): the Captures panel of Home and its page. The older captures come in here
+# ---- 2026-12-24 (Theme API 1.42): the Captures tile (since 1.54 in the row Media) and its page. The older captures come in here
 # (seed_captures.py --more): 11 videos and 5 screenshots from now on
 1500 go home
 500 captures ../more
-3000 Right
+3000 Up
+500 Up
+600 Right
 400 Right
 400 Right
-2000 shot n101-home-captures
+2000 shot n101-media-captures
 600 A
 3000 shot n101b-captures-wall
 600 RB
@@ -637,6 +646,14 @@
 600 go home
 1500 updates ask
 2000 shot n102b-update-question
+600 B
+# ---- 1.54: the page of the hidden games; the Power menu of Home's last tile, with Quit at its end (B closes it)
+1500 go settings hidden
+2500 shot n104-settings-hidden
+600 B
+1500 go home
+1500 call Nav.open-layer power .
+1500 shot n105-power-menu
 600 B
 # ---- the launch options: a list opened, another line chosen, and read back from Lutris' file; then a game's own, and a
 # value that is typed because its list doesn't have it

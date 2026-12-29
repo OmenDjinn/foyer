@@ -198,11 +198,15 @@ fn command_line(r: &RowView, command: &str, ctx: &Ctx) -> gtk4::Box {
         w.set_valign(gtk4::Align::Center);
         buttons.append(&w);
     };
-    if !running {
+    // the line that opens this window again is only for later
+    let later = id == "end.again";
+    if !running && !later && !r.copy_only {
         add("Run", "run", Action::Run(id.clone()));
     }
-    add("Copy", "copy", Action::Copy(command.to_string()));
-    if !running {
+    if !r.no_copy {
+        add("Copy", "copy", Action::Copy(id.clone()));
+    }
+    if !running && !later {
         add("Check again", "check", Action::Check);
     }
     for (i, b) in r.buttons.iter().enumerate() {

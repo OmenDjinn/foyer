@@ -19,6 +19,8 @@ wayland-client.workspace = true
 wayland-protocols-plasma.workspace = true
 # the curtain's layer surface
 smithay-client-toolkit.workspace = true
+# the pictures on it (the entrance of a look)
+image.workspace = true
 futures-util.workspace = true
 serde_json.workspace = true
 serde.workspace = true

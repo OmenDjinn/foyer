@@ -1,7 +1,8 @@
 //! Manual / nested-session tool: `activate kwin|idle|runner|chain PID [ENDED_PID...]`.
 //! `idle` is the game-ended mode: activate only if nothing else has the focus (or the active
 //! window belongs to one of the ENDED pids).
-//! `look PID...` only says whether one of the processes has a window; it changes nothing.
+//! `look PID...` only says whether one of the processes has a window, `shows PID...` how much of the screen they have;
+//! both change nothing.
 //! Asks the compositor of the CURRENT session to focus the window of process PID (or the window
 //! titled "Foyer" for `runner`). Only run it inside a nested KWin
 //! (see crates/lco-desktop/tests/nested_activate.sh), never on the real desktop.
@@ -30,8 +31,12 @@ fn main() {
             let pids: Vec<u32> = a.iter().skip(2).filter_map(|p| p.parse().ok()).collect();
             println!("look: {:?}", KwinScript::game_has_window(&pids, None));
         }
+        Some("shows") => {
+            let pids: Vec<u32> = a.iter().skip(2).filter_map(|p| p.parse().ok()).collect();
+            println!("shows: {:?}", KwinScript::game_shows(&pids, None));
+        }
         _ => {
-            eprintln!("usage: activate kwin|idle|runner|chain|look PID [ENDED_PID...]");
+            eprintln!("usage: activate kwin|idle|runner|chain|look|shows PID [ENDED_PID...]");
             std::process::exit(2);
         }
     }

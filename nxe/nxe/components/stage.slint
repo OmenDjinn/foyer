@@ -19,14 +19,16 @@ component Wide inherits Image {
 /// Comes and goes with the second background, from where it stands.
 component Coming {
     in property <bool> on;
-    out property <float> value: !turn.running ? root.goal : root.goal > 0.5 ? root.from + (1 - root.from) * Ease.out-quad(turn.at(302ms, 506ms)) : root.from * (1 - turn.at(0ms, 268ms));
+    out property <float> value: !turn.running ? root.goal
+        : root.goal > 0.5 ? root.from + (1 - root.from) * (Look.paced ? Ease.out-quad(turn.at(302ms, 506ms)) : Ease.smooth(turn.at(40ms, 240ms)))
+        : root.from * (1 - (Look.paced ? turn.at(0ms, 268ms) : Ease.smooth(turn.at(0ms, 200ms))));
     /// where it goes
     out property <bool> coming: root.goal > 0.5;
     property <float> goal: 0;
     property <float> from: 0;
     changed on => { root.from = root.value; root.goal = root.on ? 1 : 0; turn.play(); }
     init => { root.goal = root.on ? 1 : 0; }
-    turn := Timeline { length: 520ms; scale: Motion.scale; }
+    turn := Timeline { length: Look.paced ? 520ms : 250ms; scale: Motion.scale; }
 }
 
 export component Stage inherits Rectangle {
@@ -57,10 +59,10 @@ export component Stage inherits Rectangle {
     property <string> design-before;
     // a change while one is still fading keeps the design that was whole, so a held key never pops the sky
     changed design => { if (!over.running) { root.design-before = root.design-now; } root.design-now = root.design; if (root.design-before != root.design-now) { over.play(); } }
-    // ---- after a game the plain stage is there in one frame, what the user has put on it comes 0.4 s later
+    // ---- after a game the plain stage is there in one frame, what the user has put on it comes 0.4 s later (with the page turns of the 360)
     property <bool> own: root.user(root.now) || root.user("floor") || Params.color("floor-tint").alpha > 0;
     property <float> mine: !after.running ? 1 : after.at(400ms, 633ms);
-    property <bool> again: Lco.starting && Lco.returning;
+    property <bool> again: Look.paced && Lco.starting && Lco.returning;
     changed again => { if (root.again && !Motion.reduced) { after.play(); } }
     init => { if (root.again && !Motion.reduced) { after.play(); } }
     changed mine => { Test.picture = root.mine; }
@@ -94,5 +96,6 @@ export component Stage inherits Rectangle {
     }
     // ---- what lives
     Ornaments { on-floor: 1 - root.second; warm: root.warm; sky: 1 - root.picture * (1 - root.second); }
-    if !root.warm : Orb { x: Look.w - 122.7 * Lco.px - self.width / 2; y: Look.oy + 634 * Lco.px - self.height / 2; }
+    // (the one of our entrance comes to it: theme.toml, 1.54)
+    if !root.warm : Orb { visible: !Lco.entering; x: Look.w - 122.7 * Lco.px - self.width / 2; y: Look.oy + 634 * Lco.px - self.height / 2; }
 }

@@ -1128,6 +1128,7 @@ impl Live {
                     ("hint", s(&tr(&r.hint))),
                     ("enabled", b(r.enabled)),
                     ("has-submenu", b(r.id == sh::SAVE_ROW)),
+                    ("sign", s(lco_core::guide_menu::sign(&r.id))),
                 ],
             )
         };
@@ -1286,18 +1287,23 @@ impl Live {
         ));
     }
 
-    /// Over the game in front it is heard, too, in a theme with a list of notices (1.49).
+    /// Over the game in front it is heard, too, in a theme with a list of notices (1.49), and a capture in every theme
+    /// that has a sound for one: the console is silent behind a game, and the chord is pressed there.
     fn share_quick_sound(&self, ok: bool) {
+        match self.quick_sound(ok) {
+            (slot, true) => self.sound_over(slot),
+            (slot, false) => self.sound(slot),
+        }
+    }
+
+    /// The sound of a quick chord, and whether the game in front hears it.
+    pub(super) fn quick_sound(&self, ok: bool) -> (&'static str, bool) {
         let slot = match ok {
             true if self.has_sound(CAPTURE) => CAPTURE,
             true => "accept",
             false => "error",
         };
-        if self.notices_on() {
-            self.sound_over(slot);
-        } else {
-            self.sound(slot);
-        }
+        (slot, self.notices_on() || slot == CAPTURE)
     }
 
     /// What a quick chord did. A capture that was saved is one of the notices of a theme with a list of them (1.49).

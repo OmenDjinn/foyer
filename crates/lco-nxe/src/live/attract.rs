@@ -143,7 +143,10 @@ impl Live {
             && !self
                 .attract
                 .screens
-                .get_or_init(|| lco_desktop::screens::start(None, Arc::new(|_| ())))
+                .get_or_init(|| {
+                    let env = lco_desktop::env_for(self.trial);
+                    lco_desktop::screens::start_with(&env, None, Arc::new(|_| ()))
+                })
                 .off()
     }
     /// once a second
@@ -569,9 +572,7 @@ impl Live {
             return;
         };
         *a.ahead.borrow_mut() = key;
-        f.look(facts::game(
-            &r.key, &r.name, &r.slug, &r.runner, &r.service, &r.appid,
-        ));
+        f.look(super::page::game_of(r));
     }
     fn attract_fetch_ahead(&self, meta: &GameMeta) {
         let a = &self.attract;

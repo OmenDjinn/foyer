@@ -375,6 +375,36 @@ impl Config {
         self.word(&["backup", "format", "chosen"])
     }
 
+    /// These settings with more places to look in, in another folder, for a Ludusavi that is started with it. Its lists of
+    /// games are links to the ones it has; the settings themselves are not touched.
+    pub fn lend(&self, to: &Path, more: &[Root]) -> Result<(), String> {
+        let say = |e: std::io::Error| format!("{}: {e}", to.display());
+        std::fs::create_dir_all(to).map_err(say)?;
+        let mut c = self.clone();
+        let mut l = c.roots();
+        l.extend(more.iter().cloned());
+        c.set_roots(&l);
+        let t = serde_yaml::to_string(&c.doc).map_err(|e| e.to_string())?;
+        let file = to.join("config.yaml");
+        if std::fs::read_to_string(&file).ok().as_ref() != Some(&t) {
+            std::fs::write(&file, t).map_err(say)?;
+        }
+        let from = self.file.parent().unwrap_or(Path::new("/"));
+        for e in std::fs::read_dir(from).map_err(say)?.flatten() {
+            let n = e.file_name();
+            let list = n.to_string_lossy();
+            if !(list.starts_with("manifest") && list.ends_with(".yaml")) {
+                continue;
+            }
+            let l = to.join(&n);
+            if std::fs::read_link(&l).ok() != Some(e.path()) {
+                let _ = std::fs::remove_file(&l);
+                std::os::unix::fs::symlink(e.path(), &l).map_err(say)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Written whole, in place of the old; the first time the old one is copied beside it.
     pub fn write(&self) -> Result<(), String> {
         let bad = |e: std::io::Error| format!("Ludusavi's settings could not be saved: {e}");

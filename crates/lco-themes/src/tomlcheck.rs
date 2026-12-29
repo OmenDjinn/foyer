@@ -1,7 +1,7 @@
 //! API 1.9 checks of what a theme's `theme.toml` and its `.slint` files say about each other:
 //! the `[overlay]` entry and the files the overlay needs to draw the theme's own guide, `[[tip]]` pictures,
 //! `[[slot]]` declarations and the slot ids the sources use,
-//! the names in `[tokens]`, and the keys the sources read through `Params.*-of`. Text searches over the
+//! the `[[entrance.picture]]` files, the names in `[tokens]`, and the keys the sources read through `Params.*-of`. Text searches over the
 //! theme's own files (comments and string contents blanked), like the `Nav.zone` scan: a use that is
 //! not a string literal (`Lco.asset(root.name)`) is skipped, a false negative is harmless.
 
@@ -308,6 +308,23 @@ pub fn toml_diags(chain: &Chain, tid: &str, schema: &ApiSchema) -> Vec<Diagnosti
         }
     }
 
+    // 1.53: the menu of the card at the foot needs the card, and the hosts make that for a theme that names its picture's size
+    if m.guide
+        .as_ref()
+        .is_some_and(|g| g.card.as_deref() == Some("menu"))
+        && !m
+            .overlay
+            .as_ref()
+            .and_then(|o| o.pictures.as_ref())
+            .is_some_and(|p| p.contains_key("foot"))
+    {
+        let msg = "[guide] card = \"menu\" and [overlay.pictures] names no `foot`: the guide has no card at its foot, so there is no such menu";
+        out.push(at_toml(
+            Diagnostic::warning(code::OVERLAY_GUIDE, tid, msg),
+            "card",
+        ));
+    }
+
     // [[slot]]: a picture, sound or music fallback (or file) the theme folder has
     for s in &m.slot {
         if s.kind == "font" {
@@ -329,6 +346,28 @@ pub fn toml_diags(chain: &Chain, tid: &str, schema: &ApiSchema) -> Vec<Diagnosti
                 ));
             }
         }
+    }
+
+    // 1.54, [[entrance.picture]]: another console reads them, from the theme's own folder only
+    for p in m.entrance.iter().flat_map(|e| &e.picture) {
+        let f = me.dir.join(&p.file);
+        let size = image::ImageReader::open(&f)
+            .and_then(|r| r.with_guessed_format())
+            .map(|r| r.into_dimensions());
+        let why = match size {
+            Err(_) => "is not a file of the theme folder",
+            Ok(Err(_)) => "is no png, jpeg or webp picture",
+            Ok(Ok((w, h))) if w == 0 || h == 0 || w.max(h) > 8192 => "is larger than 8192 pixels",
+            Ok(Ok(_)) => continue,
+        };
+        out.push(at_toml(
+            Diagnostic::warning(
+                code::ENTRANCE_PICTURE,
+                tid,
+                format!("[[entrance.picture]] \"{}\" {why}", p.file),
+            ),
+            &p.file,
+        ));
     }
 
     // [[tip]] picture: a slot id, an [assets] key, an assets/ file or a path
@@ -376,6 +415,23 @@ pub fn toml_diags(chain: &Chain, tid: &str, schema: &ApiSchema) -> Vec<Diagnosti
                     format!("[tokens] {k} = \"slot:{id}\": no [[slot]] has the id \"{id}\""),
                 ),
                 &format!("slot:{id}"),
+            ));
+        }
+    }
+
+    // 1.53: the hosts take the `motion` of a chosen option from a select only
+    for p in &m.param {
+        if p.kind != "select" && p.options.iter().any(|o| !o.motion.is_empty()) {
+            out.push(at_toml(
+                Diagnostic::warning(
+                    code::PARAM_INVALID,
+                    tid,
+                    format!(
+                        "[[param]] \"{}\": `motion` of an option is read from a select only",
+                        p.key
+                    ),
+                ),
+                &p.key,
             ));
         }
     }

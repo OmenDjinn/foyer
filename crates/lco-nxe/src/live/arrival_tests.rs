@@ -1,6 +1,7 @@
 //! The way from a game to the console, step by step without a screen. SPDX-License-Identifier: GPL-3.0-only
 use super::*;
 use crate::live::own_theme_tests::{Rig, rig_with};
+use crate::live::start_page::tests::running;
 
 /// A theme with a way in of its own, or without one; the console is on its way and the curtain comes down.
 fn on_the_way(theme: &str) -> Rig {
@@ -124,6 +125,51 @@ fn a_way_that_ends_early_leaves_nothing_behind() {
     r.live.come_in();
     assert_eq!((says(&r.live).as_str(), ran.get()), ("", 0));
     assert_eq!(r.live.arrival.frames.get(), None);
+}
+
+/// Lco.starting: Home comes in.
+fn comes_in(live: &Rc<Live>) -> bool {
+    live.get("Lco", "starting") == b(true)
+}
+
+fn with_a_game() -> Rig {
+    let r = on_the_way(OWN);
+    r.live.tracked(vec![running()]);
+    r
+}
+
+/// Whoever quits a game from the guide sees it go dark, and then Home: never the game once more, never Home twice.
+#[test]
+fn a_game_is_quit_in_the_dark_and_home_comes_in_with_the_console() {
+    let r = with_a_game();
+    let live = &r.live;
+    live.quit_game("game 1");
+    assert!(!live.running.borrow().is_empty(), "it is still seen");
+    live.curtain_told(7, Told::Black);
+    assert!(live.running.borrow().is_empty());
+    assert!(!comes_in(live), "the console is not there yet");
+    live.focus_changed(true);
+    assert!(comes_in(live));
+    live.come_in();
+    live.start_is_over();
+    live.arrival_over();
+    assert!(!comes_in(live), "once");
+}
+
+/// The guide opened again, or the console never came: it is quit all the same, and Home is there without a show.
+#[test]
+fn a_game_that_was_quit_ends_whatever_becomes_of_the_way() {
+    let r = with_a_game();
+    r.live.quit_game("game 1");
+    r.live.arrival_over();
+    assert!(r.live.running.borrow().is_empty());
+
+    let r = with_a_game();
+    r.live.quit_game("game 1");
+    r.live.curtain_told(7, Told::Black);
+    r.live.arrival_over();
+    assert!(!comes_in(&r.live));
+    assert_eq!(r.live.get("Lco", "returning"), b(true));
 }
 
 /// The window asked for is still asked for when the black never came, and one that is there already is not hidden.

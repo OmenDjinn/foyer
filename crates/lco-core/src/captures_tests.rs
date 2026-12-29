@@ -144,8 +144,14 @@ fn words_with_a_frozen_now() {
     let mut shot = clip.clone();
     shot.kind = Kind::Shot;
     assert_eq!(line(&shot, now), "Today 23:57");
-    assert_eq!(empty_text(0, false), "No captures yet");
-    assert_eq!(empty_text(0, true), "No captures of this game yet");
+    assert_eq!(
+        empty_text(0, false),
+        "Your clips and screenshots show up here."
+    );
+    assert_eq!(
+        empty_text(0, true),
+        "This game's clips and screenshots show up here."
+    );
     assert_eq!(empty_text(3, true), "");
 }
 

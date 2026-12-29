@@ -466,6 +466,40 @@ fn the_gallery_table_is_checked() {
     }
 }
 
+/// 1.53: what a theme wants of the rows of its guide.
+#[test]
+fn the_guide_table_is_checked() {
+    let fx = Fx::new();
+    let foot = "[overlay]\nfile = \"overlay/main.slint\"\n[overlay.pictures]\nfoot = [205, 96]\n";
+    let file = [(
+        "overlay/main.slint",
+        "export component X inherits Rectangle { }\n",
+    )];
+    let of = |id: &str, t: &str, more: &str| {
+        let toml = format!("{more}[guide]\n{t}\n");
+        diags(&fx, &theme(&fx, id, "1.53", &toml, &file))
+            .into_iter()
+            .filter(|d| d.file == "theme.toml" && d.message.contains("guide"))
+            .collect::<Vec<_>>()
+    };
+    let all = "power = \"menu\"\ncard = \"menu\"\nleave_out = [\"nav.profile\"]\nnames = { \"nav.settings\" = \"System settings\" }";
+    let ds = of("guide-all", all, foot);
+    assert!(ds.is_empty(), "{ds:#?}");
+    assert!(of("guide-plain", "power = \"rows\"\ncard = \"none\"", "").is_empty());
+    for (id, bad) in [
+        ("guide-power", "power = \"last\""),
+        ("guide-card", "card = true"),
+        ("guide-out", "leave_out = \"nav.profile\""),
+        ("guide-name", "names = { \"nav.settings\" = \"\" }"),
+        ("guide-key", "profile = false"),
+    ] {
+        assert!(!of(id, bad, foot).is_empty(), "{bad} was not noticed");
+    }
+    // the menu stands on the card
+    let ds = of("guide-foot", "card = \"menu\"", "");
+    assert!(with(&ds, code::OVERLAY_GUIDE).len() == 1, "{ds:#?}");
+}
+
 /// The console's own settings are read by their keys as a theme's are; one the theme leaves out is not there.
 #[test]
 fn the_consoles_own_settings_are_known_to_the_check() {
@@ -614,6 +648,81 @@ fn tip_pictures_resolve_to_a_slot_an_asset_or_a_file() {
         &[],
     );
     assert_eq!(with(&diags(&fx, &d), code::TIP_PICTURE).len(), 1);
+}
+
+#[test]
+fn the_pictures_of_the_entrance_are_read_and_checked() {
+    let fx = Fx::new();
+    let table = |rest: &str| format!("\n[entrance]\ncolor = \"#04070a\"\nout_ms = 650\n{rest}");
+    let one = |file: &str| {
+        table(&format!(
+            "[[entrance.picture]]\nfile = \"{file}\"\nsize = 240\nbreathe = 0.4\nto = {{ right = 184, down = 411, size = 96 }}\n"
+        ))
+    };
+    // a file that is not there, one that is no picture, and one that is
+    let d = theme(&fx, "in-none", "1.54", &one("art/gone.png"), &[]);
+    let ds = diags(&fx, &d);
+    let w = with(&ds, code::ENTRANCE_PICTURE);
+    assert_eq!(w.len(), 1, "{ds:#?}");
+    assert!(w[0].message.contains("art/gone.png") && w[0].file == "theme.toml");
+    let d = theme(
+        &fx,
+        "in-text",
+        "1.54",
+        &one("art/x.png"),
+        &[("art/x.png", "x")],
+    );
+    let w = diags(&fx, &d);
+    assert!(
+        with(&w, code::ENTRANCE_PICTURE)[0]
+            .message
+            .contains("no png")
+    );
+    image::RgbaImage::new(3, 2)
+        .save(d.join("art/x.png"))
+        .unwrap();
+    let ds = diags(&fx, &d);
+    assert!(with(&ds, code::ENTRANCE_PICTURE).is_empty(), "{ds:#?}");
+    let m = lco_themes::manifest::load(&d, "").manifest.unwrap();
+    let e = m.entrance.unwrap();
+    assert_eq!((e.color.as_deref(), e.out_ms), (Some("#04070a"), Some(650)));
+    let p = &e.picture[0];
+    assert_eq!((p.size, p.breathe), (240.0, 0.4));
+    let to = p.to.unwrap();
+    assert_eq!(
+        (to.left, to.right, to.down, to.size),
+        (None, Some(184.0), 411.0, 96.0)
+    );
+    // what is no colour, and a picture without a size, are said too
+    for (id, bad) in [
+        ("in-color", "\n[entrance]\ncolor = \"black\"\n"),
+        (
+            "in-size",
+            "\n[entrance]\n[[entrance.picture]]\nfile = \"a.png\"\n",
+        ),
+    ] {
+        let ds = diags(&fx, &theme(&fx, id, "1.54", bad, &[]));
+        assert!(
+            ds.iter().any(|x| x.level == lco_themes::Level::Error),
+            "{id}: {ds:#?}"
+        );
+    }
+    // both looks of the app have one, with pictures that are there
+    for dir in ["nxe/nxe", "themes/lumen"] {
+        let d = repo().join(dir);
+        let m = lco_themes::manifest::load(&d, "").manifest.unwrap();
+        let e = m
+            .entrance
+            .unwrap_or_else(|| panic!("{dir} has no entrance"));
+        assert!(!e.picture.is_empty());
+        for p in e.picture {
+            assert!(
+                image::image_dimensions(d.join(&p.file)).is_ok(),
+                "{dir}: {}",
+                p.file
+            );
+        }
+    }
 }
 
 #[test]
@@ -878,4 +987,22 @@ fn a_zone_property_of_the_themes_own_component_is_not_nav_zone() {
         "{msgs:#?}"
     );
     assert!(msgs.iter().any(|m| m.contains("\"other\"")), "{msgs:#?}");
+}
+
+/// 1.53: the `motion` of an option counts on a select only.
+#[test]
+fn motion_of_an_option_is_only_for_a_select() {
+    let fx = Fx::new();
+    let of = |id: &str, kind: &str| {
+        let p = format!(
+            "[[param]]\nkey = \"turns\"\nlabel = \"Turns\"\nkind = \"{kind}\"\ndefault = \"slow\"\n\
+             options = [{{ id = \"slow\", label = \"Slow\", motion = {{ page_ms = 1500 }} }}]\n"
+        );
+        diags(&fx, &theme(&fx, id, "1.53", &p, &[]))
+            .iter()
+            .filter(|d| d.message.contains("`motion` of an option"))
+            .count()
+    };
+    assert_eq!(of("good", "select"), 0);
+    assert_eq!(of("bad", "toggle"), 1);
 }

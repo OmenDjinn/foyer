@@ -25,7 +25,7 @@ impl Live {
         }
         *self.presentmon.tile.borrow_mut() = None;
     }
-    /// What the System channel's tile says, or `None` when it is not shown (see `tile_shown`).
+    /// What the tile "Performance" says, or `None` when it is not shown (see `tile_shown`).
     pub(super) fn pm_tile(&self) -> Option<String> {
         let cached = self
             .presentmon
@@ -40,6 +40,7 @@ impl Live {
                 &self.pm_index(),
                 "",
             );
+            let files = self.pm_open(files);
             // the newest one that is finished
             let last = files.iter().find(|f| !self.frames_live(f)).map(|f| {
                 let e = self.pm_index().get(&f.file_name).cloned();
@@ -469,7 +470,10 @@ impl Live {
         let pm = &self.presentmon;
         let key = pm.key.borrow().clone();
         let folder = presentmon::capture_folder();
-        let files = sessions_for(library::list_sessions(&folder), &self.pm_index(), &key);
+        let mut files = sessions_for(library::list_sessions(&folder), &self.pm_index(), &key);
+        if key.is_empty() {
+            files = self.pm_open(files);
+        }
         // a game's sessions sit together, the games by their newest session
         let files = {
             let ids = self.frames_ids(&files);
@@ -533,6 +537,14 @@ impl Live {
     fn pm_names(&self) -> NameKeys {
         NameKeys::of(self.rows.borrow().iter().map(|r| (r.id, r.name.as_str())))
     }
+    /// The sessions without those of the games the user hid. (The page of such a game alone, opened with its key, has them.)
+    fn pm_open(&self, files: Vec<SessionFile>) -> Vec<SessionFile> {
+        let quiet = {
+            let l = self.rows.borrow();
+            Quiet::of(l.iter().map(|r| (r.id, r.name.as_str(), r.hidden)))
+        };
+        quiet.without(files, &self.pm_index(), &self.pm_names())
+    }
     fn frames_live(&self, f: &SessionFile) -> bool {
         self.presentmon.stopping.borrow().contains(&f.path)
             || self
@@ -587,7 +599,7 @@ impl Live {
                     .cloned()
                     .unwrap_or((String::new(), String::new(), -1));
             let (title, key, live) = &info[i];
-            let (art, has_art) = self.frames_art(key);
+            let (art, tile, has_art) = self.frames_art(key);
             if pm.chosen.borrow().as_ref() == Some(&f.path) {
                 at = i as f64;
             }
@@ -617,6 +629,7 @@ impl Live {
                         )),
                     ),
                     ("fps-text", s(&lco_core::ui_words::frame_fps_text(&fps))),
+                    ("tile", tile),
                 ],
             ));
         }
@@ -625,7 +638,7 @@ impl Live {
         for (start, count) in &groups {
             let range = *start..start + count;
             let (title, key, _) = &info[*start];
-            let (art, has_art) = self.frames_art(key);
+            let (art, tile, has_art) = self.frames_art(key);
             // the session shown while the game is in front: its newest that is not being recorded
             let front = range.clone().find(|i| !info[*i].2);
             drill.push(lco_core::frames_page::Game {
@@ -674,6 +687,7 @@ impl Live {
                             "header",
                             s(&lco_core::ui_words::frame_game_header(title, *count as i64)),
                         ),
+                        ("tile", tile),
                     ],
                 ),
             );
@@ -705,16 +719,17 @@ impl Live {
             s(&lco_core::ui_words::frames_empty_text(note)),
         );
     }
-    /// The picture of a game for its sessions: its cover, else a tile that is not generated, else none.
-    fn frames_art(&self, key: &str) -> (Value, bool) {
-        let none = (Value::Image(clear()), false);
+    /// The picture of a game for its sessions (its cover, else a tile that is not generated, else none), its small square one, and
+    /// whether there are any.
+    fn frames_art(&self, key: &str) -> (Value, Value, bool) {
+        let none = (Value::Image(clear()), Value::Image(clear()), false);
         let Some(g) = self.values.borrow().get(key).cloned() else {
             return none;
         };
         if field(&g, "has-cover") == b(true) {
-            (field(&g, "cover"), true)
+            (field(&g, "cover"), field(&g, "tile"), true)
         } else if field(&g, "tile-generated") != b(true) && !key.is_empty() {
-            (field(&g, "tile"), true)
+            (field(&g, "tile"), field(&g, "tile"), true)
         } else {
             none
         }

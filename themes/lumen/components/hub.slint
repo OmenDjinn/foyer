@@ -367,7 +367,7 @@ export component Hub inherits Rectangle {
     }
     /// the mouse over a picture: its wheel, or a press at a side
     public function turn(d: int) { if (root.shows >= 0 && !root.side(d) && !root.held) { Lco.sound("bump"); } }
-    function play() { Here.send(root.key); Session.play(root.key); }
+    function play() { Session.play(root.key); }
     public function activate() {
         if (root.over) { root.back(); return; }
         if (root.seen != root.key) { root.put(); }

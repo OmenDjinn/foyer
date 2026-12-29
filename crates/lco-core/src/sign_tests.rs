@@ -1774,6 +1774,19 @@ fn spotify_and_tip_panels_keep_their_signs() {
 }
 
 #[test]
+fn the_pages_added_later_have_a_sign_of_their_own() {
+    for (id, sign) in [
+        ("page:hidden", "hidden"),
+        ("page:shaders", "shaders"),
+        ("page:gallery", "captures"),
+        ("page:saves", "saves"),
+        ("page:downloads", "download"),
+    ] {
+        assert_eq!(item_sign("page", id), sign, "{id}");
+    }
+}
+
+#[test]
 fn every_old_settings_glyph_is_kept() {
     // settings.slint glyph-of at 6c79438, id by id
     let old: &[(&str, &str)] = &[

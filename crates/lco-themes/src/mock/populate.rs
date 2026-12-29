@@ -40,6 +40,7 @@ impl MockApp {
         sg("Lco", "starting", b(false));
         sg("Lco", "returning", b(false));
         sg("Lco", "arriving", s(""));
+        sg("Lco", "entering", b(false));
         // 1.9 Motion times and curves: the contract's own defaults (a theme's [motion] table is the
         // host's to read; the mock has no manifest). Under reduced motion `scale` is 0 (dynamic).
         for (k, v) in [
@@ -171,6 +172,13 @@ impl MockApp {
                 .set("hint", hint)
                 .set("level", level)
                 .set("glyph", glyph)
+                // 1.53: the sign before the row
+                .set(
+                    "sign",
+                    id.trim_start_matches("hot.")
+                        .replace("volume", "sound")
+                        .as_str(),
+                )
                 .build()
         };
         sg(
@@ -339,6 +347,23 @@ impl MockApp {
             vec![]
         };
         sg("GuideMenu", "cards", ApiSchema::model(cards));
+        // 1.53: the card at the foot of a tab with room under its rows
+        sg(
+            "GuideMenu",
+            "foot",
+            self.sc("GuideCard")
+                .set("id", "game:mock-0")
+                .set("kind", "game")
+                .set("head", "Last played")
+                .set("title", "Mock Quest")
+                .set("line", "Played yesterday, 12 h played")
+                .set("picture", px(4, 96, 96))
+                .set("has-picture", true)
+                .set("wide", px(4, 205, 96))
+                .set("has-wide", true)
+                .set("progress", -1.0)
+                .build(),
+        );
         // TextEntry
         sg("TextEntry", "keys", ApiSchema::model(self.osk()));
         sg("TextEntry", "page", s("alpha"));
@@ -514,7 +539,7 @@ impl MockApp {
         sg(
             "Extensions",
             "empty-text",
-            s("No extensions are installed."),
+            s("Put an extension in ~/.local/share/lutris-console/extensions and it shows up here."),
         );
         // the extension host's banner (3.7, r13-XW-3, r21-HB-2)
         let (host_state, host_note) = match self.case {
@@ -814,6 +839,7 @@ impl MockApp {
         // 1.23: SCSKiller's shaders page (shaders.rs)
         self.populate_shaders(inst);
         self.populate_downloads(inst);
+        self.populate_backups(inst);
         self.populate_captures(inst);
         self.populate_nexus(inst);
         self.populate_mod_list(inst);
@@ -1394,7 +1420,7 @@ impl MockApp {
                 )
                 .set("sign", if kind == "figure" { "figure" } else { "more" })
         };
-        let game = |i: usize, kind: &str| {
+        let game_row = |i: usize, kind: &str| {
             let g = self.game_at(i)?;
             let key = match &g {
                 Value::Struct(st) => match st.get_field("key") {
@@ -1407,10 +1433,10 @@ impl MockApp {
             Some(
                 item(&format!("{kind}:{key}"), kind, &name, "")
                     .set("game", g)
-                    .set("has-game", true)
-                    .build(),
+                    .set("has-game", true),
             )
         };
+        let game = |i: usize, kind: &str| game_row(i, kind).map(|r| r.build());
         let channel = |id: &str, label: &str, kind: &str, items: Vec<Value>, why: &str| {
             let count = items.len() as i32;
             // 1.49: Home is one the user may arrange, with one item taken off
@@ -1475,11 +1501,31 @@ impl MockApp {
                 .build()
             })
             .collect();
-        let mut home: Vec<Value> = game(0, "last").into_iter().collect();
+        // 1.53: the first panel shows the game played last, with its logo and one line
+        let last = game_row(0, "last").map(|r| {
+            r.set("face", "art")
+                .set("art", px(3, 420, 320))
+                .set("has-art", true)
+                .set("art-full", true)
+                .set("logo", px(8, 260, 106))
+                .set("has-logo", true)
+                .set("line", "Played yesterday, 12 h played")
+                .build()
+        });
+        let mut home: Vec<Value> = last.into_iter().collect();
         home.push(item("profile", "profile", "Mock User", "12 games").build());
         home.push(
             item("page:library", "page", "Library", "All your games")
                 .set("icon", "library")
+                // 1.53: the covers of the three games played last
+                .set(
+                    "covers",
+                    Value::Model(ModelRc::from(Rc::new(VecModel::from(
+                        (0..3)
+                            .map(|i| Value::Image(px(30 + i, 138, 207)))
+                            .collect::<Vec<_>>(),
+                    )))),
+                )
                 .build(),
         );
         home.push(
@@ -2450,7 +2496,7 @@ impl MockApp {
             s(if reason == "no-hidden" {
                 "No hidden games."
             } else if reason == "filtered-out" {
-                "No games match."
+                "No games match these filters."
             } else {
                 "Nothing here yet."
             }),
@@ -2522,6 +2568,35 @@ impl MockApp {
             ])))),
         );
         sg("Library", "selected-row", n(1.0));
+        // 1.53: what stands beside a list about the game in front
+        let fact = |key: &str, label: &str, value: &str| {
+            self.sc("FormFact")
+                .set("key", key)
+                .set("label", label)
+                .set("value", value)
+                .build()
+        };
+        sg(
+            "Library",
+            "side",
+            self.sc("SideGame")
+                .set("key", "mock-0")
+                .set("name", "Mock Quest")
+                .set("kind", "hero")
+                .set("picture", px(11, 366, 171))
+                .set("logo", px(12, 210, 96))
+                .set("has-logo", true)
+                .set(
+                    "facts",
+                    ApiSchema::model(vec![
+                        fact("last-played", "Last played", "Yesterday"),
+                        fact("playtime", "Time played", "12 h"),
+                        fact("runner", "Runs with", "Wine"),
+                    ]),
+                )
+                .set("about", "A quest for a mock.")
+                .build(),
+        );
         sg(
             "Library",
             "collection-list",

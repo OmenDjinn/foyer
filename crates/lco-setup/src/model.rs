@@ -97,6 +97,8 @@ pub enum Mark {
 /// Everything of one page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageView {
+    /// The box above the page of a wizard that came back.
+    pub welcome: Option<Welcome>,
     pub id: PageId,
     /// "Page 2 of 12, required"
     pub kicker: String,
@@ -108,6 +110,16 @@ pub struct PageView {
     pub skipped: Option<String>,
     pub blocks: Vec<Block>,
     pub footer: Footer,
+}
+
+/// "Welcome back", with a way out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Welcome {
+    pub hello: String,
+    /// How many needed things are still to do; `None` when nothing needed is missing.
+    pub more: Option<String>,
+    /// Opens Foyer, and the wizard does not come back.
+    pub out: ButtonView,
 }
 
 /// A heading with a rule under it (none for the first items of some pages), then items.
@@ -148,6 +160,10 @@ pub struct RowView {
     pub command: Option<String>,
     /// Drawn on one line: name, then `why` behind it. Never together with a command.
     pub one_line: bool,
+    /// The command has no Run button.
+    pub copy_only: bool,
+    /// The command has no Copy button.
+    pub no_copy: bool,
     /// Buttons at the right, e.g. "Open page".
     pub buttons: Vec<ButtonView>,
     /// Fields under the row (keys). What is typed is never shown again, logged or put on a command line.
@@ -265,6 +281,8 @@ pub enum Action {
     },
     FocusTerminal,
     OpenFoyer,
+    /// Drops the choices that could not be saved.
+    LeaveOut,
     /// Asks the desktop to restart the PC (its own question comes first).
     Restart,
 }

@@ -3,7 +3,7 @@
 id = "lumen"
 name = "Lumen"
 version = "1.0.0"
-api = "1.51"
+api = "1.54"
 entry = "theme.slint"
 complete = true
 summary = "One row of games, their pictures all over the screen, a control bar over the running game."
@@ -28,7 +28,7 @@ shape = "square"
 
 [screens]
 implemented = ["home", "library", "collection", "hidden", "game", "details", "search", "settings", "properties", "extensions", "theme-picker", "attract", "splash", "panel", "pictures", "main-menu", "context-menu", "submenu", "add-to-category", "power", "dialog", "osk", "text-entry", "filter", "logo", "toast"]
-pages = ["profile", "figures", "first", "creations", "editor", "group", "collections", "spotify", "intros", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery"]
+pages = ["profile", "figures", "first", "creations", "editor", "group", "collections", "spotify", "intros", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery", "saves"]
 params = ["organizer", "rules"]
 after_game = "home"
 
@@ -47,6 +47,17 @@ cover = [232, 232]
 notice = [64, 64]
 capture = [234, 132]
 ask = [148, 148]
+
+# what the screen shows while the console starts again with this look: the point of light our own start begins with (screens/boot.slint),
+# as large as it is there before it opens. Our own has begun under it by the time it goes, whole at once then (Lco.entering)
+[entrance]
+color = "#000000"
+out_ms = 420
+[[entrance.picture]]
+file = "assets/art/entrance.png"
+size = 108
+breathe = 0.4
+to = { size = 108 }
 
 # the wall of captures: as wide as pages/gallery.slint draws it, and twice as far down as one sees
 [gallery]
@@ -182,7 +193,7 @@ license = "OFL-1.1"
 author = "The Noto Project Authors"
 url = "https://github.com/notofonts/latin-greek-cyrillic"
 
-# ---- what stands on Home. The order of these four is known to screens/home.slint
+# ---- what stands on Home: three tabs, then the two that lie under tiles. Their order is known to screens/home.slint and components/board.slint
 [[channel]]
 id = "recent"
 label = "Games"
@@ -193,6 +204,12 @@ start = true
 id = "media"
 label = "Media"
 items = ["app:youtube", "app:browser", "spotify", "page:gallery", "page:downloads"]
+
+# (PresentMon, SCSKiller and Ludusavi have a tile only where they are installed)
+[[channel]]
+id = "tools"
+label = "Tools"
+items = ["extensions", "page:presentmon", "page:shaders", "page:saves"]
 
 # the cards under the tile Welcome
 [[channel]]

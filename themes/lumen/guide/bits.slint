@@ -35,6 +35,7 @@ export global Signs {
             : id == "nav.profile" ? "profile" : id == "nav.controllers" ? "gamepad" : id == "nav.settings" ? "settings" : id == "nav.extensions" ? "extensions"
             : id == "nav.captures" ? "sliders" : id == "nav.downloads" ? "download" : id == "nav.search" ? "search" : id == "nav.library" ? "library"
             : id == "quick" ? "launch" : id == "hot.levels" || id == "hot.volume" ? "sound" : id == "hot.game-volume" ? "game-music" : id == "hot.brightness" ? "brightness"
+            : id == "hot.mangohud" ? "speed" : id == "hot.presentmon" ? "presentmon"
             : id == "share.shot" ? "screenshot" : id == "share.save" || id.starts-with("share.save.") ? "clip" : id == "share.record" ? "record"
             : id == "power.restart" ? "restart" : id == "power.shutdown" ? "power" : id == "power.suspend" || id == "power.sleep" ? "sleep"
             : id == "power.quit" ? "exit" : icon == "news" ? "newspaper" : icon != "" ? icon : "more";

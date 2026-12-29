@@ -45,7 +45,7 @@ import { Screen as MainMenuScreen } from "screens/main-menu.slint";
 import { Screen as ContextMenuScreen } from "screens/context-menu.slint";
 import { Screen as SubmenuScreen } from "screens/submenu.slint";
 import { Screen as AddToCategoryScreen, Plates as AddToCategoryPlates } from "screens/add-to-category.slint";
-import { Ask } from "components/plates.slint";
+import { Ask, PlateWay } from "components/plates.slint";
 import { Screen as PowerScreen } from "screens/power.slint";
 import { Screen as PickerScreen } from "screens/picker.slint";
 import { Screen as OskScreen } from "screens/osk.slint";
@@ -64,6 +64,7 @@ import { Screen as SpotifyPage } from "pages/spotify.slint";
 import { Screen as IntrosPage } from "pages/intros.slint";
 import { Screen as PresentmonPage } from "pages/presentmon.slint";
 import { Screen as ShadersPage } from "pages/shaders.slint";
+import { Screen as SavesPage } from "pages/saves.slint";
 import { Screen as DownloadsPage } from "pages/downloads.slint";
 import { Screen as ModsPage } from "pages/mods.slint";
 import { Screen as NexusPage } from "pages/nexus.slint";
@@ -120,7 +121,8 @@ export component Theme inherits Window {
     changed ambient-t => { Clock.t = root.ambient-t; }
     changed ambient-s => { Clock.strength = root.ambient-s; }
 
-    // ---- the prompts of the page stay while a layer is open; the plates of a game's options have no line of their own: theirs stands there
+    // ---- one line of keys at a time: a layer draws its own, and that of the page goes while it is open (two lines would lie across each other). The
+    // plates of a game's options have none of their own: theirs stands in the page's place
     property <bool> plates: Ask.front;
     property <[Hint]> hints: Input.hints;
     property <[Hint]> page-hints;
@@ -147,13 +149,15 @@ export component Theme inherits Window {
     begin := Timeline { length: 400ms; scale: Motion.scale; }
     property <float> prompts: begin.running ? Math.clamp((begin.t / 1000ms * 60 - 6) / 16, 0, 1) : 1;
     changed prompts => { Test.prompts = root.prompts; }
+    property <float> prompts-on: Nav.layer == "none" || root.plates ? 1 : 0;
+    animate prompts-on { duration: 120ms * Motion.scale; easing: ease-out; }
 
-    // ---- a faint breath of air: 483 ms after A, when the page that comes begins to swing, 483 and 750 ms after B. Another page change before that
+    // ---- a faint breath of air when the page that comes begins to swing (Pace), after B once more when the row is dealt. Another page change before that
     // begins it again; a launch and a return from a game have none
-    breath := Timeline { length: 766ms; scale: Motion.scale; }
+    breath := Timeline { length: Look.paced ? 766ms : 260ms; scale: Motion.scale; }
     property <bool> back: false;
-    property <bool> air: breath.running && breath.t >= 483ms;
-    property <bool> air-again: breath.running && breath.t >= 750ms && root.back;
+    property <bool> air: breath.running && breath.t >= (Look.paced ? 483ms : 60ms);
+    property <bool> air-again: breath.running && breath.t >= (Look.paced ? 750ms : 220ms) && root.back;
     changed air => { if (root.air) { Lco.sound("page-in"); } }
     changed air-again => { if (root.air-again) { Lco.sound("page-in"); } }
     changed here => {
@@ -215,15 +219,17 @@ export component Theme inherits Window {
     if root.full && ((Nav.route == "home" && Nav.page == "intros") || (Nav.leaving == "home" && Nav.leaving-page == "intros")) : IntrosPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "presentmon") || (Nav.leaving == "home" && Nav.leaving-page == "presentmon")) : PresentmonPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "shaders") || (Nav.leaving == "home" && Nav.leaving-page == "shaders")) : ShadersPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    // 1.54: the backups of the games' saves
+    if root.full && ((Nav.route == "home" && Nav.page == "saves") || (Nav.leaving == "home" && Nav.leaving-page == "saves")) : SavesPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "downloads") || (Nav.leaving == "home" && Nav.leaving-page == "downloads")) : DownloadsPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "mods") || (Nav.leaving == "home" && Nav.leaving-page == "mods")) : ModsPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "nexus") || (Nav.leaving == "home" && Nav.leaving-page == "nexus")) : NexusPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "gallery") || (Nav.leaving == "home" && Nav.leaving-page == "gallery")) : GalleryPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     // behind the plates of a game's options the page is a little darker, but for its line of keys
-    property <float> shade: !root.plates ? 0 : Ask.by ? 0.38 : 0.6;
-    animate shade { duration: Motion.dur(root.plates ? 160 : 100); easing: ease-out; }
+    dusk := PlateWay { on: root.plates; }
+    property <float> shade: dusk.way * (Ask.by ? 0.38 : 0.6);
     if root.full && root.shade > 0 : Rectangle { width: root.width; height: root.height; background: #04080c.with-alpha(root.shade); }
-    if root.full && root.launch-t < 44 && !Test.faces && !Test.bare : Prompts { width: root.width; y: Look.oy; height: 720 * Lco.px; hints: root.page-hints; way: root.hints-way; channel: root.channels; strength: root.prompts; }
+    if root.full && root.launch-t < 44 && !Test.faces && !Test.bare : Prompts { width: root.width; y: Look.oy; height: 720 * Lco.px; hints: root.page-hints; way: root.hints-way; channel: root.channels; strength: root.prompts * root.prompts-on; }
     if root.full : Fade { width: root.width; height: root.height; light: root.light; }
     if root.full && root.splash : SplashScreen { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     // ---- layers

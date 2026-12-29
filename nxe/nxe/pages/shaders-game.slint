@@ -5,58 +5,7 @@
 import { Lco, Input, Motion, Shaders, ShaderCard, ShaderSegment, ShaderMark, FrameTick } from "@lco/api.slint";
 import { TextSecond, TextRow, TextBody, TextTitle } from "../components/text.slint";
 import { RowList } from "../components/list.slint";
-import { Tile, Head, Chip, Figure } from "shaders-parts.slint";
-
-/// the colour of a tone the host names
-global Tone {
-    pure public function of(t: string) -> color {
-        if (t == "good") { return #8cc63a; }
-        if (t == "warn") { return #f2a33a; }
-        if (t == "bad") { return #e86a5a; }
-        if (t == "info") { return #4fb3e8; }
-        if (t == "hitch") { return #ffffff; }
-        if (t == "busy") { return #8d9aa2; }
-        return #8d9aa2;
-    }
-}
-
-/// the strip under the name: a tinted band with a bar at its left; while the game compiles the band fills from the left
-component Verdict inherits Rectangle {
-    in property <string> text;
-    in property <string> tone;
-    in property <float> progress: -1;
-    border-radius: 3 * Lco.px; clip: true;
-    background: Tone.of(root.tone).with-alpha(root.tone == "busy" ? 0.12 : 0.17);
-    if root.progress >= 0 : Rectangle {
-        x: 0px; width: parent.width * Math.clamp(root.progress, 0, 1); height: parent.height; background: #8cc63a40;
-        animate width { duration: 240ms * Motion.scale; easing: ease-out; }
-    }
-    Rectangle { x: 0px; width: 4 * Lco.px; height: parent.height; background: Tone.of(root.tone); }
-    // one line stands in the middle of the band; two lines fill it, a third is elided (a hidden unwrapped copy measures the words)
-    probe := TextBody { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; cap: 12.3 * Lco.px; spacing: 0.02; wrap: no-wrap; text: root.text; }
-    property <bool> one-line: probe.text-width <= root.width - 28 * Lco.px;
-    TextBody {
-        x: 16 * Lco.px; baseline: (root.one-line ? 27.5 : 19) * Lco.px; cap: 12.3 * Lco.px; spacing: 0.02; pitch: 19 * Lco.px; width: parent.width - 28 * Lco.px; height: (root.one-line ? 22 : 40) * Lco.px;
-        text: root.text; color: #ffffff; shadow: transparent; overflow: elide;
-    }
-}
-
-/// the ring: the share the host gives, a big number in it and a small word under that
-component Ring inherits Rectangle {
-    in property <float> share;
-    in property <string> text;
-    in property <string> note;
-    property <float> p: Math.clamp(root.share, 0, 0.9999);
-    property <float> a: 2 * 3.14159265 * self.p;
-    Rectangle { border-radius: self.width / 2; border-width: 8 * Lco.px; border-color: #ffffff1c; }
-    Path {
-        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
-        stroke: #9be04a; stroke-width: 8 * Lco.px; stroke-line-cap: round;
-        commands: "M 50 4 A 46 46 0 " + (parent.p > 0.5 ? "1" : "0") + " 1 " + (50 + 46 * Math.sin(parent.a * 1rad)) + " " + (50 - 46 * Math.cos(parent.a * 1rad));
-    }
-    TextTitle { x: 0px; baseline: root.height * 0.56; cap: 20 * Lco.px; spacing: 0.01; width: root.width; horizontal-alignment: center; text: root.text; color: #ffffff; }
-    TextSecond { x: 0px; baseline: root.height * 0.74; cap: 9.1 * Lco.px; spacing: 0.02; width: root.width; horizontal-alignment: center; text: root.note; color: #a9b5bc; }
-}
+import { Tile, Head, Chip, Figure, Tone, Verdict, Ring } from "shaders-parts.slint";
 
 /// a bar whose parts share a whole, and the key under it
 component ShareBar inherits Rectangle {
@@ -88,7 +37,7 @@ component Fact inherits Rectangle {
     // the value takes what the label leaves (elided past that), so the two never run into each other
     v := TextRow { x: root.width - 10 * Lco.px - self.width; baseline: 23 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; text: root.c.value == "" ? "\u{2014}" : root.c.value; color: #ffffff; shadow: transparent; width: Math.min(self.text-width, root.width - 44 * Lco.px - l.width); horizontal-alignment: right; }
     // a small qualifier after the label ("recording on"), dimmer, kept clear of the value
-    TextSecond { x: l.x + l.width + 10 * Lco.px; baseline: 23 * Lco.px; cap: 9.1 * Lco.px; spacing: 0.02; text: root.c.note; color: #8f9ca4; width: Math.max(0px, v.x - 10 * Lco.px - self.x); overflow: elide; }
+    TextSecond { x: l.x + l.width + 10 * Lco.px; baseline: 23 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: root.c.note; color: #b0bdc5; width: Math.max(0px, v.x - 10 * Lco.px - self.x); overflow: elide; }
     Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #ffffff1a; }
 }
 
@@ -107,10 +56,10 @@ component Chart inherits Rectangle {
     border-radius: 3 * Lco.px; background: #0c151dcc; clip: true;
     for t in root.yt : Rectangle {
         x: root.lm; y: (1 - t.at) * root.plot-h; width: root.plot-w; height: 1 * Lco.px; background: #ffffff33;
-        TextSecond { x: root.plot-w + 8 * Lco.px; baseline: t.at > 0.95 ? 13 * Lco.px : 5 * Lco.px; cap: 9.1 * Lco.px; spacing: 0; text: t.text; color: #a9b5bc; width: self.text-width; }
+        TextSecond { x: root.plot-w + 8 * Lco.px; baseline: t.at > 0.95 ? 13 * Lco.px : 5 * Lco.px; cap: 10.5 * Lco.px; spacing: 0; text: t.text; color: #c0cbd2; width: self.text-width; }
     }
     for t in root.xt : TextSecond {
-        x: root.lm + t.at * root.plot-w - (t.at > 0.5 ? self.width : 0px); baseline: root.plot-h + 16 * Lco.px; cap: 9.1 * Lco.px; spacing: 0; text: t.text; color: #a9b5bc; width: self.text-width;
+        x: root.lm + t.at * root.plot-w - (t.at > 0.5 ? self.width : 0px); baseline: root.plot-h + 16 * Lco.px; cap: 10.5 * Lco.px; spacing: 0; text: t.text; color: #c0cbd2; width: self.text-width;
     }
     Rectangle {
         x: root.lm; y: 0px; width: root.plot-w; height: root.plot-h; clip: true;
@@ -243,7 +192,7 @@ export component GameView inherits Rectangle {
         property <length> help-y: (148 + Math.min(5, Shaders.game-actions.length) * 40 + 10) * Lco.px;
         property <length> facts-y: self.help-y + 66 * Lco.px;
         TextBody {
-            x: 772 * Lco.px; baseline: parent.help-y + 14 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; pitch: 18 * Lco.px; width: 396 * Lco.px; height: 56 * Lco.px; text: Shaders.game-help; color: #a9b5bc; shadow: transparent;
+            x: 772 * Lco.px; baseline: parent.help-y + 14 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; pitch: 18 * Lco.px; width: 396 * Lco.px; height: 56 * Lco.px; text: Shaders.game-help; color: #c0cbd2; shadow: transparent;
         }
         if Shaders.game-facts.length > 0 : Head { x: 772 * Lco.px; y: parent.facts-y; width: 396 * Lco.px; text: Shaders.game-facts-head; count: ""; }
         for f[k] in Shaders.game-facts : Fact { x: 772 * Lco.px; y: parent.facts-y + 30 * Lco.px + k * 36 * Lco.px; width: 396 * Lco.px; c: f; }
@@ -254,18 +203,18 @@ export component GameView inherits Rectangle {
         x: 0px; y: 0px; width: 1px; height: 1px;
         property <length> lx: 122 * Lco.px;
         property <length> lw: 1046 * Lco.px;
-        property <length> cards-y: root.has-chart ? 422 * Lco.px : 212 * Lco.px;
+        property <length> cards-y: root.has-chart ? 414 * Lco.px : 212 * Lco.px;
         Head { x: parent.lx; y: 116 * Lco.px; width: parent.lw; text: Shaders.game-last-head; }
         // the day and length of the play: longer than a Head's own count may be
-        TextSecond { x: parent.lx + parent.lw - 10 * Lco.px - self.width; baseline: 137 * Lco.px; cap: 9.1 * Lco.px; spacing: 0; color: #8b98a0; text: Shaders.game-last-side; width: Math.min(self.text-width, 300 * Lco.px); }
+        TextSecond { x: parent.lx + parent.lw - 10 * Lco.px - self.width; baseline: 137 * Lco.px; cap: 10.5 * Lco.px; spacing: 0; color: #a5b2ba; text: Shaders.game-last-side; width: Math.min(self.text-width, 300 * Lco.px); }
         // the sentence: one line or two, a third is elided
         TextBody { x: parent.lx; baseline: 170 * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; pitch: 22 * Lco.px; width: parent.lw; height: 44 * Lco.px; text: Shaders.game-last-text; color: #dbe4ea; shadow: transparent; overflow: elide; }
         if root.has-chart : Chart {
-            x: parent.lx; y: 212 * Lco.px; width: parent.lw; height: 180 * Lco.px;
+            x: parent.lx; y: 212 * Lco.px; width: parent.lw; height: 172 * Lco.px;
             line: Shaders.game-chart; area: Shaders.game-chart-area; xt: Shaders.game-chart-x; yt: Shaders.game-chart-y; marks: Shaders.game-chart-marks;
         }
         if root.has-chart : HorizontalLayout {
-            x: parent.lx; y: 396 * Lco.px; width: parent.lw; height: 20 * Lco.px; alignment: center; spacing: 16 * Lco.px;
+            x: parent.lx; y: 388 * Lco.px; width: parent.lw; height: 20 * Lco.px; alignment: center; spacing: 16 * Lco.px;
             for p in Shaders.game-chart-keys : Rectangle {
                 width: 14 * Lco.px + k.width; height: 20 * Lco.px;
                 Rectangle { x: 0px; y: 5 * Lco.px; width: 10 * Lco.px; height: 10 * Lco.px; border-radius: 5 * Lco.px; background: Tone.of(p.tone); }
@@ -276,11 +225,11 @@ export component GameView inherits Rectangle {
             x: parent.lx + k * (parent.lw + 12 * Lco.px) / 4; y: parent.cards-y; width: (parent.lw - 36 * Lco.px) / 4; height: 96 * Lco.px; c: c; value-cap: 21 * Lco.px;
         }
         if !root.has-chart && Shaders.game-chart-note != "" : TextSecond {
-            x: parent.lx; baseline: parent.cards-y + (Shaders.game-last-cards.length > 0 ? 126 * Lco.px : 10 * Lco.px); cap: 10.5 * Lco.px; spacing: 0.02; width: parent.lw; text: Shaders.game-chart-note; color: #8f9ca4; overflow: elide;
+            x: parent.lx; baseline: parent.cards-y + (Shaders.game-last-cards.length > 0 ? 126 * Lco.px : 10 * Lco.px); cap: 10.5 * Lco.px; spacing: 0.02; width: parent.lw; text: Shaders.game-chart-note; color: #b0bdc5; overflow: elide;
         }
-        if Shaders.game-sessions-head != "" : Head { x: parent.lx; y: 532 * Lco.px; width: parent.lw; text: Shaders.game-sessions-head; count: Shaders.game-sessions-side; }
+        if Shaders.game-sessions-head != "" : Head { x: parent.lx; y: 524 * Lco.px; width: parent.lw; text: Shaders.game-sessions-head; count: Shaders.game-sessions-side; }
         if Shaders.game-sessions.length > 0 : Rectangle {
-            x: parent.lx; y: 562 * Lco.px; width: parent.lw; height: 30 * Lco.px; clip: true;
+            x: parent.lx; y: 554 * Lco.px; width: parent.lw; height: 30 * Lco.px; clip: true;
             // the row slides left so that the lit pill stays in view (which pill is lit is the host's; the slide is layout)
             property <length> slide: Shaders.game-session <= 0 ? 0px : Math.max(0px, root.sess-lit-x + root.sess-lit-w - self.width);
             HorizontalLayout {
@@ -316,7 +265,7 @@ export component GameView inherits Rectangle {
         property <length> comp-y: self.rec-y + (Shaders.game-record-head != "" ? (30 + Shaders.game-record-facts.length * 36 + 18) * Lco.px : 0px);
         TextBody {
             x: 122 * Lco.px; baseline: (148 + Math.min(8, Shaders.game-settings.length) * 40 + 26) * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; pitch: 18 * Lco.px; width: 518 * Lco.px; height: 56 * Lco.px;
-            text: Shaders.game-settings-note; color: #a9b5bc; shadow: transparent;
+            text: Shaders.game-settings-note; color: #c0cbd2; shadow: transparent;
         }
         if Shaders.game-settings-title != "" : Head { x: parent.rx; y: 116 * Lco.px; width: parent.rw; text: Shaders.game-settings-title; count: ""; }
         TextBody {

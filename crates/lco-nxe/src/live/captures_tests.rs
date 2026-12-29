@@ -674,16 +674,16 @@ fn the_volume_and_the_brightness_are_one_row_with_a_small_menu() {
     assert!(r.ids("menu-items").is_empty());
 
     // A opens it, and A on the row again closes it
-    assert!(r.live.hot_press("hot.levels"));
+    assert!(r.live.guide_menu_press("hot.levels"));
     assert_eq!(r.menu_id(), "hot.levels");
     assert_eq!(r.ids("menu-items"), ["hot.volume", "hot.brightness"]);
-    assert!(r.live.hot_press("hot.levels"));
+    assert!(r.live.guide_menu_press("hot.levels"));
     assert_eq!(r.menu_id(), "");
     assert!(r.ids("menu-items").is_empty());
 
     // a step shows in the open menu at once, and so does the mute
     let first = |r: &Rig| items(&r.get("GuideMenu", "menu-items"))[0].clone();
-    assert!(r.live.hot_press("hot.levels"));
+    assert!(r.live.guide_menu_press("hot.levels"));
     assert_eq!(text(&field(&first(&r), "hint")), "65 %");
     r.call("nudge", &[s("hot.volume"), n(1.0)]);
     assert_eq!(text(&field(&first(&r), "hint")), "70 %");
@@ -715,7 +715,7 @@ fn the_small_menu_comes_with_one_sound() {
         if !theme.is_empty() {
             l.sound(theme);
         }
-        assert!(l.hot_press("hot.levels"));
+        assert!(l.guide_menu_press("hot.levels"));
         let last = l.heard.borrow().as_ref().map(|h| h.0.clone());
         assert_eq!(last.as_deref(), Some(heard), "after {theme:?}");
     }
@@ -735,7 +735,7 @@ fn save_gameplay_has_the_same_small_menu_and_one_is_open_at_a_time() {
 
     // the one closes the other, whichever comes second
     assert!(r.live.share_invoke("share.save"));
-    assert!(r.live.hot_press("hot.levels"));
+    assert!(r.live.guide_menu_press("hot.levels"));
     assert_eq!(r.menu_id(), "hot.levels");
     assert!(!r.yes("GuideMenu", "share-open"));
     assert!(r.live.share_invoke("share.save"));
@@ -749,7 +749,7 @@ fn a_small_menu_does_not_outlive_the_guide() {
     let r = menu_rig();
     for open in ["hot.levels", "share.save"] {
         if open == "hot.levels" {
-            assert!(r.live.hot_press(open));
+            assert!(r.live.guide_menu_press(open));
         } else {
             assert!(r.live.share_invoke(open));
         }
@@ -780,7 +780,7 @@ fn the_right_stick_is_a_direction_pad_in_a_small_menu_only() {
     assert_eq!((y(&r), r.held()), (1.0, None), "no menu: the theme has it");
     r.stick(0.0, 0.0);
 
-    assert!(r.live.hot_press("hot.levels"));
+    assert!(r.live.guide_menu_press("hot.levels"));
     r.stick(1.0, 0.0);
     assert_eq!(r.held(), Some(lco_input::Dir::Right));
     assert_eq!(num(&r.get("Input", "right-stick-x")), 0.0);
@@ -800,7 +800,7 @@ fn the_right_stick_is_a_direction_pad_in_a_small_menu_only() {
     assert_eq!(r.held(), None);
 
     // the window loses the focus with the stick held: its way back is not heard, so it is let go here
-    assert!(r.live.hot_press("hot.levels"));
+    assert!(r.live.guide_menu_press("hot.levels"));
     r.stick(0.0, 1.0);
     assert_eq!(r.held(), Some(lco_input::Dir::Down));
     r.live.focus_changed(false);
@@ -810,7 +810,7 @@ fn the_right_stick_is_a_direction_pad_in_a_small_menu_only() {
     r.call("menu-close", &[]);
 
     // and a pad that goes with the stick held leaves nothing held
-    assert!(r.live.hot_press("hot.levels"));
+    assert!(r.live.guide_menu_press("hot.levels"));
     r.stick(0.0, 1.0);
     r.live.pad_event(PadEvent::PadRemoved);
     assert_eq!(r.held(), None);
@@ -945,7 +945,7 @@ fn more_options_wait_under_a_menu_of_their_own() {
 #[test]
 fn more_options_and_the_menus_of_the_guide_do_not_mix() {
     let r = menu_rig();
-    assert!(r.live.hot_press("hot.levels"));
+    assert!(r.live.guide_menu_press("hot.levels"));
     r.game_menu();
     assert_eq!(r.menu_id(), "", "the guide's closes under the game's menu");
     r.more();
@@ -1019,7 +1019,7 @@ fn over_a_game_the_strip_has_only_its_captures() {
     runs(&r, "Gamma");
     r.live.open_layer("main-menu", "");
     r.until("the words", |r| {
-        r.word("empty-text") == "No captures of this game yet"
+        r.word("empty-text") == "This game's clips and screenshots show up here."
     });
     assert!(kinds(&r).is_empty());
     r.live.close_layers();
@@ -1041,4 +1041,21 @@ fn a_game_has_the_mods_row_only_while_a_mod_manager_looks_after_it() {
     r.live.step_mods_page("g:2", "empty");
     r.game_menu();
     assert!(!has(&r), "the manager of another game");
+}
+
+/// 1.53: every row of the console's guide says what it stands for.
+#[test]
+fn every_row_of_the_consoles_guide_has_a_sign() {
+    let r = menu_rig();
+    let mut seen = 0;
+    for tab in ["player", "controllers", "system", "share"] {
+        for row in items(&r.get("GuideMenu", tab)) {
+            let id = text(&field(&row, "id"));
+            let sign = text(&field(&row, "sign"));
+            assert_eq!(sign, lco_core::guide_menu::sign(&id), "{tab}: {id}");
+            assert!(!sign.is_empty(), "{tab}: {id} has no sign");
+            seen += 1;
+        }
+    }
+    assert!(seen > 4, "{seen}");
 }

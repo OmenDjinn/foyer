@@ -1,8 +1,9 @@
 //! What each tab of the guide holds in the overlay: the player's tab (with the game's rows and Controllers), the
-//! System tab (Settings, then the power rows), and no Game
-//! library, avatars or themes row anywhere, even when a snapshot carries them. One test function.
+//! System tab (Settings, then Power, always the last), and no Game library, avatars, themes or profile row anywhere, even when
+//! a snapshot carries them. One test function.
 
 use lco_core::guide::{GuideContext, GuideSnapshot, RunningFacts};
+use lco_core::hot::{GameSound, State};
 use lco_overlay::preview::{Preview, PreviewData};
 use std::path::Path;
 
@@ -31,6 +32,8 @@ fn data(running: bool, pads: usize) -> PreviewData {
         context: GuideContext::InGame,
         portrait: None,
         running_thumbnail: None,
+        running_wide: None,
+        power_rows: None,
         motion: Default::default(),
         page: String::new(),
         share: None,
@@ -63,6 +66,12 @@ fn walk(p: &mut Preview, tab: i32) -> Vec<String> {
 fn the_tabs_hold_what_they_are_for() {
     let style = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nxe/nxe/overlay/overlay.slint");
     let mut p = Preview::new(&style, 1920, 1080, data(true, 1)).expect("the guide compiles");
+    // the card has a menu when there is something to change in the game: its volume
+    let state = State {
+        game: GameSound::Level(70),
+        ..State::default()
+    };
+    p.levels(state, false);
     p.settle();
 
     let player = walk(&mut p, 2);
@@ -71,22 +80,23 @@ fn the_tabs_hold_what_they_are_for() {
         [
             "nav.resume",
             "nav.quit-game",
-            "nav.profile",
             "nav.home",
-            "nav.controllers"
+            "nav.controllers",
+            // 1.53: under the rows stands the card of the game
+            "hot.card"
         ],
         "the player's tab"
     );
     // 1.27: no Controllers tab; the tabs are Favourites, Games, the player's, System
     let system = walk(&mut p, 3);
-    assert_eq!(system[0], "nav.settings", "Settings opens the system tab");
-    assert!(system.len() > 1, "the power rows follow: {system:?}");
+    assert_eq!(system, ["nav.settings", "power.menu"], "the System tab");
     for t in 0..4 {
         let all = walk(&mut p, t);
         for gone in [
             "nav.library",
             "nav.figures",
             "nav.themes",
+            "nav.profile",
             "nav.controller-order",
             "nav.controller-settings",
             "nav.layout",
@@ -95,13 +105,23 @@ fn the_tabs_hold_what_they_are_for() {
         }
     }
 
-    // no game: the player's tab has Profile, Home and Controllers
+    // nothing can be changed in the game: the card is a picture, and the bar does not go to it
+    p.levels(State::default(), false);
+    p.settle();
+    let player = walk(&mut p, 2);
+    assert_eq!(
+        player,
+        ["nav.resume", "nav.quit-game", "nav.home", "nav.controllers"],
+        "a game with nothing to change"
+    );
+
+    // no game: the player's tab has Home and Controllers, and over nothing there is no card
     p.reload(data(false, 0));
     p.settle();
     let player = walk(&mut p, 2);
     assert_eq!(
         player,
-        ["nav.profile", "nav.home", "nav.controllers"],
+        ["nav.home", "nav.controllers"],
         "no game: the player's tab"
     );
 }

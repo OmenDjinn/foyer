@@ -22,6 +22,8 @@ pub const SCRIPT_NAME: &str = "lutris-console-activate";
 /// The KWin plugin name of the script that only looks for a game's window
 /// ([`KwinScript::game_has_window`]): its own, so it never replaces an activation on its way.
 const LOOK_SCRIPT_NAME: &str = "lutris-console-look";
+/// The same for [`KwinScript::game_shows`], which asks once a second while a game starts.
+const SHOWS_SCRIPT_NAME: &str = "lutris-console-shows";
 /// Window title used by the WindowsRunner fallback (the app sets it; must be unique).
 pub const WINDOW_TITLE: &str = "Foyer";
 /// Minimum time between two real activation attempts (Guide presses are debounced).
@@ -255,24 +257,66 @@ impl KwinScript {
     /// Unload a script left behind by a crash. Call once at startup, on a worker thread. Best effort:
     /// errors (no session bus, no KWin) are ignored.
     pub fn cleanup_leak() {
+        let _turn = Turn::wait();
         let r = bus::block(async {
             let c = zbus::Connection::session().await.map_err(es)?;
             let s = scripting(&c).await?;
             let _ = s.unload_script(SCRIPT_NAME).await;
             let _ = s.unload_script(LOOK_SCRIPT_NAME).await;
+            let _ = s.unload_script(SHOWS_SCRIPT_NAME).await;
             Ok(())
         });
         if let Err(e) = r {
             tracing::debug!("kwin script cleanup skipped: {e}");
         }
     }
+}
 
-    fn script_path(file: &str) -> Result<std::path::PathBuf, String> {
-        let rt = std::env::var_os("XDG_RUNTIME_DIR")
-            .map(std::path::PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .ok_or("XDG_RUNTIME_DIR is not set")?;
-        Ok(rt.join("lutris-console").join(file))
+/// `file` in the console's runtime directory (`$XDG_RUNTIME_DIR/lutris-console`), which is created when it is missing.
+pub(crate) fn script_file(file: &str) -> Result<std::path::PathBuf, String> {
+    use std::os::unix::fs::DirBuilderExt;
+    let rt = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .ok_or("XDG_RUNTIME_DIR is not set")?;
+    let dir = rt.join("lutris-console");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir.join(file))
+}
+
+/// Whoever holds it changes KWin's list of scripts, nobody else, in all processes of Foyer. KWin numbers a script by how
+/// many there are when it comes: of two that come and go at the same time the second can get the number of one that is
+/// still there, and then it is never run.
+#[must_use]
+pub(crate) struct Turn {
+    _lock: Option<std::fs::File>,
+}
+
+impl Turn {
+    /// Waits for the others, a few milliseconds each. One that hangs is not waited for longer than it may take itself: the
+    /// window has to come to the front in any case.
+    pub(crate) fn wait() -> Turn {
+        Turn::on(script_file("kwin-scripts.lock"), REPORT_WAIT)
+    }
+
+    fn on(path: Result<std::path::PathBuf, String>, limit: Duration) -> Turn {
+        let open = |p| std::fs::File::options().create(true).append(true).open(p);
+        let lock = path.and_then(|p| open(p).map_err(es));
+        if let Ok(file) = &lock {
+            let until = Instant::now() + limit;
+            while let Err(std::fs::TryLockError::WouldBlock) = file.try_lock() {
+                if Instant::now() >= until {
+                    tracing::warn!("another script is still in KWin after {limit:?}");
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        Turn { _lock: lock.ok() }
     }
 }
 
@@ -392,16 +436,8 @@ impl KwinScript {
         file: &'static str,
         build: impl FnOnce(&str) -> String + Send + 'static,
     ) -> Result<i32, String> {
-        let path = Self::script_path(file)?;
-        let dir = path.parent().ok_or("bad script path")?;
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            std::fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(dir)
-                .map_err(|e| format!("{}: {e}", dir.display()))?;
-        }
+        let path = script_file(file)?;
+        let _turn = Turn::wait();
         bus::block(async move {
             let c = zbus::Connection::session().await.map_err(es)?;
             let state = std::sync::Arc::new(std::sync::atomic::AtomicI32::new(-1));
@@ -453,6 +489,31 @@ impl KwinScript {
         })
         .map(|found| found != FOUND_NONE)
     }
+
+    /// How much of the screen a game has taken by now. The same match as [`Self::game_has_window`], without
+    /// touching anything. `Err` when KWin gave no answer. Blocking.
+    pub fn game_shows(pids: &[u32], steam_appid: Option<u32>) -> Result<Shows, String> {
+        let pids = pids.to_vec();
+        Self::report_named(SHOWS_SCRIPT_NAME, "shows.js", move |me| {
+            kwin_script_shows_report(&pids, steam_appid, me)
+        })
+        .map(|found| match found {
+            FOUND_NONE => Shows::Nothing,
+            FOUND_GATED => Shows::Part,
+            _ => Shows::Full,
+        })
+    }
+}
+
+/// What is seen of a game ([`KwinScript::game_shows`])
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shows {
+    /// No window, or none that can be seen: a minimized, a hidden or a tiny one
+    Nothing,
+    /// A window that leaves much of its screen free: a launcher, a picture while the game loads, a game in a window
+    Part,
+    /// A window that fills its screen
+    Full,
 }
 
 /// The JS test that is true for a window of the Steam client (not for `steam_app_<id>`, the class
@@ -489,7 +550,18 @@ pub fn kwin_script_look_report(pids: &[u32], steam_appid: Option<u32>, service: 
     )
 }
 
-/// What the two scripts about a game look for: the pids as a list and the window class of the Steam
+/// The KWin script that says how much of the screen a game has taken: [`FOUND_NONE`], [`FOUND_GATED`] for a window that
+/// leaves much of its screen free, [`FOUND_RAISED`] for one that fills it (a panel may still be beside it). It changes
+/// nothing. A window nobody can see (minimized, hidden, closing, or one of the tiny ones Wine makes for itself) is none.
+/// All interpolated values are numbers.
+pub fn kwin_script_shows_report(pids: &[u32], steam_appid: Option<u32>, service: &str) -> String {
+    let (list, app) = game_match(pids, steam_appid, service);
+    format!(
+        "const pids = [{list}];\nconst appClass = \"{app}\";\n{JS_IS_STEAM}let state = 0;\nfor (const w of workspace.windowList()) {{\n  if (w.deleted || w.minimized || w.hidden || isSteam(w)) continue;\n  if (!((appClass !== \"\" && String(w.resourceClass).toLowerCase() === appClass) || pids.indexOf(w.pid) >= 0)) continue;\n  const g = w.frameGeometry;\n  const o = w.output ? w.output.geometry : null;\n  if (w.fullScreen || (o && g.width >= 0.9 * o.width && g.height >= 0.9 * o.height)) state = {FOUND_RAISED};\n  else if (state < {FOUND_GATED} && g.width >= 200 && g.height >= 100) state = {FOUND_GATED};\n}}\ncallDBus(\"{service}\", \"{REPORT_PATH}\", \"{REPORT_IFACE}\", \"Report\", state);\n"
+    )
+}
+
+/// What the scripts about a game look for: the pids as a list and the window class of the Steam
 /// app ("" without one). Panics on a service name that is not safe to put into a script.
 fn game_match(pids: &[u32], steam_appid: Option<u32>, service: &str) -> (String, String) {
     assert!(

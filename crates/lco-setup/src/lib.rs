@@ -10,4 +10,5 @@ pub mod model;
 pub mod pads;
 mod pages;
 mod settings;
+pub mod shell;
 pub mod wizard;

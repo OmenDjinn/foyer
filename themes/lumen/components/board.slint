@@ -255,7 +255,7 @@ component Short inherits Rectangle {
         : item.id == "tip:launch" ? Lco.tr("Wine, Gamescope and more.")
         : item.detail;
     property <string> title: what == "you" ? (Profile.name != "" ? Profile.name : Lco.tr("You")) : item.has-game ? item.game.name : song ? Music.title
-        : item.id == "tip:files" ? Lco.tr("Your own files") : item.id == "page:presentmon" ? Lco.tr("Performance") : item.title != "" ? item.title : item.label;
+        : item.id == "tip:files" ? Lco.tr("Your own files") : item.title != "" ? item.title : item.label;
     property <string> first: item.has-game ? item.game.last-played-text
         : what == "shaders" && Shaders.blade-line != "" ? Shaders.blade-line
         : song ? Music.artist
@@ -362,8 +362,7 @@ component Card inherits Rectangle {
         if root.large && root.what == "pads" : PadsBig { item: root.item; }
         if root.large && root.what == "you" : YouBig { item: root.item; }
         if root.large && root.what == "library" : LibraryBig { item: root.item; games: root.games; }
-        if root.large && root.what == "door" && root.item.id != "page:presentmon" : DoorBig { item: root.item; sign: root.sign; }
-        if root.large && root.item.id == "page:presentmon" : DoorBig { item: root.item; sign: root.sign; title: Lco.tr("Performance"); }
+        if root.large && root.what == "door" : DoorBig { item: root.item; sign: root.sign; }
         if root.large && root.what == "shaders" : DoorBig {
             item: root.item; sign: root.sign; part: Shaders.blade-progress;
             words: Shaders.blade-line == "" ? root.item.detail : Shaders.blade-line + (Shaders.blade-detail != "" ? "\n" + Shaders.blade-detail : "");
@@ -382,8 +381,8 @@ export component Board inherits Rectangle {
     /// the same, and nothing lies over the page: what the cursor is on has the light
     in property <bool> lit;
     in property <float> pushed;
-    property <Channel> cards: Channels.list[2];
-    property <[ChannelItem]> games: Channels.list[3].items;
+    property <Channel> cards: Channels.list[3];
+    property <[ChannelItem]> games: Channels.list[4].items;
     property <int> count: root.cards.count;
     property <int> gone: root.editing ? root.cards.left-out.length : 0;
     // ---- arranging
@@ -670,7 +669,7 @@ export component Shelf inherits Rectangle {
     in property <bool> there;
     in property <bool> keys;
     in property <float> pushed;
-    property <Channel> games: Channels.list[3];
+    property <Channel> games: Channels.list[4];
     property <int> count: root.games.count;
     property <int> at: Math.max(0, Math.min(root.count - 1, Here.shelf));
     property <int> line: Math.floor(root.at / 5);
@@ -716,7 +715,7 @@ export component Shelf inherits Rectangle {
     }
 }
 
-/// An app or a page (the Media tab): its name, a word about it, and under a head the card that opens it.
+/// An app or a page (the tabs Media and Tools): its name, a word about it, and under a head the card that opens it.
 /// A card of the row under a door: 236 x 132, a picture, an icon or a sign, its name below it.
 component Small inherits Rectangle {
     in property <bool> front;
@@ -757,7 +756,7 @@ component Small inherits Rectangle {
     Touch { clicked => { root.pressed(); } }
 }
 
-/// The door of the Media tab: its name, a word about it, and one row of cards: the door itself, what else can be done with it
+/// A door of the tabs Media and Tools: its name, a word about it, and one row of cards: the door itself, what else can be done with it
 /// (`ChannelItem.actions`), then what is there now.
 export component Door inherits Rectangle {
     in property <bool> there;
@@ -771,6 +770,7 @@ export component Door inherits Rectangle {
     property <bool> gallery: root.id == "page:gallery";
     property <bool> loads: root.id == "page:downloads";
     property <bool> music: root.id == "spotify";
+    property <bool> shaders: root.id == "page:shaders";
     property <int> acts: root.item.actions.length;
     property <int> acts-were;
     property <int> more: root.gallery ? Gallery.latest.length : root.loads ? Math.min(Downloads.items.length, 12) : root.music && Music.lists-available ? Math.min(Music.items.length, 30) : 0;
@@ -846,7 +846,7 @@ export component Door inherits Rectangle {
     animate opacity { duration: root.there ? Motion.dur(260) : Motion.dur(50); easing: ease-out; }
     if root.visible : Rectangle {
         T { x: Look.ox + 172 * Look.u; y: Look.oy + 574 * Look.u; width: 1300 * Look.u; height: 76 * Look.u; text: root.item.title != "" ? root.item.title : root.item.label; size: 54; }
-        T { x: Look.ox + 172 * Look.u; y: Look.oy + 666 * Look.u; width: 1300 * Look.u; height: 44 * Look.u; text: root.item.detail != "" ? root.item.detail : root.music ? Lco.tr("Nothing is playing.") : ""; size: 30; color: Look.ink-2; }
+        T { x: Look.ox + 172 * Look.u; y: Look.oy + 666 * Look.u; width: 1300 * Look.u; height: 44 * Look.u; text: root.shaders && Shaders.blade-line != "" ? Shaders.blade-line + (Shaders.blade-detail != "" ? "  \u{b7}  " + Shaders.blade-detail : "") : root.item.detail != "" ? root.item.detail : root.music ? Lco.tr("Nothing is playing.") : ""; size: 30; color: Look.ink-2; }
         T {
             x: Look.ox + 172 * Look.u; y: Look.oy + 772 * Look.u; width: 1300 * Look.u; height: 36 * Look.u; size: 26;
             // over the door and its actions it speaks of them; further on, of what the cards there are
@@ -878,6 +878,8 @@ export component Door inherits Rectangle {
                     icon: root.item.art;
                     has-picture: root.song ? Music.has-cover : root.gallery && root.more == 0 && root.item.has-art;
                     picture: root.song ? Music.cover : root.item.art;
+                    // shaders are compiled: how far
+                    part: root.shaders ? Shaders.blade-progress : -1;
                     words: root.item.state == "running" ? Lco.tr("Back to it") : Lco.tr("Open");
                     pressed => { root.go(0); }
                 }

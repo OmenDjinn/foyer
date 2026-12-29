@@ -1,0 +1,42 @@
+// Three covers held like a hand in the pocket of a panel, as a collection's deck lies on its panel (deck.slint): the edge of
+// the pocket is an arc about a point far below, and what is nearer to that point is hidden.
+import { Lco } from "@lco/api.slint";
+
+component Card inherits Rectangle {
+    in property <image> picture;
+    in property <float> turn;
+    border-radius: 3 * Lco.px;
+    background: #101418;
+    drop-shadow-blur: 9 * Lco.px;
+    drop-shadow-color: #00000080;
+    transform-rotation: root.turn * 1deg;
+    transform-origin: { x: self.width / 2, y: self.height };
+    Image { x: 1.5 * Lco.px; y: 1.5 * Lco.px; width: parent.width - 3 * Lco.px; height: parent.height - 3 * Lco.px; image-fit: cover; image-rendering: smooth; source: root.picture; }
+}
+
+export component Hand inherits Rectangle {
+    in property <image> left;
+    in property <image> middle;
+    in property <image> right;
+    width: 420 * Lco.px;
+    height: 320 * Lco.px;
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        opacity-mask: @radial-gradient(ellipse 600 * Lco.px 600 * Lco.px at 210 * Lco.px 732 * Lco.px, transparent 0%, transparent 90.95%, black 91.05%, black 100%);
+        Card { x: 89 * Lco.px; y: 37 * Lco.px; width: 124 * Lco.px; height: 186 * Lco.px; picture: root.left; turn: -9; }
+        Card { x: 207 * Lco.px; y: 37 * Lco.px; width: 124 * Lco.px; height: 186 * Lco.px; picture: root.right; turn: 9; }
+        Card { x: 141 * Lco.px; y: 19 * Lco.px; width: 138 * Lco.px; height: 207 * Lco.px; picture: root.middle; turn: 0; }
+    }
+    // the pocket's front: a little light under its edge, and the edge itself
+    Path {
+        width: 100%; height: 100%; viewbox-width: 420; viewbox-height: 320;
+        commands: "M 0 227.7 A 546.3 546.3 0 0 1 420 227.7 L 420 262 L 0 262 Z";
+        fill: @linear-gradient(180deg, #ffffff00 0%, #ffffff00 57%, #ffffff47 58%, #ffffff00 82%);
+    }
+    Path {
+        width: 100%; height: 100%; viewbox-width: 420; viewbox-height: 320;
+        commands: "M 0 227.7 A 546.3 546.3 0 0 1 420 227.7";
+        stroke: #f4ffd8d0; stroke-width: 2 * Lco.px;
+    }
+}

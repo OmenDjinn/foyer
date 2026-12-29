@@ -297,6 +297,13 @@ impl Live {
             self.launch_show();
             return;
         }
+        // 1.54: a note for a backup
+        if e.owner == saves_page::NOTE {
+            self.sound("accept-layer");
+            self.close_layer();
+            self.backups_noted(&v);
+            return;
+        }
         // Nexus Mods (1.31): the search words, or the API key (checked here, kept by its worker)
         if e.owner == "nexus-search" || e.owner == "form:nexus-key" {
             match self.nexus_typed(&e.owner, &v) {
@@ -454,6 +461,7 @@ impl Live {
         self.put("Search", "result-count", n(out.len() as f64));
         self.put("Search", "results", rows(out));
         self.search_words();
+        self.side_look(false);
         v.iter()
             .map(|r| (r.1.key.clone(), r.1.name.clone()))
             .collect()

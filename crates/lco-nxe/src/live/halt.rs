@@ -136,6 +136,10 @@ impl Live {
     /// or the running games change.
     pub(super) fn halt_sync(self: &Rc<Live>) {
         let away = self.focused.get() || self.overlay_child() || self.halt.asked.get();
+        if self.quit_goes_on() {
+            // it stands still until it has ended: let go now it would be heard and seen once more
+            return self.share_sync(away);
+        }
         let game = self.halt_game();
         let mode = self.halt_mode();
         let halt = self.halt.gate.borrow_mut().update(
@@ -444,7 +448,7 @@ mod tests {
         // and it comes to the front once the game stands still
         assert!(con.find("halt_note_front").unwrap() < con.find("self.halt_then(").unwrap());
         assert!(!con.contains("bring_to_front"));
-        assert!(body("pub(super) fn raise_game_for").contains("halt.asked"));
+        assert!(body("fn raise_game_for").contains("halt.asked"));
         // the console's focus and the list of games
         assert!(include_str!("controller.rs").contains("self.halt_sync()"));
         assert!(include_str!("../live.rs").contains("self.halt_sync();"));

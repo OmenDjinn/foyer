@@ -145,6 +145,7 @@ fn drivers_built_here_come_with_the_kernel_headers() {
     pc.file("/etc/os-release", "PRETTY_NAME=\"Arch Linux\"\nID=arch\n");
     pc.delete("/usr/lib/modules/6.0.0");
     pc.file("/usr/lib/modules/6.0.0/pkgbase", "linux\n");
+    pc.up_to_date();
     let line = Walk::new(pc).line(PageId::Controllers, "pads.xone");
     assert!(line.contains("xone-dkms linux-headers"), "{line}");
 }
@@ -241,7 +242,9 @@ fn a_file_that_cannot_be_read_is_left_alone_and_modes_are_kept() {
 
 #[test]
 fn the_add_on_is_not_installed_under_a_game() {
-    let mut walk = Walk::new(demo::half());
+    let pc = demo::half();
+    pc.up_to_date();
+    let mut walk = Walk::new(pc);
     walk.page(PageId::Controllers);
     let Some(line) = walk
         .find(PageId::Controllers, "pads.inputplumber")
@@ -321,7 +324,7 @@ fn another_arch_like_system_is_not_arch() {
     let pc = demo::fresh();
     pc.file(
         "/etc/os-release",
-        "PRETTY_NAME=\"Manjaro\"\nID=manjaro\nID_LIKE=arch\n",
+        "PRETTY_NAME=\"BlackArch Linux\"\nID=blackarch\nID_LIKE=arch\n",
     );
     let mut walk = Walk::new(pc);
     let page = walk.page(PageId::YourPc);
@@ -388,7 +391,9 @@ fn changes_are_saved_however_the_page_is_left() {
 
 #[test]
 fn foyer_is_not_opened_over_a_running_command() {
-    let mut walk = Walk::new(demo::half());
+    let pc = demo::half();
+    pc.up_to_date();
+    let mut walk = Walk::new(pc);
     walk.page(PageId::Lutris);
     let fx = walk.w.act(Action::Run("lutris.ours".into()));
     assert!(fx.iter().any(|e| matches!(e, Effect::Feed(_))), "{fx:?}");
@@ -422,7 +427,8 @@ fn a_desktop_that_cannot_draw_is_offered_no_overlay() {
 fn what_is_not_checked_is_not_called_missing() {
     let mut w = Walk::new(demo::ubuntu());
     let page = w.page(PageId::Finish);
-    assert_eq!(page.title, "Not supported here yet");
+    // Lutris can be installed by hand there, so it is not "Not supported here yet"
+    assert_eq!(page.title, "Not ready yet");
     let end = format!("{page:?}");
     assert!(!end.contains("Missing: NVIDIA driver"));
     assert!(!end.contains("Missing: ."));
@@ -609,4 +615,106 @@ fn an_older_nvidia_driver_gets_its_own_32_bit_part() {
     let line = walk.line(PageId::YourPc, "pc.nvidia");
     assert!(line.starts_with("paru -S "), "{line}");
     assert!(line.ends_with(" lib32-nvidia-470xx-utils"), "{line}");
+}
+
+#[test]
+fn a_left_over_lock_is_a_row_and_a_busy_one_is_not() {
+    let pc = demo::half();
+    pc.file("/var/lib/pacman/db.lck", "");
+    pc.file("/proc/1/cmdline", "/sbin/init\0");
+    let mut walk = Walk::new(pc);
+    let lock = walk.row(PageId::YourPc, "pc.lock");
+    assert_eq!(lock.state, State::Missing);
+    assert_eq!(
+        lock.command.as_deref(),
+        Some("sudo rm /var/lib/pacman/db.lck")
+    );
+    // nothing is installed over it, the update included
+    assert_eq!(walk.row(PageId::YourPc, "pc.updates").state, State::Waiting);
+    assert_eq!(walk.row(PageId::Lutris, "lutris.ours").command, None);
+    let fx = walk.w.act(Action::Go(PageId::YourPc));
+    assert!(fx.is_empty(), "{fx:?}");
+    let fx = walk.w.act(Action::RunAll);
+    assert!(
+        fx.contains(&Effect::Feed("sudo rm /var/lib/pacman/db.lck".into())),
+        "{fx:?}"
+    );
+
+    // another package program is at work: nothing to clean up
+    let pc = demo::half();
+    pc.file("/var/lib/pacman/db.lck", "");
+    pc.file("/proc/1/cmdline", "/sbin/init\0");
+    pc.file("/proc/77/cmdline", "pacman\0-Syu\0");
+    let mut walk = Walk::new(pc);
+    assert!(walk.find(PageId::YourPc, "pc.lock").is_none());
+
+    // a system that hides other users' processes: nobody can say that none runs
+    let pc = demo::half();
+    pc.file("/var/lib/pacman/db.lck", "");
+    let mut walk = Walk::new(pc);
+    assert!(walk.find(PageId::YourPc, "pc.lock").is_none());
+}
+
+#[test]
+fn a_pc_without_sudo_or_rights_is_told_so() {
+    let pc = demo::half();
+    pc.no_program(&["sudo"]);
+    let mut walk = Walk::new(pc);
+    let row = walk.row(PageId::YourPc, "pc.sudo");
+    assert_eq!((row.state, row.word.as_str()), (State::Hand, "Missing"));
+    assert!(row.why.contains("As root"), "{}", row.why);
+    assert!(
+        walk.row(PageId::Finish, "end.missing").why.contains("sudo"),
+        "the last page names it"
+    );
+
+    let pc = demo::half();
+    pc.answer("id -nG", 0, "tester video\n");
+    let mut walk = Walk::new(pc);
+    let row = walk.row(PageId::YourPc, "pc.sudo");
+    assert_eq!(row.state, State::Hand);
+    assert!(row.why.contains("group wheel"), "{}", row.why);
+
+    let pc = demo::half();
+    pc.answer("id -nG", 0, "tester wheel\n");
+    assert!(Walk::new(pc).find(PageId::YourPc, "pc.sudo").is_none());
+}
+
+#[test]
+fn nothing_is_installed_on_a_pc_nobody_knows_to_be_up_to_date() {
+    let pc = demo::half();
+    pc.no_answer("checkupdates");
+    let mut walk = Walk::new(pc);
+    let row = walk.row(PageId::YourPc, "pc.updates");
+    assert_eq!(
+        (row.state, row.word.as_str()),
+        (State::Missing, "Not checked")
+    );
+    let lutris = walk.row(PageId::Lutris, "lutris.ours");
+    assert_eq!(
+        (lutris.state, lutris.word.as_str()),
+        (State::Waiting, "Waiting for System updates")
+    );
+    // updated from here: that counts, also where nobody can check
+    walk.page(PageId::YourPc);
+    walk.w.act(Action::RunAll);
+    walk.w.ended(0);
+    walk.look();
+    assert_eq!(walk.row(PageId::YourPc, "pc.updates").state, State::Ready);
+    assert!(
+        walk.line(PageId::Lutris, "lutris.ours")
+            .starts_with("sudo pacman -U")
+    );
+}
+
+#[test]
+fn packages_the_user_holds_back_are_no_updates() {
+    let pc = demo::half();
+    pc.answer(
+        "checkupdates",
+        0,
+        "linux 6.1-1 -> 6.2-1 [ignored]\nnvidia-utils 1-1 -> 2-1 [ignored]\n",
+    );
+    let mut walk = Walk::new(pc);
+    assert_eq!(walk.row(PageId::YourPc, "pc.updates").state, State::Ready);
 }

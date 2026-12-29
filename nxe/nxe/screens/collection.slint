@@ -1,14 +1,17 @@
 // Part "pages": a list of games with the detail of the chosen one (memo 1.2, 3.5 "List with detail", W 194, W 258): the sort orders as words inside the
 // panel's top, two-line rows, the groups' names as rows that cannot be chosen, the cover and the facts at the right, counter, what an empty list says.
 // Shared with the hidden games and the search: GamesPage, GameColumn, InnerTabs, Choice1 (the one choice of an empty page).
-import { Library, LibraryRow, Game, Nav, Lco, Actions, Input } from "@lco/api.slint";
+import { Library, LibraryRow, SideGame, Game, Nav, Lco, Actions, Input, Motion } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { BigPanel } from "../components/big.slint";
 import { RowList, ListRow } from "../components/list.slint";
-import { PageHeader, TextTitle, TextHead, TextBody, TextPage } from "../components/text.slint";
+import { PageHeader, TextTitle, TextHead, TextBody } from "../components/text.slint";
+import { Empty } from "../components/empty.slint";
 import { Doors } from "../components/doors.slint";
 import { Ask } from "../components/plates.slint";
 import { Look } from "../components/look.slint";
+import { Steady } from "../components/steady.slint";
+import { Ease } from "@lco/motion.slint";
 import { PageName, Working, GameFacts } from "library.slint";
 
 /// Words inside the top of the big panel, the chosen one white; with more than fit they go on by one word.
@@ -16,50 +19,117 @@ export component InnerTabs inherits Rectangle {
     in property <int> count;
     pure callback label(int) -> string;
     in property <int> current;
-    in property <length> room: 545 * Lco.px;
+    in property <length> room: 640 * Lco.px;
     callback picked(int);
     property <int> first: Math.max(0, Math.min(root.current - 1, root.count - 3));
-    x: 219 * Lco.px; y: 118 * Lco.px; width: root.room; height: 44 * Lco.px;
+    x: 124 * Lco.px; y: 113 * Lco.px; width: root.room; height: 44 * Lco.px;
     HorizontalLayout {
-        alignment: start; spacing: 52 * Lco.px;
+        alignment: start; spacing: 34 * Lco.px;
         for k in Math.min(5, root.count - root.first) : it := Rectangle {
             property <bool> on: root.first + k == root.current;
             width: t.width; opacity: it.x + it.width > root.room ? 0 : 1;
             t := TextTitle {
-                cap: 18.6 * Lco.px; baseline: 31.5 * Lco.px; text: root.label(root.first + k); width: Math.min(self.text-width, root.room);
-                cast: false; color: it.on ? white : #1f2835; shadow: it.on ? #0000004d : transparent;
+                cap: 15 * Lco.px; baseline: 27 * Lco.px; text: root.label(root.first + k); width: Math.min(self.text-width, root.room);
+                cast: false; color: it.on ? #ffffff : Look.name; shadow: it.on ? #0000004d : transparent; opacity: it.on ? 1 : 0.72;
             }
+            if it.on : Rectangle { x: 0px; y: 35 * Lco.px; width: parent.width; height: 3 * Lco.px; border-radius: 1.5 * Lco.px; background: #8fc645; }
             TouchArea { clicked => { root.picked(root.first + k); } }
         }
     }
 }
 
-/// The right column of a list of games. It changes by a cut in the frame of the key: all of it comes from the row itself but the description.
+/// One fact of the chosen game, as a row of the settings' slates: what it is at the left, how much at the right, a thin line under them.
+component FactLine inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    height: 33 * Lco.px; width: 366 * Lco.px;
+    TextBody { x: 2 * Lco.px; baseline: 22 * Lco.px; cap: 14.4 * Lco.px; color: Look.second-top; shadow: #00000059; wrap: no-wrap; text: root.label; width: 150 * Lco.px; }
+    TextBody { x: 152 * Lco.px; baseline: 22 * Lco.px; cap: 14.4 * Lco.px; color: Look.head; shadow: #00000059; wrap: no-wrap; horizontal-alignment: right; text: root.value; width: 212 * Lco.px; }
+    Rectangle { x: 0px; y: parent.height - self.height; height: 1.2 * Lco.px; width: parent.width; background: #ffffff1a; }
+}
+
+/// The right column of a list of games: what the app says of the game in front (`Library.side`, 1.53), its picture and its facts under it. It
+/// changes once the cursor rests, each game comes in softly, and while the cursor runs on it fades away. The name is not said again (the row
+/// beside says it).
 export component GameColumn inherits Rectangle {
-    in property <Game> game;
     /// what it says in place of a game (the name of a closed group)
     in property <string> title;
     in property <string> text;
-    property <string> about: Library.selected.game.key == root.game.key ? Library.selected.about : "";
-    property <bool> has-text: !root.game.has-cover && root.about != "";
-    /// what starts it, and its size when that is known ("Wine, 12.4 GB")
-    property <string> side: Library.selected.game.key == root.game.key ? Library.selected.side-lines : root.game.side-lines;
-    x: 787 * Lco.px; y: 0px; width: 285 * Lco.px; height: 590 * Lco.px; clip: true;
-    TextHead { x: 1 * Lco.px; baseline: 158.3 * Lco.px; cap: 16.3 * Lco.px; spacing: 0.045; color: Look.body; shadow: #00000059; text: root.title != "" ? root.title : root.has-text ? Library.selected.about-label : root.game.has-cover ? "" : root.game.name; width: Math.min(self.text-width, 280 * Lco.px); }
-    if root.text != "" : TextBody { x: 1.7 * Lco.px; baseline: 200.6 * Lco.px; shadow: #00000059; text: root.text; width: 265 * Lco.px; }
-    if root.game.has-cover : Image { x: 2 * Lco.px; y: 168 * Lco.px; width: 221 * Lco.px; height: 301 * Lco.px; image-fit: contain; horizontal-alignment: left; source: root.game.cover; }
-    if root.has-text : TextBody { x: 1.7 * Lco.px; baseline: 200.6 * Lco.px; shadow: #00000059; text: root.about; width: 265 * Lco.px; height: 270 * Lco.px; }
-    if root.game.key != "" : TextBody { x: 1.7 * Lco.px; baseline: 500 * Lco.px; cap: 15 * Lco.px; shadow: #00000059; wrap: no-wrap; width: 283 * Lco.px; text: root.side; visible: !root.has-text || root.game.runner-label != ""; }
+    /// the rule that parts the column from the rows beside it (a slate of its own has none)
+    in property <bool> ruled: true;
+    /// the picture and the facts only: a slate stands on the floor, and words low on it would lie mirrored under the counter
+    in property <bool> brief: false;
+    property <SideGame> side: Library.side;
+    property <bool> named: root.title != "" || root.text != "";
+    property <bool> broad: root.side.kind == "wide" || root.side.kind == "hero";
+    /// the upright cover: all of it is shown, so there is room for three facts
+    property <bool> tall: root.side.kind == "cover";
+    property <length> cover-h: root.height - 150 * Lco.px;
+    // ---- how much of the game is there; `settled` is the one the clock was started for: until then the next one is still faint
+    property <string> key: root.side.key;
+    property <string> settled;
+    property <float> goal: 0;
+    property <float> from: 0;
+    property <float> now: !clock.running ? root.goal : root.from + (root.goal - root.from) * Ease.out-quad(clock.t / clock.length);
+    property <float> way: root.key != root.settled && root.key != "" ? Math.min(root.now, 0.3) : root.now;
+    init => { root.settled = root.key; root.goal = root.key == "" ? 0 : 1; }
+    changed key => { root.from = root.way; root.goal = root.key == "" ? 0 : 1; root.settled = root.key; clock.play(); }
+    clock := Steady { length: root.goal > 0.5 ? 150ms : 110ms; scale: Motion.scale; }
+    x: 778 * Lco.px; y: 106 * Lco.px; width: 406 * Lco.px; height: 488 * Lco.px; clip: true;
+    if root.ruled : Rectangle { x: 0px; y: 14 * Lco.px; width: 1.3 * Lco.px; height: 460 * Lco.px; background: #ffffff22; }
+    if root.named : TextHead { x: 24 * Lco.px; baseline: 40 * Lco.px; cap: 16.3 * Lco.px; spacing: 0.045; color: #ffffff; shadow: #00000059; text: root.title; width: Math.min(self.text-width, 360 * Lco.px); }
+    if root.named : TextBody { x: 24 * Lco.px; baseline: 78 * Lco.px; cap: 14.4 * Lco.px; pitch: 26 * Lco.px; shadow: #00000059; text: root.text; width: 360 * Lco.px; height: 330 * Lco.px; }
+    if !root.named && root.side.name != "" : Rectangle {
+        width: 100%; height: 100%; opacity: root.way;
+        if root.broad : Rectangle {
+            x: 20 * Lco.px; y: 20 * Lco.px; width: 366 * Lco.px; height: 171 * Lco.px; background: #00000055; border-radius: 3 * Lco.px; clip: true;
+            Image { width: 100%; height: 100%; image-fit: cover; source: root.side.picture; }
+            if root.side.kind == "hero" : Rectangle { width: 100%; height: 100%; background: @linear-gradient(180deg, #00000000 35%, #000000a0 100%); }
+            if root.side.kind == "hero" && root.side.has-logo : Image {
+                x: 16 * Lco.px; y: parent.height - self.height - 12 * Lco.px; width: 210 * Lco.px; height: 96 * Lco.px;
+                image-fit: contain; horizontal-alignment: left; vertical-alignment: bottom; source: root.side.logo;
+            }
+        }
+        // the upright cover in its own shape, nothing of it cut
+        if root.tall : Image {
+            width: self.source.height > 0 ? Math.min(366 * Lco.px, self.height * self.source.width / self.source.height) : 225 * Lco.px;
+            height: root.cover-h; x: 203 * Lco.px - self.width / 2; y: 20 * Lco.px; image-fit: contain; source: root.side.picture;
+        }
+        // no art at all: the drawn tile with the name on it
+        if root.side.kind == "name" : Rectangle {
+            x: 20 * Lco.px; y: 20 * Lco.px; width: 366 * Lco.px; height: 171 * Lco.px; border-radius: 3 * Lco.px; clip: true;
+            Image { width: 100%; height: 100%; image-fit: cover; source: root.side.picture; }
+            Rectangle { width: 100%; height: 100%; background: #00000066; }
+            TextTitle {
+                x: 20 * Lco.px; baseline: 80 * Lco.px; cap: 18 * Lco.px; pitch: 28 * Lco.px; color: #ffffff; cast: false; shadow: #00000080;
+                horizontal-alignment: center; wrap: word-wrap; text: root.side.name; width: 326 * Lco.px; height: 70 * Lco.px;
+            }
+        }
+        if !root.broad && !root.tall && root.side.kind != "name" && root.side.kind != "" : Image { x: 117.5 * Lco.px; y: 20 * Lco.px; width: 171 * Lco.px; height: 171 * Lco.px; image-fit: cover; source: root.side.picture; }
+        VerticalLayout {
+            x: 20 * Lco.px; y: root.tall ? root.cover-h + 32 * Lco.px : 203 * Lco.px; width: 366 * Lco.px; height: self.preferred-height;
+            for f[i] in root.side.facts : FactLine { visible: !root.tall || i < 3; label: f.label; value: f.value; }
+        }
+        // what the game is, in the room under the facts
+        if !root.tall && !root.brief && root.side.about != "" : TextBody {
+            x: 20 * Lco.px; baseline: 392 * Lco.px; cap: 11.8 * Lco.px; pitch: 21.5 * Lco.px; spacing: 0.02; color: Look.value; shadow: #00000059;
+            text: root.side.about; width: 366 * Lco.px; height: 4 * 21.5 * Lco.px + 1px; wrap: word-wrap;
+        }
+    }
 }
 
 /// What an empty page says, and its one choice at the bottom, if the app has one (the form of the message page, D 678).
 export component Choice1 inherits Rectangle {
+    /// a sign of NXE (Icons.face) over the words
+    in property <string> sign;
+    in property <string> title;
     in property <string> text;
     in property <string> choice;
     in property <float> bar-strength: 1;
     callback chosen();
     width: 1280 * Lco.px; height: 720 * Lco.px;
-    TextPage { text: root.text; }
+    // the sign and the app's sentence in the middle of the panel, over the choice
+    Empty { sign: root.sign; title: root.title; text: root.text; mid-y: (root.choice != "" ? 318 : 350) * Lco.px; broad: 560 * Lco.px; }
     if root.choice != "" : RowList {
         count: 1; row-of => { return { text: root.choice }; }
         bar-x: 209.3 * Lco.px; bar-w: 858.3 * Lco.px; first-y: 531.3 * Lco.px; ink-x: 220.8 * Lco.px; cap: 16.3 * Lco.px; bar-strength: root.bar-strength; down: Input.down == "a";
@@ -70,7 +140,7 @@ export component Choice1 inherits Rectangle {
 export component GamesPage inherits Page {
     /// the filter's page belongs to it
     in property <bool> filters: true;
-    zone: list.count > 0 ? "list" : "empty";
+    zone: list.count > 0 ? "list" : Library.empty-action != "" ? "choice" : "empty";
     own-shoulder: true;
     own-search: root.zone != "list";
     // ---- the rows are the host's: `Library.rows` lists them (a group's name row, then its games), `Library.selected-row` says where its selection stands
@@ -112,17 +182,26 @@ export component GamesPage inherits Page {
         list := RowList {
             count: root.rows;
             row-of(i) => { return root.row-at(i); }
-            two: true; bar-x: 210.2 * Lco.px; bar-w: 552.8 * Lco.px; first-y: (root.tabs ? 169.6 : 124.8) * Lco.px; ink-x: 304.2 * Lco.px; picture-x: 226 * Lco.px; fit: root.tabs ? 5 : 6; cap: 16.6 * Lco.px; spacing: 0.032;
-            bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 742.4 * Lco.px; arrow-y: 569 * Lco.px; counter-right: 698.5 * Lco.px;
+            two: true; bar-x: 108 * Lco.px; bar-w: 654 * Lco.px; first-y: (root.tabs ? 166 : 121) * Lco.px; ink-x: 202 * Lco.px; picture-x: 124 * Lco.px; fit: root.tabs ? 5 : 6; cap: 16.6 * Lco.px; spacing: 0.032; shrinks: true; folded-drop: 4 * Lco.px;
+            bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 734.4 * Lco.px; arrow-y: 563 * Lco.px; counter-right: 690.5 * Lco.px; counter-base: 574 * Lco.px;
             counter: root.on-name ? (root.at.group + 1) + " " + Lco.tr("of") + " " + Library.groups.length : root.grouped ? (list.current - root.at.group) + " " + Lco.tr("of") + " " + (root.rows - Library.groups.length) : (list.current + 1) + " " + Lco.tr("of") + " " + root.rows;
             moved(i) => { root.took(i); }
             chosen => { root.act(); }
             options => { root.options(); }
         }
-        if root.rows > 0 : GameColumn { game: root.now; title: root.on-name ? Library.groups[root.at.group].title : ""; text: root.on-name ? root.row-at(list.current).second : ""; }
+        if root.rows > 0 : GameColumn { title: root.on-name ? Library.groups[root.at.group].title : ""; text: root.on-name ? root.row-at(list.current).second : ""; }
         if root.rows == 0 && Library.loading : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
         if root.rows == 0 && !Library.loading : Choice1 {
-            text: Library.empty-text;
+            sign: root.route == "hidden" ? "hidden" : Library.view-id == "favourites" ? "favourites" : Library.view-id == "recent" ? "recent" : "category";
+            // the app's sentence large, and under it what to do about it; what it says with a note, or of an empty collection, is more than a line
+            property <string> why: Library.empty-reason;
+            property <bool> line: Library.empty-note == "" && self.why != "empty-category";
+            title: self.line ? Library.empty-text : self.why == "empty-category" ? Lco.tr("This collection is empty.") : "";
+            text: self.why == "empty-category" ? Lco.tr("Choose \"Add to collection\" in the menu of a game.")
+                : !self.line ? Library.empty-text
+                : self.why == "no-games" ? Lco.tr("Games you add in Lutris show up here.")
+                : self.why == "no-hidden" ? Lco.tr("A game you hide in its menu shows up here.")
+                : self.why == "no-favourites" ? Lco.tr("Choose \"Add to favourites\" in the menu of a game.") : "";
             choice: Library.empty-action-label;
             bar-strength: doors.bar;
             chosen => { root.act(); }

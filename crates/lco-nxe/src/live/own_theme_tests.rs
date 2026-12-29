@@ -87,7 +87,7 @@ fn empty(p: &Path) {
     std::fs::write(p, "").unwrap();
 }
 
-/// `more`: keys for the top, then tables; one that begins with `[motion]` adds to the table that is there.
+/// `more`: keys for the top, then tables; the lines of a first table that is there already (`[motion]`) are added to that one.
 fn write_theme(d: &Path, more: &str) {
     for f in [
         "overlay/overlay.slint",
@@ -182,21 +182,38 @@ fn write_theme(d: &Path, more: &str) {
         default = "rows"
         options = [{ id = "rows", label = "Rows" }, { id = "none", label = "None" }]
         "##;
-    let (motion, more) = match more.strip_prefix("[motion]\n") {
-        Some(m) => (format!("[motion]\n{m}"), ""),
-        None => ("[motion]".to_string(), more),
+    let table = |head: &str| head.starts_with('[') && !head.starts_with("[[");
+    let there = |head: &str| table(head) && toml.lines().any(|l| l.trim() == head);
+    let (toml, more) = match more.split_once('\n') {
+        Some((head, rest)) if there(head) => {
+            let end = rest.find("\n[").map_or(rest.len(), |i| i + 1);
+            let (own, rest) = rest.split_at(end);
+            (toml.replacen(head, &format!("{head}\n{own}"), 1), rest)
+        }
+        _ => (toml.to_string(), more),
     };
-    let toml = toml.replace("[motion]", &motion);
     let first = if more.starts_with('[') {
         0
     } else {
         more.find("\n[").unwrap_or(more.len())
     };
     let (top, tables) = more.split_at(first);
-    std::fs::write(d.join("theme.toml"), format!("{top}\n{toml}\n{tables}\n")).unwrap();
+    let all = format!("{top}\n{toml}\n{tables}\n");
+    // (the console takes one it cannot read for an empty one, and NXE's words stand in)
+    toml::from_str::<toml::Table>(&all).expect("the theme.toml of the test");
+    std::fs::write(d.join("theme.toml"), all).unwrap();
 }
 
 impl Rig {
+    /// Every member of every global the screens have.
+    pub(super) fn members(&self) -> Vec<(String, String)> {
+        let def = self.c.definition();
+        let of = |g: String| {
+            let l = def.global_properties(&g).unwrap();
+            l.map(|(p, _)| (g.clone(), p)).collect::<Vec<_>>()
+        };
+        def.globals().flat_map(of).collect()
+    }
     /// In the folder of this test.
     pub(super) fn path(&self, n: &str) -> PathBuf {
         self.tmp.path().join(n)
@@ -631,6 +648,21 @@ fn the_settings_of_a_theme_have_a_page() {
     assert_eq!(rig(false).live.own_params_page(), None);
 }
 
+/// 1.53: a setting of a theme with the section "Movement" stands under the speed of everything, and its choice is its own.
+#[test]
+fn a_setting_of_the_section_movement_stands_on_that_page() {
+    let r = rig(false);
+    r.live.form.set(form_at("motion").unwrap());
+    r.live.show_form();
+    let rows = forms::items_of(&field(&r.get("Forms", "current"), "rows"));
+    let ids: Vec<String> = rows.iter().map(|x| text(&field(x, "id"))).collect();
+    assert_eq!(ids[..2], ["motion", "page-turns"], "{ids:?}");
+    let speed = r.live.motion();
+    r.live.form_choose("page-turns", 1);
+    assert_eq!(text(&r.ask("Params", "text-of", "page-turns")), "original");
+    assert_eq!(r.live.motion(), speed);
+}
+
 /// what the list of settings calls its last page
 fn about_page(r: &Rig) -> String {
     r.live.show_form();
@@ -754,6 +786,103 @@ fn the_row_latest_has_the_games_played_last_and_then_the_others() {
     };
     let names: Vec<String> = it.iter().map(|x| text(&field(&x, "label"))).collect();
     assert_eq!(names, ["Delta", "Bravo", "Alpha"]);
+}
+
+/// A game that ends is the one played last at once: Lutris writes it down up to two seconds later, when Home is there already.
+#[test]
+fn a_game_that_has_just_ended_leads_the_row() {
+    let r = rig(true);
+    let l = &r.live;
+    *l.rows.borrow_mut() = games();
+    l.remake();
+    l.channels();
+    let names = || {
+        let Value::Model(m) = r.get("Channels", "list") else {
+            panic!("no channels")
+        };
+        let items = crate::live::forms::items_of(&field(&m.row_data(0).unwrap(), "items"));
+        items
+            .iter()
+            .map(|x| text(&field(x, "label")))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    assert_eq!(names(), "Delta Bravo Alpha");
+    // (an app runs beside it: nothing is read anew from the library of this computer)
+    let app = lco_core::tracker::RunningGame {
+        uuid: "app:youtube".into(),
+        ..Default::default()
+    };
+    let game = lco_core::tracker::RunningGame {
+        uuid: "bravo".into(),
+        game_id: Some(2),
+        ..Default::default()
+    };
+    l.tracked(vec![app.clone(), game]);
+    l.tracked(vec![app]);
+    assert_eq!(names(), "Bravo Delta Alpha");
+    // and what is read from Lutris too early changes nothing about that
+    let mut early = games();
+    l.played_into(&mut early);
+    assert!(early[1].last > early[3].last);
+}
+
+/// 1.54: `enabled = false` takes a row of Home, a card or a slot away and leaves it in theme.toml.
+#[test]
+fn what_is_switched_off_in_the_theme_file_is_nowhere() {
+    let ids = |r: &Rig, g: &str, p: &str| -> Vec<String> {
+        let l = forms::items_of(&r.get(g, p)).into_iter();
+        l.map(|v| text(&field(&v, "id"))).collect()
+    };
+    for on in [true, false] {
+        let more = format!(
+            "\n[[channel]]\nid = \"more\"\nlabel = \"More\"\nitems = [\"page:downloads\", \"tip:three\"]\nenabled = {on}
+            [[tip]]\nid = \"three\"\nlabel = \"Three\"\nenabled = false
+            [[slot]]\nid = \"sky\"\nkind = \"picture\"\nlabel = \"Sky\"\nenabled = {on}"
+        );
+        let r = rig_with(true, &more);
+        let l = &r.live;
+        l.channels();
+        let has = |g: &str, p: &str, id: &str| ids(&r, g, p).iter().any(|i| i == id);
+        assert_eq!(has("Channels", "list", "more"), on);
+        assert_eq!(has("Themes", "slots", "sky"), on);
+        assert!(has("Channels", "list", "board"));
+        assert!(has("Themes", "slots", "capture"));
+        // a page that stands in no other row stands in none
+        assert_eq!(l.row_with("downloads"), if on { "More" } else { "" });
+        if on {
+            assert_eq!(row_of(&r, "more"), "page:downloads | ");
+        }
+    }
+
+    // NXE's own System is switched off: it is still written down, all of it can be found elsewhere
+    let r = rig(false);
+    r.live.channels();
+    let shown = ids(&r, "Channels", "list");
+    assert_eq!(
+        shown,
+        ["welcome", "mine", "games", "apps", "categories", "tools"]
+    );
+    let all = r.live.toml["channel"].as_array().unwrap().iter();
+    let off: Vec<&str> = all
+        .filter(|t| !shown.contains(&t["id"].as_str().unwrap().to_string()))
+        .flat_map(|t| t["items"].as_array().unwrap())
+        .filter_map(|i| i.as_str())
+        .collect();
+    assert!(!off.is_empty());
+    let home: Vec<String> = (r.live.list("channel").iter())
+        .filter(|t| str_of(t, "id") == "mine")
+        .flat_map(|t| t["items"].as_array().unwrap().clone())
+        .map(|i| i.as_str().unwrap().to_string())
+        .collect();
+    for i in off {
+        let elsewhere = home.iter().any(|h| h == i)
+            || crate::live::FORMS
+                .iter()
+                .any(|f| i == format!("page:{}", f.0));
+        assert!(elsewhere, "{i} is lost");
+    }
+    assert!(!ids(&r, "Themes", "slots").contains(&"background-system".to_string()));
 }
 
 /// What a channel shows, and behind the line what the user took out of it.
@@ -997,18 +1126,20 @@ fn every_theme_has_pictures_of_its_own() {
     put(&d("heroes/1-a.jpg"), "one");
     put(&d("heroes/.tmp-x"), "half");
     put(&d("logos/1-a.none"), "");
+    put(&d("squares/1-a.jpg"), "square");
 
     let nxe = Folders::of(&start(None), false);
     assert_eq!((&nxe.heroes, &nxe.logos), (&d("heroes"), &d("logos")));
     assert_eq!(
         (nxe.covers, nxe.squares, nxe.look),
-        (d("covers"), None, None)
+        (d("covers"), d("squares"), None)
     );
 
     let own = Folders::of(&start(Some("lumen")), true);
     assert_eq!(own.heroes, d("themes/lumen/heroes"));
     assert_eq!(own.covers, d("themes/lumen/covers"));
-    assert_eq!(own.squares, Some(d("themes/lumen/squares")));
+    assert_eq!(own.squares, d("themes/lumen/squares"));
+    assert_eq!(read(&own.squares.join("1-a.jpg")), "square");
     assert_eq!(own.look.as_deref(), Some("lumen"));
     let mine = own.heroes.join("1-a.jpg");
     assert_eq!(read(&mine), "one");
@@ -1024,7 +1155,8 @@ fn every_theme_has_pictures_of_its_own() {
     // another one begins with what NXE has now, and one that draws Lutris' covers has the same as NXE
     let other = Folders::of(&start(Some("other")), false);
     assert_eq!(read(&other.heroes.join("1-a.jpg")), "two");
-    assert_eq!((other.covers, other.squares), (d("covers"), None));
+    assert_eq!(other.covers, d("covers"));
+    assert_eq!(other.squares, d("themes/other/squares"));
 
     for n in ["1-a-m1.jpg", "1-a-m2.none", "11-b-m1.jpg"] {
         put(&own.covers.join(n), "");
@@ -1181,7 +1313,7 @@ fn home_knows_its_game_again_after_a_game() {
 }
 
 /// What the console plays itself where the theme has a sound for it: a game that becomes a favourite, a notice that comes by itself,
-/// a capture. NXE has none of the last two, and its favourite sounds like any A.
+/// a capture. NXE has no sound for a notice.
 #[test]
 fn a_favourite_a_notice_and_a_capture_are_heard() {
     let of = |theme: bool| {
@@ -1215,7 +1347,28 @@ fn a_favourite_a_notice_and_a_capture_are_heard() {
         all.join(" ")
     };
     assert_eq!(of(true), "toast accept   capture favourite accept accept");
-    assert_eq!(of(false), " accept    accept accept accept");
+    assert_eq!(of(false), " accept   capture favourite accept accept");
+}
+
+/// NXE's own sounds for a key of the keyboard, a launch and a capture are what is heard at those moments. A capture by a
+/// chord is heard over the game, where the console itself is silent.
+#[test]
+fn nxe_hears_its_own_sounds_at_their_moments() {
+    let r = rig(false);
+    let l = &r.live;
+    l.quiet.set(false);
+    *l.rows.borrow_mut() = games();
+    l.remake();
+    let heard = |what: &dyn Fn()| {
+        *l.heard.borrow_mut() = None;
+        what();
+        let h = l.heard.borrow().as_ref().map(|h| h.0.clone());
+        h.unwrap_or_default()
+    };
+    assert_eq!(heard(&|| l.press("a")), "key");
+    assert_eq!(heard(&|| l.launch("2")), "launch");
+    assert_eq!(l.quick_sound(true), ("capture", true));
+    assert_eq!(l.quick_sound(false), ("error", false));
 }
 
 /// The console steps the tabs of the mods page itself: with the theme's sound for a tab, where it has one.
@@ -1379,6 +1532,7 @@ fn an_app_of_a_theme_of_its_own_has_its_actions() {
 #[test]
 fn the_page_of_a_start_has_the_pictures_of_its_game() {
     let pixels = |w: u32, h: u32| slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
+    // NXE (no theme of its own) draws them too since 1.53
     for own in [true, false] {
         let r = rig(own);
         let l = &r.live;
@@ -1397,22 +1551,20 @@ fn the_page_of_a_start_has_the_pictures_of_its_game() {
                 _ => 0,
             })
         };
-        let seen = |art: u32, logo: u32| if own { [art, logo] } else { [0, 0] };
-
         // the wide picture was unpacked before, the logo comes a moment later, and what comes of another game is not for this page
         l.hero_keep(7, &Image::from_rgba8(pixels(70, 30)));
         l.launch("7");
         assert_eq!(text(&field(&r.get("Session", "splash"), "key")), "7");
-        assert_eq!(at(), seen(70, 0));
+        assert_eq!(at(), [70, 0]);
         l.hero_said(8, Said::Picture(pixels(80, 30)));
         l.logo_said(8, Said::Picture(pixels(18, 9)));
-        assert_eq!(at(), seen(70, 0));
+        assert_eq!(at(), [70, 0]);
         l.logo_said(7, Said::Picture(pixels(17, 9)));
-        assert_eq!(at(), seen(70, 17));
+        assert_eq!(at(), [70, 17]);
         // what is said on it later leaves them alone
         l.lutris_ended("7", Some(1));
         assert_eq!(field(&r.get("Session", "splash"), "failed"), b(true));
-        assert_eq!(at(), seen(70, 17));
+        assert_eq!(at(), [70, 17]);
 
         // called off: nothing of it stays, and a picture that comes now is for nobody
         r.say("Session", "cancel-launch", &[]);
@@ -1421,7 +1573,7 @@ fn the_page_of_a_start_has_the_pictures_of_its_game() {
     }
 }
 
-/// What a settings page tells names a place that is there: NXE's System channel, or a row of the Home of the look that is shown.
+/// What a settings page tells names a place that is there: NXE's Media channel, or a row of the Home of the look that is shown.
 #[test]
 fn a_page_names_the_places_of_the_look_that_is_shown() {
     use crate::live::forms::items_of;
@@ -1430,7 +1582,7 @@ fn a_page_names_the_places_of_the_look_that_is_shown() {
     for (r, queue, name) in [
         (
             rig(false),
-            "The queue is on the System channel, under Downloads.",
+            "The queue is on the Media channel, under Downloads.",
             "Stands at the top right of the dashboard.",
         ),
         (
@@ -1454,39 +1606,24 @@ fn a_page_names_the_places_of_the_look_that_is_shown() {
     }
 }
 
-/// 1.49: `hidden` in a row of Home is the way to the hidden games while there is one, and what is said after hiding a game
-/// names the row. `page:hidden` stands there always, and NXE says what it always said.
+/// 1.49: `hidden` in a row of Home is the way to the hidden games while there is one; `page:hidden` stands there always. 1.54: what
+/// is said after hiding a game names the settings page, which every look has.
 #[test]
 fn a_hidden_game_is_found_again_in_every_look() {
     let row = |items: &str| {
         format!("[[channel]]\nid = \"way\"\nlabel = \"Welcome\"\nitems = [\"themes\", {items}]")
     };
-    let here = "Alpha hidden. It is in Hidden games now.";
-    let there = "Alpha hidden. Find it under Welcome, Hidden games.";
-    for (own, items, none, one, words) in [
+    let words = "Alpha hidden. Find it in Settings, under Hidden games.";
+    for (items, none, one) in [
+        ("\"hidden\"", "themes | ", "themes page:hidden | "),
         (
-            true,
-            "\"hidden\"",
-            "themes | ",
-            "themes page:hidden | ",
-            there,
-        ),
-        (
-            true,
             "\"page:hidden\"",
             "themes page:hidden | ",
             "themes page:hidden | ",
-            there,
         ),
-        (
-            true,
-            "\"tip:one\"",
-            "themes tip:one | ",
-            "themes tip:one | ",
-            here,
-        ),
+        ("\"tip:one\"", "themes tip:one | ", "themes tip:one | "),
     ] {
-        let r = rig_with(own, &row(items));
+        let r = rig_with(true, &row(items));
         let l = &r.live;
         let shows = |hidden: bool, want: &str| {
             let mut g = games();
@@ -1500,7 +1637,7 @@ fn a_hidden_game_is_found_again_in_every_look() {
         shows(true, one);
         assert_eq!(l.hidden_words("Alpha"), words, "{items}");
     }
-    assert_eq!(rig(false).live.hidden_words("Alpha"), here);
+    assert_eq!(rig(false).live.hidden_words("Alpha"), words);
 }
 
 /// A card the user has taken out of its row is not where a notice sends them.
@@ -1514,21 +1651,30 @@ fn a_card_that_was_taken_out_is_not_named() {
     *l.rows.borrow_mut() = g;
     l.remake();
     l.channels();
-    let said = || (l.hidden_words("Alpha"), l.queue_where());
-    let of = |a: &str, b: &str| (a.to_string(), b.to_string());
-    let there = of(
-        "Alpha hidden. Find it under Welcome, Hidden games.",
-        "The queue is under Welcome, Downloads.",
-    );
-    assert_eq!(said(), there);
+    let there = "The queue is under Welcome, Downloads.";
+    assert_eq!(l.queue_where(), there);
     l.channel_leave_out("way", "page:hidden");
     l.channel_leave_out("way", "page:downloads");
     assert_eq!(row_of(&r, "way"), "themes | page:downloads page:hidden");
-    let away = of(
-        "Alpha hidden. It is in Hidden games now.",
-        "The queue is on the page Downloads.",
-    );
-    assert_eq!(said(), away);
+    assert_eq!(l.queue_where(), "The queue is on the page Downloads.");
     l.channel_put_back("way");
-    assert_eq!(said(), there);
+    assert_eq!(l.queue_where(), there);
+}
+
+#[test]
+fn a_chosen_options_times_stand_in_for_the_themes() {
+    let r = rig(false);
+    let ms = |p: &str| r.get("Motion", p);
+    let both = || (ms("page-ms"), ms("leave-ms"));
+    let n = |a: f64, b: f64| (Value::Number(a), Value::Number(b));
+    assert_eq!(both(), n(500.0, 250.0));
+    r.say("Params", "set", &["page-turns", "original"]);
+    assert_eq!(both(), n(1500.0, 750.0));
+    assert_eq!(
+        ms("panel-ms"),
+        Value::Number(333.0),
+        "not named by the option"
+    );
+    r.say("Params", "set", &["page-turns", "quick"]);
+    assert_eq!(both(), n(500.0, 250.0));
 }

@@ -1,4 +1,4 @@
-// Foyer THEME API, version 1.51 (1.1 adds, never changes: Field items/raw/as-of-s, MediaSet has-hero-blur and tile-generated, Game tile-generated, Lco.min-text() and Lco.revision, TextEntry.before-cursor, MediaItem, Facet ranges, Library grouping, Actions.invoke-on, Achievements points and sources, StatRank, Lco.preview, route "panel"). 1.2 adds, never changes: Pair, Preset, ManagedItem and RuleNode, the globals Presets, Manage and Rules, counts with has-count, grouped sections and facet states (cycle-facet, select-in, toggle-group), empty-state text, Forms pairs and page ids, TextEntry suggestions, Picker and tab ids by id, Extensions host-state, Lco.token-color; see the "1.2" comments. 1.3 adds, never changes: Library.selected-section-index and selected-in-section; see the "1.3" comments. 1.4 adds, never changes: Motion.idle and Params.aspect; see the "1.4" comments. 1.6 adds, never changes: NewsItem, ArtItem, LogoPlace, SaveBackup, DeckCard and DeckItem, the globals Online, Artwork, LogoPlaces, Decks and Saves; see the "1.6" comments. 1.7 adds, never changes: MusicItem, the global Music (the desktop's music player and the music of the game in front), source emblems for any runner, the Properties page "dlss" and the form of the launch options of every game; see the "1.7" comments. 1.8 adds, never changes: ChannelItem, Channel and AvatarPreset, the globals Channels, Profile, Avatar and Creations, and the component Figure in @lco/figure.slint; see the "1.8" comments. 1.9 adds, never changes: what the NXE theme's own copy of this library had and this file lacked (that copy was numbered 1.5 and was never published as such): DropSlot, the global Tokens, Lco.design-height, design-width, px, overlay, has, asset-source, font, starting and returning, the times, ready durations and curve names of Motion, Params.color, num, flag and text, Nav.focus-gen, root-index, step-root, leaving, leaving-params, page, leaving-page and open-page, Themes.slots and open-user-folder, Input.down and pad-battery, Channels.options, sub, sub-current, group, group-label and group-detail, and the files motion.slint, page.slint, shelf.slint, style.slint and text.slint of @lco. What does not change: the widgets' `st` still defaults to `WDefaults.dracula` (a theme that wants its tokens passes `Style.st`), and `Figure.body` still defaults to 424px (not scaled by `Lco.px`); see the "1.9" comments. 1.10 adds, never changes: DialogSpec subject-name, subject-picture, subject-has-picture and subject-initial, RunningInfo tile-generated, LogoPlace pin, ax and ay, IntroItem and PadItem, the globals Intro, Intros and Pads, Decks.revision and find, Params.options-of, options and preview, LogoPlaces.set-at; the ids "figure:past:<n>" for Avatar.choose and Creations.forget; see the "1.10" comments. 1.11 adds, never changes: Forms.choose-id and toggle-id (a choice by its id; a key or mouse button added to or taken out of what a pad button presses together); see the "1.11" comments. 1.12 adds, never changes: FrameSession, FrameTile, FrameTick and FrameCompareRow, the global Frames (also FrameGame and Frames.games, chart-area, art, has-art, initial, level, key and game of FrameSession, meter of FrameTile, bars of FrameCompareRow, Frames.hero, has-hero, verdict, verdict-level and meta) (PresentMon for Linux: the recorded play sessions and their frame-time figures), the feature word "presentmon" and the launch-options page id "presentmon"; see the "1.12" comments. 1.13 adds, never changes: GraphicsMode and the global Modes (the graphics modes of a game, as a console has its Performance and Fidelity: the game's own settings kept under a name and put back), and the feature word "modes"; see the "1.13" comments. 1.14 adds, never changes: GuideRow and FormFact, the globals PadTest (the live state of a controller under test) and GuidePages (a page of rows the guide opens, such as Controller order), Forms facts-title, facts, facts-foot, cursor-page and cursor-row (the facts panel of a form and where its cursor starts), FormRow.glyph (the button or stick a row is about) and Field.rank (which fields matter most); see the "1.14" comments. 1.15 adds, never changes: DialogSpec.subject-kind (whether the one thing a question is about is a game or an app, so a theme can word a title of its own); see the "1.15" comments. 1.16 adds nothing to this file (it was kept for the API of the web browser, which came in 1.18). 1.17 adds, never changes: GamePage (what a game's page shows beyond `Library.selected`, its facts as `Field`s), Field verdict and live, Scenery (the art behind the screen, its logo and where that goes), WideCover and WideCovers (the wide covers of the row in front), LogoEditor (the page that moves a game's logo), Blanks (an empty value of every struct, for hosts), Params preview-key and preview-id; see the "1.17" comments. 1.18 adds, never changes: BrowserTab and the global Browser (the web browser of the Apps channel and its bar over the browser), ChannelItem.state, the ChannelItem kind "app" and its ids "app:<id>", the icon names "source-web" and "tv", the layer "browser", the zones of the bar for Nav.zone, the TextEntry owners "web-address" and "web-page", Blanks.browser-tab; see the "1.18" comments. 1.19 adds, never changes: TextEntry.done-label (the word on the key that accepts, "Enter" while each key goes into a field of a web page), Browser.zoom and zoom-step (how big the page in front is drawn, and the keys L3 and R3), the keyboard of a field the player clicked on a web page (TextEntry over the browser, opened by the host without the bar), and Toasts over the app in front, drawn by the overlay (the browser's downloads and zoom); see the "1.19" comments. 1.20 adds, never changes: Browser.strip and strip-held (the browser's tab strip, a row of its tabs over the page that Y shows and hides, drawn by the overlay; LB and RB bring the tab before or after to the front, and with Y held go back and forward); see the "1.20" comments. 1.21 adds, never changes: DialogSpec.confirm and Dialog.cancel, ToastItem.shown, serial and pinned and Toasts.press, Hint.face, Choice.shown and Picker.empty-text, Actions.invoke-menu and menu-subtitle (the theme's small decisions about questions, notices, prompts, pickers and menus, made by the host), Library.view-count-text, filter-summary, empty-text and empty-action-label, Search.count-text and empty-text, GamePage.played-text, beat-main-text, beat-extras-text, beat-all-text and empty-note (the words of the library's lists and of search, made by the host), Game.second-line, hours-text and last-text, GameDetail.about, about-label and size-text, Collection.enabled, Channel.count-text, GamePage.sub-lines, and Channels.group-detail filled by NXE (the words of a game row, the facts of the selected game and a group's count), Pair.shown and note, FormRow.shown, note, has-value, side-text, can-reset and opens, Form.brief, Params.shown and set, Themes.step-font-scale, step-motion-scale, font-scale-text and motion-scale-text, PadTest.l-mag and r-mag, Music.nudge-volume (the words and small decisions of the settings forms, the look page, the pad tester and the music volume), ChannelItem.badge, title, art-full, face and figure-id, Channel.empty-label and empty-detail, Channels.sub-empty, AvatarPreset.tone, Profile.games-line and last-line (the words and faces of the panels, the empty rows, the figure ids and the profile lines), Browser.zoom-text, Frames.empty-text, FrameGame.second, fps-text and header, FrameSession.second and fps-text, AchievementItem.shown-name and shown-description, Achievements.summary and empty-text, PanelRow.shown and pressable and Panel.byline, ExtensionInfo.state-text, second-line, details and removable, Extensions.empty-text, SplashInfo.line (and Session.cancel-launch also leaving the splash in NXE) (the words of the zoom chip, the sessions page, the achievements, the panels, the extensions and the launch splash), Game.played-line, Collection.count-text and kind-text, Section.count-text, ManagedItem.count-text and flag-text, DialogSpec.progress-text, IntroItem.line, Music.volume-text and empty-text, GamePage.start-line and start-second (the words of the collections and categories pages, the percent of a job, the music volume, the intro line and the dashboard's game tile), ChannelItem.sign and Form.page-glyphs (the sign of a panel and of a page of Settings, chosen by the host), GuideMenu (the guide's tab lists, sorted by the host: player, controllers, system, tabs, empty, quick-head, shelves), TextEntry.pad-grid and side-keys (the typing keys of the pad keyboard and the six keys at its sides, made by the host), Profile.fact, fact-several, fact-next, says, bars, rows and activate and Game.playtime-part, playtime-share and playtime-share-text (the profile page: the fact in turn, the speech bubble, the two bars and the rows, and a game's bars), Themes.active-index and active-messages (the theme picker's cursor and messages), Session.play (start a game or go back to it when it runs), FormRow.gear, actions, picker, together, own, plain-count, pad-mask and plain-at, Choice.group and slot, Form.note and ring (the controller layout page: the gear menu, the pad and keyboard picker, the shared-layout note, the menu ring), Form.style, direct, nested, setting-count, button-count and up, FormRow.opens "rows" and "preview" and the page ids ">" and "<" of Forms.set-page-id on every form (what the settings form asks of the host: how the form is drawn, whether B leaves the route, the groups, the row counts and the rows that open another list), Field.badge and GameDetail.source-text (the words of a badge and of the runner-and-size line), and Actions.game with exactly one "primary" action, first, which Actions.invoke refuses when it is disabled, Facet.chosen-count and Presets.active-name (the filter's counts), and Library.collection-list, activate-collection, rows (LibraryRow), selected-row and select-row (the list of collections and the rows of a grouped games list), and Avatar.cards (AvatarCard), activate-card, edit-cards (AvatarEditCard), edit-start, cycle-face, FormRow.swatch and camera, Choice.figure (the figures page and the avatar editor), and Frames.open-game, cursor-row, enter, leave and cursor (the sessions page's drill-down: which game is open and where the cursor stands, kept by the host), and Form.level, sub-row and own-back with Forms.press, back, nudge and look (the settings form's drill-down: the level a form stands at, and what A, B, Left, Right and the cursor mean there, kept by the host), LogoEditor.draft, own, all, gliding, line-x, line-y, heading, note and size-text with frame, nudge, glide, stick, drag, grow, reset-place, toggle-all and save, and the struct LogoFrame (the logo editor's draft, its moves and its words, kept by the host); see the "1.21" comments. 1.22 adds, never changes: the leftover words the host now makes, as `in` properties at the end of their struct or global: Rules.match-text, title-text, sort-text and limit-text, RuleNode.mode-text, next-mode and line, ManagedItem.side-text, Collection.side-text, GamePage.fresh-text, NewsItem.byline, second and flag-text, Library.sort-dir-text, sort-index and group-index, Facet.chosen-text, from-text, to-text, min-down, min-up, max-down and max-up, FacetValue.shown-label and count-text, Preset.count-text, Presets.overwrite-text, ExtensionInfo.title-text, Music.byline, FormRow.head-text, Pair.line, Profile.first-fact-line, Diagnostic.line-text, Game.side-lines, GameDetail.side-lines and ArtItem.byline (joins, counts with their noun, an em dash for an unknown count, on and off words, which mode is next, which row is chosen); see the "1.22" comments. 1.23 adds, never changes: the global Shaders (the shader pre-compiler SCSKiller: games to compile, the queue, its settings and the System blade) with the structs ShaderRow, ShaderCard, ShaderChip, ShaderSwitch and ShaderJob, the feature word "shaders"; see the "1.23" comments. 1.23 also adds Avatar.notice and Avatar.gaze (what happened beside a figure, where the user is looking) and the faces laugh, cool, flat, teeth and soft for `Avatar.react`. 1.24 adds, never changes: words and no member: the react words clap, point, bow, nod, shake, laugh, dance, doze, startle, sneeze, stumble and dizzy, and the faces sleepy and dizzy, for `Avatar.react` (the figure's new moves, which the host also uses by itself for notices, a wake, an edge and a rare idle); see the "1.24" comments. 1.25 adds, never changes: `GuideMenu.share`, `GuideMenu.share-name` and `GuideMenu.all-tabs` (the Share tab of the guide: screenshots, clips of the last minutes and recording of the running game), the feature word "share" and the Settings page id "captures"; see the "1.25" comments. 1.26 adds, never changes: the global `Calibration` (the stick calibration in the steps of the Xbox Accessories app: a test against a chart, the rotations along the edge, the rest in the middle, the result and a help page) and `PadTest.highlight` (a ring round the stick a page is about); see the "1.26" comments. 1.27 adds, never changes: `GuideMenu.tab-list`, `tab-kinds` and `tab-empty` (the guide's tabs in the order the host chose, each with its kind, so a theme never counts tab numbers: the Controllers tab is gone, Share stands before System), the Actions id `nav.controllers` (one row on the player's tab that opens the Controller order page) and the `GuidePages.key` value "start" (on Controller order, Start opens Controller settings); see the "1.27" comments. 1.28 adds, never changes: the game page of `Shaders` (`game-open` and the `game-*` members: a game's own page over the games list with three tabs, Overview, Last play and Settings, its verdict, ring, figures, the bar of the last play, the rows of what can be done, the facts, the frame-time chart and its sessions, and the game's settings, all worded by the host), the structs `ShaderSegment` (a part of a bar) and `ShaderMark` (a hitch on the chart), `Blanks.shader-segment` and `shader-mark`, and the `Shaders.act` ids "open", "close", "game-tab:<n>", "row:<id>", "step:<id>:<n>" and "session:<n>"; see the "1.28" comments. 1.29 adds, never changes: `GuideRow.profile` and `GuideRow.checked` (the layout profile a controller slot of the Controller order page has, and a mark on a row of the profile pages the guide opens over it), `GuideMenu.tab-start` (the tab the guide opens on, chosen by the host), the `GuidePages.sub` values "profiles" and "template" and the TextEntry owner "profile-name" (the name of a controller layout profile); see the "1.29" comments. 1.30 adds, never changes: the struct `DownloadItem` and the global `Downloads` (the console's download queue: the files it fetches for mods, the browser and extensions, run by aria2, the console's own or Varia's, with the two settings downloads at once and speed limit), the feature word "downloads", the Settings page id "downloads" and `Blanks.download-item`; see the "1.30" comments. 1.31 adds, never changes: the structs `NexusMod`, `NexusFile` and `NexusFact` and the global `Nexus` (Nexus Mods as pages a controller drives: Browse, Mod and Files for one game, the key and whose it is, who may download what, the hand-off to the Downloads queue or to the browser), the feature word "nexus", the Settings page id "nexus", the Actions id `game.mods` ("Find mods on Nexus" in a game's Options) and `Blanks.nexus-mod`, `nexus-file` and `nexus-fact`; see the "1.31" comments. 1.32 adds, never changes: `Nexus.endorse-text` (the words of the Endorse row of the Options menu for the mod in front: "Endorse" | "Endorsed" | "Endorse in N min", the site allows an endorsement 15 minutes after a download, | ""), the `Nexus.act` ids "endorse" and "reload", Start on the Mod page (`start-text` says "Options" there too, once the page has loaded), and a free member's download taken from the site's own button in the console's browser (the host catches the `nxm://` link, asks the API with the site's key and queues the file in `Downloads`); see the "1.32" comments. 1.33 adds, never changes: `GamePage.mods-state`, `mods-text`, `mods-detail`, `mods-id` and `open-mods()` (the Mods slot of a game's page, filled by an extension of kind "mods" of extension protocol 1.2, which also brings `host.downloads.*`, `host.nexus.*` and `host.mods.update` to extensions), the Actions id `ext.mods` ("Mods..." in a game's Options), and `Panels.page` filled for the route "panel" (params "<extension id>/<panel id>": the mod manager's own page); see the "1.33" comments. 1.34 adds, never changes: the struct `CaptureItem` and the global `Captures` (the newest captures of the Share tab, clips and screenshots together, newest first, a strip of thumbnails under the rows; one grows into a picture-in-picture preview inside the guide, played by the host), `GuideMenu.share-open`, `GuideMenu.share-options` and `GuideMenu.share-drop()` (the Save gameplay dropdown: the lengths and the recording row under one row, open or closed by the host), the Actions id `share.save` (the row that opens it) and `Blanks.capture-item`; see the "1.34" comments. 1.35 adds, never changes: `ActionItem.level`, the `ActionItem.group` word "hot" and `GuideMenu.nudge` (the hot settings of the guide: rows whose value is changed where they stand, the PC's sound volume and the screens' brightness on the System tab and the running game's own volume on the player's tab); see the "1.35" comments. 1.36 adds nothing to this file (it was kept for the mod page of a game, which came in 1.38). 1.37 adds, never changes: `Calibration.written` and `Calibration.written-text` (what the stick calibration wrote on its result: the stick's own centre and the reach of its sides, or the zones); see the "1.37" comments. 1.38 adds, never changes: the struct `ModItem` and the global `ModList` (the mods of one game as one list: a switch per mod, the order of the ones it matters for, what is being done now, delete and more; an extension of kind "mods" that says `list` does the work, extension protocol 1.3, and Foyer draws the page: page "mods" of the route "home") and `Blanks.mod-item`; see the "1.38" comments. 1.39 adds, never changes: `GuideMenu.menu-id`, `menu-items` and `menu-close()` (the small menu of a row of the guide: the volume and the brightness in one row of the System tab, the lengths of Save gameplay in the Share tab), the `ActionItem.group` word "menu" and `checked` on a hot row of such a menu (it is switched off); see the "1.39" comments. 1.40 adds, never changes: the struct `ModsRow` and the global `ModsMenu` (the Mods menu of a game: the page "nexus" of the route "home" with two tabs, Browse, which draws `Nexus`, and Manage with the sub tabs Installed, Load order and Downloads; the host keeps the tabs, the rows and the mod in the hand), `GamePage.mods-button` (show a Mods button on the page of every game) and `Blanks.mods-row`; see the "1.40" comments. 1.41 adds, never changes: `Profile.fact-line` (the fact in turn as words that stand alone, "16 games") and `Profile.card` (the lines of a small card about the user: a value and the word after it); see the "1.41" comments. 1.42 adds, never changes: the global `Gallery` (the Captures page of the console: every clip and screenshot of every game as a wall, with tabs, a game filter and the grown preview), the ChannelItem id "page:gallery" and the page "gallery" of the route "home"; see the "1.42" comments. 1.43 adds, never changes: `Input.pad-battery-text`, `pad-battery-bars` and `pad-charging`, the same three on `PadItem` and `GuideRow` and `GuideRow.battery` (the batteries of the controllers: of the one in use, and of each one in the lists, worded by the host; `Input.pad-battery` and `PadItem.battery` are filled now), and the toast kind "pad" (a controller came or went; its low battery is a "warn"); see the "1.43" comments. 1.44 adds, never changes: `Input.pad-model`, `GuideRow.model` and `link`, `FormRow.pad-model` and `pad-lit` and `Form.pad-model` (which controller a theme draws: beside the clock, in the rows of the controllers, on the pages of a controller layout with the part a row is about lit); see the "1.44" comments. 1.45 adds, never changes: the words "rewind" and "forward" of `Captures.act` and `Gallery.act` (back and on in the clip that is grown); see the "1.45" comments. 1.47 adds, never changes: words and no member: the item `extensions` of a `[[channel]]` row and its ChannelItem id "page:extensions" (the panel that opens the Extensions page, its second line says how many are installed); see the "1.47" comments. 1.48 adds, never changes: a word and no member: the Settings page id "updates" (the console's own versions: look for a newer one, download it, restart into it, go back to the one before); see the "1.48" comments. 1.49 adds, never changes: `GamePage.look()` (what is known of a game on Home, without opening its page), the items `latest[:n]` and `hidden` of a `[[channel]]` row, and what the console and the overlay did not answer before: `Video.request()` and `release()` on Home, the tabs of `Library` (`tabs`, `active-tab`, `select-tab()`, `select-tab-id()`) and `GuideView.own-back` and `key-view()` (Select) over a running game (docs/themes/guide.md); the struct `GuideCard` and `GuideMenu.cards` (what the guide has to tell, as cards), `RunningInfo.uptime-text` and, over a game, `RunningInfo.tile`; what came by itself, kept as a list: `Toasts.history`, `unseen`, `quiet`, `seen()`, `forget()` and `set-quiet()`, with `ToastItem.head`, `picture`, `has-picture`, `when-text`, `action`, `key`, `battery-bars` and `charging` and the kinds "download", "capture" and "award"; `GamePage.play-label` ("Continue"), `TextEntry.type-grid` (the pad's keyboard as a typewriter has it), `Gallery.latest` (the newest captures anywhere) with `CaptureItem.key`, `preview-at-start` and `preview-at-end` of `Captures` and `Gallery` (a clip has no further to go), channels the user arranges (`Channel.arrange` and `left-out`, `Channels.place()`, `leave-out()` and `put-back()`), and the text size of a theme with `font_scales`, which was refused before (`Themes.set-font-scale()`, `step-font-scale()`, `Params.font-scale`), `ChannelItem.actions` (what an app or Spotify can do besides A) and the `face` word "icon" (a program's own icon); see the "1.49" comments. 1.50 adds, never changes: words and no member: the table `[covers]` of a theme.toml (`shape = "square"`: the covers of the games come as squares in `Game.cover`, `Game.tile` and `MediaSet.cover`, which none of them is cut for) and the kind "square" of `Artwork` in such a theme; see the "1.50" comments. 1.51 adds `Lco.arriving` (the way from a running game to the app) and the keys of a theme that go with it; see the "1.51" comments. Versions in this file: 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16, 1.17, 1.18, 1.19, 1.20, 1.21, 1.22, 1.23, 1.24, 1.25, 1.26, 1.27, 1.28, 1.29, 1.30, 1.31, 1.32, 1.33, 1.34, 1.35, 1.36, 1.37, 1.38, 1.39, 1.40, 1.41, 1.42, 1.43, 1.44, 1.45, 1.46, 1.47, 1.48, 1.49, 1.50, 1.51.
+// Foyer THEME API, version 1.54 (1.1 adds, never changes: Field items/raw/as-of-s, MediaSet has-hero-blur and tile-generated, Game tile-generated, Lco.min-text() and Lco.revision, TextEntry.before-cursor, MediaItem, Facet ranges, Library grouping, Actions.invoke-on, Achievements points and sources, StatRank, Lco.preview, route "panel"). 1.2 adds, never changes: Pair, Preset, ManagedItem and RuleNode, the globals Presets, Manage and Rules, counts with has-count, grouped sections and facet states (cycle-facet, select-in, toggle-group), empty-state text, Forms pairs and page ids, TextEntry suggestions, Picker and tab ids by id, Extensions host-state, Lco.token-color; see the "1.2" comments. 1.3 adds, never changes: Library.selected-section-index and selected-in-section; see the "1.3" comments. 1.4 adds, never changes: Motion.idle and Params.aspect; see the "1.4" comments. 1.6 adds, never changes: NewsItem, ArtItem, LogoPlace, SaveBackup, DeckCard and DeckItem, the globals Online, Artwork, LogoPlaces, Decks and Saves; see the "1.6" comments. 1.7 adds, never changes: MusicItem, the global Music (the desktop's music player and the music of the game in front), source emblems for any runner, the Properties page "dlss" and the form of the launch options of every game; see the "1.7" comments. 1.8 adds, never changes: ChannelItem, Channel and AvatarPreset, the globals Channels, Profile, Avatar and Creations, and the component Figure in @lco/figure.slint; see the "1.8" comments. 1.9 adds, never changes: what the NXE theme's own copy of this library had and this file lacked (that copy was numbered 1.5 and was never published as such): DropSlot, the global Tokens, Lco.design-height, design-width, px, overlay, has, asset-source, font, starting and returning, the times, ready durations and curve names of Motion, Params.color, num, flag and text, Nav.focus-gen, root-index, step-root, leaving, leaving-params, page, leaving-page and open-page, Themes.slots and open-user-folder, Input.down and pad-battery, Channels.options, sub, sub-current, group, group-label and group-detail, and the files motion.slint, page.slint, shelf.slint, style.slint and text.slint of @lco. What does not change: the widgets' `st` still defaults to `WDefaults.dracula` (a theme that wants its tokens passes `Style.st`), and `Figure.body` still defaults to 424px (not scaled by `Lco.px`); see the "1.9" comments. 1.10 adds, never changes: DialogSpec subject-name, subject-picture, subject-has-picture and subject-initial, RunningInfo tile-generated, LogoPlace pin, ax and ay, IntroItem and PadItem, the globals Intro, Intros and Pads, Decks.revision and find, Params.options-of, options and preview, LogoPlaces.set-at; the ids "figure:past:<n>" for Avatar.choose and Creations.forget; see the "1.10" comments. 1.11 adds, never changes: Forms.choose-id and toggle-id (a choice by its id; a key or mouse button added to or taken out of what a pad button presses together); see the "1.11" comments. 1.12 adds, never changes: FrameSession, FrameTile, FrameTick and FrameCompareRow, the global Frames (also FrameGame and Frames.games, chart-area, art, has-art, initial, level, key and game of FrameSession, meter of FrameTile, bars of FrameCompareRow, Frames.hero, has-hero, verdict, verdict-level and meta) (PresentMon for Linux: the recorded play sessions and their frame-time figures), the feature word "presentmon" and the launch-options page id "presentmon"; see the "1.12" comments. 1.13 adds, never changes: GraphicsMode and the global Modes (the graphics modes of a game, as a console has its Performance and Fidelity: the game's own settings kept under a name and put back), and the feature word "modes"; see the "1.13" comments. 1.14 adds, never changes: GuideRow and FormFact, the globals PadTest (the live state of a controller under test) and GuidePages (a page of rows the guide opens, such as Controller order), Forms facts-title, facts, facts-foot, cursor-page and cursor-row (the facts panel of a form and where its cursor starts), FormRow.glyph (the button or stick a row is about) and Field.rank (which fields matter most); see the "1.14" comments. 1.15 adds, never changes: DialogSpec.subject-kind (whether the one thing a question is about is a game or an app, so a theme can word a title of its own); see the "1.15" comments. 1.16 adds nothing to this file (it was kept for the API of the web browser, which came in 1.18). 1.17 adds, never changes: GamePage (what a game's page shows beyond `Library.selected`, its facts as `Field`s), Field verdict and live, Scenery (the art behind the screen, its logo and where that goes), WideCover and WideCovers (the wide covers of the row in front), LogoEditor (the page that moves a game's logo), Blanks (an empty value of every struct, for hosts), Params preview-key and preview-id; see the "1.17" comments. 1.18 adds, never changes: BrowserTab and the global Browser (the web browser of the Apps channel and its bar over the browser), ChannelItem.state, the ChannelItem kind "app" and its ids "app:<id>", the icon names "source-web" and "tv", the layer "browser", the zones of the bar for Nav.zone, the TextEntry owners "web-address" and "web-page", Blanks.browser-tab; see the "1.18" comments. 1.19 adds, never changes: TextEntry.done-label (the word on the key that accepts, "Enter" while each key goes into a field of a web page), Browser.zoom and zoom-step (how big the page in front is drawn, and the keys L3 and R3), the keyboard of a field the player clicked on a web page (TextEntry over the browser, opened by the host without the bar), and Toasts over the app in front, drawn by the overlay (the browser's downloads and zoom); see the "1.19" comments. 1.20 adds, never changes: Browser.strip and strip-held (the browser's tab strip, a row of its tabs over the page that Y shows and hides, drawn by the overlay; LB and RB bring the tab before or after to the front, and with Y held go back and forward); see the "1.20" comments. 1.21 adds, never changes: DialogSpec.confirm and Dialog.cancel, ToastItem.shown, serial and pinned and Toasts.press, Hint.face, Choice.shown and Picker.empty-text, Actions.invoke-menu and menu-subtitle (the theme's small decisions about questions, notices, prompts, pickers and menus, made by the host), Library.view-count-text, filter-summary, empty-text and empty-action-label, Search.count-text and empty-text, GamePage.played-text, beat-main-text, beat-extras-text, beat-all-text and empty-note (the words of the library's lists and of search, made by the host), Game.second-line, hours-text and last-text, GameDetail.about, about-label and size-text, Collection.enabled, Channel.count-text, GamePage.sub-lines, and Channels.group-detail filled by NXE (the words of a game row, the facts of the selected game and a group's count), Pair.shown and note, FormRow.shown, note, has-value, side-text, can-reset and opens, Form.brief, Params.shown and set, Themes.step-font-scale, step-motion-scale, font-scale-text and motion-scale-text, PadTest.l-mag and r-mag, Music.nudge-volume (the words and small decisions of the settings forms, the look page, the pad tester and the music volume), ChannelItem.badge, title, art-full, face and figure-id, Channel.empty-label and empty-detail, Channels.sub-empty, AvatarPreset.tone, Profile.games-line and last-line (the words and faces of the panels, the empty rows, the figure ids and the profile lines), Browser.zoom-text, Frames.empty-text, FrameGame.second, fps-text and header, FrameSession.second and fps-text, AchievementItem.shown-name and shown-description, Achievements.summary and empty-text, PanelRow.shown and pressable and Panel.byline, ExtensionInfo.state-text, second-line, details and removable, Extensions.empty-text, SplashInfo.line (and Session.cancel-launch also leaving the splash in NXE) (the words of the zoom chip, the sessions page, the achievements, the panels, the extensions and the launch splash), Game.played-line, Collection.count-text and kind-text, Section.count-text, ManagedItem.count-text and flag-text, DialogSpec.progress-text, IntroItem.line, Music.volume-text and empty-text, GamePage.start-line and start-second (the words of the collections and categories pages, the percent of a job, the music volume, the intro line and the dashboard's game tile), ChannelItem.sign and Form.page-glyphs (the sign of a panel and of a page of Settings, chosen by the host), GuideMenu (the guide's tab lists, sorted by the host: player, controllers, system, tabs, empty, quick-head, shelves), TextEntry.pad-grid and side-keys (the typing keys of the pad keyboard and the six keys at its sides, made by the host), Profile.fact, fact-several, fact-next, says, bars, rows and activate and Game.playtime-part, playtime-share and playtime-share-text (the profile page: the fact in turn, the speech bubble, the two bars and the rows, and a game's bars), Themes.active-index and active-messages (the theme picker's cursor and messages), Session.play (start a game or go back to it when it runs), FormRow.gear, actions, picker, together, own, plain-count, pad-mask and plain-at, Choice.group and slot, Form.note and ring (the controller layout page: the gear menu, the pad and keyboard picker, the shared-layout note, the menu ring), Form.style, direct, nested, setting-count, button-count and up, FormRow.opens "rows" and "preview" and the page ids ">" and "<" of Forms.set-page-id on every form (what the settings form asks of the host: how the form is drawn, whether B leaves the route, the groups, the row counts and the rows that open another list), Field.badge and GameDetail.source-text (the words of a badge and of the runner-and-size line), and Actions.game with exactly one "primary" action, first, which Actions.invoke refuses when it is disabled, Facet.chosen-count and Presets.active-name (the filter's counts), and Library.collection-list, activate-collection, rows (LibraryRow), selected-row and select-row (the list of collections and the rows of a grouped games list), and Avatar.cards (AvatarCard), activate-card, edit-cards (AvatarEditCard), edit-start, cycle-face, FormRow.swatch and camera, Choice.figure (the figures page and the avatar editor), and Frames.open-game, cursor-row, enter, leave and cursor (the sessions page's drill-down: which game is open and where the cursor stands, kept by the host), and Form.level, sub-row and own-back with Forms.press, back, nudge and look (the settings form's drill-down: the level a form stands at, and what A, B, Left, Right and the cursor mean there, kept by the host), LogoEditor.draft, own, all, gliding, line-x, line-y, heading, note and size-text with frame, nudge, glide, stick, drag, grow, reset-place, toggle-all and save, and the struct LogoFrame (the logo editor's draft, its moves and its words, kept by the host); see the "1.21" comments. 1.22 adds, never changes: the leftover words the host now makes, as `in` properties at the end of their struct or global: Rules.match-text, title-text, sort-text and limit-text, RuleNode.mode-text, next-mode and line, ManagedItem.side-text, Collection.side-text, GamePage.fresh-text, NewsItem.byline, second and flag-text, Library.sort-dir-text, sort-index and group-index, Facet.chosen-text, from-text, to-text, min-down, min-up, max-down and max-up, FacetValue.shown-label and count-text, Preset.count-text, Presets.overwrite-text, ExtensionInfo.title-text, Music.byline, FormRow.head-text, Pair.line, Profile.first-fact-line, Diagnostic.line-text, Game.side-lines, GameDetail.side-lines and ArtItem.byline (joins, counts with their noun, an em dash for an unknown count, on and off words, which mode is next, which row is chosen); see the "1.22" comments. 1.23 adds, never changes: the global Shaders (the shader pre-compiler SCSKiller: games to compile, the queue, its settings and the System blade) with the structs ShaderRow, ShaderCard, ShaderChip, ShaderSwitch and ShaderJob, the feature word "shaders"; see the "1.23" comments. 1.23 also adds Avatar.notice and Avatar.gaze (what happened beside a figure, where the user is looking) and the faces laugh, cool, flat, teeth and soft for `Avatar.react`. 1.24 adds, never changes: words and no member: the react words clap, point, bow, nod, shake, laugh, dance, doze, startle, sneeze, stumble and dizzy, and the faces sleepy and dizzy, for `Avatar.react` (the figure's new moves, which the host also uses by itself for notices, a wake, an edge and a rare idle); see the "1.24" comments. 1.25 adds, never changes: `GuideMenu.share`, `GuideMenu.share-name` and `GuideMenu.all-tabs` (the Share tab of the guide: screenshots, clips of the last minutes and recording of the running game), the feature word "share" and the Settings page id "captures"; see the "1.25" comments. 1.26 adds, never changes: the global `Calibration` (the stick calibration in the steps of the Xbox Accessories app: a test against a chart, the rotations along the edge, the rest in the middle, the result and a help page) and `PadTest.highlight` (a ring round the stick a page is about); see the "1.26" comments. 1.27 adds, never changes: `GuideMenu.tab-list`, `tab-kinds` and `tab-empty` (the guide's tabs in the order the host chose, each with its kind, so a theme never counts tab numbers: the Controllers tab is gone, Share stands before System), the Actions id `nav.controllers` (one row on the player's tab that opens the Controller order page) and the `GuidePages.key` value "start" (on Controller order, Start opens Controller settings); see the "1.27" comments. 1.28 adds, never changes: the game page of `Shaders` (`game-open` and the `game-*` members: a game's own page over the games list with three tabs, Overview, Last play and Settings, its verdict, ring, figures, the bar of the last play, the rows of what can be done, the facts, the frame-time chart and its sessions, and the game's settings, all worded by the host), the structs `ShaderSegment` (a part of a bar) and `ShaderMark` (a hitch on the chart), `Blanks.shader-segment` and `shader-mark`, and the `Shaders.act` ids "open", "close", "game-tab:<n>", "row:<id>", "step:<id>:<n>" and "session:<n>"; see the "1.28" comments. 1.29 adds, never changes: `GuideRow.profile` and `GuideRow.checked` (the layout profile a controller slot of the Controller order page has, and a mark on a row of the profile pages the guide opens over it), `GuideMenu.tab-start` (the tab the guide opens on, chosen by the host), the `GuidePages.sub` values "profiles" and "template" and the TextEntry owner "profile-name" (the name of a controller layout profile); see the "1.29" comments. 1.30 adds, never changes: the struct `DownloadItem` and the global `Downloads` (the console's download queue: the files it fetches for mods, the browser and extensions, run by aria2, the console's own or Varia's, with the two settings downloads at once and speed limit), the feature word "downloads", the Settings page id "downloads" and `Blanks.download-item`; see the "1.30" comments. 1.31 adds, never changes: the structs `NexusMod`, `NexusFile` and `NexusFact` and the global `Nexus` (Nexus Mods as pages a controller drives: Browse, Mod and Files for one game, the key and whose it is, who may download what, the hand-off to the Downloads queue or to the browser), the feature word "nexus", the Settings page id "nexus", the Actions id `game.mods` ("Find mods on Nexus" in a game's Options) and `Blanks.nexus-mod`, `nexus-file` and `nexus-fact`; see the "1.31" comments. 1.32 adds, never changes: `Nexus.endorse-text` (the words of the Endorse row of the Options menu for the mod in front: "Endorse" | "Endorsed" | "Endorse in N min", the site allows an endorsement 15 minutes after a download, | ""), the `Nexus.act` ids "endorse" and "reload", Start on the Mod page (`start-text` says "Options" there too, once the page has loaded), and a free member's download taken from the site's own button in the console's browser (the host catches the `nxm://` link, asks the API with the site's key and queues the file in `Downloads`); see the "1.32" comments. 1.33 adds, never changes: `GamePage.mods-state`, `mods-text`, `mods-detail`, `mods-id` and `open-mods()` (the Mods slot of a game's page, filled by an extension of kind "mods" of extension protocol 1.2, which also brings `host.downloads.*`, `host.nexus.*` and `host.mods.update` to extensions), the Actions id `ext.mods` ("Mods..." in a game's Options), and `Panels.page` filled for the route "panel" (params "<extension id>/<panel id>": the mod manager's own page); see the "1.33" comments. 1.34 adds, never changes: the struct `CaptureItem` and the global `Captures` (the newest captures of the Share tab, clips and screenshots together, newest first, a strip of thumbnails under the rows; one grows into a picture-in-picture preview inside the guide, played by the host), `GuideMenu.share-open`, `GuideMenu.share-options` and `GuideMenu.share-drop()` (the Save gameplay dropdown: the lengths and the recording row under one row, open or closed by the host), the Actions id `share.save` (the row that opens it) and `Blanks.capture-item`; see the "1.34" comments. 1.35 adds, never changes: `ActionItem.level`, the `ActionItem.group` word "hot" and `GuideMenu.nudge` (the hot settings of the guide: rows whose value is changed where they stand, the PC's sound volume and the screens' brightness on the System tab and the running game's own volume on the player's tab); see the "1.35" comments. 1.36 adds nothing to this file (it was kept for the mod page of a game, which came in 1.38). 1.37 adds, never changes: `Calibration.written` and `Calibration.written-text` (what the stick calibration wrote on its result: the stick's own centre and the reach of its sides, or the zones); see the "1.37" comments. 1.38 adds, never changes: the struct `ModItem` and the global `ModList` (the mods of one game as one list: a switch per mod, the order of the ones it matters for, what is being done now, delete and more; an extension of kind "mods" that says `list` does the work, extension protocol 1.3, and Foyer draws the page: page "mods" of the route "home") and `Blanks.mod-item`; see the "1.38" comments. 1.39 adds, never changes: `GuideMenu.menu-id`, `menu-items` and `menu-close()` (the small menu of a row of the guide: the volume and the brightness in one row of the System tab, the lengths of Save gameplay in the Share tab), the `ActionItem.group` word "menu" and `checked` on a hot row of such a menu (it is switched off); see the "1.39" comments. 1.40 adds, never changes: the struct `ModsRow` and the global `ModsMenu` (the Mods menu of a game: the page "nexus" of the route "home" with two tabs, Browse, which draws `Nexus`, and Manage with the sub tabs Installed, Load order and Downloads; the host keeps the tabs, the rows and the mod in the hand), `GamePage.mods-button` (show a Mods button on the page of every game) and `Blanks.mods-row`; see the "1.40" comments. 1.41 adds, never changes: `Profile.fact-line` (the fact in turn as words that stand alone, "16 games") and `Profile.card` (the lines of a small card about the user: a value and the word after it); see the "1.41" comments. 1.42 adds, never changes: the global `Gallery` (the Captures page of the console: every clip and screenshot of every game as a wall, with tabs, a game filter and the grown preview), the ChannelItem id "page:gallery" and the page "gallery" of the route "home"; see the "1.42" comments. 1.43 adds, never changes: `Input.pad-battery-text`, `pad-battery-bars` and `pad-charging`, the same three on `PadItem` and `GuideRow` and `GuideRow.battery` (the batteries of the controllers: of the one in use, and of each one in the lists, worded by the host; `Input.pad-battery` and `PadItem.battery` are filled now), and the toast kind "pad" (a controller came or went; its low battery is a "warn"); see the "1.43" comments. 1.44 adds, never changes: `Input.pad-model`, `GuideRow.model` and `link`, `FormRow.pad-model` and `pad-lit` and `Form.pad-model` (which controller a theme draws: beside the clock, in the rows of the controllers, on the pages of a controller layout with the part a row is about lit); see the "1.44" comments. 1.45 adds, never changes: the words "rewind" and "forward" of `Captures.act` and `Gallery.act` (back and on in the clip that is grown); see the "1.45" comments. 1.47 adds, never changes: words and no member: the item `extensions` of a `[[channel]]` row and its ChannelItem id "page:extensions" (the panel that opens the Extensions page, its second line says how many are installed); see the "1.47" comments. 1.48 adds, never changes: a word and no member: the Settings page id "updates" (the console's own versions: look for a newer one, download it, restart into it, go back to the one before); see the "1.48" comments. 1.49 adds, never changes: `GamePage.look()` (what is known of a game on Home, without opening its page), the items `latest[:n]` and `hidden` of a `[[channel]]` row, and what the console and the overlay did not answer before: `Video.request()` and `release()` on Home, the tabs of `Library` (`tabs`, `active-tab`, `select-tab()`, `select-tab-id()`) and `GuideView.own-back` and `key-view()` (Select) over a running game (docs/themes/guide.md); the struct `GuideCard` and `GuideMenu.cards` (what the guide has to tell, as cards), `RunningInfo.uptime-text` and, over a game, `RunningInfo.tile`; what came by itself, kept as a list: `Toasts.history`, `unseen`, `quiet`, `seen()`, `forget()` and `set-quiet()`, with `ToastItem.head`, `picture`, `has-picture`, `when-text`, `action`, `key`, `battery-bars` and `charging` and the kinds "download", "capture" and "award"; `GamePage.play-label` ("Continue"), `TextEntry.type-grid` (the pad's keyboard as a typewriter has it), `Gallery.latest` (the newest captures anywhere) with `CaptureItem.key`, `preview-at-start` and `preview-at-end` of `Captures` and `Gallery` (a clip has no further to go), channels the user arranges (`Channel.arrange` and `left-out`, `Channels.place()`, `leave-out()` and `put-back()`), and the text size of a theme with `font_scales`, which was refused before (`Themes.set-font-scale()`, `step-font-scale()`, `Params.font-scale`), `ChannelItem.actions` (what an app or Spotify can do besides A) and the `face` word "icon" (a program's own icon); see the "1.49" comments. 1.50 adds, never changes: words and no member: the table `[covers]` of a theme.toml (`shape = "square"`: the covers of the games come as squares in `Game.cover`, `Game.tile` and `MediaSet.cover`, which none of them is cut for) and the kind "square" of `Artwork` in such a theme; see the "1.50" comments. 1.51 adds `Lco.arriving` (the way from a running game to the app) and the keys of a theme that go with it; see the "1.51" comments. 1.52 adds, never changes: `FrameSession.tile` and `FrameGame.tile` (the small square picture of a recorded game, for a row of a list), the square cover of a game in `Game.tile` and `MediaSet.tile` of every theme, the kind "square" of `Artwork` beside the four of a theme with upright covers, and the group "toggle" of a row of the guide (MangoHud and PresentMon in the running game, shown or hidden); see the "1.52" comments. 1.53 adds, never changes: `ChannelItem.logo`, `has-logo`, `line` and `covers` (the panel of the game played last shows its picture, the one of the library three covers), the struct `SideGame` and `Library.side` (what stands beside a list about the game in front: its best picture and its facts), `GuideMenu.foot` (a card at the foot of a tab of the guide), `ActionItem.sign` (a sign for every row of the guide), and in a theme.toml the table `[pictures]`, `[overlay.pictures] foot`, `motion` of an option of a `[[param]]` and the table `[guide]` (which rows the guide has and what they are called, one row "Power", a menu on the card at its foot); see the "1.53" comments. 1.54 adds the global `Backups` with its structs (the page "saves": the backups of all games' saves), a sign for every row of `Actions.power`, and in a theme.toml the table `[entrance]` (what the screen shows while the console changes to this theme) and `enabled = false` at a `[[channel]]`, a `[[tip]]` or a `[[slot]]` (it stays in the file and is nowhere to be seen); see the "1.54" comments. Versions in this file: 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16, 1.17, 1.18, 1.19, 1.20, 1.21, 1.22, 1.23, 1.24, 1.25, 1.26, 1.27, 1.28, 1.29, 1.30, 1.31, 1.32, 1.33, 1.34, 1.35, 1.36, 1.37, 1.38, 1.39, 1.40, 1.41, 1.42, 1.43, 1.44, 1.45, 1.46, 1.47, 1.48, 1.49, 1.50, 1.51, 1.52, 1.53, 1.54.
 //
 // This file is the contract between the app (Rust) and every theme (Slint): the Theme API contract.
 // Later changes are additive only (new struct fields at the END, new globals,
@@ -244,7 +244,7 @@ export struct MediaItem {
 /// has-* flag false; the theme chooses the fallback (the manifest media table lists a default
 /// order). `tile` is always set.
 export struct MediaSet {
-    /// guaranteed non-empty: best available art, else a generated tile
+    /// guaranteed non-empty: best available art, else a generated tile. 1.52: as `Game.tile`
     tile: image,
     /// box art. 1.50: a square for a theme with `[covers] shape = "square"`
     cover: image,
@@ -307,7 +307,7 @@ export struct Game {
     last-played-s: int,
     playtime-text: string,
     last-played-text: string,
-    /// guaranteed non-empty
+    /// guaranteed non-empty. 1.52: the square cover of the game, in every theme; without one a square cut out of its cover or its icon
     tile: image,
     /// 1.50: a square for a theme with `[covers] shape = "square"`, else upright
     cover: image,
@@ -533,6 +533,8 @@ export struct ActionItem {
     /// 1.35 adds "hot": a hot setting of the guide (see `level` and `GuideMenu`).
     /// 1.39 adds "menu": a row of the guide, or of a game's menu, that only opens a small menu (`has-submenu` is true; see
     /// `GuideMenu.menu-id`).
+    /// 1.52 adds "toggle": a setting that A switches on and off where the row stands. `checked` says that it is on and `hint` says it in
+    /// words ("Shown", "Hidden"), so draw the words in the row; it has no steps. `enabled` false: it cannot be switched, and `hint` says why.
     group: string,
     /// 1.21: `Actions.invoke` of a disabled action does nothing (in `Actions.game`, in every host): a theme need not test this
     enabled: bool,
@@ -545,7 +547,7 @@ export struct ActionItem {
     hint: string,
     /// the glyph of a button that triggers it directly (a b x y start select), may be empty
     glyph: string,
-    /// 1.9: true for the one action that ends the console itself ("Quit the console": `power.quit` in NXE, `app.exit` in the
+    /// 1.9: true for the one action that ends the console itself ("Quit": `power.quit` in NXE, `app.exit` in the
     /// console). A theme over a running game (`Lco.overlay`) leaves such a row out: the game is quit there, not the console.
     /// Read this flag, never the id: the id differs from host to host.
     quit: bool,
@@ -554,6 +556,13 @@ export struct ActionItem {
     /// row call `GuideMenu.nudge` (one step down or up). A does something only when `glyph` is "a" (`Actions.invoke(id, "")` switches the
     /// setting off and on: the volume is muted); `enabled` false: it cannot be changed now, draw it dim. 0 for every other row.
     level: float,
+    /// 1.53: of a row of the guide (`GuideMenu.player`, `system`, `controllers` and `share`): the sign that stands before it, one word the
+    /// theme draws as its own picture; also for the places of the app, whose `icon` is blank there. The words of `ChannelItem.sign` where
+    /// both have one: home, library, profile, settings, extensions, pad, themes, search, music, sound (a volume), sleep, restart, exit (leave
+    /// the console), and here also: play (back to the game that runs, or play it), stop (quit that game), info (its page), quick (Quick
+    /// launch), off (shut the computer down), logout, download, screenshot, clip, overlay (a frame rate overlay), brightness (open: draw nothing for a word
+    /// you do not know). "" for a row that has none, and for an action outside the guide. 1.54: the rows of `Actions.power` say theirs too
+    sign: string,
 }
 
 /// A modal question or message. Rust owns the flow (Stop asks first, Cancel is the default). The host owns the
@@ -1303,6 +1312,93 @@ export struct SaveBackup {
     locked: bool,
 }
 
+/// 1.54: a row of the page "saves" (`Backups.rows`).
+export struct BackupRow {
+    /// 1.54: "head" (a heading: `name` is its words, `side-text` how many follow; the cursor never stands on it) | "game" | "action" (open)
+    kind: string,
+    /// 1.54: what `Backups.act("row:<id>")` takes; "" for a head. Compare ids, never indexes
+    id: string,
+    /// 1.54: the game's name, or the words of the head or the action
+    name: string,
+    /// 1.54: at the right end: "2 days ago", "never", "13 games"
+    side-text: string,
+    /// 1.54: of a game with backups: "4 backups · 611 MB"; may be empty
+    note: string,
+    /// 1.54: how the saves of a game stand: "safe" (as in the last backup) | "changed" (saved since) | "never" (saves and no backup) |
+    /// "none" (no saves were found) | "unknown" (Ludusavi does not know the game) | "out" (the user left it out) | "" (not looked at yet)
+    /// (open)
+    state: string,
+    /// 1.54: of an action: its sign, a word as in `ActionItem.sign`
+    sign: string,
+    /// 1.54: the square picture of the game; real only when `has-art`
+    art: image,
+    /// 1.54: there is a picture in `art`
+    has-art: bool,
+    /// 1.54: the letter to draw when there is no art
+    initial: string,
+    /// 1.54: `art` is a generated tile (draw the initial over it as Game.tile-generated does)
+    tile-generated: bool,
+    /// 1.54: draw it dimmed: there is nothing to back up
+    dim: bool,
+}
+
+/// 1.54: a figure of the page "saves".
+export struct BackupFact {
+    /// 1.54: "Last backup"
+    label: string,
+    /// 1.54: "5 h ago"
+    value: string,
+    /// 1.54: a small line under it: "Batman: Arkham Knight"; may be empty
+    note: string,
+    /// 1.54: "warn" (this one asks for a look) | "" (open)
+    tone: string,
+}
+
+/// 1.54: one day of the strip of the page "saves" (`Backups.days`).
+export struct BackupDay {
+    /// 1.54: 0..1 of the day with the most backups
+    share: float,
+    /// 1.54: how many were made on it
+    count: int,
+    /// 1.54: the words under some of the days ("22 Dec", "Today"); "" under the others
+    label: string,
+    /// 1.54: the words over the day with the most backups ("13"), so that the bars have a measure; "" over the others
+    top: string,
+}
+
+/// 1.54: one part of the bar of what takes the space (`Backups.parts`), the largest first.
+export struct BackupPart {
+    /// 1.54: 0..1 of all; the parts add up to 1
+    share: float,
+    /// 1.54: the game, or "5 others"
+    label: string,
+    /// 1.54: "611 MB"
+    value: string,
+    /// 1.54: not one game but all the others together (draw it in a colour of no game)
+    rest: bool,
+}
+
+/// 1.54: one backup of the game (`Backups.copies`).
+export struct BackupCopy {
+    /// 1.54: "head" (a heading: `when-text` is its words, `size-text` how many follow) | "backup" | "safety" (a copy that was made before a
+    /// backup was restored: restoring it is the way back) (open)
+    kind: string,
+    /// 1.54: its id; of its game and kind only
+    id: string,
+    /// 1.54: "Today 19:28", "21 Dec 23:57"
+    when-text: string,
+    /// 1.54: "152 MB"
+    size-text: string,
+    /// 1.54: what is other than in the backup before: "3 new, 12 changed", "Nothing changed", "The first one"
+    change-text: string,
+    /// 1.54: the user's note; may be empty
+    comment: string,
+    /// 1.54: it is kept for good
+    locked: bool,
+    /// 1.54: the newest one
+    newest: bool,
+}
+
 /// 1.7: one row of the music player's lists: a playlist, "Play all" or a song
 export struct MusicItem {
     /// 1.7: its name
@@ -1414,12 +1510,24 @@ export struct ChannelItem {
     /// (an unknown runner is "generic"). Any other panel: the host's word for what it is: play-last, profile, more, figure, library,
     /// sources, categories, favourites, hidden, installed, recent, all-games, category, music, search, themes, settings, power,
     /// extensions, presentmon, figure-face, figure-random, stats, achievements, discovery, reader, calendar, screenshot, sound, home,
-    /// exit, sleep, restart, lock, info, add, tip-keys, tip-figure, tip-files, tip-names, cloud, runner, pad. An app (1.18): web (the browser) or tv. A page or an action the
+    /// exit, sleep, restart, lock, info, add, tip-keys, tip-figure, tip-files, tip-names, cloud, runner, pad, saves and download (1.54). An app (1.18): web (the browser) or tv. A page or an action the
     /// host has no word for is "more"; an unknown kind has "". The Hub leaves it empty
     sign: string,
     /// 1.49: what can be done with it besides A (the first one first), each through `Actions.invoke(action.id, id)`: an app's
     /// controller layout or "Quit" while it runs, pause and next song for Spotify. Empty for every kind that has none, and in NXE
     actions: [ActionItem],
+    /// 1.53: of the panel "last", in a theme that names a size for it (`last` in the table `[pictures]` of its theme.toml): `art` is then the
+    /// wide picture of the game, exactly so large, `art-full` is true and `face` is "art"; this is the game's logo to lie on it (transparent around
+    /// it, at most half as large again as it needs to be), real only when `has-logo`: without one write the name of the game
+    logo: image,
+    /// 1.53: there is a logo in `logo`
+    has-logo: bool,
+    /// 1.53: of a panel with a game: one line about it, to stand under its name: "Playing now", "Played yesterday, 12 h played"; "" for a
+    /// panel without a game
+    line: string,
+    /// 1.53: of the panel of the library ("page:library"): the covers of the three games played last, the newest first; empty when fewer
+    /// than three have one, and for every other panel. Pictures the host holds anyway (`Library.recent`)
+    covers: [image],
 }
 
 /// 1.8: one channel: a named row of panels, from [[channel]] of theme.toml (1.9: and the user's own changes to it).
@@ -1592,6 +1700,8 @@ export struct FrameSession {
     second: string,
     /// 1.21: what the frame-rate pill says: `fps`, or an en dash while it is not read (`fps` is "" then: no level dot)
     fps-text: string,
+    /// 1.52: the small square picture of the game for a row of a list, the same as `Game.tile`. There is one when `has-art` is true
+    tile: image,
 }
 /// 1.12: one game of the recorded sessions: its sessions sit together in `Frames.sessions`, newest first
 export struct FrameGame {
@@ -1628,6 +1738,8 @@ export struct FrameGame {
     fps-text: string,
     /// 1.21: the page's header while this game is open: its title, a dot and "3 sessions" ("1 session")
     header: string,
+    /// 1.52: the small square picture of the game for a row of a list, the same as `Game.tile`. There is one when `has-art` is true
+    tile: image,
 }
 /// 1.12: one figure of a session, as the tiles of the PresentMon desktop app
 export struct FrameTile {
@@ -1758,6 +1870,31 @@ export struct WideCover {
     has-image: bool,
 }
 
+/// 1.53: what stands beside a list of games about the one in front (`Library.side`): its best picture, chosen by the host, and what is known
+/// of it, in words. A theme draws it as it is and decides nothing.
+export struct SideGame {
+    /// 1.53: the game (`Game.key`); "" = nothing to show: a heading is in front, the list is empty, or the selection runs on quickly. The other
+    /// fields may still say the last game then, so that a theme can let it fade: draw nothing else of it
+    key: string,
+    /// 1.53: its name
+    name: string,
+    /// 1.53: what `picture` is: "wide" (a wide picture with the game's name on it) | "hero" (a wide picture without it: lay `logo` on it, low at
+    /// the left) | "cover" (the upright cover, 2 to 3: show all of it) | "tile" (a square) | "name" (a made picture that shows nothing of
+    /// the game: write `name` on it) (open; draw a word you do not know as "tile") | "" (its picture is still on its way)
+    kind: string,
+    /// 1.53: the picture; a "wide" or a "hero" one is exactly as large as `side` in the table `[pictures]` of the theme.toml says
+    picture: image,
+    /// 1.53: the game's logo, real only when `has-logo` (a "hero" picture always has one)
+    logo: image,
+    /// 1.53: there is a logo in `logo`
+    has-logo: bool,
+    /// 1.53: what is known, in the order to draw ("Last played", "Yesterday"); a fact that is not known is not in it. `key` says which it is:
+    /// last-played, playtime, runner, platform, size (open)
+    facts: [FormFact],
+    /// 1.53: what the game is about, as `GameDetail.about`; may be ""
+    about: string,
+}
+
 // =======================================================================================
 // GLOBALS
 // =======================================================================================
@@ -1767,7 +1904,7 @@ export global Lco {
     /// the major version of this file; it never changes within 1
     in property <int> api-major: 1;
     /// the minor version of this file: a minor only adds. A theme declares (`api = "1.N"` in theme.toml) the highest minor of what it uses
-    in property <int> api-minor: 51;
+    in property <int> api-minor: 54;
     /// feature flags the app supports: "trailer", "achievements", "extensions", "overlay",
     /// "audio", "reader", "stats", "properties", "discovery" ... A theme lists the ones it
     /// needs in theme.toml `requires`; the loader refuses it if one is missing.
@@ -1867,14 +2004,22 @@ export global Lco {
     pure callback font(string) -> string;
     /// 1.9: true for [motion] start_ms after the app itself started, and again after a game has ended, until the first key: the
     /// look's start moment. Never after a theme switch or a reload, never under reduced motion, and it holds no key back.
+    /// 1.53: after a game it is said when the game's window closes, which is seconds before the game is gone from
+    /// `Session.running`. It is not said when Home stood in front already. 1.54: when the app starts again with another theme it is
+    /// said as the entrance of that one goes (`entering`).
     in property <bool> starting: false;
-    /// 1.9: that moment comes after a game has ended (false: the app has just started)
+    /// 1.9: that moment comes after a game has ended (false: the app has just started). 1.53: true without `starting` when Home
+    /// stood in front as the game ended: there is nothing to play, but this is the time to go back to where the game stands
     in property <bool> returning: false;
     /// 1.51: the user goes from a running game to the app, and this is how the app comes in: "dark" while the game's picture goes
     /// dark and the window comes to the front (draw black: the app lifts its own black from it when this ends), then "in" for
     /// `[motion] arrive_ms`: come out of the black. "" at any other time. Only for a theme that has `arrive_ms` in theme.toml; over
     /// any other one the app's black fades away by itself. Never under reduced motion, and it holds no key back.
     in property <string> arriving: "";
+    /// 1.54: the entrance of this theme (`[entrance]` in theme.toml: what the screen showed while the app started again with it) goes
+    /// now, over `out_ms`, and `starting` has begun with it. A picture of it with a `to` is on its way to the place where the theme
+    /// has the same one: leave that away until this is false, the picture lies on it then. Never under reduced motion.
+    in property <bool> entering: false;
 }
 
 /// Master motion setting. All durations in a theme go through Motion.dur().
@@ -2089,6 +2234,9 @@ export global Library {
     in-out property <int> selected-index: 0;
     /// details of the selected game (also valid, all empty, when the list is empty)
     in property <GameDetail> selected;
+    /// 1.53: the game in front as a panel beside the list shows it, once the selection rests; while it runs on quickly (a held key) `key` is "".
+    /// Only for a theme that names a size for it (`side` in the table `[pictures]` of its theme.toml); empty otherwise
+    in property <SideGame> side;
     in property <bool> has-selected: false;
     in property <string> sort: "name";
     in property <string> sort-label;
@@ -2272,9 +2420,9 @@ export global Session {
     callback stop(string);
     /// bring a running game's window forward / open its game page
     callback focus-running(string);
-    /// 1.9: the user gave up waiting for a launch: the splash goes (`Session.splash.active` is false) and the host forgets
-    /// the launch, so Play works again at once. It does not stop a game that has already started, and it does not leave
-    /// the page: a theme that shows the splash page does `Session.cancel-launch()` and then `Nav.back()` (B on the splash).
+    /// 1.9: the user does not want the game after all: the splash goes (`Session.splash.active` is false), the game does not
+    /// come (what is started of it by then is ended, never a game that has the screen), and Play works again at once. It does
+    /// not leave the page: a theme that shows the splash page does `Session.cancel-launch()` and then `Nav.back()` (B on the splash).
     /// In the console it is also the action "game.cancel-launch"; NXE has no such action.
     /// 1.21: the NXE console also leaves the splash page when it is on top (the same step as `Nav.back()`), so B on the
     /// splash is just this callback; the Hub does not, a theme there still does `Nav.back()` itself
@@ -2453,6 +2601,10 @@ export global GuideMenu {
     /// the Quick launch row counted in (the console only). The `icon` is already blank for a place of the app.
     /// 1.35: while a game runs a hot row (`group` "hot", see `ActionItem.level`) stands after the game's own rows: the volume of
     /// that game alone ("Game volume"; dim with the hint "No sound" while the game plays nothing). It is not one of the 23.
+    /// 1.52: after it a row of the group "toggle" for each frame rate overlay that is in that game now: "MangoHud"
+    /// (`hot.mangohud`) and "PresentMon" (`hot.presentmon`). `Actions.invoke(id, "")` shows or hides it. Not among the 23 either.
+    /// 1.53: what a theme says in the table `[guide]` of its theme.toml counts in all these lists: `leave_out` (ids of rows it does not
+    /// have), `[guide.names]` (what it calls one), and with `card = "menu"` these hot rows stand in the menu of `foot` and not here.
     in property <[ActionItem]> player;
     /// 1.21: the Controllers tab (at most 8 rows of `Actions.main`). 1.27: always empty, the tab is gone (one row "Controllers" with
     /// the id `nav.controllers` stands on the player's tab); a theme that draws tabs reads `tab-list` and `tab-kinds`.
@@ -2461,6 +2613,8 @@ export global GuideMenu {
     /// running game (`Lco.overlay`) the row flagged `quit` is left out.
     /// 1.35: the hot rows stand first, above Settings (`group` "hot", see `ActionItem.level`): "Volume" (the PC's sound; A
     /// mutes it) and "Brightness" (the screens), each only where the host can read and set it. They are not among the 8.
+    /// 1.53: to a theme with `[guide] power = "menu"` one row "Power" (`power.menu`, group "menu") comes instead of every row of
+    /// `Actions.power`. It is always the last one, whatever other rows there are.
     in property <[ActionItem]> system;
     /// 1.21: the five tab names in order: favourites, games, the player's own (the profile name, "Home" without one), controllers, system.
     /// 1.27: still the five names of 1.21 (a theme that draws tabs reads `tab-list`).
@@ -2529,6 +2683,9 @@ export global GuideMenu {
     /// `context-menu`). It opens with `Actions.invoke-menu(id)`, like any row there, and so do the rows of its menu (one may open the
     /// layer `submenu`: the menu is open again when that one closes). Back closes the menu first, then the layer. The layer in
     /// front draws the open menu, so a guide under a game's menu draws none.
+    /// 1.53: two more, each for a theme that asks for it in `[guide]`: "power.menu" of `system` (Sleep, Restart, Shut down, and
+    /// at the very end Quit, which is not there over a game) and "hot.card", which is no row but the `action` of `foot`: what can be
+    /// changed in the game that runs, or what can be done with the one played last.
     in property <string> menu-id;
     /// 1.39: the rows of the open menu. A row of the group "hot" is changed where it stands, as in 1.35: left and right call
     /// `nudge(id, dir)`, A does something only when `glyph` is "a". Every other row runs through `Actions.invoke(id, "")` when it is
@@ -2544,6 +2701,13 @@ export global GuideMenu {
     /// The words and the progress change while the guide is open, and a card may come or go: each is written where it stands, so
     /// the others are not built again (a copy of the list changes with it, and `changed cards` does not run)
     in property <[GuideCard]> cards;
+    /// 1.53: one card for the foot of a tab whose rows leave room there: the game that runs (`id` "playing", `head` "Playing now", for an
+    /// app "Open now" and no picture, `line` how long), else the one played last ("game", "Last played"). `id` is "" when there is neither. Its picture is `wide` when `has-wide`, exactly as large as `foot`
+    /// in `[overlay.pictures]` of the theme.toml says, else `picture`: a square as high as that. Only for a theme that names that size, in
+    /// the console's own guide and over a game. `text` and `rows` are empty, and so is `action`: it takes no key. To a theme with `[guide] card
+    /// = "menu"` its `action` is "hot.card" while there is something to do with that game: `Actions.invoke(action, "")` opens the small menu
+    /// of that `menu-id`, with the game's volume and overlays, its page and its options (Play first for a game that does not run)
+    in property <GuideCard> foot;
 }
 
 export global Dialog {
@@ -2729,7 +2893,7 @@ export global Extensions {
     in property <[ExtensionInfo]> installed;
     /// not filled today: the console asks consent in its own window, not in a theme
     in property <ConsentSpec> consent;
-    /// 1.2: "on" | "off" | "recovered" | "read-only"; "" counts as "on". "No extensions are installed" may be shown only when it is "on"
+    /// 1.2: "on" | "off" | "recovered" | "read-only"; "" counts as "on". That there are none may be said only when it is "on"
     in property <string> host-state: "on";
     /// 1.2: one durable line (why the host is off, where the recovered copy is); draw it as a banner when not empty
     in property <string> host-note;
@@ -2962,7 +3126,7 @@ export global Online {
     callback refresh();
 }
 
-/// 1.6: choosing a game's pictures (hero, wide cover, logo, cover) from SteamGridDB. The console
+/// 1.6: choosing a game's pictures (hero, wide cover, logo, cover, 1.52: square cover) from SteamGridDB. The console
 /// searches, downloads and saves; the theme draws a page of `items`.
 export global Artwork {
     /// 1.6: the SteamGrid helper is there (false: draw no button for it)
@@ -2972,7 +3136,8 @@ export global Artwork {
     /// 1.6: its name
     in property <string> title;
     /// 1.6: which of `kinds` is shown: "hero" | "wide" | "logo" | "cover". 1.50: "hero" | "logo" | "square" for a theme with
-    /// `[covers] shape = "square"`. What is chosen is chosen for this theme; "wide" and "cover" are Lutris' own, the same in all
+    /// `[covers] shape = "square"`. 1.52: any other theme has "square" beside its four: the picture of `Game.tile`.
+    /// What is chosen is chosen for this theme; "wide" and "cover" are Lutris' own, the same in all
     in property <string> kind;
     /// 1.6: `checked` marks `kind`
     in property <[Choice]> kinds;
@@ -3081,6 +3246,106 @@ export global Saves {
     callback restore(string, string);
     /// 1.6: back up the saves of every game Ludusavi finds
     callback back-up-all();
+}
+
+/// 1.54: the page "saves" (page "saves" of the route "home", the panel `page:saves` of a channel): the backups of all games' saves at a
+/// glance, every game with its backups, and one game's backups one by one. Ludusavi finds and copies the saves; the host asks it, compares,
+/// counts and says how things stand, a theme draws it. The global `Saves` (1.6) is what the page of a single game uses.
+/// `available` false (Ludusavi is not installed: the feature word "saves" is off): draw no panel and no page.
+/// Every word comes from the host. The lists are `fresh` lists: a model a theme copies or watches sees a new list at each change.
+/// The hints of each state are in `Input.hints`.
+export global Backups {
+    /// 1.54: Ludusavi was found
+    in property <bool> available: false;
+    /// 1.54: "" (not read yet) | "ok" | "off" (the user has save backups switched off) | "nowhere" (no folder is chosen for them) (open)
+    in property <string> state;
+    /// 1.54: "10 games · 1.3 GB", for the head of the page
+    in property <string> line;
+    /// 1.54: 0 overview | 1 games. The host keeps it; `set-tab` changes it
+    in property <int> tab;
+    /// 1.54: the words of the tabs
+    in property <[string]> tabs;
+    /// 1.54: the overview: the part of the games with saves whose saves are as in their last backup, 0..1; -1: no game has saves (draw no ring)
+    in property <float> ring: -1;
+    /// 1.54: the words in the ring: "10/13" and "backed up"
+    in property <string> ring-text;
+    in property <string> ring-note;
+    /// 1.54: how things stand, in a few large words: "Your saves are safe", "2 games need a backup"
+    in property <string> verdict;
+    /// 1.54: "good" | "warn" | "" (open)
+    in property <string> verdict-tone;
+    /// 1.54: one or two lines under it
+    in property <[string]> verdict-lines;
+    /// 1.54: four figures: the games, the backups, their size, the last one
+    in property <[BackupFact]> facts;
+    /// 1.54: the last 30 days, today last, and the words over them ("Backups by day", "42 in 30 days")
+    in property <[BackupDay]> days;
+    in property <string> days-head;
+    in property <string> days-side;
+    /// 1.54: what takes the space, and the words over it ("What takes the space", "1.3 GB"); empty while there are no backups
+    in property <[BackupPart]> parts;
+    in property <string> parts-head;
+    in property <string> parts-side;
+    /// 1.54: a paragraph under all that: what would happen if the drive broke; may be empty
+    in property <string> note;
+    /// 1.54: the list of the tab in front: what can be done, what needs a backup and the newest backups; or all games by how they stand
+    in property <[BackupRow]> rows;
+    /// 1.54: the place in `rows` of the row in front, never a "head"; -1: there is none. The host keeps it, `select` moves it
+    in property <int> cursor: -1;
+    /// 1.54: "6 of 13"
+    in property <string> position-text;
+    /// 1.54: why `rows` is empty; "" when it is not
+    in property <string> empty-text;
+    /// 1.54: something is being copied or looked at: how far it is, 0..1, or -1 (nothing, or not known), and its words
+    /// ("Backing up Cyberpunk 2077 · 3 of 13"); "" when nothing is
+    in property <float> progress: -1;
+    in property <string> progress-text;
+    /// 1.54: a game is in front, or has its page open: the `detail-` members are real
+    in property <bool> has-detail: false;
+    /// 1.54: its name and its square picture (real only when `detail-has-art`)
+    in property <string> detail-name;
+    in property <image> detail-art;
+    in property <bool> detail-has-art: false;
+    /// 1.54: the letter to draw when there is no art, and whether `detail-art` is a generated tile (draw the letter over it)
+    in property <string> detail-initial;
+    in property <bool> detail-tile-generated: false;
+    /// 1.54: the lines under the name ("Ludusavi calls it ...", "Played yesterday")
+    in property <[string]> detail-lines;
+    /// 1.54: how its saves stand, in a sentence, and "good" | "warn" | "" (open)
+    in property <string> detail-verdict;
+    in property <string> detail-tone;
+    /// 1.54: up to four figures
+    in property <[BackupFact]> detail-facts;
+    /// 1.54: the newest of its backups, for beside the list
+    in property <[BackupCopy]> detail-copies;
+    /// 1.54: where its saves are; may be empty
+    in property <string> detail-text;
+    /// 1.54: the game has its page open
+    in property <bool> game-open: false;
+    /// 1.54: its backups, the newest first, and the copies that were made before one of them was restored
+    in property <[BackupCopy]> copies;
+    /// 1.54: the place in `copies` of the one in front, never a "head"; -1: there is none. The host keeps it, `select` moves it
+    in property <int> copy-cursor: -1;
+    /// 1.54: why `copies` is empty; "" when it is not
+    in property <string> copies-empty-text;
+    /// 1.54: what is known of the backup in front
+    in property <[BackupFact]> copy-facts;
+    /// 1.54: a picture for the page: the newest one the game keeps among its saves, or else its wide picture; and the words for it ("The
+    /// picture in this save")
+    in property <image> shot;
+    in property <bool> has-shot: false;
+    in property <string> shot-text;
+    /// 1.54: the page opened: the host reads the backups again and looks after the saves
+    callback refresh();
+    /// 1.54: show a tab (see `tab`)
+    callback set-tab(int);
+    /// 1.54: move the cursor: of `rows`, or while `game-open` of `copies`
+    callback select(int);
+    /// 1.54: "open" (the row in front: a game gets its page, an action is done; while `game-open`: the backup in front is restored, the
+    /// console asks first) | "close" (back to the list) | "back-up" (the game in front, now) | "lock" (the backup in front is kept for good,
+    /// or let go) | "note" (type a note for it) | "row:<id>" (as "open", of that row) | "all" (back up all games) | "stop" (after the game that
+    /// is copied now) | "on" (switch save backups on) | "list" (fetch Ludusavi's list of games again) | "settings" (open)
+    callback act(string);
 }
 
 // 1.7: the music player of the desktop (Spotify) and the music of the game in front
@@ -3867,10 +4132,10 @@ export global GamePage {
     /// 1.33: open the mod manager for the game: what the extension asks (its own page on the route "panel" as `Panels.page`,
     /// a notice or a web page); the host also offers it as the Actions id `ext.mods` ("Mods") in the game's Options
     callback open-mods();
-    /// 1.40: show a Mods button on the page: an installed mod manager extension is made for this game, and `open-mods()` opens the
-    /// game's Mods menu (`ModsMenu`). It can be true while `mods-state` is still "none" (the extension has not answered yet, or has
-    /// nothing to say, or is switched off, which the menu says; `mods-text` and `mods-detail` then say "Browse mods"). False = none for this
-    /// game: no button, and no "Mods" in its Options
+    /// 1.40: show a Mods button on the page: a mod manager extension that is switched on is made for this game, and `open-mods()` opens
+    /// the game's Mods menu (`ModsMenu`). It can be true while `mods-state` is still "none" (the extension has not answered yet, or has
+    /// nothing to say; `mods-text` and `mods-detail` then say "Browse mods"). False = none for this game, or it is switched off: no
+    /// button, and no "Mods" in its Options
     in property <bool> mods-button: false;
     /// 1.49: show on Home what is known of a game, as its page shows it, without opening the page: `GamePage`, `Library.selected`
     /// (with its wide picture, logo and screenshots), `Online` and the Mods slot then follow this game while the route is "home"
@@ -4478,6 +4743,14 @@ export global Blanks {
     out property <CaptureItem> capture-item;
     /// 1.49: an empty `GuideCard`
     out property <GuideCard> guide-card;
+    /// 1.53: an empty `SideGame`
+    out property <SideGame> side-game;
+    /// 1.54: an empty row, figure, day, part and backup of the page "saves"
+    out property <BackupRow> backup-row;
+    out property <BackupFact> backup-fact;
+    out property <BackupDay> backup-day;
+    out property <BackupPart> backup-part;
+    out property <BackupCopy> backup-copy;
 }
 
 /// 1.23: the shader pre-compiler SCSKiller. The host runs it, reads what it says and keeps the state; a theme draws it. `available`
@@ -4692,7 +4965,7 @@ export global Shaders {
     in property <string> game-last-compile-text;
 }
 /// 1.30: the console's download queue. The host owns the engine (aria2), the files, the order, the words and the two settings;
-/// a theme draws the list and sends the cursor and the actions back. Reached from the System channel (`page:downloads`),
+/// a theme draws the list and sends the cursor and the actions back. Reached from the tile `page:downloads` of a channel,
 /// and the Settings page "downloads" holds the two settings as a form.
 export global Downloads {
     /// 1.30: a download engine is there (aria2 was found, or one already runs)
@@ -4864,7 +5137,7 @@ export global Captures {
     /// "gallery" of the console, `Gallery`)
     in property <[CaptureItem]> items;
     in property <int> count;
-    /// 1.34: "No captures yet" while `items` is empty, "" when it is not (over a running game: while that game has none)
+    /// 1.34: what shows up here (a sentence) while `items` is empty, "" when it is not (over a running game: while that game has none)
     in property <string> empty-text;
     /// 1.34: the item the strip's bar is on; the host keeps it (`nudge` moves it, clamped to 0..count-1)
     in property <int> cursor;
@@ -4924,7 +5197,7 @@ export global Captures {
     callback act(string);
 }
 
-/// 1.42: the Captures page (page "gallery" of the route "home", the ChannelItem "page:gallery" of the Home channel): every
+/// 1.42: the Captures page (page "gallery" of the route "home", the ChannelItem "page:gallery" of a channel): every
 /// clip and screenshot of every game as a wall of `columns` x `rows` cards, newest first. The host scans, filters, turns the
 /// pages, makes the thumbnails, keeps the cursor, plays the preview, deletes and words everything; a theme draws the tabs, the
 /// header, the cards of `items` (the page in front only) and the grown picture, and sends the keys back. The key map it should

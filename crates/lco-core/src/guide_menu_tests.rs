@@ -18,6 +18,7 @@ fn names(l: &[Slot], main: &[String], power: &[(String, bool)]) -> Vec<String> {
             Slot::Quick => "quick".into(),
             Slot::HotPlayer(i) => format!("hot-player-{i}"),
             Slot::HotSystem(i) => format!("hot-system-{i}"),
+            Slot::PowerMenu => POWER_MENU.into(),
         })
         .collect()
 }
@@ -217,6 +218,20 @@ fn the_controllers_row_falls_through_to_the_players_tab() {
     assert_eq!(l.system, [Slot::Main(3)]);
 }
 
+/// So many hot rows.
+fn hot_rows(player: usize, system: usize) -> HotRows {
+    HotRows {
+        player: vec![hot::GAME_VOLUME; player],
+        system: vec![hot::VOLUME; system],
+    }
+}
+
+fn hot_in(l: &mut Lists, main: &[Fact], player: usize, system: usize) {
+    let player = (0..player).map(Slot::HotPlayer).collect();
+    let system = (0..system).map(Slot::HotSystem).collect();
+    place_hot(l, main, player, system);
+}
+
 /// 1.35: the hot rows stand first on the System tab and, on the player's tab, after the rows of the game that runs.
 #[test]
 fn the_hot_rows_stand_above_settings_and_before_home() {
@@ -232,7 +247,7 @@ fn the_hot_rows_stand_above_settings_and_before_home() {
     let power = [f("power.sleep", "power"), f("power.off", "power")];
     let plain = sort(&main, &power, true);
     let mut l = plain.clone();
-    place_hot(&mut l, &main, 1, 2);
+    hot_in(&mut l, &main, 1, 2);
     assert_eq!(
         l.player,
         [
@@ -256,7 +271,7 @@ fn the_hot_rows_stand_above_settings_and_before_home() {
     assert_eq!(l.controllers, plain.controllers);
     // the console's Quick launch row keeps its place after Home
     let mut c = sort(&main, &power, false);
-    place_hot(&mut c, &main, 1, 0);
+    hot_in(&mut c, &main, 1, 0);
     assert_eq!(
         c.player,
         [
@@ -270,12 +285,12 @@ fn the_hot_rows_stand_above_settings_and_before_home() {
     );
     // none to place: the lists are the sort's
     let mut same = plain.clone();
-    place_hot(&mut same, &main, 0, 0);
+    hot_in(&mut same, &main, 0, 0);
     assert_eq!(same, plain);
     // a player's tab without Home takes them last
     let bare: Vec<Fact> = ["nav.profile"].iter().map(|i| f(i, "main")).collect();
     let mut b = sort(&bare, &[], true);
-    place_hot(&mut b, &bare, 1, 0);
+    hot_in(&mut b, &bare, 1, 0);
     assert_eq!(b.player, [Slot::Main(0), Slot::HotPlayer(0)]);
     // never the first row while the tab has another (the guide opens with the bar there): Home first, then the row
     let homely: Vec<Fact> = ["nav.home", "nav.profile"]
@@ -283,7 +298,7 @@ fn the_hot_rows_stand_above_settings_and_before_home() {
         .map(|i| f(i, "main"))
         .collect();
     let mut h = sort(&homely, &[], false);
-    place_hot(&mut h, &homely, 1, 0);
+    hot_in(&mut h, &homely, 1, 0);
     assert_eq!(
         h.player,
         [
@@ -295,7 +310,7 @@ fn the_hot_rows_stand_above_settings_and_before_home() {
     );
     // a tab with no row at all has only the hot one
     let mut e = sort(&[], &[], true);
-    place_hot(&mut e, &[], 1, 0);
+    hot_in(&mut e, &[], 1, 0);
     assert_eq!(e.player, [Slot::HotPlayer(0)]);
 }
 
@@ -330,10 +345,304 @@ fn log_out_is_not_in_the_guide() {
 
 #[test]
 fn one_menu_is_open_at_a_time() {
-    assert_eq!(menu_id(false, false, false), "");
-    assert_eq!(menu_id(false, true, false), "share.save");
-    assert_eq!(menu_id(false, false, true), "hot.levels");
+    assert_eq!(menu_id(false, false, ""), "");
+    assert_eq!(menu_id(false, true, ""), "share.save");
+    assert_eq!(menu_id(false, false, "hot.levels"), "hot.levels");
+    assert_eq!(menu_id(false, false, POWER_MENU), "power.menu");
     // a game's menu lies over the guide: its small menu is the one in front
-    assert_eq!(menu_id(true, false, false), "game.more");
-    assert_eq!(menu_id(true, true, true), "game.more");
+    assert_eq!(menu_id(true, false, ""), "game.more");
+    assert_eq!(menu_id(true, true, "hot.levels"), "game.more");
+}
+
+fn wishes(text: &str) -> Wishes {
+    Wishes::of_theme(&text.parse().unwrap())
+}
+
+fn quit<'a>(id: &'a str, group: &'a str) -> Fact<'a> {
+    Fact {
+        quit: true,
+        ..f(id, group)
+    }
+}
+
+/// The user's word (2026-12-29): the one Power button stands at the bottom of the list, whatever is added one day, and Quit is
+/// inside it, at the very end.
+#[test]
+fn power_is_the_last_row_whatever_else_there_is() {
+    let one = wishes("[guide]\npower = \"menu\"");
+    // every place there is, some of an extension, some nobody has thought of yet
+    let mut main: Vec<Fact> = [
+        "nav.settings",
+        "nav.extensions",
+        "nav.power",
+        "nav.home",
+        "nav.profile",
+        "nav.controllers",
+        "nav.layout",
+        "ext.some.row",
+        "nav.one-day",
+        "zz.last",
+    ]
+    .iter()
+    .map(|i| f(i, "main"))
+    .collect();
+    let mut power = vec![
+        f("power.sleep", "power"),
+        f("power.restart", "power"),
+        f("power.shutdown", "power"),
+        f("power.logout", "power"),
+        f("power.one-day", "power"),
+        quit("power.quit", "main"),
+    ];
+    for _ in 0..main.len() * power.len() {
+        for overlay in [false, true] {
+            for system in 0..3 {
+                let l = arrange(&main, &power, overlay, &hot_rows(2, system), &one);
+                let at = |s: &Slot| *s == Slot::PowerMenu;
+                assert_eq!(l.system.iter().position(at), Some(l.system.len() - 1));
+                // what it does stands in its menu only, and nowhere twice
+                let all = l.player.iter().chain(&l.controllers).chain(&l.system);
+                assert_eq!(all.filter(|s| at(s)).count(), 1);
+                assert!(!l.system.iter().any(|s| matches!(s, Slot::Power(_))));
+            }
+        }
+        // over a game the console is not quit, so that row is nowhere
+        let menu = |overlay| -> Vec<&str> {
+            let at = power_menu(&power, overlay);
+            at.iter().map(|i| power[*i].id).collect()
+        };
+        let (here, over) = (menu(false), menu(true));
+        assert_eq!(here.last(), Some(&"power.quit"), "{here:?}");
+        assert_eq!(here[..4], over, "all the others, in the order of the host");
+        assert_eq!(over.len(), 4, "{over:?}");
+        assert!(!over.contains(&"power.logout") && !over.contains(&"power.quit"));
+        main.rotate_left(1);
+        power.rotate_left(1);
+    }
+    // a computer that allows none of it: the row is there for Quit, and over a game there is none
+    let only = [quit("power.quit", "main")];
+    let has = |overlay| {
+        let l = arrange(&main, &only, overlay, &HotRows::default(), &one);
+        l.system.last() == Some(&Slot::PowerMenu)
+    };
+    assert!(has(false) && !has(true));
+}
+
+#[test]
+fn a_theme_that_wishes_for_nothing_has_the_lists_as_ever() {
+    let main = ["nav.home", "nav.profile", "nav.settings"].map(|i| f(i, "main"));
+    let power = [f("power.sleep", "power"), quit("power.quit", "main")];
+    let hot = hot_rows(1, 1);
+    for overlay in [false, true] {
+        let mut want = sort(&main, &power, overlay);
+        hot_in(&mut want, &main, 1, 1);
+        assert_eq!(
+            arrange(&main, &power, overlay, &hot, &Wishes::default()),
+            want
+        );
+    }
+    for said in [
+        "",
+        "[guide]",
+        "[guide]\npower = \"rows\"\nleave_out = 3",
+        "guide = 1",
+    ] {
+        assert_eq!(wishes(said), Wishes::default(), "{said}");
+    }
+}
+
+/// `leave_out` holds for every row of the tabs, whoever makes it, and what is left keeps its place.
+#[test]
+fn a_row_that_is_left_out_has_no_place() {
+    let main = ["nav.home", "nav.profile", "nav.settings"].map(|i| f(i, "main"));
+    let power = [
+        f("power.sleep", "power"),
+        f("power.restart", "power"),
+        quit("power.quit", "main"),
+    ];
+    let hot = HotRows {
+        player: vec![hot::GAME_VOLUME, hot::MANGOHUD, hot::PRESENTMON],
+        system: vec![hot::LEVELS],
+    };
+    let of = |said: &str| arrange(&main, &power, false, &hot, &wishes(said));
+    let l =
+        of("[guide]\nleave_out = [\"quick\", \"hot.mangohud\", \"power.sleep\", \"hot.levels\"]");
+    assert_eq!(
+        l.player,
+        [
+            Slot::Main(0),
+            Slot::HotPlayer(0),
+            Slot::HotPlayer(2),
+            Slot::Main(1)
+        ]
+    );
+    assert_eq!(l.system, [Slot::Main(2), Slot::Power(1), Slot::Power(2)]);
+    // the row "Power" is there while something stands in its menu
+    let menu = "[guide]\npower = \"menu\"\nleave_out = ";
+    let has = |out: &str| {
+        of(&format!("{menu}{out}"))
+            .system
+            .contains(&Slot::PowerMenu)
+    };
+    assert!(has("[\"power.sleep\", \"power.restart\"]"), "Quit is in it");
+    assert!(!has(
+        "[\"power.sleep\", \"power.restart\", \"power.quit\"]"
+    ));
+    assert!(!has("[\"power.menu\"]"));
+}
+
+/// What the two themes say. NXE's words are the user's (2026-12-29): no Profile, "System settings", one Power button, and the
+/// menu on the card of the game.
+#[test]
+fn what_the_themes_wish_for() {
+    let theme = |p: &str| {
+        let at = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(p);
+        wishes(&std::fs::read_to_string(at.join("theme.toml")).unwrap())
+    };
+    let nxe = theme("nxe/nxe");
+    assert!(nxe.power_menu && nxe.card_menu);
+    assert_eq!(nxe.leave_out, ["nav.profile"]);
+    assert_eq!(nxe.name("nav.settings").as_deref(), Some("System settings"));
+    assert_eq!(nxe.name("nav.home"), None);
+    let main = ["nav.home", "nav.profile", "nav.controllers", "nav.settings"].map(|i| f(i, "main"));
+    let l = arrange(&main, &[], true, &HotRows::default(), &nxe);
+    assert_eq!(l.player, [Slot::Main(0), Slot::Main(2)]);
+    assert_eq!(l.system, [Slot::Main(3)]);
+    assert_eq!(theme("themes/lumen"), Wishes::default());
+}
+
+#[test]
+fn the_menu_of_the_card_has_the_settings_of_the_game_that_runs() {
+    use crate::guide::RunningFacts;
+    use crate::hot::{GameSound, Hud, State};
+    let runs = |id: &str| {
+        let g = RunningFacts {
+            uuid: "u".into(),
+            id: id.into(),
+            name: "Game".into(),
+            can_stop: true,
+        };
+        guide_cards::foot_playing(&g, Some(60))
+    };
+    let st = State {
+        game: GameSound::Level(70),
+        mangohud: Hud::Shown(true),
+        presentmon: Hud::Shown(false),
+        ..State::default()
+    };
+    let ids = |c: &Card, st: &State| -> Vec<&'static str> {
+        card_menu(c, st).iter().map(CardRow::id).collect()
+    };
+    // the user's word (2026-12-29): only what can be changed in it, no way to its page or its options. The same for a game of
+    // the library, an app and a game that is only Steam's
+    let sound = ["hot.game-volume", "hot.mangohud", "hot.presentmon"];
+    for id in ["7", "app:youtube", "steam-1091500", ""] {
+        assert_eq!(ids(&runs(id), &st), sound, "{id}");
+    }
+    // while it plays nothing yet, its volume is there all the same
+    let quiet = State {
+        game: GameSound::Silent,
+        ..State::default()
+    };
+    assert_eq!(ids(&runs("7"), &quiet), ["hot.game-volume"]);
+    // the game played last does not run: nothing in it can be changed, whatever else is heard
+    let last = guide_cards::foot_last("7", "Game", "Played today", 90);
+    assert_eq!(ids(&last, &st), ["game.play", "nav.game", "game.menu"]);
+    assert_eq!(ids(&Card::default(), &State::default()), [""; 0]);
+
+    // A does something on it only where the theme wants the menu and there is something in it
+    let has = "[overlay.pictures]\nfoot = [205, 96]\n[guide]\ncard = \"menu\"";
+    let w = wishes(has);
+    assert_eq!(w.foot(last.clone(), &st).action, crate::hot::CARD);
+    assert_eq!(w.foot(runs("app:youtube"), &State::default()).action, "");
+    assert_eq!(w.foot(Card::default(), &st).action, "");
+    assert_eq!(Wishes::default().foot(last, &st).action, "");
+    // without a size for its picture there is no card, so its rows have to stay in the list
+    assert!(!wishes("[guide]\ncard = \"menu\"").card_menu);
+}
+
+/// Every row id the guide can have, in either program, has a sign (1.53).
+#[test]
+fn every_row_of_the_guide_has_a_sign() {
+    use crate::guide::{GuideContext, GuideFacts, RunningFacts, guide_rows};
+    let mut ids: Vec<String> = [
+        "nav.home",
+        "nav.library",
+        "nav.categories",
+        "nav.hidden",
+        "nav.search",
+        "nav.profile",
+        "nav.figures",
+        "nav.themes",
+        "nav.settings",
+        "nav.extensions",
+        "nav.power",
+        "nav.playing",
+        "nav.controller-order",
+        "nav.controller-settings",
+        "nav.layout",
+        "nav.downloads",
+        "app.exit",
+        "power.sleep",
+        "power.restart",
+        "power.shutdown",
+        "power.logout",
+        "power.quit",
+        "quick",
+        POWER_MENU,
+        PLAY,
+        GAME_MENU,
+        guide_cards::OPEN_GAME,
+        crate::hot::VOLUME,
+        crate::hot::BRIGHTNESS,
+        crate::hot::GAME_VOLUME,
+        crate::hot::MANGOHUD,
+        crate::hot::PRESENTMON,
+        crate::hot::LEVELS,
+    ]
+    .map(String::from)
+    .to_vec();
+    // the rows the rules of the guide make over a running game
+    let facts = GuideFacts {
+        running: Some(RunningFacts {
+            uuid: "u".into(),
+            id: "1".into(),
+            name: "Game".into(),
+            can_stop: true,
+        }),
+        running_count: 1,
+        console_reachable: true,
+        ..Default::default()
+    };
+    for ctx in [GuideContext::InGame, GuideContext::ConsoleWithGame] {
+        let g = guide_rows(ctx, &facts);
+        ids.extend(g.session.iter().map(|r| r.id.clone()));
+        ids.extend(g.extra.iter().map(|r| r.id.clone()));
+    }
+    // and the Share tab's
+    let st = crate::share::State {
+        game: true,
+        recorder: crate::share::Recorder::Off,
+        kept_seconds: 300,
+        overlay: true,
+        fallback_shot: true,
+    };
+    let m = crate::share::menu(&st);
+    ids.extend(m.top.iter().chain(&m.options).map(|r| r.id.clone()));
+    let without: Vec<&String> = ids.iter().filter(|id| sign(id).is_empty()).collect();
+    assert!(without.is_empty(), "rows without a sign: {without:?}");
+    assert_eq!(sign("share.save"), "clip");
+    assert_eq!(sign("no.such-row"), "");
+    // NXE has a picture for each of these words
+    let nxe = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../nxe/nxe/guide/signs.slint"
+    );
+    let theme = std::fs::read_to_string(nxe).unwrap();
+    for id in &ids {
+        let word = format!("\"{}\"", sign(id));
+        assert!(theme.contains(&word), "NXE draws no {word} (row {id})");
+    }
 }

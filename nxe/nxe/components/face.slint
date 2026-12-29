@@ -5,6 +5,8 @@ import { Ease } from "@lco/motion.slint";
 import { Faces, Test } from "look.slint";
 import { WelcomeFace, WelcomeText } from "welcome.slint";
 import { CapText, TextLabel, TextSub, TextCardTitle, TextCardBody, TextPlayer, TextHead, Type } from "text.slint";
+import { GameTile } from "game-tile.slint";
+import { Hand } from "hand.slint";
 
 /// a soft light: an ellipse around (cx, cy), strength `a` in the middle
 component Light inherits Rectangle {
@@ -103,6 +105,10 @@ export component PanelFace inherits Rectangle {
     property <image> mark: root.kind == "game" && root.item.has-game ? Lco.icon("source-" + root.item.game.runner) : Lco.icon("");
     /// a game's own picture over the whole face
     property <bool> art: root.item.face == "cover" || root.item.face == "art";
+    /// the first tile with the picture of the game it starts (1.53)
+    property <bool> shows: root.kind == "last" && root.item.face == "art";
+    /// covers in its pocket, in place of a sign (1.53)
+    property <bool> holds: root.item.covers.length > 2;
     height: 320 * Lco.px;
     border-radius: 6 * Lco.px;
     clip: true;
@@ -110,6 +116,9 @@ export component PanelFace inherits Rectangle {
         : root.tint >= 3 && root.tint <= 5 ? Faces.cool : Faces.plain;
     if !Test.faces && !root.tip && !root.art && root.kind != "source" : FaceArt { width: 100%; height: 100%; tint: root.tint; rings: root.tint == 6 ? 0 : Math.mod(root.index, 4); }
     if !Test.faces && root.kind == "source" : SourceFace { width: 100%; height: 100%; item: root.item; }
+    // the first tile shows its game, the panel of the library holds three covers
+    if !Test.faces && root.shows : GameTile { words: false; hero: root.item.art; logo: root.item.logo; has-logo: root.item.has-logo; opacity: root.item.enabled ? 1 : 0.6; }
+    if !Test.faces && root.holds : Hand { left: root.item.covers[1]; middle: root.item.covers[0]; right: root.item.covers[2]; }
     // a text card: the right column of the gradient comes in across the card
     if !Test.faces && root.tip : Rectangle {
         Rectangle { background: Faces.orange-right; opacity-mask: @linear-gradient(90deg, transparent 0%, black 100%); }
@@ -123,7 +132,7 @@ export component PanelFace inherits Rectangle {
     if !Test.faces && root.drawn : WelcomeFace { width: 100%; height: 100%; item: root.item; }
     if !Test.faces && root.kind == "tip" && root.item.has-art : Image { x: 14.65 * Lco.px; y: 14.9 * Lco.px; width: 390 * Lco.px; height: 100 * Lco.px; image-fit: cover; source: root.item.art; }
     // a wide picture: a dark strip above, black below
-    if !Test.faces && (root.art || root.open > 0) : Rectangle {
+    if !Test.faces && !root.shows && (root.art || root.open > 0) : Rectangle {
         opacity: root.art ? 1 : Ease.smooth(root.open);
         if root.art : Image { width: 100%; height: 100%; image-fit: cover; source: root.item.has-art ? root.item.art : root.item.game.cover; }
         if root.open > 0 : Image { width: 100%; height: 100%; image-fit: cover; source: root.wide; opacity: root.art ? Ease.smooth(root.open) : 1; }
@@ -160,7 +169,14 @@ export component PanelFace inherits Rectangle {
     if !Test.faces && (root.kind == "category" || root.kind == "source" || root.kind == "group") : Image { x: 380.7 * Lco.px; y: 5.7 * Lco.px; width: 33 * Lco.px; height: 33 * Lco.px; image-fit: fill; source: @image-url("../assets/icons/corner-mark.svg"); }
     // the last game's tile at the lower right corner
     if !Test.faces && root.kind == "last" && root.item.has-game && !root.art : Image { x: 347.2 * Lco.px; y: 246.9 * Lco.px; width: 64 * Lco.px; height: 64 * Lco.px; image-fit: cover; source: root.item.game.tile; }
-    if !Test.faces && root.kind == "last" && root.art : Image { x: 347.2 * Lco.px; y: 246.9 * Lco.px; width: 64 * Lco.px; height: 64 * Lco.px; image-fit: fill; source: @image-url("../assets/parts/tile-play.svg"); }
+    if !Test.faces && root.kind == "last" && root.art && !root.shows : Image { x: 347.2 * Lco.px; y: 246.9 * Lco.px; width: 64 * Lco.px; height: 64 * Lco.px; image-fit: fill; source: @image-url("../assets/parts/tile-play.svg"); }
+    // the profile panel: its words stand on the bright part of the green, so their side is a deeper green; the figure's side stays bright
+    if !Test.faces && root.kind == "profile" : Rectangle {
+        Rectangle {
+            background: @linear-gradient(180deg, #356c00dc 0%, #356c00d8 44%, #305f00a0 66%, #28500000 92%);
+            opacity-mask: @linear-gradient(90deg, black 0%, black 46%, #0000009c 68%, #00000030 88%, transparent 100%);
+        }
+    }
     // the profile panel's four last games
     if !Test.faces && root.kind == "profile" : Rectangle {
         for g[i] in [0, 1, 2, 3] : Image {
@@ -174,6 +190,9 @@ export component PanelFace inherits Rectangle {
 export component PanelText inherits Rectangle {
     in property <ChannelItem> item;
     in property <bool> green: false;
+    /// the two halves of it: the floor mirrors only the pictures
+    in property <bool> pictures: true;
+    in property <bool> words: true;
     property <string> kind: root.item.kind;
     property <bool> drawn: root.kind == "tip" && root.green && !root.item.has-art;
     property <bool> tip: root.kind == "tip" && !root.drawn;
@@ -183,23 +202,26 @@ export component PanelText inherits Rectangle {
     property <string> second: root.item.id == "page:shaders" && Shaders.blade-detail != "" ? Shaders.blade-detail : root.item.detail;
     width: 420 * Lco.px;
     height: 320 * Lco.px;
-    if root.kind != "profile" && root.kind != "tip" : TextLabel {
+    /// the first tile with the picture of its game: its name stands on it when the picture has no logo
+    property <bool> shows: root.kind == "last" && root.item.face == "art";
+    if root.words && root.shows : GameTile { picture: false; has-logo: root.item.has-logo; name: root.item.game.name; line: root.item.line; opacity: root.item.enabled ? 1 : 0.6; }
+    if root.words && !root.shows && root.kind != "profile" && root.kind != "tip" : TextLabel {
         x: 19 * Lco.px; baseline: (root.kind == "last" && root.second == "" ? 274.9 : 276.9) * Lco.px;
         color: root.kind == "last" ? #fafff8 : root.art ? #f7ffe6 : #eeffdc; shadow: #00000058; opacity: !root.item.enabled ? 0.45 : root.kind == "last" || root.art ? 0.935 : 0.98; embolden: 0; text: root.first; width: Math.min(self.text-width, (root.kind == "last" ? 320 : 384) * Lco.px);
     }
-    if root.kind != "profile" && root.kind != "tip" && root.second != "" : TextSub { x: 17.65 * Lco.px; baseline: 303.6 * Lco.px; color: root.art ? white : #f0ffda; opacity: root.item.enabled ? (root.art ? 0.52 : 0.6) : 0.3; text: root.second; width: Math.min(self.text-width, 384 * Lco.px); }
+    if root.words && !root.shows && root.kind != "profile" && root.kind != "tip" && root.second != "" : TextSub { x: 17.65 * Lco.px; baseline: 303.6 * Lco.px; color: root.art ? white : #f9fff0; shadow: #00000080; opacity: root.item.enabled ? (root.art ? 0.82 : 0.92) : 0.4; text: root.second; width: Math.min(self.text-width, 384 * Lco.px); }
     // a text card; without a picture its words begin at the top and have seven lines in place of four
     property <length> up: root.item.has-art ? 0px : 104 * Lco.px;
-    if root.tip : TextCardTitle { x: 15.4 * Lco.px; baseline: 153 * Lco.px - root.up; color: root.green ? #fbfff0 : #f3e8dc; shadow: #00000060; text: root.item.label; width: Math.min(self.text-width, 388 * Lco.px); }
-    if root.tip : TextCardBody { x: 15.2 * Lco.px; baseline: 188.1 * Lco.px - root.up; width: 389 * Lco.px; height: (root.item.has-art ? 4 : 7) * 30 * Lco.px + 1px; spacing: 0.025; embolden: 0; shadow: #00000060; text: root.item.detail;
+    if root.words && root.tip : TextCardTitle { x: 15.4 * Lco.px; baseline: 153 * Lco.px - root.up; color: root.green ? #fbfff0 : #f3e8dc; shadow: #00000060; text: root.item.label; width: Math.min(self.text-width, 388 * Lco.px); }
+    if root.words && root.tip : TextCardBody { x: 15.2 * Lco.px; baseline: 188.1 * Lco.px - root.up; width: 389 * Lco.px; height: (root.item.has-art ? 4 : 7) * 30 * Lco.px + 1px; spacing: 0.025; embolden: 0; shadow: #00000060; text: root.item.detail;
         // its first three lines are a little brighter and warmer
         color: root.green ? #f3fae4 : root.item.has-art ? @linear-gradient(180deg, #f5dcc9 0%, #f5dbc9 37%, #f2d9cc 63%, #e8d6c9 87%) : @linear-gradient(180deg, #f5dcc9 0%, #f5dbc9 21%, #f2d9cc 36%, #e8d6c9 50%); }
-    if root.drawn : WelcomeText { width: 100%; height: 100%; item: root.item; }
-    if root.kind == "profile" : Rectangle {
-        TextPlayer { x: 16.7 * Lco.px; baseline: 50.9 * Lco.px; color: #fbffeb; shadow: #00000058; text: root.item.label; width: Math.min(self.text-width, 250 * Lco.px); }
-        TextHead { visible: Library.recent.length > 0; x: 16.4 * Lco.px; baseline: 158.8 * Lco.px; cap: 12.9 * Lco.px; spacing: 0.072; color: #daf6b4; shadow: #00000058; text: Lco.tr("Recently played"); width: Math.min(self.text-width, 240 * Lco.px); }
-        TextLabel { x: 16.4 * Lco.px; baseline: 276.9 * Lco.px; color: #eeffdc; shadow: #00000058; opacity: 0.98; embolden: 0; text: Profile.games-line; width: Math.min(self.text-width, 250 * Lco.px); }
-        TextSub { x: 16 * Lco.px; baseline: 303.6 * Lco.px; color: #f0ffda; opacity: 0.6; text: Profile.last-line; width: Math.min(self.text-width, 250 * Lco.px); }
+    if root.words && root.drawn : WelcomeText { width: 100%; height: 100%; item: root.item; }
+    if root.words && root.kind == "profile" : Rectangle {
+        TextPlayer { x: 16.7 * Lco.px; baseline: 50.9 * Lco.px; color: white; shadow: #00000080; text: root.item.label; width: Math.min(self.text-width, 250 * Lco.px); }
+        TextHead { visible: Library.recent.length > 0; x: 16.4 * Lco.px; baseline: 158.8 * Lco.px; cap: 12.9 * Lco.px; spacing: 0.072; color: #fbfff4; shadow: #00000080; text: Lco.tr("Recently played"); width: Math.min(self.text-width, 240 * Lco.px); }
+        TextLabel { x: 16.4 * Lco.px; baseline: 276.9 * Lco.px; color: #fbfff4; shadow: #00000080; embolden: 0; text: Profile.games-line; width: Math.min(self.text-width, 250 * Lco.px); }
+        TextSub { x: 16 * Lco.px; baseline: 303.6 * Lco.px; color: #f9fff0; shadow: #00000080; opacity: 0.92; text: Profile.last-line; width: Math.min(self.text-width, 250 * Lco.px); }
     }
 }
 

@@ -3,19 +3,22 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 
 pub mod bundle;
+mod distro;
 mod programs;
 pub(crate) mod registry;
 mod system;
 
 use crate::host::Host;
+use crate::shell::Rights;
 use semver::Version;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub use distro::Distro;
 pub use programs::{Addon, Lutris, Pads, Programs, Scsk, Steam};
 pub(crate) use programs::{controllers, game_running, processes};
-pub use system::{Gpu, System, Updates};
+pub use system::{Gpu, Lock, Sudo, System, Updates};
 
 /// What is on the PC. Keys are only "there or not": their values are never read into here.
 #[derive(Debug, Clone, Default)]
@@ -138,7 +141,7 @@ impl Facts {
         let scsk_image = share.join("SCSKiller-x86_64.AppImage");
         let procs = programs::processes(host);
         let (system, steam, pads) = std::thread::scope(|s| {
-            let system = s.spawn(|| system::gather(host, &installed));
+            let system = s.spawn(|| system::gather(host, &installed, &procs));
             let steam = s.spawn(|| programs::steam(host, &installed, &procs));
             let pads = s.spawn(|| programs::pads(host, &installed, &procs));
             (
@@ -154,6 +157,18 @@ impl Facts {
         } else {
             Vec::new()
         };
+        let mut lutris = programs::lutris(host, &installed, &procs);
+        if !system.arch {
+            // no package database to read it from
+            lutris.version = programs::lutris_version(host);
+        }
+        let mut programs = programs::others(host, &installed);
+        // by program, not by package: however it came onto the PC
+        let has = |p: &str| host.which(p).is_some();
+        programs.yt_dlp = has("yt-dlp") || host.exists(&home.join(".local/bin/yt-dlp"));
+        programs.wpctl = has("wpctl");
+        programs.spectacle = has("spectacle");
+        programs.bwrap = host.exists(Path::new("/usr/bin/bwrap"));
         let kept = (appimage.as_deref()).is_some_and(|a| kept(host, a, &home.join(KEPT)));
         let paths = crate::settings::Paths::of(host);
         Facts {
@@ -162,9 +177,9 @@ impl Facts {
             bundle: bundle::packages(host, &share.join("packages")),
             scsk: programs::scsk(host, Some(&scsk_image)),
             scskiller_image: host.exists(&scsk_image).then_some(scsk_image),
-            lutris: programs::lutris(host, &installed, &procs),
+            lutris,
             addon: programs::addon(host, &installed),
-            programs: programs::others(host, &installed),
+            programs,
             steam,
             pads,
             game_running: programs::game_running(&procs),
@@ -187,14 +202,33 @@ impl Facts {
         self.installed.contains_key(package)
     }
 
+    pub(crate) fn rights(&self) -> Rights<'_> {
+        Rights {
+            user: &self.system.user,
+            in_wheel: self.system.in_wheel,
+            nano: self.has("nano"),
+        }
+    }
+
     /// The installed Lutris is a newer one than ours is built from: it is never replaced by an older one.
     pub fn lutris_newer(&self) -> bool {
+        self.newer(&["lutris", "lutris-git"], "foyer-lutris")
+    }
+
+    /// The same for InputPlumber.
+    pub fn inputplumber_newer(&self) -> bool {
+        self.newer(&["inputplumber"], "foyer-inputplumber")
+    }
+
+    fn newer(&self, theirs: &[&str], ours: &str) -> bool {
         let upstream = |v: &str| v.rsplit_once('-').map_or(v, |x| x.0).to_owned();
-        !self.ours_current("foyer-lutris")
-            && self.installed.get("lutris").is_some_and(|have| {
-                self.bundle.get("foyer-lutris").is_some_and(|b| {
-                    bundle::vercmp(&upstream(have), &upstream(&b.version))
-                        == std::cmp::Ordering::Greater
+        !self.ours_current(ours)
+            && theirs.iter().any(|name| {
+                self.installed.get(*name).is_some_and(|have| {
+                    self.bundle.get(ours).is_some_and(|b| {
+                        bundle::vercmp(&upstream(have), &upstream(&b.version))
+                            == std::cmp::Ordering::Greater
+                    })
                 })
             })
     }

@@ -189,7 +189,10 @@ fn the_strip_is_clips_and_screenshots_newest_first() {
 fn an_empty_strip_says_so_and_takes_no_words() {
     let mut r = Rig::new("empty");
     r.show();
-    assert_eq!(r.view().empty_text, "No captures yet");
+    assert_eq!(
+        r.view().empty_text,
+        "Your clips and screenshots show up here."
+    );
     assert!(!r.tab.nudge(1));
     for w in [
         "open",
@@ -233,7 +236,10 @@ fn over_a_game_only_its_captures_are_there() {
     // the folder is the name as it is saved: `target_path` cleans it the same way
     r.tab.set_game(Some(" Be/ta. "));
     r.quiet();
-    assert_eq!(r.view().empty_text, "No captures of this game yet");
+    assert_eq!(
+        r.view().empty_text,
+        "This game's clips and screenshots show up here."
+    );
     r.tab.set_game(Some(" Beta. "));
     r.quiet();
     assert_eq!(r.titles(), ["c"]);

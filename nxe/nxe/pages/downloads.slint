@@ -1,22 +1,23 @@
 // Downloads: the console's download queue (Theme API 1.30, the global Downloads): the files it fetches for mods, for the browser and
-// for extensions, run by aria2. It is reached from the System channel (page:downloads). One wide panel at left 96, 1088 x 496, as the
+// for extensions, run by aria2. It is reached from the Media channel (page:downloads). One wide panel at left 96, 1088 x 488, as the
 // Shaders page: the list at the left (heads drawn in it: active, waiting, done), the download in front at the right (its picture, name,
 // percent, speed, bar, size, error and the words of the buttons). Every word comes from the host; this file only lays it out.
 // Sizes are px of a 1280 x 720 frame.
 import { Lco, Input, Motion, Nav, Downloads, DownloadItem } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { SlateFill } from "../components/big.slint";
-import { TextSlateHead, TextSecond, TextSection, TextRow, TextBody, TextTitle } from "../components/text.slint";
+import { PageHeader, TextSlateHead, TextSecond, TextSection, TextBody, TextTitle, TextCounter } from "../components/text.slint";
 import { RowList } from "../components/list.slint";
 import { Look } from "../components/look.slint";
 import { Doors } from "../components/doors.slint";
-import { Working } from "../screens/library.slint";
+import { Working, PageName } from "../screens/library.slint";
+import { Empty } from "../components/empty.slint";
 import { PromptIcons } from "../components/icons.slint";
 
-/// the wide panel of this page: 1088 x 496 at (96, 106); what lies in it is in the page's own coordinates
+/// the wide panel of this page: 1088 x 488 at (96, 106); what lies in it is in the page's own coordinates
 component WidePanel inherits Rectangle {
     in property <float> strength: 1;
-    x: Look.ox + 96 * Lco.px; y: 106 * Lco.px; width: 1088 * Lco.px; height: 496 * Lco.px;
+    x: Look.ox + 96 * Lco.px; y: 106 * Lco.px; width: 1088 * Lco.px; height: 488 * Lco.px;
     visible: root.strength > 0; opacity: root.strength;
     Rectangle { x: -0.4 * Lco.px; y: -0.7 * Lco.px; width: parent.width + 0.7 * Lco.px; height: parent.height + 1.3 * Lco.px; border-radius: 4 * Lco.px; background: #00000044; }
     SlateFill {
@@ -47,8 +48,8 @@ component Head inherits Rectangle {
     in property <string> count;
     height: 28 * Lco.px;
     Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #8cc63a99; }
-    TextSection { x: 10 * Lco.px; baseline: 21 * Lco.px; cap: 9.1 * Lco.px; spacing: 0.115; color: #a6d867; text: root.text.to-uppercase(); width: Math.min(self.text-width, root.width - 60 * Lco.px); }
-    TextSecond { x: root.width - 10 * Lco.px - self.width; baseline: 21 * Lco.px; cap: 9.1 * Lco.px; spacing: 0; color: #8b98a0; text: root.count; width: Math.min(self.text-width, 90 * Lco.px); }
+    TextSection { x: 10 * Lco.px; baseline: 21 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.115; color: #a6d867; text: root.text.to-uppercase(); width: Math.min(self.text-width, root.width - 60 * Lco.px); }
+    TextSecond { x: root.width - 10 * Lco.px - self.width; baseline: 21 * Lco.px; cap: 10.5 * Lco.px; spacing: 0; color: #a5b2ba; text: root.count; width: Math.min(self.text-width, 90 * Lco.px); }
 }
 
 /// a progress bar: green and glossy; grey while paused
@@ -76,7 +77,8 @@ export component Legend inherits Rectangle {
 export component Screen inherits Page {
     route: "home";
     page: "downloads";
-    zone: "list";
+    // (the prompts under the page are the host's: they follow the words of the download in front)
+    zone: root.front ? "list" : "empty";
     own-search: true;
     own-back: true;
     property <bool> ok: Downloads.state == "ok";
@@ -93,23 +95,17 @@ export component Screen inherits Page {
     doors := Doors { leaving: root.leaving; fades: true; }
 
     // ---- above the panel: the title at the left, the totals at the right, a thin bar of everything under way
-    TextRow {
-        x: Look.ox + 96 * Lco.px; baseline: 83 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.02; cast: true; text: Lco.tr("Downloads"); color: #ffffff; shadow: #00000099; opacity: doors.fade;
-        width: Math.min(self.text-width, 400 * Lco.px);
-    }
+    PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: Lco.tr("Downloads"); }
     if Downloads.total-progress >= 0 : Bar {
-        x: Look.ox + 96 * Lco.px; y: 91 * Lco.px; width: 300 * Lco.px; height: 5 * Lco.px; opacity: doors.fade;
+        x: Look.ox + 96 * Lco.px; y: 92 * Lco.px; width: 300 * Lco.px; height: 5 * Lco.px; opacity: doors.fade;
         progress: Downloads.total-progress; paused: Downloads.paused-all;
     }
-    TextRow {
-        x: Look.w - 96 * Lco.px - self.width; baseline: 81.5 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; cast: true; text: Downloads.summary-line; color: #eef3f5; opacity: doors.fade;
-        width: Math.min(self.text-width, 560 * Lco.px);
-    }
+    header := PageHeader { text: Downloads.summary-line; opacity: doors.fade; }
     WidePanel {
         strength: doors.fade;
         // ---- with no rows: not looked at yet or starting (the dots), or the engine failed (its words)
         if !root.has && (Downloads.state == "" || Downloads.state == "starting") : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
-        if !root.has && !root.ok && Downloads.state != "" && Downloads.state != "starting" : TextBody { x: 300 * Lco.px; y: 300 * Lco.px; baseline: 330 * Lco.px; width: 660 * Lco.px; text: Downloads.state-text; }
+        if !root.has && !root.ok && Downloads.state != "" && Downloads.state != "starting" : Empty { sign: "warning"; title: Lco.tr("Downloads are not working"); text: Downloads.state-text; }
 
         // ---- the list (its heads are drawn over the slots the list keeps for them)
         // the value column ends at 564: the percent of a running row, the side words of any other (the list clamps the name
@@ -121,11 +117,11 @@ export component Screen inherits Page {
                 let it = Downloads.items[i];
                 if (it.state == "head") { return { text: "", heading: true }; }
                 if ((it.state == "active" || it.state == "paused") && it.progress >= 0) { return { text: it.name, value: it.percent-text }; }
-                return { text: it.name, value: it.side-text, off: it.state == "failed" };
+                return { text: it.name, value: it.side-text };
             }
-            bar-x: 112 * Lco.px; bar-w: 628 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 116 * Lco.px; line-y: 0px;
+            bar-x: 112 * Lco.px; bar-w: 628 * Lco.px; bar-h: 45 * Lco.px; pitch: 45 * Lco.px; first-y: 118 * Lco.px; line-y: 0px;
             picture-x: 120 * Lco.px; ink-x: 168 * Lco.px; value-right: 564 * Lco.px; icon-x: 0px; icon-size: 1px;
-            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 9.8 * Lco.px; spacing: 0.02; head-base: 51.6 * Lco.px;
+            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 10.5 * Lco.px; spacing: 0.02; head-base: 51.6 * Lco.px;
             bar-strength: doors.bar; down: Input.down == "a";
             moved(i) => { Lco.sound("list-click"); Downloads.select(i); }
             chosen(i) => { root.press(); }
@@ -143,17 +139,17 @@ export component Screen inherits Page {
             // the slot at the right: the bar of a running row, else its size (only beside side words, which clamp the name)
             if row.running : Bar { x: 460 * Lco.px; y: 17 * Lco.px; width: 160 * Lco.px; height: 11 * Lco.px; progress: it.progress; paused: it.state == "paused"; }
             if !row.running && it.state != "head" && it.side-text != "" && it.size-text != "" : TextSecond {
-                x: 620 * Lco.px - self.width; baseline: 29.3 * Lco.px; cap: 9.8 * Lco.px; spacing: 0.02; text: it.size-text; color: #8f9ca4; width: Math.min(self.text-width, 150 * Lco.px);
+                x: 620 * Lco.px - self.width; baseline: 29.3 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: it.size-text; color: i == list.current ? #ffffff : Look.value; width: Math.min(self.text-width, 150 * Lco.px);
             }
         }
-        // where the list stands, under the panel
-        TextRow {
+        // where the list stands, at its foot
+        TextCounter {
             visible: root.has;
-            x: 466 * Lco.px - self.width; baseline: 615.6 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; cast: true; text: Downloads.position-text; color: #dde3e8; width: Math.min(self.text-width, 300 * Lco.px);
+            x: 732 * Lco.px - self.width; baseline: 574 * Lco.px; cap: 11.2 * Lco.px; text: Downloads.position-text; color: Look.counter-in; width: Math.min(self.text-width, 300 * Lco.px);
         }
-        if root.ok && !root.has : TextBody { x: 230 * Lco.px; y: 300 * Lco.px; baseline: 330 * Lco.px; width: 820 * Lco.px; horizontal-alignment: center; text: Downloads.empty-text; }
+        if root.ok && !root.has : Empty { sign: "cloud"; title: Lco.tr("No downloads"); text: Lco.tr("Files for mods, the browser and extensions are listed here."); }
         // between the two columns
-        Rectangle { visible: root.has; x: 748 * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
+        Rectangle { visible: root.has; x: 748 * Lco.px; y: 120 * Lco.px; width: 1.3 * Lco.px; height: 460 * Lco.px; background: #ffffff22; }
 
         // ---- the download in front
         if root.front : front := Rectangle {
@@ -161,37 +157,26 @@ export component Screen inherits Page {
             property <DownloadItem> it: Downloads.items[Downloads.cursor];
             property <length> px: 760 * Lco.px;
             property <length> pw: 408 * Lco.px;
-            property <length> legend-y: (front.it.error != "" ? 452 : 410) * Lco.px;
             Tile { x: parent.px; y: 122 * Lco.px; width: 116 * Lco.px; height: 116 * Lco.px; border-radius: 4 * Lco.px; art: parent.it.art; has-art: parent.it.has-art; initial: parent.it.initial; generated: parent.it.tile-generated; }
-            TextTitle { x: parent.px + 134 * Lco.px; baseline: 152 * Lco.px; cap: 21.7 * Lco.px; spacing: 0.01; pitch: 34 * Lco.px; wrap: word-wrap; height: 68 * Lco.px; text: parent.it.name; width: parent.pw - 134 * Lco.px; color: #ffffff; }
-            TextSecond { x: parent.px + 134 * Lco.px; baseline: 232 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: parent.it.detail; color: #a9b5bc; width: parent.pw - 134 * Lco.px; overflow: elide; }
+            TextTitle { x: parent.px + 134 * Lco.px; baseline: 150 * Lco.px; cap: 18 * Lco.px; spacing: 0.01; pitch: 28 * Lco.px; wrap: word-wrap; height: 56 * Lco.px; text: parent.it.name; width: parent.pw - 134 * Lco.px; color: #ffffff; }
+            TextSecond { x: parent.px + 134 * Lco.px; baseline: 232 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: parent.it.detail; color: #c0cbd2; width: parent.pw - 134 * Lco.px; overflow: elide; }
             TextTitle { x: parent.px; baseline: 300 * Lco.px; cap: 28 * Lco.px; spacing: 0.01; text: parent.it.percent-text; color: #ffffff; width: Math.min(self.text-width, 150 * Lco.px); }
             TextSecond { x: parent.px + 150 * Lco.px; baseline: 300 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; text: parent.it.speed-text; color: #c3ced5; width: Math.min(self.text-width, 100 * Lco.px); overflow: elide; }
             TextSecond { x: parent.px + parent.pw - self.width; baseline: 300 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; text: parent.it.left-text; color: #c3ced5; width: Math.min(self.text-width, 180 * Lco.px); overflow: elide; }
             Bar { x: parent.px; y: 318 * Lco.px; width: parent.pw; height: 24 * Lco.px; progress: parent.it.progress; paused: parent.it.state == "paused" || Downloads.paused-all; }
-            TextSecond { x: parent.px; baseline: 372 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: parent.it.size-text; color: #a9b5bc; width: Math.min(self.text-width, 120 * Lco.px); overflow: elide; }
-            TextSecond { x: parent.px + parent.pw - self.width; baseline: 372 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: parent.it.side-text; color: #8f9ca4; width: Math.min(self.text-width, 276 * Lco.px); overflow: elide; }
+            TextSecond { x: parent.px; baseline: 372 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: parent.it.size-text; color: #c0cbd2; width: Math.min(self.text-width, 120 * Lco.px); overflow: elide; }
+            TextSecond { x: parent.px + parent.pw - self.width; baseline: 372 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; visible: parent.it.side-text != parent.it.error; text: parent.it.side-text; color: #b0bdc5; width: Math.min(self.text-width, 276 * Lco.px); overflow: elide; }
             if front.it.error != "" : TextBody {
                 x: parent.px; baseline: 405 * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; pitch: 20 * Lco.px; height: 40 * Lco.px; width: parent.pw; text: parent.it.error; color: #ffc87a; shadow: transparent;
             }
-            Rectangle { x: parent.px; y: parent.legend-y - 10 * Lco.px; width: parent.pw; height: 1 * Lco.px; background: #ffffff1f; }
-            VerticalLayout {
-                x: parent.px; y: parent.legend-y; width: parent.pw; alignment: start; spacing: 0px;
-                if Downloads.act-text != "" : Legend { face: "a"; text: Downloads.act-text; }
-                if Downloads.pause-text != "" : Legend { face: "y"; text: Downloads.pause-text; }
-                if Downloads.remove-text != "" : Legend { face: "x"; text: Downloads.remove-text; }
-                if Downloads.all-text != "" : Legend { face: "start"; text: Downloads.all-text; }
-            }
         }
-    }
-    // ---- under the panel at the right: the engine and where the files go
-    TextSecond {
-        x: Look.w - 96 * Lco.px - self.width; baseline: 615.6 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: Downloads.engine-line; color: #8f9ca4; opacity: doors.fade;
-        width: Math.min(self.text-width, 600 * Lco.px);
-    }
-    TextSecond {
-        x: Look.w - 96 * Lco.px - self.width; baseline: 634 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: Downloads.folder-text; color: #8f9ca4; opacity: doors.fade;
-        width: Math.min(self.text-width, 600 * Lco.px);
+        // the engine and where the files go: the foot of the right column
+        // (with nothing in the queue they stand in the middle of the panel's foot)
+        if root.has || root.ok : Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            TextSecond { x: root.has ? 760 * Lco.px : 640 * Lco.px - self.width / 2; baseline: 550 * Lco.px; cap: 11 * Lco.px; spacing: 0.02; text: Downloads.engine-line; color: #b0bdc5; width: Math.min(self.text-width, (root.has ? 408 : 900) * Lco.px); }
+            TextSecond { x: root.has ? 760 * Lco.px : 640 * Lco.px - self.width / 2; baseline: 574 * Lco.px; cap: 11 * Lco.px; spacing: 0.02; text: Downloads.folder-text; color: #b0bdc5; width: Math.min(self.text-width, (root.has ? 408 : 900) * Lco.px); overflow: elide; }
+        }
     }
     function wake() { if (doors.t-in < 9999) { doors.finish(); } }
     function out() { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }

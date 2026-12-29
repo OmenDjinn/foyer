@@ -47,6 +47,9 @@ scrolledwindow > overshoot, scrolledwindow > undershoot { background: none; bord
 
 /* Page */
 .doc { padding: 22px 32px 32px 32px; }
+.welcome { background: #26292c; border: 1px solid #474c52; border-radius: 8px; padding: 10px 14px; margin-bottom: 18px; }
+.welcome .hello { font-weight: 600; }
+.welcome .more { color: #b9bec4; font-size: 14tx; line-height: 20tx; }
 .kicker { color: #969ca3; font-size: 14tx; margin-bottom: 2px; }
 .h1 { font-size: 26tx; font-weight: 600; line-height: 34tx; margin-bottom: 4px; }
 .lead { color: #b9bec4; font-size: 16tx; line-height: 23tx; }

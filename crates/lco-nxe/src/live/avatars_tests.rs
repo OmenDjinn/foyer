@@ -298,12 +298,12 @@ fn the_hooks_are_in_place() {
         !forms[moves..rows].contains("l.push("),
         "no other row between them"
     );
-    // their answer is taken before the page's own row "Movement" takes every choice of the page
+    // each row of the page has an answer of its own (the settings of the theme stand between them)
     let mine = forms
         .find(r#""motion"ifid=="avatar-effects"||id=="avatar-rate"=>{"#)
         .expect("the rows' answer");
     let page = forms
-        .find(r#""motion"=>self.motion_choose(i),"#)
+        .find(r#""motion"ifid=="motion"=>self.motion_choose(i),"#)
         .expect("the answer of Movement");
     assert!(mine < page);
     assert!(forms[mine..page].contains("self.avatar_fx_choose(id,i)"));

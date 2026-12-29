@@ -244,6 +244,7 @@ impl Preview {
             &self.family,
         );
         self.seed_share();
+        crate::foot::draw(&self.ui.ui, &self.data, &self.pics);
         self.ui.prerender_words();
         self.menu.page = Page::Main;
         self.ui.set_str("page", "main");
@@ -295,15 +296,36 @@ impl Preview {
     pub fn levels(&self, state: lco_core::hot::State, open: bool) {
         let ui = &self.ui.ui;
         crate::globals::set_hot(ui, state);
-        crate::globals::levels_close(ui);
+        crate::globals::menu_close(ui);
         if open {
-            crate::globals::levels_toggle(ui);
+            crate::globals::menu_press(ui, lco_core::hot::LEVELS);
         }
+        self.foot();
+    }
+
+    /// The card at the foot (1.53) for what the guide knows now, as the overlay's loop writes it.
+    fn foot(&self) {
+        crate::foot::draw(&self.ui.ui, &self.data, &self.pics);
+    }
+
+    /// A on what opens a small menu of the guide ("power.menu", "hot.card", 1.53): it opens, or closes again.
+    pub fn small_menu(&self, id: &str) -> bool {
+        crate::globals::menu_press(&self.ui.ui, id)
+    }
+
+    /// The guide with another word of the theme on its rows than its own theme.toml has (1.53): `said` is a theme.toml.
+    pub fn wishes(&self, said: &str) {
+        let toml = toml::from_str(said).expect("a theme.toml");
+        let wishes = lco_core::guide_menu::Wishes::of_theme(&toml);
+        crate::globals::set_menus(true, &wishes);
+        crate::globals::refresh_guide_menu(&self.ui.ui);
+        self.foot();
     }
 
     /// New values, as a step or a read of the overlay's loop writes them; an open menu stays open.
     pub fn hot_values(&self, state: lco_core::hot::State) {
         crate::globals::set_hot(&self.ui.ui, state);
+        self.foot();
     }
 
     /// `GuideMenu.cards` (1.49): these from now on, as the overlay writes them (what did not change is left alone). The game
@@ -590,6 +612,7 @@ impl Preview {
     pub fn reload(&mut self, d: PreviewData) {
         self.set_data(d);
         crate::globals::seed_data(&self.ui.ui, &self.data, "21:04", "Monday, December 7");
+        self.foot();
     }
 
     /// `Actions.main` replaced by these `(id, label)` rows.

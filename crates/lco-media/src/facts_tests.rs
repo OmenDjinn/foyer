@@ -22,11 +22,19 @@ fn themes_of_all_games_really() {
             let _ = tx.lock().expect("it").send((key, file));
         }
     });
-    let names = ["Celeste", "Hollow Knight"];
-    let games = names.iter().enumerate().map(|(i, n)| {
+    // the last one shares its name with an older game
+    let names = [
+        ("Celeste", None),
+        ("Hollow Knight", None),
+        ("Twisted Metal", Some(2012)),
+    ];
+    let games = names.iter().enumerate().map(|(i, (n, year))| {
         let k = i.to_string();
         (
-            game(&k, n, "", "linux", "", ""),
+            GameRef {
+                year: *year,
+                ..game(&k, n, "", "linux", "", "")
+            },
             disk::Place {
                 key: k,
                 ..Default::default()
@@ -37,11 +45,11 @@ fn themes_of_all_games_really() {
     let mut got = vec![];
     while let Ok(t) = rx.recv_timeout(Duration::from_secs(240)) {
         got.push(t);
-        if got.len() == 2 {
+        if got.len() == names.len() {
             break;
         }
     }
-    assert_eq!(got.len(), 2);
+    assert_eq!(got.len(), names.len());
     assert!(got.iter().all(|(_, f)| {
         f.as_ref()
             .is_some_and(|f| f.starts_with(dir.join("media/tunes")))
@@ -281,6 +289,30 @@ impl Drop for World {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// The year its theme is looked for with
+#[test]
+fn the_year_of_a_game_is_lutris_or_the_one_told() {
+    let w = world("year");
+    let info: &Info = &w.facts.kept.known;
+    let go = AtomicBool::new(false);
+    let g = game("k1", "The Hunt", "the-hunt", "steam", "steam", "7");
+    // Lutris knows it: nobody is asked
+    let dated = GameRef {
+        year: Some(2012),
+        ..g.clone()
+    };
+    assert_eq!(info.year(&dated, true, &go), Some(2012));
+    // nothing is known yet, and nobody may be asked
+    assert_eq!(info.year(&g, false, &go), None);
+    assert!(w.asked().is_empty());
+    assert_eq!(info.year(&g, true, &go), Some(2022));
+    assert!(!w.asked().is_empty());
+    // it is kept
+    assert_eq!(info.year(&g, true, &go), Some(2022));
+    assert_eq!(info.year(&g, false, &go), Some(2022));
+    assert!(w.asked().is_empty());
 }
 
 #[test]

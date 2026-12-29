@@ -240,13 +240,8 @@ impl ScreensOff for KdeScreens {
     }
 }
 
-/// The source this process uses: the fake file when `LCO_SCREENS_FAKE` is set, nothing when desktop
-/// fakes are required (test mode, sandbox) without it, else the KDE source.
-pub fn start(window: Option<String>, on_change: OnChange) -> Arc<dyn ScreensOff> {
-    start_with(&|k| std::env::var(k).ok(), window, on_change)
-}
-
-/// [`start`] with the environment given.
+/// The source for the environment given ([`crate::env_for`]): the fake file when `LCO_SCREENS_FAKE` is set, nothing
+/// when desktop fakes are required (test mode, sandbox, a trial) without it, else the KDE source.
 pub fn start_with(
     get: &dyn Fn(&str) -> Option<String>,
     window: Option<String>,

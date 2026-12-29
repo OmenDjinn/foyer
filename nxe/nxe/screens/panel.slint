@@ -26,12 +26,12 @@ export component Screen inherits Page {
         strength: doors.fade;
         list := RowList {
             count: root.rows.length; row-of(i) => { return root.row-at(i); }
-            bar-x: 208.6 * Lco.px; bar-w: 858.3 * Lco.px; first-y: 130 * Lco.px; ink-x: 220.8 * Lco.px; line-y: 2 * Lco.px; value-right: 1053 * Lco.px; cap: 16.6 * Lco.px; fit: 9; arrow-x: 1043 * Lco.px; arrow-y: 569 * Lco.px;
+            bar-x: 108 * Lco.px; bar-w: 1064 * Lco.px; first-y: 130 * Lco.px; ink-x: 122 * Lco.px; line-y: 2 * Lco.px; value-right: 1158 * Lco.px; cap: 16.6 * Lco.px; fit: 9; arrow-x: 1148 * Lco.px; arrow-y: 569 * Lco.px;
             bar-strength: doors.bar; down: Input.down == "a"; soft: true;
             moved => { Lco.sound("list-click"); }
             chosen => { root.act(); }
         }
-        if root.rows.length == 0 : TextPage { text: Lco.tr("Nothing to show."); }
+        if root.rows.length == 0 : TextPage { x: 128 * Lco.px; width: 1024 * Lco.px; text: Lco.tr("Nothing to show."); }
     }
     /// a key that needs the page ends its way in
     function wake() { if (doors.t-in < 9999) { doors.finish(); } }

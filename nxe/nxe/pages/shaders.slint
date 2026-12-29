@@ -1,4 +1,4 @@
-// Shaders: what SCSKiller has compiled for the games, and the queue that compiles more. It is reached from the blade in the System channel.
+// Shaders: what SCSKiller has compiled for the games, and the queue that compiles more. It is reached from the blade in the Tools channel.
 // Three tabs above the panel (LB and RB turn them), as the approved mockups (research/scskiller-mockups/PageSplitCovers, QueueCovers):
 // a wide panel at left 96, 1088 x 496. Games: the list (sections drawn in it) at the left, the game in front at the right (cover, facts, chips,
 // four figures, a paragraph and the two switches that A changes after Right). Queue: what is being compiled with its progress at the left,
@@ -7,12 +7,13 @@
 // the page, X plays and Y adds to the queue on both, B closes it. Every word comes from the host (the global Shaders); this file only lays it out.
 // Sizes are the mockup's px of a 1280 x 720 frame.
 import { Lco, Input, Motion, Nav, Shaders } from "@lco/api.slint";
+import { Empty } from "../components/empty.slint";
 import { Page } from "@lco/page.slint";
-import { TextSecond, TextRow, TextBody, TextTitle } from "../components/text.slint";
+import { TextSecond, TextRow, TextBody, TextTitle, TextCounter } from "../components/text.slint";
 import { RowList } from "../components/list.slint";
 import { Look } from "../components/look.slint";
 import { Doors } from "../components/doors.slint";
-import { Working } from "../screens/library.slint";
+import { Working, PageName } from "../screens/library.slint";
 import { PromptIcons } from "../components/icons.slint";
 import { WidePanel, Tile, Dot, Head, Chip, Figure, SwitchRow, Job } from "shaders-parts.slint";
 import { GameView } from "shaders-game.slint";
@@ -20,7 +21,11 @@ import { GameView } from "shaders-game.slint";
 export component Screen inherits Page {
     route: "home";
     page: "shaders";
+    /// SCSKiller was not found: the host's feature word "shaders" is off, and the page says only that
+    property <bool> missing: Lco.revision >= 0 && !Lco.has("shaders");
     zone: Shaders.game-open ? "game" : Shaders.tab == 0 ? (root.pane >= 0 ? "switches" : Shaders.can-play ? "games" : "games-noplay") : Shaders.tab == 1 ? "queue" : "settings";
+    /// nothing compiles, waits or is done: the queue tab is one empty page, not two columns
+    property <bool> queue-bare: !Shaders.has-now && Shaders.waiting.length == 0 && Shaders.done.length == 0;
     own-search: true;
     own-shoulder: true;
     own-back: true;
@@ -38,8 +43,10 @@ export component Screen inherits Page {
     changed tab => { root.pane = -1; }
     doors := Doors { leaving: root.leaving; fades: true; }
 
+    if root.missing : PageName { text: Lco.tr("Shaders"); how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; }
     // ---- above the panel: LB, the tabs, RB at the left; the graphics card at the right
     Rectangle {
+        visible: !root.missing;
         x: Look.ox + 96 * Lco.px; y: 58 * Lco.px; width: 700 * Lco.px; height: 36 * Lco.px; opacity: doors.fade;
         HorizontalLayout {
             alignment: start; spacing: 30 * Lco.px;
@@ -61,13 +68,14 @@ export component Screen inherits Page {
     WidePanel {
         strength: doors.fade;
         // ---- not read, too old, or it did not answer
-        if !root.ok && Shaders.state == "" : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
-        if !root.ok && Shaders.state != "" : TextBody { x: 300 * Lco.px; y: 300 * Lco.px; baseline: 330 * Lco.px; width: 660 * Lco.px; text: Shaders.state-text; }
+        if root.missing : Empty { sign: "shaders"; title: Lco.tr("SCSKiller was not found"); text: Lco.tr("Foyer builds shaders ahead of time with SCSKiller. Put its AppImage in the Applications folder of your home, allow it to run, and start Foyer again."); }
+        if !root.missing && !root.ok && Shaders.state == "" : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
+        if !root.missing && !root.ok && Shaders.state != "" : Empty { sign: "warning"; text: Shaders.state-text; }
 
         // ---- the games tab: the list (its heads are drawn over the slots the list keeps for them)
         list := RowList {
             visible: root.ok && Shaders.tab == 0 && !root.game && Shaders.rows.length > 0;
-            active: root.ok && Shaders.tab == 0 && !root.game && root.pane < 0 && !root.leaving; count: Shaders.rows.length; fit: 10;
+            active: root.ok && Shaders.tab == 0 && !root.game && root.pane < 0 && !root.leaving; count: Shaders.rows.length; fit: 9;
             row-of(i) => {
                 let r = Shaders.rows[i];
                 if (r.kind == "head") { return { text: "", heading: true }; }
@@ -75,7 +83,7 @@ export component Screen inherits Page {
             }
             bar-x: 112 * Lco.px; bar-w: 370 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 116 * Lco.px; line-y: 0px;
             picture-x: 120 * Lco.px; ink-x: 168 * Lco.px; value-right: 474 * Lco.px; icon-x: 0px; icon-size: 1px;
-            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 9.8 * Lco.px; spacing: 0.02; head-base: 51.6 * Lco.px;
+            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 10.5 * Lco.px; spacing: 0.02; head-base: 51.6 * Lco.px;
             bar-strength: doors.bar; down: Input.down == "a";
             moved(i) => { Lco.sound("list-click"); Shaders.select(i); }
             chosen(i) => { root.press(); }
@@ -91,14 +99,14 @@ export component Screen inherits Page {
             }
             if r.kind == "game" : Dot { x: 31 * Lco.px; y: 28 * Lco.px; state: r.state; }
         }
-        // where the list stands, under the panel
-        TextRow {
+        // where the list stands, at its foot
+        TextCounter {
             visible: root.ok && Shaders.tab == 0 && !root.game && Shaders.rows.length > 0;
-            x: 466 * Lco.px - self.width; baseline: 615.6 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; cast: true; text: Shaders.position-text; color: #dde3e8; width: Math.min(self.text-width, 300 * Lco.px);
+            x: 474 * Lco.px - self.width; baseline: 574 * Lco.px; cap: 11.2 * Lco.px; text: Shaders.position-text; color: Look.counter-in; width: Math.min(self.text-width, 300 * Lco.px);
         }
-        if root.ok && Shaders.tab == 0 && Shaders.rows.length == 0 : TextBody { x: 230 * Lco.px; y: 300 * Lco.px; baseline: 330 * Lco.px; width: 600 * Lco.px; text: Shaders.empty-text; }
+        if root.ok && Shaders.tab == 0 && Shaders.rows.length == 0 : Empty { sign: "shaders"; text: Shaders.empty-text; }
         // between the two columns: the list and the game (Games), what compiles and what waits (Queue)
-        Rectangle { visible: root.ok && Shaders.tab != 2 && !root.game; x: (Shaders.tab == 1 ? 748 : 496) * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
+        Rectangle { visible: root.ok && Shaders.tab != 2 && !root.game && !(Shaders.tab == 1 && root.queue-bare); x: (Shaders.tab == 1 ? 748 : 496) * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
         // the game in front
         // a game's own page (1.28), over the list
         game-view := GameView { shown: root.ok && root.game; leaving: root.leaving; bar-strength: doors.bar; }
@@ -160,9 +168,10 @@ export component Screen inherits Page {
             for c[k] in Shaders.now-cards : Figure {
                 x: parent.px + Math.mod(k, 2) * 305 * Lco.px; y: (330 + Math.floor(k / 2) * 90) * Lco.px; width: 295 * Lco.px; height: 80 * Lco.px; c: c; value-cap: 19.6 * Lco.px;
             }
-            TextSecond { x: parent.px; baseline: 526 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: Shaders.now-note; color: #a9b5bc; width: parent.pw; overflow: elide; }
+            TextSecond { x: parent.px; baseline: 526 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: Shaders.now-note; color: #c0cbd2; width: parent.pw; overflow: elide; }
         }
-        if root.ok && Shaders.tab == 1 && !Shaders.has-now : TextBody { x: 130 * Lco.px; y: 300 * Lco.px; baseline: 330 * Lco.px; width: 560 * Lco.px; text: Shaders.queue-empty-text; }
+        if root.ok && Shaders.tab == 1 && !Shaders.has-now && !root.queue-bare : Empty { sign: "shaders"; mid-x: 430 * Lco.px; broad: 520 * Lco.px; text: Shaders.queue-empty-text; }
+        if root.ok && Shaders.tab == 1 && root.queue-bare : Empty { sign: "shaders"; title: Lco.tr("The queue is empty"); text: Lco.tr("Choose a game on the Games tab to compile it."); }
         if root.ok && Shaders.tab == 1 && Shaders.waiting-head != "" : Head { x: 764 * Lco.px; y: 116 * Lco.px; width: 404 * Lco.px; text: Shaders.waiting-head; count: Shaders.waiting-count; }
         qlist := RowList {
             visible: root.ok && Shaders.tab == 1 && Shaders.waiting.length > 0;
@@ -170,7 +179,7 @@ export component Screen inherits Page {
             row-of(i) => { let j = Shaders.waiting[i]; return { text: j.name, value: j.side-text }; }
             bar-x: 764 * Lco.px; bar-w: 404 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 144 * Lco.px; line-y: 0px;
             ink-x: 848 * Lco.px; value-right: 1160 * Lco.px; icon-x: 0px; icon-size: 1px;
-            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 9.8 * Lco.px; spacing: 0.02;
+            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 10.5 * Lco.px; spacing: 0.02;
             bar-strength: doors.bar; down: Input.down == "a";
             moved(i) => { Lco.sound("list-click"); Shaders.select(i); }
             chosen(i) => { root.press(); }
@@ -191,7 +200,7 @@ export component Screen inherits Page {
             x: 764 * Lco.px; y: (144 + Math.min(5, Shaders.waiting.length) * 46 + 14 + 28 + i * 46) * Lco.px; width: 404 * Lco.px; j: j;
         }
         if root.ok && Shaders.tab == 1 && Shaders.queue-note != "" : TextSecond {
-            x: 774 * Lco.px; baseline: 556 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: Shaders.queue-note; color: #8f9ca4; width: 384 * Lco.px; wrap: word-wrap; pitch: 16 * Lco.px;
+            x: 774 * Lco.px; baseline: 556 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: Shaders.queue-note; color: #b0bdc5; width: 384 * Lco.px; wrap: word-wrap; pitch: 16 * Lco.px;
         }
 
         // ---- the settings tab
@@ -206,7 +215,7 @@ export component Screen inherits Page {
             chosen(i) => { root.press(); }
         }
         if root.ok && Shaders.tab == 2 : TextSecond {
-            x: 136 * Lco.px; baseline: 566 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: Shaders.version-line; color: #8f9ca4; width: 1000 * Lco.px; overflow: elide;
+            x: 136 * Lco.px; baseline: 566 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: Shaders.version-line; color: #b0bdc5; width: 1000 * Lco.px; overflow: elide;
         }
     }
     function wake() { if (doors.t-in < 9999) { doors.finish(); } }

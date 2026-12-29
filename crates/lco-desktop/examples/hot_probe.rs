@@ -8,15 +8,29 @@
 //!   cargo run -p lco-desktop --example hot_probe -- brightness 80     every screen Plasma can set
 //!   cargo run -p lco-desktop --example hot_probe -- game 1234         read the streams of that process and its children
 //!   cargo run -p lco-desktop --example hot_probe -- game 1234 60      and set them
-use lco_core::hot::Change;
+//!   cargo run -p lco-desktop --example hot_probe -- mangohud 1234 show     or `hide`: in that process (writes one line into
+//!                                                                         the settings file it uses; `presentmon` likewise)
+//!   cargo run -p lco-desktop --example hot_probe -- tidy              take that line out once the process has ended
+use lco_core::hot::{Change, Overlay};
 use lco_desktop::hot;
 
 fn main() {
     let b = hot::select_backend();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let num = |i: usize| args.get(i).and_then(|s| s.parse::<u32>().ok());
+    if args.first().is_some_and(|a| a == "tidy") {
+        let state = lco_desktop::pad_power::state_dir().expect("a state folder");
+        let left = lco_core::mangohud::tidy(std::path::Path::new("/proc"), &state);
+        println!("files that keep their line: {left}");
+        return;
+    }
+    let shown = args.get(2).and_then(|a| match a.as_str() {
+        "show" => Some(true),
+        "hide" => Some(false),
+        _ => None,
+    });
     let roots: Option<Vec<i32>> = match args.first().map(String::as_str) {
-        Some("game") => num(1).map(|p| vec![p as i32]),
+        Some("game" | "mangohud" | "presentmon") => num(1).map(|p| vec![p as i32]),
         _ => None,
     };
     let change = match (args.first().map(String::as_str), num(1), num(2)) {
@@ -27,9 +41,13 @@ fn main() {
         }
         (Some("brightness"), Some(pct), _) => Some(Change::Brightness(pct)),
         (Some("game"), Some(_), Some(pct)) => Some(Change::Game(pct)),
+        (Some("mangohud"), Some(_), _) => shown.map(|on| Change::Overlay(Overlay::MangoHud, on)),
+        (Some("presentmon"), Some(_), _) => {
+            shown.map(|on| Change::Overlay(Overlay::PresentMon, on))
+        }
         _ => {
             eprintln!(
-                "usage: hot_probe [read | volume N | mute on|off | brightness N | game PID [N]]"
+                "usage: hot_probe [read | volume N | mute on|off | brightness N | game PID [N] | mangohud|presentmon PID [show|hide] | tidy]"
             );
             std::process::exit(2);
         }

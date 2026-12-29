@@ -227,11 +227,12 @@ fn code_0_and_unknown_codes_go_back_to_the_game() {
     assert_eq!(dispatch(Some(0), None), back);
     // a request left behind does nothing with 0
     assert_eq!(dispatch(Some(0), page("nav.library")), back);
-    assert_eq!(dispatch(Some(0), Some(GuideRequest::QuitGame)), back);
+    let quit = || Some(GuideRequest::QuitGame { uuid: "7".into() });
+    assert_eq!(dispatch(Some(0), quit()), back);
     // a crash, a signal, a code nobody knows
     assert_eq!(dispatch(None, page("nav.library")), back);
     assert_eq!(dispatch(Some(1), Some(GuideRequest::Home)), back);
-    assert_eq!(dispatch(Some(11), Some(GuideRequest::QuitGame)), back);
+    assert_eq!(dispatch(Some(11), quit()), back);
     assert_eq!(dispatch(Some(139), None), back);
 }
 
@@ -244,8 +245,17 @@ fn code_10_raises_the_console_and_does_the_request() {
         up(Some(Do::Page("nav.library".into())))
     );
     assert_eq!(
-        dispatch(Some(10), Some(GuideRequest::OpenGame { uuid: "7".into() })),
-        up(Some(Do::Game("7".into())))
+        dispatch(
+            Some(10),
+            Some(GuideRequest::OpenGame {
+                uuid: "7".into(),
+                menu: true
+            })
+        ),
+        up(Some(Do::Game {
+            key: "7".into(),
+            menu: true
+        }))
     );
     assert_eq!(
         dispatch(Some(10), Some(GuideRequest::Home)),
@@ -260,6 +270,16 @@ fn code_10_raises_the_console_and_does_the_request() {
         ),
         up(Some(Do::Folder("/v/Foyer/G".into())))
     );
+    // the game goes: the console comes, whatever the overlay ended with
+    for code in [10, 12] {
+        assert_eq!(
+            dispatch(
+                Some(code),
+                Some(GuideRequest::QuitGame { uuid: "7".into() })
+            ),
+            up(Some(Do::QuitGame("7".into())))
+        );
+    }
     // pages that are the overlay's own are not opened by the console, it only comes up
     assert_eq!(dispatch(Some(10), page("nav.controller-order")), up(None));
     // Controller layout is the console's profiles page: passed on as a request
@@ -289,10 +309,6 @@ fn page_ok_names_the_overlays_own_rows() {
 #[test]
 fn code_12_acts_without_raising_the_console() {
     let quiet = |act| Outcome { raise: false, act };
-    assert_eq!(
-        dispatch(Some(12), Some(GuideRequest::QuitGame)),
-        quiet(Some(Do::QuitGame))
-    );
     assert_eq!(
         dispatch(
             Some(12),
@@ -359,6 +375,18 @@ fn the_game_that_runs_is_the_first_of_a_theme_of_its_own() {
     running_first(&mut recent, &l, "98");
     assert_eq!(recent[..3], [98, 0, 99]);
     assert_eq!(recent.iter().filter(|i| **i == 98).count(), 1);
+}
+
+#[test]
+fn a_hidden_game_that_runs_is_not_among_the_recent_ones() {
+    let l = [
+        g("1", false, false, Some(50)),
+        g("2", true, true, Some(90)),
+        g("3", false, false, Some(70)),
+    ];
+    let (fav, mut recent) = snap_picks(&l);
+    running_first(&mut recent, &l, "2");
+    assert_eq!((fav, recent), (vec![], vec![2, 0]));
 }
 
 #[test]

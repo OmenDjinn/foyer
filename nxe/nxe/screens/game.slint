@@ -81,7 +81,7 @@ export component Screen inherits Page {
             x: 120 * Lco.px; y: (358 + 71 * (i - root.news-top)) * Lco.px; width: 412 * Lco.px; height: 69 * Lco.px;
             accessible-role: list-item; accessible-label: n.title; accessible-item-selected: self.on;
             if self.on : Bar { x: 0px; y: 0px; width: 412 * Lco.px; height: 69 * Lco.px; strength: doors.bar; down: Input.down == "a"; }
-            T { x: 18 * Lco.px; baseline: 31 * Lco.px; px: 15.4; text: n.title; width: Math.min(self.text-width, 376 * Lco.px); overflow: elide; color: parent.on ? #e0f5d2 : #e8f3f8; }
+            T { x: 18 * Lco.px; baseline: 31 * Lco.px; px: 15.4; text: n.title; width: Math.min(self.text-width, 376 * Lco.px); overflow: elide; color: parent.on ? #ffffff : #e8f3f8; }
             T { x: 18 * Lco.px; baseline: 55 * Lco.px; px: 12; text: n.second; color: parent.on ? #d3eabf : #a9b5bd; width: Math.min(self.text-width, 376 * Lco.px); }
             TouchArea { clicked => { root.wake(); if (i == root.news-at) { root.read(i); } else { root.news-go(i); } } }
         }

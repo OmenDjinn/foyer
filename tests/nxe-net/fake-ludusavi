@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+# A stand-in for Ludusavi in the picture net (LCO_LUDUSAVI; LCO_LUDUSAVI_CONFIG names the folder with its games.json, seed_saves.py): it
+# answers what crates/lco-media/src/saves.rs asks, in the words of Ludusavi 0.31, from that list. A backup is written into the mapping.yaml
+# of the game (no file is copied), a note or a lock is kept there, a restore only succeeds. Nothing here touches a real save.
+import json, os, re, sys, time
+
+a = sys.argv[1:]
+own = "."
+if a[:1] == ["--config"]:
+    own, a = a[1], a[2:]
+a = [x for x in a if x not in ("--no-manifest-update", "--force", "--no-cloud-sync")]
+table = json.load(open(own + "/games.json"))
+games, epoch = table["games"], table["epoch"]
+title = a[a.index("--") + 1] if "--" in a else ""
+def opt(name):
+    return a[a.index(name) + 1] if name in a else None
+def plain(t):
+    return re.sub(r"[^a-z0-9]+", "", t.lower())
+def find(names, slug):
+    for t, g in games.items():
+        if any(plain(n) in (plain(t), plain(g["name"])) for n in names) or (slug and plain(slug) == plain(g["name"])):
+            return [t]
+    return []
+def folder():
+    return os.path.join(opt("--path") or ".", title.replace(":", "_"))
+def look(preview):
+    g = games.get(title)
+    if not g:
+        return {"errors": {"unknownGames": [title]}, "overall": {"processedGames": 0}, "games": {}}
+    kind, *n = g["now"].split()
+    n = int(n[0]) if n else 0
+    if kind in ("same", "other") and not os.path.exists(folder() + "/mapping.yaml"):
+        kind = "new"
+    files = {}
+    for i in range(g["files"] if kind != "none" else 0):
+        c = "New" if kind == "new" else "Different" if i < n else "Same"
+        files[f'{g["folder"]}/save{i:02}.dat'] = {"change": c, "bytes": g["mb"] * (1 << 20) // g["files"]}
+    c = {"new": "New", "other": "Different", "same": "Same"}.get(kind, "Unknown")
+    k = {"new": int(kind == "new"), "different": int(kind == "other"), "same": int(kind == "same")}
+    out = {"overall": {"totalGames": 1, "processedGames": int(kind != "none"), "changedGames": k},
+           "games": {title: {"decision": "Processed", "change": c, "files": files, "registry": {}}} if files else {}}
+    if not preview and kind in ("new", "other"):
+        write(g)
+        g["now"] = "same"
+        json.dump(table, open(own + "/games.json", "w"))
+    return out
+def write(g):
+    d = folder()
+    os.makedirs(d, exist_ok=True)
+    p = d + "/mapping.yaml"
+    t = open(p).read() if os.path.exists(p) else f'---\nname: "{title}"\ndrives:\n  drive-0: ""\nbackups:\n'
+    at = time.gmtime(epoch)
+    l = [f'  - name: backup-{time.strftime("%Y%m%dT%H%M%SZ", at)}', f'    when: "{time.strftime("%Y-%m-%dT%H:%M:%SZ", at)}"', "    os: linux", "    files:"]
+    for i in range(g["files"]):
+        l += [f'      {g["folder"]}/save{i:02}.dat:', f"        hash: now{i}", f'        size: {g["mb"] * (1 << 20) // g["files"]}']
+    open(p, "w").write(t + "\n".join(l + ["    registry:", "      hash: ~", "    children: []"]) + "\n")
+def edit():
+    p, id = folder() + "/mapping.yaml", opt("--backup")
+    head, *l = re.split(r"(?m)^(?=  - name: )", open(p).read())
+    for i, b in enumerate(l):
+        if b.split("\n", 1)[0].strip() != "- name: " + id:
+            continue
+        if "--lock" in a or "--unlock" in a:
+            b = re.sub(r"(?m)^    locked: .*\n", "", b)
+            b = b.replace("    files:\n", "    locked: true\n    files:\n", 1) if "--lock" in a else b
+        for x in a:
+            if x.startswith("--comment="):
+                b = re.sub(r"(?m)^    comment: .*\n", "", b)
+                b = b.replace("    files:\n", f"    comment: {json.dumps(x[10:])}\n    files:\n", 1) if x[10:] else b
+        l[i] = b
+    open(p, "w").write(head + "".join(l))
+if a[:1] == ["api"]:
+    q = json.load(sys.stdin)["requests"]
+    print(json.dumps({"responses": [{"findTitle": {"titles": find(r["findTitle"].get("names") or [], r["findTitle"].get("lutrisId"))}} for r in q]}))
+elif a[:1] == ["find"]:
+    print(json.dumps({"games": {t: {"score": 1.0} for t in find([title] if title else [], opt("--lutris-id"))}}))
+elif a[:1] == ["backup"]:
+    if "--preview" in a:
+        time.sleep(float(os.environ.get("FAKE_LUDUSAVI_WAIT", "0")))
+    print(json.dumps(look("--preview" in a)))
+elif a[:2] == ["backups", "edit"]:
+    edit()
+elif a[:1] == ["backups"]:
+    p = folder() + "/mapping.yaml"
+    l = re.findall(r'(?m)^  - name: (\S+)\n    when: "([^"]+)"', open(p).read()) if os.path.exists(p) else []
+    print(json.dumps({"games": {title: {"backups": [{"name": n, "when": w, "os": "linux"} for n, w in l]}}}))
+elif a[:1] == ["restore"]:
+    print(json.dumps({"overall": {"totalGames": 1, "processedGames": 1, "changedGames": {"new": 0, "different": 1, "same": 0}}, "games": {title: {}}}))
+elif a[:2] == ["manifest", "update"]:
+    pass
+else:
+    print("fake-ludusavi: not answered:", *sys.argv[1:], file=sys.stderr)
+    sys.exit(2)

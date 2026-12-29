@@ -95,6 +95,8 @@ export component Screen inherits Page {
         n: slates.n-of(0); strength: slates.strength-of(0); dim: slates.dim-of(slates.n-of(0)); shown: slates.shown(0);
         door: slates.current == 0 ? doors.door : 0deg;
         wanted => { slates.go(0); }
+        // two units left of the slate's own place: the front tile of Home stands at 96 behind it and showed as a green edge
+        x: (95.2 + 435.4 * slates.n-of(0) + 128.3 * Math.sin(self.door)) * Lco.px;
         TextHead { x: 127.3 * Lco.px; baseline: 154.5 * Lco.px; text: Lco.tr("Choose a backdrop"); shadow: #00000059; width: Math.min(self.text-width, 400 * Lco.px); }
         list := RowList {
             active: slates.current == 0; count: root.opts.length;
@@ -111,7 +113,7 @@ export component Screen inherits Page {
                 : root.under == root.saved ? Lco.tr("This is the backdrop now.") : Lco.tr("A keeps it. B goes back.");
         }
     }
-    Counter { at: Math.round(slates.position); count: slates.count; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : doors.in-at(68, 70); }
+    Counter { at: Math.round(slates.position); count: slates.count; on-floor: true; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : doors.in-at(68, 70); }
     /// a key that needs the page ends its way in
     function wake() { if (doors.t-in < 9999) { doors.finish(); } slates.deal(); }
     function act() {

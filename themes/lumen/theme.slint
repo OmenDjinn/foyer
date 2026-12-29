@@ -35,6 +35,7 @@ import { Screen as SpotifyPage } from "pages/spotify.slint";
 import { Screen as IntrosPage } from "pages/intros.slint";
 import { Screen as PresentmonPage } from "pages/presentmon.slint";
 import { Screen as ShadersPage } from "pages/shaders.slint";
+import { Screen as SavesPage } from "pages/saves.slint";
 import { Screen as DownloadsPage } from "pages/downloads.slint";
 import { Screen as NexusPage } from "pages/nexus.slint";
 import { Screen as ModsPage } from "pages/mods.slint";
@@ -94,9 +95,10 @@ export component Theme inherits Window {
     changed s => { Clock.strength = root.s; }
 
     // ---- a game has ended: Home comes back out of its picture. Both stand a little too near and go to their places together
+    // (not when Home stood there already: `returning` alone, 1.53)
     comes-back := Timeline { length: 480ms; scale: Motion.scale; }
     property <bool> returns: Lco.returning;
-    changed returns => { if (root.returns && root.full && !Motion.reduced && Motion.scale > 0) { comes-back.play(); } }
+    changed returns => { if (root.returns && Lco.starting && root.full && !Motion.reduced && Motion.scale > 0) { comes-back.play(); } }
     // fast at first and then ever slower
     property <float> nearer: comes-back.running ? Math.pow(Math.max(0, 1 - comes-back.t / 480ms), 3) : 0;
 
@@ -166,7 +168,7 @@ export component Theme inherits Window {
             height: root.height;
             page: root.about-game;
             key: root.about-game ? Library.selected.game.key : root.home && root.front.has-game ? root.front.game.key : "";
-            floor: !root.home && !self.page ? "page" : Here.tab == 1 ? "media" : root.front.id == "tip:welcome" ? "welcome" : "home";
+            floor: !root.home && !self.page ? "page" : Here.tab > 0 ? "media" : root.front.id == "tip:welcome" ? "welcome" : "home";
             film: self.page || Here.film;
             hold: Nav.route == "splash";
             nearer: root.nearer;
@@ -196,6 +198,7 @@ export component Theme inherits Window {
         if root.full && ((Nav.route == "home" && Nav.page == "intros") || (Nav.leaving == "home" && Nav.leaving-page == "intros")) : IntrosPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "presentmon") || (Nav.leaving == "home" && Nav.leaving-page == "presentmon")) : PresentmonPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "shaders") || (Nav.leaving == "home" && Nav.leaving-page == "shaders")) : ShadersPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "saves") || (Nav.leaving == "home" && Nav.leaving-page == "saves")) : SavesPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "downloads") || (Nav.leaving == "home" && Nav.leaving-page == "downloads")) : DownloadsPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "nexus") || (Nav.leaving == "home" && Nav.leaving-page == "nexus")) : NexusPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "mods") || (Nav.leaving == "home" && Nav.leaving-page == "mods")) : ModsPage { width: root.width; height: root.height; }

@@ -3,8 +3,10 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 
 use super::Wizard;
+use crate::facts::Lock;
 use crate::model::*;
 use crate::pages::{self, Cmd, Page, Step};
+use crate::shell;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone)]
@@ -31,6 +33,10 @@ pub(super) struct Run {
     pub failed: BTreeMap<&'static str, String>,
     /// Head and text under the terminal about the last command.
     pub result: Option<(String, String)>,
+    /// What the terminal's own lines said went wrong with the command that ended.
+    why: Option<(&'static str, String)>,
+    /// The result says what to do: it stays over a change of page, until the next command.
+    pub sticky: bool,
 }
 
 impl Run {
@@ -43,7 +49,7 @@ impl Run {
             .is_some_and(|j| j.rows.iter().any(|r| r.0 == id))
     }
     pub fn forget_result(&mut self) {
-        if self.job.is_none() {
+        if self.job.is_none() && !self.sticky {
             self.result = None;
         }
     }
@@ -116,7 +122,12 @@ impl Wizard {
     }
 
     fn start(&mut self, job: Job) -> Vec<Effect> {
-        if packaged(&job.cmd) && self.facts.as_ref().is_some_and(|f| f.system.pacman_busy) {
+        if packaged(&job.cmd)
+            && self
+                .facts
+                .as_ref()
+                .is_some_and(|f| f.system.lock == Lock::Busy)
+        {
             self.run.all = None;
             return vec![
                 Effect::Toast(
@@ -143,11 +154,18 @@ impl Wizard {
         }
         self.run.tried.insert(line.clone());
         self.run.result = None;
+        self.run.why = None;
+        self.run.sticky = false;
         self.run.code = None;
         self.run.stop_after = false;
         self.run.ran = true;
         self.run.job = Some(job);
-        vec![Effect::Feed(line)]
+        // it will ask for a password, or has questions: the terminal is where to answer
+        if shell::uses_sudo(&line) {
+            vec![Effect::Feed(line), Effect::FocusTerminal]
+        } else {
+            vec![Effect::Feed(line)]
+        }
     }
 
     pub(super) fn run_row(&mut self, id: &str) -> Vec<Effect> {
@@ -239,8 +257,50 @@ impl Wizard {
         self.run.password = false;
         if self.run.job.is_some() && self.run.code.is_none() {
             self.run.code = Some(code);
+        } else if self.run.job.is_none() && self.run.sticky {
+            // the user ran something of their own: the old words no longer are about the last command
+            self.run.sticky = false;
+            self.run.result = None;
         }
         vec![Effect::Look]
+    }
+
+    /// The terminal's text, given after [`Wizard::ended`] and before the look: a command that failed says why there.
+    pub fn printed(&mut self, text: &str) {
+        if let (Some(job), Some(code)) = (&self.run.job, self.run.code) {
+            let nobody = shell::Rights {
+                user: "$USER",
+                in_wheel: false,
+                nano: true,
+            };
+            let who = self.facts.as_ref().map_or(nobody, |f| f.rights());
+            self.run.why = shell::diagnose(code, text, &job.cmd.line(), job.page, who);
+            if matches!(self.run.why, Some((shell::REFUSED, _))) {
+                self.sudo_refused = true;
+            } else if code == 0 && job.cmd.line().contains("sudo") {
+                self.sudo_refused = false;
+            }
+        }
+    }
+
+    /// Is a command's end waiting for the look that judges it?
+    pub fn judging(&self) -> bool {
+        self.run.job.is_some() && self.run.code.is_some()
+    }
+
+    /// Foyer was started and ended again at once: `said` is the last of what it printed.
+    pub fn foyer_ended(&mut self, said: &str) -> Vec<Effect> {
+        self.run.result = Some((
+            "Foyer closed again at once".into(),
+            "Its last lines are above. Press Open Foyer to try again.".into(),
+        ));
+        self.run.sticky = true;
+        let said = if said.is_empty() {
+            "Foyer printed nothing."
+        } else {
+            said
+        };
+        vec![Effect::Say(said.to_owned()), Effect::FocusTerminal]
     }
 
     /// The program in the terminal waits for a password (the terminal's echo is off) or no longer does.
@@ -259,7 +319,7 @@ impl Wizard {
         self.run.code = None;
         let updated = code == 0 && job.rows.iter().any(|r| r.0 == "pc.updates");
         if updated {
-            self.notes.updated = true;
+            self.notes.updated_at = self.host.now();
         }
         let page = self.built(job.page);
         let mut failed = false;
@@ -302,7 +362,12 @@ impl Wizard {
             }
         }
         let _ = self.notes.save(self.host.as_ref());
-        self.run.result = Some(self.outcome(code, failed, &job));
+        let why = self.run.why.take().filter(|_| failed);
+        self.run.sticky = why.is_some();
+        self.run.result = Some(match why {
+            Some((head, text)) => (head.into(), text),
+            None => self.outcome(code, failed, &job),
+        });
         let go_on = !failed && code == 0 && !self.run.stop_after && self.run.all == Some(job.page);
         if go_on && let Some(next) = self.next_job(job.page) {
             // never the same line twice in one go

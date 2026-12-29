@@ -6,10 +6,12 @@ use lco_core::avatar_page::{EditRow, edit_plan};
 use lco_core::form_level as fl;
 
 /// The settings pages that list `[[param]]`s, each with the `section` that belongs to it.
-const SECTIONS: [(&str, &str); 5] = [
+const SECTIONS: [(&str, &str); 6] = [
     ("dashboard", "Dashboard"),
     ("game-page", "Game page"),
     ("attract", "Attract mode"),
+    // (1.53: under the speed of everything that moves)
+    ("motion", "Movement"),
     ("profile", "Profile"),
     (access::PAGE, access::SECTION),
 ];
@@ -156,7 +158,7 @@ impl Live {
         self.on_form("avatar")
     }
     /// Is this page of the settings the one that is shown now?
-    fn on_form(&self, id: &str) -> bool {
+    pub(super) fn on_form(&self, id: &str) -> bool {
         self.form_now().0 == id
             && !self.on_layout()
             && !self.on_ext()
@@ -412,6 +414,7 @@ impl Live {
             "overlay" => l.extend(self.overlay_page()),
             "captures" => l.extend(self.captures_page()),
             "downloads" => l.extend(self.downloads_page()),
+            super::hidden_page::PAGE => l.extend(self.hidden_page()),
             "nexus" => l.extend(self.nexus_page()),
             "updates" => l.extend(self.updates_page()),
             "controller-layouts" => l.extend(self.layout_profiles_rows()),
@@ -419,6 +422,7 @@ impl Live {
             f if pads::is_page(f) => l.extend(self.pads_rows(f)),
             "motion" => {
                 l.push(self.motion_row());
+                l.extend(self.param_rows(id));
                 let live = self
                     .set
                     .borrow()
@@ -982,6 +986,7 @@ impl Live {
             "in-game-overlay" => self.in_game_flag(v == "true"),
             "steam-memory" => self.reclaim_flag(v == "true"),
             "steam-lean" => self.lean_flag(v == "true"),
+            "steam-hidden" => self.hidden_flag(v == "true"),
             "share-recording" | "share-mic" => self.captures_flag(id, v == "true"),
             "nexus-adult" => self.nexus_adult_flag(v == "true"),
             "game-themes-trailer" => {
@@ -1064,7 +1069,7 @@ impl Live {
             "motion" if id == "avatar-effects" || id == "avatar-rate" => {
                 self.avatar_fx_choose(id, i)
             }
-            "motion" => self.motion_choose(i),
+            "motion" if id == "motion" => self.motion_choose(i),
             access::PAGE if self.access_choose(id, i) => {}
             _ => {
                 if let Some(p) = self.list("param").iter().find(|p| str_of(p, "key") == id)
@@ -1191,6 +1196,7 @@ impl Live {
                 self.show_form()
             }
             "launch" | "launch-global" => self.launch_open_global(),
+            _ if self.hidden_press(id) => {}
             _ if self.updates_press(id) => {}
             "own-file" => {
                 if let Some(v) = self.avatar.get()

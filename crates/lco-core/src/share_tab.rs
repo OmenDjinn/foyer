@@ -609,7 +609,7 @@ impl ShareTab {
     pub fn rest(&mut self) {
         self.leave();
         let mut thumbs = std::mem::take(&mut self.thumbs);
-        thumbs.retain(|id, _| self.kept().iter().any(|(i, _)| i == id));
+        thumbs.retain(|id, _| self.kept().any(|(i, _)| i == id));
         self.thumbs = thumbs;
         self.no_thumb = HashSet::new();
         self.busy.clear();
@@ -1014,7 +1014,7 @@ impl ShareTab {
                 self.thumb_job = None;
                 match got {
                     Thumb::Got(p, len) => {
-                        let kept = self.kept().iter().any(|(i, _)| *i == id);
+                        let kept = self.kept().any(|(i, _)| *i == id);
                         let card = self.list.iter_mut().find(|(i, _)| *i == id);
                         if kept || card.is_some() {
                             if let Some((_, c)) = card {
@@ -1211,14 +1211,14 @@ impl ShareTab {
             Some(r) => (r.start, r.end.saturating_sub(1)),
             None => (self.cursor.saturating_sub(KEEP), self.cursor + KEEP),
         };
-        let kept = self.wall.as_ref().map_or(&[][..], wall::Wall::newest);
+        let kept = self.wall.iter().flat_map(wall::Wall::newest);
         let near: HashSet<&String> = self
             .list
             .iter()
             .enumerate()
             .filter(|(i, _)| (from..=to).contains(i))
             .map(|(_, (id, _))| id)
-            .chain(kept.iter().map(|(id, _)| id))
+            .chain(kept.map(|(id, _)| id))
             .collect();
         self.thumbs.retain(|id, _| near.contains(id));
     }

@@ -23,13 +23,14 @@
 # (compare.py); 4 a run failed (see its run-hidden.log), or a step of the walk did not happen.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd -P); ROOT=$(cd "$HERE/../.." && pwd -P)
-BIN=$ROOT/target/bench/release/lutris-console; UPDATE=0; TWICE=0; SOURCES=0; ONLY='*'; STEPS=$HERE/steps; NETSTEPS=$HERE/steps; GOLDEN=$HERE/golden; SHADERS=0
+BIN=$ROOT/target/bench/release/lutris-console; UPDATE=0; TWICE=0; SOURCES=0; ONLY='*'; STEPS=$HERE/steps; NETSTEPS=$HERE/steps; GOLDEN=$HERE/golden; SHADERS=0; SAVES=0
 OUT=$ROOT/target/nxe-net; SIZE=1280x720; NXE=$ROOT/nxe
 # an option that takes a value: refuse a missing one (`shift 2` on one word would loop for ever)
 val() { [[ $# -ge 2 && -n $2 && $2 != --* ]] || { echo "run.sh: $1 needs a value" >&2; exit 2; }; }
 while [[ $# -gt 0 ]]; do
   case $1 in
     --shaders) SHADERS=1; STEPS=$HERE/steps-shaders; NETSTEPS=$STEPS; GOLDEN=$HERE/golden-shaders; shift ;;
+    --saves) SAVES=1; STEPS=$HERE/steps-saves; NETSTEPS=$STEPS; GOLDEN=$HERE/golden-saves; shift ;;
     --update) UPDATE=1; shift ;; --twice) TWICE=1; shift ;; --sources) SOURCES=1; shift ;;
     --bin) val "$@"; BIN=$(readlink -f "$2"); shift 2 ;; --only) val "$@"; ONLY=$2; shift 2 ;;
     --steps) val "$@"; STEPS=$(readlink -f "$2"); shift 2 ;; --out) val "$@"; OUT=$(readlink -m "$2"); shift 2 ;;
@@ -94,7 +95,8 @@ ENVMSG=$("${CMP[@]}" --env-check 2>&1); rc=$?
 [[ $rc == 0 ]] || { echo "$ENVMSG" >&2; [[ $rc == 3 ]] && exit 3; exit 4; }
 
 # The fixture lives at one fixed path, whatever --out is: its made-up game scripts carry their own path, so
-# "Size on disk" on the game page (and anything else that shows a path's length) is the same in every run.
+# "Size on disk" on the game page (and anything else that shows a path or its length) is the same in every run,
+# and in both walks of --twice: the second one builds its fixture anew in the same place.
 # One net run at a time (the lock); the fixture of the last run stays there to look at. The folder must be a
 # real folder of this user: /tmp is shared, and the script empties folders below it.
 NET_TMP=/tmp/lco-nxe-net
@@ -125,9 +127,9 @@ fresh() {
 
 # one walk into $OUT/<name>: prints its picture count on success, the reason on failure
 walk() {
-  local name=$1 R=$OUT/$1 FX=$NET_TMP/$1/fixture
+  local name=$1 R=$OUT/$1 FX=$NET_TMP/run1/fixture
   fresh "$R" || return 4
-  fresh "$NET_TMP/$1" || return 4
+  fresh "$NET_TMP/run1" || return 4
   local D=$R/run.png.d
   python3 -I "$ROOT/tests/fixture/build_fixture.py" "$FX" --mode synthetic --games 40 --covers --epoch "$EPOCH" \
     > "$R/fixture.log" 2>&1 || { echo "run.sh: the fixture failed (see $R/fixture.log)" >&2; return 4; }
@@ -144,6 +146,12 @@ walk() {
   python3 -I "$HERE/seed_captures.py" "$FX" "$EPOCH" > /dev/null || { echo "run.sh: seeding the captures failed" >&2; return 4; }
   # the older captures of the Captures page (n101...), brought in by the walk's step `captures ../more`
   python3 -I "$HERE/seed_captures.py" "$FX" "$EPOCH" --more > /dev/null || { echo "run.sh: seeding more captures failed" >&2; return 4; }
+  # the third walk alone: backups of eight of the games, and the settings the stand-in Ludusavi is started with
+  local saves=()
+  if [[ $SAVES == 1 ]]; then
+    python3 -I "$HERE/seed_saves.py" "$FX" "$EPOCH" > "$R/saves.log" 2>&1 || { echo "run.sh: seeding the save backups failed (see $R/saves.log)" >&2; return 4; }
+    saves=(--env "LCO_LUDUSAVI=$HERE/fake-ludusavi" --env "LCO_LUDUSAVI_CONFIG=$FX/ludusavi")
+  fi
   # the recorded PresentMon sessions of the walk's last steps (`sessions sessions`: brought in by the step, after n54)
   python3 -I "$HERE/make_sessions.py" "$D/sessions" || { echo "run.sh: making the sessions failed" >&2; return 4; }
   cp "$STEPS" "$D/steps"
@@ -160,7 +168,7 @@ walk() {
     --marker "$D/never" --timeout "$limit" --clean-exit \
     --env "LCO_LUTRIS_DATA_DIR=$FX/data/lutris" --env "LCO_BUILTIN_THEMES=$FX/builtin" --env "LCO_NXE_FILES=$NXE" \
     $([[ $SHADERS == 1 ]] && echo "--env LCO_SCSKILLER=./SCSKiller") --env LCO_E2E_NXE=1 --env "NXE_STEPS=$D/steps" --env NXE_NO_PAD=1 --env NXE_TRIAL=1 \
-    --env LCO_ARIA2C=/bin/true \
+    --env LCO_ARIA2C=/bin/true "${saves[@]}" \
     --env "LCO_HELPER_CMD=$HERE/pinned-helper.py" \
     --env "LCO_NEXUS_CANNED=$FX/nexus-canned" \
     --env "LCO_FROZEN_NOW=$EPOCH" --env "LCO_E2E_NOW=$EPOCH" --env TZ=UTC --env LANG=C.UTF-8 --env LC_ALL=C.UTF-8 \
@@ -197,7 +205,8 @@ mapfile -t NAMES < <(names_of "$OUT/run1/shots")
 if [[ $TWICE == 1 ]]; then
   walk run2 || exit $?
   echo "== the two runs, pixel for pixel"
-  GOLDEN_IGNORE_DIR=$GOLDEN "${CMP[@]}" --exact "$OUT/run1/shots" "$OUT/run2/shots" "${NAMES[@]}" \
+  # (the figure is drawn in 3D: the graphics card rounds a channel up in one walk and down in the next)
+  GOLDEN_IGNORE_DIR=$GOLDEN GOLDEN_STEP=1 "${CMP[@]}" --exact "$OUT/run1/shots" "$OUT/run2/shots" "${NAMES[@]}" \
     || { echo "run.sh: the two runs differ" >&2; exit 1; }
 fi
 if [[ $UPDATE == 1 ]]; then
@@ -208,7 +217,7 @@ if [[ $UPDATE == 1 ]]; then
   python3 -I -c 'import sys; from PIL import Image
 for p in sys.argv[1:]: Image.open(p).save(p, optimize=True)' "${PNGS[@]/%/.png}"
   if [[ $ONLY == '*' ]]; then
-    "$HERE/run.sh" --sources $([[ $SHADERS == 1 ]] && echo --shaders) --bin "$BIN" > "$GOLDEN/source.txt"
+    "$HERE/run.sh" --sources $([[ $SHADERS == 1 ]] && echo --shaders) $([[ $SAVES == 1 ]] && echo --saves) --bin "$BIN" > "$GOLDEN/source.txt"
     echo "updated ${#NAMES[@]} goldens in $GOLDEN (and golden/source.txt)"
   else
     # the other goldens still come from the sources source.txt names

@@ -3,7 +3,8 @@
 //! title is written. The sort is `lco_core::guide_menu`; the theme only draws the lists and keeps its cursor.
 //! SPDX-License-Identifier: GPL-3.0-only
 use super::*;
-use lco_core::guide_menu::{self as menu, Fact, Slot};
+use lco_core::guide_menu::{self as menu, CardRow, Fact, Slot};
+use lco_core::hot as hs;
 use slint::Model;
 
 /// What was last written to each `GuideMenu` property, so that a list that did not change is not written again
@@ -11,6 +12,37 @@ use slint::Model;
 #[derive(Default)]
 pub(super) struct GuideMenu {
     last: RefCell<BTreeMap<&'static str, String>>,
+    /// the small menu that is open, of those [`menu::opens`] knows ("" for none)
+    open: Cell<&'static str>,
+}
+
+/// What the sort needs to know of the rows `l`.
+struct Words(Vec<(String, String, String, bool)>);
+
+impl Words {
+    fn of(l: &[Value]) -> Words {
+        let word = |r: &Value, f: &str| text(&field(r, f));
+        Words(
+            l.iter()
+                .map(|r| {
+                    let quit = field(r, "quit") == b(true);
+                    (word(r, "id"), word(r, "group"), word(r, "hint"), quit)
+                })
+                .collect(),
+        )
+    }
+
+    fn facts(&self) -> Vec<Fact<'_>> {
+        self.0
+            .iter()
+            .map(|(id, group, hint, quit)| Fact {
+                id,
+                group,
+                hint,
+                quit: *quit,
+            })
+            .collect()
+    }
 }
 
 fn items(v: &Value) -> Vec<Value> {
@@ -47,38 +79,47 @@ impl Live {
         self.put("GuideMenu", prop, v);
     }
 
-    /// The row of a place, as the theme draws it: the icon blank where the guide shows a place of the app without one.
+    /// The row of a place.
     fn guide_menu_row(&self, slot: Slot, main: &[Value], power: &[Value]) -> Value {
+        let own = |id: &str, label: &str, group: &str| {
+            self.made(
+                "action",
+                &[
+                    ("id", s(id)),
+                    ("label", s(label)),
+                    ("group", s(group)),
+                    ("enabled", b(true)),
+                ],
+            )
+        };
         let row = match slot {
             Slot::Main(i) => main[i].clone(),
             Slot::Power(i) => power[i].clone(),
-            Slot::Quick => {
-                return self.made(
-                    "action",
-                    &[
-                        ("id", s("quick")),
-                        ("label", s(&menu::quick_label())),
-                        ("group", s("quick")),
-                        ("enabled", b(true)),
-                    ],
-                );
+            Slot::Quick => own(menu::QUICK, &menu::quick_label(), "quick"),
+            Slot::PowerMenu => {
+                let row = own(menu::POWER_MENU, &menu::power_label(), hs::MENU_GROUP);
+                with(&row, &[("has-submenu", b(true))])
             }
             // 1.35: a hot row is the host's own (`hot.rs`); a place that is gone since the sort is an empty row
-            Slot::HotPlayer(_) | Slot::HotSystem(_) => {
-                return self
-                    .hot_row(slot)
-                    .unwrap_or_else(|| self.made("action", &[]));
-            }
+            Slot::HotPlayer(_) | Slot::HotSystem(_) => self
+                .hot_row(slot)
+                .unwrap_or_else(|| self.made("action", &[])),
         };
-        if menu::blank_icon(
-            &text(&field(&row, "group")),
-            &text(&field(&row, "id")),
-            &text(&field(&row, "hint")),
-        ) {
-            with(&row, &[("icon", s(""))])
-        } else {
-            row
+        self.guide_row(&row)
+    }
+
+    /// A row of the guide as the theme draws it, in a tab and in a small menu: with its sign, the icon blank where the guide
+    /// shows a place of the app without one, and called what the theme calls it (1.53, `[guide.names]`).
+    fn guide_row(&self, row: &Value) -> Value {
+        let id = text(&field(row, "id"));
+        let mut own = vec![("sign", s(menu::sign(&id)))];
+        if let Some(name) = self.wishes.name(&id) {
+            own.push(("label", s(&name)));
         }
+        if menu::blank_icon(&text(&field(row, "group")), &id, &text(&field(row, "hint"))) {
+            own.push(("icon", s("")));
+        }
+        with(row, &own)
     }
 
     /// `tab-list`, `tab-kinds` and `tab-empty` (1.27): the tabs by kind, with Share before System when `share`. `tab-start`
@@ -102,20 +143,99 @@ impl Live {
         self.guide_menu_put("tab-start", n(start as f64));
     }
 
+    /// The rows of the small menu `id` of the guide, as they are now; none: there is nothing to open.
+    fn own_rows(&self, id: &str) -> Vec<Value> {
+        let rows: Vec<Value> = match id {
+            hs::LEVELS => self.hot_levels(),
+            menu::POWER_MENU => {
+                let power = items(&self.get("Actions", "power"));
+                menu::power_menu(&Words::of(&power).facts(), false)
+                    .into_iter()
+                    .map(|i| power[i].clone())
+                    .collect()
+            }
+            hs::CARD => self
+                .foot_rows()
+                .iter()
+                .map(|r| match r {
+                    CardRow::Hot(r) => self.hot_action(r, true),
+                    CardRow::Do(id, label) => self.act(id, label, ""),
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        rows.iter()
+            .filter(|r| self.wishes.has(&text(&field(r, "id"))))
+            .map(|r| self.guide_row(r))
+            .collect()
+    }
+
     /// `GuideMenu.menu-id` and `menu-items` (1.39): the small menu of a row. `share` are the lengths of Save gameplay
-    /// while they are open; else the menu of "Volume and brightness" is looked at. "More options" of a game's menu comes
-    /// before both, since that menu lies over the guide. The only place that writes the two.
+    /// while they are open; else the menu the guide itself has open is looked at ([`menu::opens`]). "More options" of a game's
+    /// menu comes before both, since that menu lies over the guide. The only place that writes the two.
     pub(super) fn small_menu(&self, share: Option<Vec<Value>>) {
         let more = self.more_menu();
-        let id = menu::menu_id(more.is_some(), share.is_some(), self.hot_menu().is_some());
-        let items = more
-            .or(share)
-            .or_else(|| self.hot_menu())
-            .unwrap_or_default();
+        let own = self.own_rows(self.guide_menu.open.get());
+        if own.is_empty() {
+            // what was in it is gone: it does not come back by itself
+            self.guide_menu.open.set("");
+        }
+        let id = menu::menu_id(more.is_some(), share.is_some(), self.guide_menu.open.get());
+        let items = more.or(share).unwrap_or(own);
         self.guide_menu_put("menu-items", rows(items));
         self.guide_menu_put("menu-id", s(id));
         if id.is_empty() {
             self.menu_stick_rest();
+        }
+    }
+
+    /// A on what opens a small menu of the guide (1.39: "Volume and brightness"; 1.53: "Power" and the card at the foot): it
+    /// opens, or closes again. False: `id` is none of them.
+    pub(super) fn guide_menu_press(self: &Rc<Live>, id: &str) -> bool {
+        let Some(id) = menu::opens(id) else {
+            return false;
+        };
+        let open = self.guide_menu.open.get() != id && !self.own_rows(id).is_empty();
+        if open {
+            // one small menu at a time
+            self.guide_menu_close();
+        }
+        if !self.theme_said() {
+            self.accept();
+        }
+        self.guide_menu.open.set(if open { id } else { "" });
+        self.guide_menu();
+        true
+    }
+
+    /// `Actions.invoke(id, ..)` is about to be done: when `id` stands in the open small menu of the guide the menu closes
+    /// (it stays for a value that is changed where it stands). For a row of the card's menu: the game it is about.
+    pub(super) fn guide_menu_ran(&self, id: &str) -> Option<String> {
+        let open = self.guide_menu.open.get();
+        if open.is_empty() || hs::is_hot(id) || menu::opens(id).is_some() {
+            return None;
+        }
+        let there = |r: &Value| text(&field(r, "id")) == id;
+        if !self.own_rows(open).iter().any(there) {
+            return None;
+        }
+        let about = (open == hs::CARD).then(|| self.foot_key());
+        self.guide_menu_close();
+        about.flatten()
+    }
+
+    /// The layers changed: a small menu does not outlive the guide it belongs to.
+    pub(super) fn guide_menu_gate(&self) {
+        let up = self.layers.borrow().iter().any(|l| l.0 == "main-menu");
+        if !up && !self.guide_menu.open.get().is_empty() {
+            self.guide_menu_close();
+        }
+    }
+
+    /// The card at the foot is another game's now: what was open is not about that one.
+    pub(super) fn foot_other(&self) {
+        if self.guide_menu.open.get() == hs::CARD {
+            self.guide_menu_close();
         }
     }
 
@@ -130,7 +250,7 @@ impl Live {
             self.menu_more.set(false);
             self.small_menu(None);
         }
-        if self.hot_menu_close() {
+        if !self.guide_menu.open.replace("").is_empty() {
             self.guide_menu();
         }
         self.captures_drop_close();
@@ -188,33 +308,16 @@ impl Live {
     pub(super) fn guide_menu(&self) {
         let main = items(&self.get("Actions", "main"));
         let power = items(&self.get("Actions", "power"));
-        let texts: Vec<(String, String, String, bool)> = main
-            .iter()
-            .chain(power.iter())
-            .map(|r| {
-                (
-                    text(&field(r, "id")),
-                    text(&field(r, "group")),
-                    text(&field(r, "hint")),
-                    field(r, "quit") == b(true),
-                )
-            })
-            .collect();
-        fn fact(t: &(String, String, String, bool)) -> Fact<'_> {
-            Fact {
-                id: &t.0,
-                group: &t.1,
-                hint: &t.2,
-                quit: t.3,
-            }
-        }
-        let mf: Vec<Fact> = texts[..main.len()].iter().map(fact).collect();
-        let pf: Vec<Fact> = texts[main.len()..].iter().map(fact).collect();
-        // the console's guide has Quick launch and keeps every row
-        let mut l = menu::sort(&mf, &pf, false);
-        // 1.35: the hot rows (above Settings; the game's volume after the game's own rows)
-        let (hot_player, hot_system) = self.hot_counts();
-        menu::place_hot(&mut l, &mf, hot_player, hot_system);
+        let (mt, pt) = (Words::of(&main), Words::of(&power));
+        // the console's guide has Quick launch and keeps every row; 1.35: with the hot rows (above Settings; the game's volume
+        // after the game's own rows)
+        let l = menu::arrange(
+            &mt.facts(),
+            &pt.facts(),
+            false,
+            &self.hot_rows(),
+            &self.wishes,
+        );
         for (prop, list) in [
             ("player", &l.player),
             ("controllers", &l.controllers),
@@ -247,30 +350,5 @@ impl Live {
 }
 
 #[cfg(test)]
-mod tests {
-    /// E3-5f.1: under Live `GuideMenu.tabs` has one sender. A new profile name reaches it through `guide_menu()` (the
-    /// name is watched, and an equal write is dropped), never through the typed Profile push.
-    #[test]
-    fn the_guide_tabs_have_one_sender_under_live() {
-        let me = include_str!("guide_menu.rs");
-        let code = &me[..me.find("#[cfg(test)]").unwrap()];
-        assert!(
-            code.contains("(\"Profile\", \"name\")"),
-            "the name is watched"
-        );
-        assert_eq!(code.matches("\"tabs\"").count(), 1);
-        assert!(code.contains("if self.guide_menu.last.borrow().get(prop) == Some(&key)"));
-        let services = include_str!("../../../lco-api/src/services.rs");
-        let push = &services[services.find("pub fn push_profile(").unwrap()..];
-        let push = &push[..push.find("\n}\n").unwrap()];
-        assert!(
-            !push.contains("GuideMenu"),
-            "push_profile leaves the tabs alone"
-        );
-        let fill = include_str!("../../../lco-api/src/fill.rs");
-        assert!(
-            fill.contains("h.set(\"GuideMenu\", \"tabs\""),
-            "the Hub's own line"
-        );
-    }
-}
+#[path = "guide_menu_tests.rs"]
+mod tests;

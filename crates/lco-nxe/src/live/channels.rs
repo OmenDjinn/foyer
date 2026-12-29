@@ -185,22 +185,23 @@ impl Live {
                         kinds.insert("mixed");
                         items.push(if self.get("Profile", "has-last") == b(true) {
                             let g = self.get("Profile", "last");
+                            let detail = if field(&g, "running") == b(true) {
+                                "Playing now"
+                            } else {
+                                ""
+                            };
+                            let mut f = vec![
+                                ("game", g.clone()),
+                                ("has-game", b(true)),
+                                ("detail", s(detail)),
+                            ];
+                            // 1.53: its picture, logo and line, where the theme names a size for them
+                            f.extend(self.home_fields(&g));
                             self.panel(
                                 &format!("last:{}", text(&field(&g, "key"))),
                                 "last",
                                 &text(&field(&g, "name")),
-                                &[
-                                    ("game", g.clone()),
-                                    ("has-game", b(true)),
-                                    (
-                                        "detail",
-                                        s(if field(&g, "running") == b(true) {
-                                            "Playing now"
-                                        } else {
-                                            ""
-                                        }),
-                                    ),
-                                ],
+                                &f,
                             )
                         } else {
                             self.panel("last:", "last", "", &[])
@@ -215,14 +216,14 @@ impl Live {
                             &[],
                         ));
                     }
-                    // the recorded play sessions of PresentMon: only when it can record or there is something to see
+                    // "Performance", the recorded play sessions of PresentMon: only when it can record or there is something to see
                     ("page", "presentmon") => {
                         if let Some(detail) = self.pm_tile() {
                             kinds.insert("mixed");
                             items.push(self.panel(
                                 "page:presentmon",
                                 "page",
-                                "PresentMon",
+                                "Performance",
                                 &[("detail", s(&detail))],
                             ));
                         }
@@ -273,6 +274,18 @@ impl Live {
                             items.push(self.panel("page:gallery", "page", "Captures", &more));
                         }
                     }
+                    // the save backups (1.54), where Ludusavi is found: its line says what needs one
+                    ("page", "saves") => {
+                        if let Some(detail) = self.backups_tile() {
+                            kinds.insert("mixed");
+                            items.push(self.panel(
+                                "page:saves",
+                                "page",
+                                "Save backups",
+                                &[("detail", s(&detail))],
+                            ));
+                        }
+                    }
                     // the Extensions page (1.47): always, its line says how many are installed
                     ("extensions", _) | ("page", "extensions") => {
                         kinds.insert("mixed");
@@ -303,19 +316,18 @@ impl Live {
                             "hidden" => "Hidden games".into(),
                             _ => p.into(),
                         };
-                        items.push(self.panel(
-                            &format!("page:{p}"),
-                            "page",
-                            &label,
-                            &[(
-                                "detail",
-                                s(&match p {
-                                    "library" => games_text(shown.len()),
-                                    "hidden" => games_text(l.iter().filter(|r| r.hidden).count()),
-                                    _ => String::new(),
-                                }),
-                            )],
-                        ));
+                        let mut more = vec![(
+                            "detail",
+                            s(&match p {
+                                "library" => games_text(shown.len()),
+                                "hidden" => games_text(l.iter().filter(|r| r.hidden).count()),
+                                _ => String::new(),
+                            }),
+                        )];
+                        if p == "library" {
+                            more.push(("covers", self.library_covers(&l)));
+                        }
+                        items.push(self.panel(&format!("page:{p}"), "page", &label, &more));
                     }
                     ("group", g) => {
                         kinds.insert("mixed");

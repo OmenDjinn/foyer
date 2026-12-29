@@ -89,18 +89,18 @@ export component Toast inherits Rectangle {
     init => { if (root.has) { root.take(); come.play(); } }
     function take() { root.item = root.new; root.shown = root.which; root.up = true; root.leaving = false; root.seconds = 0; life.restart(); }
     function go() { root.leaving = true; root.seconds = 0; leave.play(); }
-    come := Timeline { length: 650ms; scale: Motion.scale; }
+    come := Timeline { length: 400ms; scale: Motion.scale; }
     leave := Timeline {
-        length: 800ms; scale: Motion.scale;
+        length: 480ms; scale: Motion.scale;
         done => { root.up = false; root.leaving = false; if (root.which != "" && root.which != root.shown) { root.take(); come.play(); } }
     }
     // it goes by itself so early that it has gone when the app takes it away
-    life := Timer { interval: Math.max(1, root.item.ms - 800 * Motion.scale) * 1ms; running: root.up && !root.leaving && root.item.ms > 0; triggered => { if (root.up && !root.leaving) { root.go(); } } }
+    life := Timer { interval: Math.max(1, root.item.ms - 480 * Motion.scale) * 1ms; running: root.up && !root.leaving && root.item.ms > 0; triggered => { if (root.up && !root.leaving) { root.go(); } } }
     // (one that stays stops after a while: nothing runs at rest)
     flip := Timer { interval: 1s; running: root.up && !root.leaving && !Motion.reduced && !Motion.idle && root.seconds < 12; triggered => { root.seconds += 1; } }
 
     // ---- the frame of its life: 0 to 39 it comes, 321 to 369 it goes
-    property <float> f: !root.up ? 0 : root.leaving ? 321 + leave.t / 1000ms * 60 : come.running ? come.t / 1000ms * 60 : 100;
+    property <float> f: !root.up ? 0 : root.leaving ? 321 + leave.t / 480ms * 48 : come.running ? come.t / 400ms * 39 : 100;
     /// the width as a part of the way from the round sign alone to all of it
     property <float> part: root.f < 17 ? Math.max(0, 0.0705 * (root.f - 0.4)) : root.f < 25 ? 1.2 - 0.025 * (root.f - 17) : root.f < 355.8 ? 1 : Math.max(0, 1 - 0.085 * (root.f - 355.8));
     property <float> solid: root.f < 13 ? Math.clamp((root.f - 1) / 12, 0, 1) : root.f > 357 ? Math.clamp((369 - root.f) / 11, 0, 1) : 1;
@@ -134,7 +134,7 @@ export component Toast inherits Rectangle {
     width: Look.w;
     height: Look.h;
     if root.up : Rectangle {
-        x: Look.ox + root.left; y: Look.oy + 588.3 * Lco.px - root.lift; width: root.w; height: 66 * Lco.px;
+        x: Look.ox + root.left; y: Look.oy + 574 * Lco.px - root.lift; width: root.w; height: 66 * Lco.px;
         animate y { duration: 166ms * Motion.scale; easing: ease-out-quad; }
         accessible-role: text;
         accessible-label: root.item.text;

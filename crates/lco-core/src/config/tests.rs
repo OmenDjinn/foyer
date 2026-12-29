@@ -67,6 +67,17 @@ fn steam_starts_lean_unless_turned_off() {
 }
 
 #[test]
+fn what_steam_hides_is_hidden_unless_turned_off() {
+    assert!(Config::default().steam_hidden);
+    assert!(Config::parse("", "t").unwrap().steam_hidden);
+    assert!(
+        !Config::parse("steam_hidden = false\n", "t")
+            .unwrap()
+            .steam_hidden
+    );
+}
+
+#[test]
 fn a_new_version_is_looked_for_unless_turned_off() {
     let c = Config::parse("", "t").unwrap();
     assert!(c.update_look && c.update_from.is_empty());

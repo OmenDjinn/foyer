@@ -237,7 +237,8 @@ mirror!(
         hint: String = "hint",
         glyph: String = "glyph",
         quit: bool = "quit",
-        level: f32 = "level"
+        level: f32 = "level",
+        sign: String = "sign"
     }
 );
 mirror!(
@@ -609,7 +610,11 @@ mirror!(
         face: String = "face",
         figure_id: String = "figure-id",
         sign: String = "sign",
-        actions: Vec<ActionItem> = "actions"
+        actions: Vec<ActionItem> = "actions",
+        logo: Image = "logo",
+        has_logo: bool = "has-logo",
+        line: String = "line",
+        covers: Vec<Image> = "covers"
     }
 );
 mirror!(
@@ -710,7 +715,8 @@ mirror!(
         key: String = "key",
         game: i32 = "game",
         second: String = "second",
-        fps_text: String = "fps-text"
+        fps_text: String = "fps-text",
+        tile: Image = "tile"
     } ; sentinel { level = -1 }
 );
 
@@ -732,8 +738,71 @@ mirror!(
         picked: i32 = "picked",
         second: String = "second",
         fps_text: String = "fps-text",
-        header: String = "header"
+        header: String = "header",
+        tile: Image = "tile"
     } ; sentinel { level = -1, front = -1 }
+);
+
+mirror!(
+    /// One row of the page "saves" (1.54).
+    BackupRow {
+        kind: String = "kind",
+        id: String = "id",
+        name: String = "name",
+        side_text: String = "side-text",
+        note: String = "note",
+        state: String = "state",
+        sign: String = "sign",
+        art: Image = "art",
+        has_art: bool = "has-art",
+        initial: String = "initial",
+        tile_generated: bool = "tile-generated",
+        dim: bool = "dim"
+    }
+);
+
+mirror!(
+    /// A figure of the page "saves" (1.54).
+    BackupFact {
+        label: String = "label",
+        value: String = "value",
+        note: String = "note",
+        tone: String = "tone"
+    }
+);
+
+mirror!(
+    /// One day of its strip (1.54).
+    BackupDay {
+        share: f32 = "share",
+        count: i32 = "count",
+        label: String = "label",
+        top: String = "top"
+    }
+);
+
+mirror!(
+    /// One part of the bar of what takes the space (1.54).
+    BackupPart {
+        share: f32 = "share",
+        label: String = "label",
+        value: String = "value",
+        rest: bool = "rest"
+    }
+);
+
+mirror!(
+    /// One backup of a game (1.54).
+    BackupCopy {
+        kind: String = "kind",
+        id: String = "id",
+        when_text: String = "when-text",
+        size_text: String = "size-text",
+        change_text: String = "change-text",
+        comment: String = "comment",
+        locked: bool = "locked",
+        newest: bool = "newest"
+    }
 );
 
 mirror!(
@@ -1007,6 +1076,19 @@ mirror!(
         kind: String = "kind"
     }
 );
+mirror!(
+    /// What stands beside a list about the game in front (1.53).
+    SideGame {
+        key: String = "key",
+        name: String = "name",
+        kind: String = "kind",
+        picture: Image = "picture",
+        logo: Image = "logo",
+        has_logo: bool = "has-logo",
+        facts: Vec<FormFact> = "facts",
+        about: String = "about"
+    }
+);
 
 mirror!(
     /// One row of a page the guide opens (1.14).
@@ -1181,6 +1263,11 @@ pub const ALL: &[(&str, &[(&str, Kind)])] = &[
     (DownloadItem::SLINT, DownloadItem::FIELDS),
     (CaptureItem::SLINT, CaptureItem::FIELDS),
     (GuideCard::SLINT, GuideCard::FIELDS),
+    (BackupRow::SLINT, BackupRow::FIELDS),
+    (BackupFact::SLINT, BackupFact::FIELDS),
+    (BackupDay::SLINT, BackupDay::FIELDS),
+    (BackupPart::SLINT, BackupPart::FIELDS),
+    (BackupCopy::SLINT, BackupCopy::FIELDS),
     (ModItem::SLINT, ModItem::FIELDS),
     (ModsRow::SLINT, ModsRow::FIELDS),
     (NexusMod::SLINT, NexusMod::FIELDS),
@@ -1188,6 +1275,7 @@ pub const ALL: &[(&str, &[(&str, Kind)])] = &[
     (NexusFact::SLINT, NexusFact::FIELDS),
     (GraphicsMode::SLINT, GraphicsMode::FIELDS),
     (FormFact::SLINT, FormFact::FIELDS),
+    (SideGame::SLINT, SideGame::FIELDS),
     (GuideRow::SLINT, GuideRow::FIELDS),
     (WideCover::SLINT, WideCover::FIELDS),
     (BrowserTab::SLINT, BrowserTab::FIELDS),
@@ -1400,6 +1488,11 @@ pub fn all_defaults() -> Vec<(&'static str, Value)> {
         (DownloadItem::SLINT, DownloadItem::default().to_value()),
         (CaptureItem::SLINT, CaptureItem::default().to_value()),
         (GuideCard::SLINT, GuideCard::default().to_value()),
+        (BackupRow::SLINT, BackupRow::default().to_value()),
+        (BackupFact::SLINT, BackupFact::default().to_value()),
+        (BackupDay::SLINT, BackupDay::default().to_value()),
+        (BackupPart::SLINT, BackupPart::default().to_value()),
+        (BackupCopy::SLINT, BackupCopy::default().to_value()),
         (ModItem::SLINT, ModItem::default().to_value()),
         (ModsRow::SLINT, ModsRow::default().to_value()),
         (NexusMod::SLINT, NexusMod::default().to_value()),
@@ -1411,6 +1504,7 @@ pub fn all_defaults() -> Vec<(&'static str, Value)> {
         ),
         (GraphicsMode::SLINT, GraphicsMode::default().to_value()),
         (FormFact::SLINT, FormFact::default().to_value()),
+        (SideGame::SLINT, SideGame::default().to_value()),
         (GuideRow::SLINT, GuideRow::default().to_value()),
         (WideCover::SLINT, WideCover::default().to_value()),
         (BrowserTab::SLINT, BrowserTab::default().to_value()),

@@ -33,13 +33,19 @@ pub struct Wizard {
     run: run::Run,
     /// Said once that Foyer has to be closed first.
     warned: bool,
-    /// Pages whose choices could not be written yet; their drafts are kept.
-    unsaved: BTreeSet<PageId>,
+    /// Pages whose choices could not be written yet, and why; their drafts are kept.
+    unsaved: BTreeMap<PageId, String>,
+    /// sudo turned a command away: page 1 then says how to fix it, whatever the groups say.
+    sudo_refused: bool,
+    /// Lutris, Steam or a web page was opened from here: what was done there is looked for on coming back.
+    went_out: bool,
     /// Pages that have been shown.
     /// The screen picked, by name: its place in the list can move between two looks.
     picked_screen: Option<String>,
     igdb_id: Option<Secret>,
     igdb_secret: Option<Secret>,
+    /// Shows "Welcome back": until the page is left or something is installed.
+    welcome: bool,
 }
 
 const FOYER_OPEN: &str = "Foyer is running and would undo this. Close Foyer, then press Continue. Press Continue with Foyer still open to go on without saving.";
@@ -62,10 +68,46 @@ impl Wizard {
             passed: BTreeSet::new(),
             run: run::Run::default(),
             warned: false,
-            unsaved: BTreeSet::new(),
+            unsaved: BTreeMap::new(),
+            sudo_refused: false,
+            went_out: false,
             picked_screen: None,
             igdb_id: None,
             igdb_secret: None,
+            welcome: false,
+        }
+    }
+
+    /// Nobody asked for this window: the AppImage opened it on its own. From here until setup is done it is noted as
+    /// unfinished, so the next start opens it again; if it was noted already, this is that next start, on the page where
+    /// the user stopped.
+    pub fn opened_by_itself(&mut self) {
+        let paths = Paths::of(self.host.as_ref());
+        if self.host.exists(&paths.done()) {
+            return;
+        }
+        let mark = paths.unfinished();
+        if !self.host.exists(&mark) {
+            // unwritable: the next start is Foyer, as it was before there was a mark
+            let _ = self.host.write(&mark, b"1", 0o644);
+            return;
+        }
+        // a mark that cannot be read, or says something odd, starts on page 1
+        self.page = self
+            .host
+            .read(&mark)
+            .and_then(|t| t.trim().parse::<usize>().ok())
+            .and_then(|n| PAGES.get(n.checked_sub(1)?).copied())
+            .unwrap_or(PageId::YourPc);
+        self.welcome = true;
+    }
+
+    /// Keeps the page in the mark, where there is one.
+    fn remember_page(&self) {
+        let mark = Paths::of(self.host.as_ref()).unfinished();
+        if self.host.exists(&mark) {
+            let page = self.page.number().to_string();
+            let _ = self.host.write(&mark, page.as_bytes(), 0o644);
         }
     }
 
@@ -96,7 +138,7 @@ impl Wizard {
         }
         let mut out = Vec::new();
         if first && let Some(f) = &self.facts {
-            out.push(Effect::Say(summary::of(f, &self.notes)));
+            out.push(Effect::Say(summary::of(f, &self.notes, self.host.now())));
         }
         out.extend(self.looked());
         if self.page == PageId::Finish {
@@ -114,6 +156,8 @@ impl Wizard {
             pad_running: self.listening,
             pad_heard: &self.heard,
             unsaved: &self.unsaved,
+            sudo_refused: self.sudo_refused,
+            now: self.host.now(),
         }
     }
 
@@ -123,7 +167,7 @@ impl Wizard {
     }
 
     /// Is Foyer running right now? Asked at the moment of writing, not at the last look.
-    fn foyer_runs(&self) -> bool {
+    pub fn foyer_runs(&self) -> bool {
         let data = Paths::of(self.host.as_ref()).data;
         self.host.locked(&data.join("lutris-console/app.lock"))
     }
@@ -131,7 +175,7 @@ impl Wizard {
     /// Writes what was changed on the page being left. `Err`: the page is not to be left yet.
     fn commit(&mut self, from: PageId) -> Result<Vec<Effect>, Vec<Effect>> {
         // what Foyer wrote while it ran is what the choices are compared with
-        if self.unsaved.contains(&from) {
+        if self.unsaved.contains_key(&from) {
             self.reread();
         }
         let Some(facts) = &self.facts else {
@@ -149,7 +193,8 @@ impl Wizard {
         };
         let mut nxe: Vec<Set> = Vec::new();
         let mut login = None;
-        let ids: &[&str] = match from {
+        let ids = choices(from);
+        match from {
             PageId::Overlay => {
                 // the cards count the other way round: the first one is on
                 if let Some(v) = draft("overlay")
@@ -157,18 +202,15 @@ impl Wizard {
                 {
                     config.push(Set::Bool("in_game_overlay", v == 0));
                 }
-                &["overlay"]
             }
             PageId::Steam => {
                 flag(&mut config, "reclaim", "steam_reclaim", c.steam_reclaim);
-                &["reclaim"]
             }
             PageId::Recording => {
                 // a skipped page promises that nothing is switched on
                 if !self.notes.skips(from) {
                     flag(&mut config, "record", "share_recording", c.share_recording);
                 }
-                &["record"]
             }
             PageId::Behave => {
                 if let Some(name) = &self.picked_screen
@@ -196,10 +238,9 @@ impl Wizard {
                 login = draft("login")
                     .map(|v| v != 0)
                     .filter(|v| *v != facts.autostart);
-                &["screen", "away", "focus", "online", "music", "login"]
             }
-            _ => &[],
-        };
+            _ => {}
+        }
         let holds = !config.is_empty() || !nxe.is_empty();
         let running = holds && self.foyer_runs();
         if holds && let Some(f) = &mut self.facts {
@@ -213,23 +254,28 @@ impl Wizard {
             self.warned = false;
         }
         let host = self.host.as_ref();
+        // each file on its own: one that cannot be written does not hold up the others
         let mut done = Ok(());
         if !config.is_empty() {
             done = settings::write_config(host, &config);
         }
-        if done.is_ok() && !nxe.is_empty() {
-            done = settings::write_nxe(host, &nxe);
+        if !nxe.is_empty() {
+            done = done.and(settings::write_nxe(host, &nxe));
         }
-        if let (Ok(()), Some(on)) = (&done, login) {
-            done = settings::write_autostart(host, on);
+        if let Some(on) = login {
+            done = done.and(settings::write_autostart(host, on));
         }
         if let Err(why) = done {
-            self.unsaved.insert(from);
-            return Ok(vec![Effect::Toast(why)]);
+            // said once: the foot and the Finish page go on saying it
+            let said = self.unsaved.values().any(|w| *w == why);
+            self.unsaved.insert(from, why.clone());
+            self.reread();
+            let toast = (!said).then_some(Effect::Toast(why));
+            return Ok(toast.into_iter().collect());
         }
         let changed = !config.is_empty() || !nxe.is_empty() || login.is_some();
         if running {
-            self.unsaved.insert(from);
+            self.unsaved.insert(from, FOYER_RUNS.into());
             self.drafts.remove("login");
         } else {
             self.unsaved.remove(&from);
@@ -250,10 +296,22 @@ impl Wizard {
         Ok(Vec::new())
     }
 
+    fn leave_out(&mut self) -> Vec<Effect> {
+        for page in std::mem::take(&mut self.unsaved).into_keys() {
+            for id in choices(page) {
+                self.drafts.remove(*id);
+            }
+            if page == PageId::Behave {
+                self.picked_screen = None;
+            }
+        }
+        Vec::new()
+    }
+
     /// Writes the choices that are still waiting, as far as that works now.
     fn flush(&mut self) -> Vec<Effect> {
         let mut out = Vec::new();
-        for page in self.unsaved.clone() {
+        for page in self.unsaved.keys().copied().collect::<Vec<_>>() {
             match self.commit(page) {
                 Ok(o) | Err(o) => out.extend(o),
             }
@@ -270,7 +328,8 @@ impl Wizard {
         if !opening && !pages::nothing_required_missing(&self.ctx(facts)) {
             return Vec::new();
         }
-        let done = Paths::of(self.host.as_ref()).done();
+        let paths = Paths::of(self.host.as_ref());
+        let done = paths.done();
         if !self.host.exists(&done)
             && let Err(e) = self.host.write(&done, b"", 0o644)
         {
@@ -278,6 +337,8 @@ impl Wizard {
                 "Could not note that setup is done: {e}"
             ))];
         }
+        // left behind it does no harm: the start file also looks for setup-done
+        let _ = self.host.remove(&paths.unfinished());
         Vec::new()
     }
 
@@ -303,7 +364,9 @@ impl Wizard {
             out.push(Effect::Listen(false));
         }
         self.heard.clear();
+        self.welcome &= to == self.page;
         self.page = to;
+        self.remember_page();
         self.open = None;
         self.run.forget_result();
         if to == PageId::Finish {
@@ -400,6 +463,13 @@ impl Wizard {
             Err(stay) => return stay,
         };
         out.extend(self.flush());
+        if !self.unsaved.is_empty() {
+            let why = waiting(&self.unsaved);
+            // one toast, not the same words twice
+            out.retain(|e| !matches!(e, Effect::Toast(_)));
+            out.push(Effect::Toast(format!("Not saved yet. {why}")));
+            return out;
+        }
         // the copy that was kept, when there is one: that is what the menu starts, so an update belongs there
         let kept = self.facts.as_ref().filter(|f| f.kept);
         let program = match (kept.map(|f| f.home.join(KEPT))).or(self.host.appimage()) {
@@ -453,18 +523,34 @@ impl Wizard {
             },
             Action::Skip => self.skip(true),
             Action::Unskip => self.skip(false),
-            Action::Run(id) => self.run_row(&id),
-            Action::RunAll => self.run_all(),
+            // what was true when the user left may not be any more
+            Action::Run(id) => {
+                self.welcome = false;
+                self.run_row(&id)
+            }
+            Action::RunAll => {
+                self.welcome = false;
+                self.run_all()
+            }
             Action::Stop => self.stop(),
             Action::Copy(id) => self.copy_command(&id),
-            Action::Check => vec![Effect::Look],
-            Action::OpenUrl(url) => vec![Effect::OpenUrl(url)],
+            Action::LeaveOut => self.leave_out(),
+            Action::Check => {
+                // only the next command can tell whether sudo still says no
+                self.sudo_refused = false;
+                vec![Effect::Look]
+            }
+            Action::OpenUrl(url) => {
+                self.went_out();
+                vec![Effect::OpenUrl(url)]
+            }
             Action::Start(id) => {
                 let program = if id.starts_with("lutris.") {
                     "lutris"
                 } else {
                     "steam"
                 };
+                self.went_out();
                 vec![Effect::Start(vec![program.into()])]
             }
             Action::Switch(id, on) => {
@@ -497,6 +583,20 @@ impl Wizard {
         }
     }
 
+    /// Something was opened outside the window.
+    pub fn went_out(&mut self) {
+        self.went_out = true;
+    }
+
+    /// The window is in front again.
+    pub fn returned(&mut self) -> Vec<Effect> {
+        if std::mem::take(&mut self.went_out) {
+            vec![Effect::Look]
+        } else {
+            Vec::new()
+        }
+    }
+
     /// A button of a controller was pressed: the controller's name, and whether it was Home.
     pub fn pad(&mut self, name: &str, home: bool) {
         match self.listening {
@@ -509,6 +609,42 @@ impl Wizard {
             _ => {}
         }
     }
+}
+
+const FOYER_RUNS: &str = "Foyer is running. Close it before you press Open Foyer.";
+
+/// The switches and lists of a page that are written when it is left.
+fn choices(page: PageId) -> &'static [&'static str] {
+    match page {
+        PageId::Overlay => &["overlay"],
+        PageId::Steam => &["reclaim"],
+        PageId::Recording => &["record"],
+        PageId::Behave => &["screen", "away", "focus", "online", "music", "login"],
+        _ => &[],
+    }
+}
+
+/// Why choices are not saved, each reason once.
+pub(crate) fn waiting(unsaved: &BTreeMap<PageId, String>) -> String {
+    let mut reasons: Vec<&str> = Vec::new();
+    for why in unsaved.values() {
+        if !reasons.contains(&why.as_str()) {
+            reasons.push(why);
+        }
+    }
+    reasons.join(" ")
+}
+
+/// GNOME's Large Text, which GTK does not hear of here: the wizard reads no settings of the desktop's own.
+pub fn gnome_text_scale(host: &dyn Host) -> Option<f64> {
+    let desktop = host.env("XDG_CURRENT_DESKTOP")?;
+    if !desktop.split(':').any(|d| d.eq_ignore_ascii_case("GNOME")) {
+        return None;
+    }
+    let words = ["get", "org.gnome.desktop.interface", "text-scaling-factor"];
+    let (code, out) = host.run("gsettings", &words, std::time::Duration::from_secs(3))?;
+    let scale: f64 = out.trim().parse().ok()?;
+    (code == 0 && scale.is_finite()).then(|| scale.clamp(0.8, 2.5))
 }
 
 /// The screens offered: the value of each and its words.

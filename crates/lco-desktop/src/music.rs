@@ -155,13 +155,35 @@ pub trait Player: Send + Sync {
     fn songs(&self, list: &str);
 }
 
-/// Begins to listen. In a test run only to the bus that is named for it: otherwise there is no player.
-pub fn start(said: impl Fn(News) + Send + Sync + 'static) -> Box<dyn Player> {
-    let said: Said = Arc::new(said);
-    let own = std::env::var(ENV_BUS).ok().filter(|a| !a.is_empty());
-    if crate::fakes_required() && !(crate::sandboxed() && own.is_some()) {
-        return Box::new(Fake::new(said));
+/// Which bus is listened to: nobody's, the user's own, or the one with this address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Hear {
+    Nobody,
+    Session,
+    Own(String),
+}
+
+/// In a test run or a trial only the bus that is named for it.
+fn hear(get: &dyn Fn(&str) -> Option<String>) -> Hear {
+    let own = get(ENV_BUS).filter(|a| !a.is_empty());
+    if crate::fakes_required_with(get) && !(own.is_some() && crate::sandboxed_with(get)) {
+        return Hear::Nobody;
     }
+    own.map_or(Hear::Session, Hear::Own)
+}
+
+/// Begins to listen, in the environment given ([`crate::env_for`]). In a test run or a trial only to the bus that is
+/// named for it: otherwise there is no player, and no connection is opened.
+pub fn start(
+    get: &dyn Fn(&str) -> Option<String>,
+    said: impl Fn(News) + Send + Sync + 'static,
+) -> Box<dyn Player> {
+    let said: Said = Arc::new(said);
+    let own = match hear(get) {
+        Hear::Nobody => return Box::new(Fake::new(said)),
+        Hear::Session => None,
+        Hear::Own(address) => Some(address),
+    };
     let c = Arc::new(tokio::sync::OnceCell::new());
     let me = Real {
         said: said.clone(),
@@ -552,6 +574,31 @@ impl Player for Fake {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_trial_or_a_test_run_never_hears_the_bus_of_the_user() {
+        let env = |set: &'static [(&str, &str)]| {
+            move |k: &str| {
+                let v = set.iter().find(|(n, _)| *n == k)?;
+                Some(v.1.to_string())
+            }
+        };
+        assert_eq!(hear(&env(&[])), Hear::Session);
+        assert_eq!(hear(&env(&[(crate::ENV_TEST_MODE, "1")])), Hear::Nobody);
+        // a bus is named, but nothing says that this is a sandbox
+        let named = env(&[(crate::ENV_TEST_MODE, "1"), (ENV_BUS, "unix:path=/x")]);
+        assert_eq!(hear(&named), Hear::Nobody);
+        // the hidden runs: a home of their own and a bus of their own
+        let hidden = env(&[
+            (crate::ENV_TEST_MODE, "1"),
+            (crate::ENV_SANDBOX_MARKER, "/a/fx"),
+            ("HOME", "/a/fx/home"),
+            (ENV_BUS, "unix:path=/x"),
+        ]);
+        assert_eq!(hear(&hidden), Hear::Own("unix:path=/x".into()));
+        // what a unit test gives: a trial, and nothing set
+        assert_eq!(hear(&crate::env_for(true)), Hear::Nobody);
+    }
 
     #[test]
     fn what_a_player_says() {

@@ -120,6 +120,8 @@ pub struct GuideMenuWords {
     pub menu_items: Vec<ActionItem>,
     /// `GuideMenu.cards` (1.49)
     pub cards: Vec<GuideCard>,
+    /// `GuideMenu.foot` (1.53)
+    pub foot: GuideCard,
 }
 
 family!(GuideMenuWords, GuideMenuPart, push_guide_menu_part, push_guide_menu_words, GUIDE_MENU_MEMBERS, "GuideMenu";
@@ -143,6 +145,7 @@ family!(GuideMenuWords, GuideMenuPart, push_guide_menu_part, push_guide_menu_wor
     MenuId(String) set menu_id "menu-id",
     MenuItems(Vec<ActionItem>) fresh menu_items "menu-items",
     Cards(Vec<GuideCard>) keyed cards "cards",
+    Foot(GuideCard) set foot "foot",
 );
 
 // ---- TextEntry

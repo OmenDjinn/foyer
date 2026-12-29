@@ -9,6 +9,8 @@ from PIL import Image
 W, H = 1920, 1080
 SEED = 20261220
 LIMIT = 900_000
+SMALL = (1280, 720)
+SMALL_LIMIT = 170_000
 OUT = Path(__file__).resolve().parent.parent / "themes/lumen/assets/art"
 Y, X = np.mgrid[0:H, 0:W].astype(np.float64)
 
@@ -258,9 +260,94 @@ def app_browser():
     return img
 
 
-def noise(rng):
+# ---- one picture behind each page of the Tools tab. They are saved smaller (SMALL): there is nothing sharp in them, and the folder of
+# the theme has a limit
+
+def page_extensions():
+    # blocks of light that fit together, and one that is on its way to its place
+    img = vertical((6, 15, 16), (4, 7, 10))
+    img = over(img, rgb(18, 62, 52), 0.62 * blob(1430, 400, 700, 430))
+    side, turn = 210, -0.14
+    c, s = np.cos(turn), np.sin(turn)
+    for i, j, col, strength in ((0, 0, (46, 128, 98), 0.42), (1, 0, (58, 150, 104), 0.50), (0, 1, (40, 112, 112), 0.40), (1, 1, (66, 158, 116), 0.36),
+                                (2, 1, (44, 118, 126), 0.38), (0, 2, (44, 106, 92), 0.30), (1, 2, (54, 134, 96), 0.34), (2.32, -0.42, (150, 196, 116), 0.56)):
+        u, v = (i - 1) * (side + 22), (j - 1) * (side + 22)
+        fill, edge = soft_rect(1400 + u * c - v * s, 420 + u * s + v * c, side, side, turn, 15, 34)
+        img = over(img, rgb(*col), strength * quiet(fill, 0.2))
+        img = over(img, rgb(190, 236, 208), 0.20 * quiet(edge, 0.1))
+    return img
+
+
+def page_performance():
+    # the times of the frames: a line that runs even, stumbles twice and runs even again, over the light it throws down
+    img = vertical((17, 13, 10), (8, 6, 8))
+    img = over(img, rgb(70, 50, 20), 0.60 * blob(1420, 440, 740, 400))
+    even = 500 + 13 * np.sin(2 * np.pi * X / 210 + 0.6) + 8 * np.sin(2 * np.pi * X / 88 + 2.0)
+    mid = even
+    for x0, high, wide in ((1120, 90, 26), (1385, 300, 30), (1470, 120, 22), (1715, 200, 28)):
+        mid = mid - high * np.exp(-np.abs((X - x0) / wide) ** 1.5)
+    # (the line is as thick where it climbs as where it lies)
+    line, d = np.pad(mid[0], 60, mode="edge"), np.full((H, W), 1e9)
+    for k in range(-60, 61, 2):
+        d = np.minimum(d, np.hypot(k, Y - line[60 + k:60 + k + W]))
+    under = smooth(0, 14, Y - mid) * np.exp(-np.maximum(Y - even, 0) / 190)
+    img = over(img, rgb(196, 138, 44), 0.34 * quiet(under, 0.12))
+    img = over(img, rgb(214, 150, 52), 0.42 * quiet(np.exp(-((d / 20) ** 2)), 0.1))
+    img = over(img, rgb(255, 222, 150), 0.88 * quiet(np.exp(-((d / 4.2) ** 2)), 0.06))
+    for y0 in (200, 350):
+        img = over(img, rgb(170, 140, 96), 0.13 * quiet(np.exp(-(((Y - y0) / 2.2) ** 2)), 0.0))
+    return img
+
+
+def page_shaders():
+    # a surface of triangles, each with a light of its own
+    img = vertical((9, 9, 26), (5, 5, 13))
+    img = over(img, rgb(38, 36, 98), 0.62 * blob(1430, 400, 720, 430))
+    rng = np.random.default_rng([SEED, 40])
+    size, cols, rows = 190, 8, 6
+    px = 640 + size * (np.arange(cols)[None, :] + 0.5 * (np.arange(rows)[:, None] % 2)) + rng.uniform(-34, 34, (rows, cols))
+    py = -90 + size * 0.88 * np.arange(rows)[:, None] + rng.uniform(-30, 30, (rows, cols))
+    for r in range(rows - 1):
+        for k in range(cols - 1):
+            a, b, e, f = (r, k), (r, k + 1), (r + 1, k), (r + 1, k + 1)
+            for tri in (((a, b, e), (b, f, e)) if r % 2 == 0 else ((a, b, f), (a, f, e))):
+                p = [(px[q], py[q]) for q in tri]
+                # how far inside: the least distance to the three sides
+                far = np.full((H, W), 1e9)
+                turn = np.sign((p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]))
+                for n in range(3):
+                    (x0, y0), (x1, y1) = p[n], p[(n + 1) % 3]
+                    far = np.minimum(far, turn * ((x1 - x0) * (Y - y0) - (y1 - y0) * (X - x0)) / np.hypot(x1 - x0, y1 - y0))
+                cx, cy = sum(q[0] for q in p) / 3, sum(q[1] for q in p) / 3
+                lit = float(np.exp(-(((cx - 1480) / 430) ** 2 + ((cy - 330) / 300) ** 2)))
+                hue = np.clip((cx - 900) / 900 + rng.uniform(-0.2, 0.2), 0, 1)
+                col = rgb(72, 166, 206) * (1 - hue) + rgb(150, 98, 220) * hue
+                img = over(img, col, (0.05 + rng.uniform(0.22, 0.66) * lit) * quiet(smooth(-1.5, 3.5, far), 0.12))
+                img = over(img, rgb(206, 220, 255), 0.30 * (0.25 + lit) * quiet(np.exp(-(((far - 1.5) / 2.6) ** 2)), 0.06))
+    return img
+
+
+def page_saves():
+    # one thing and the copies that were made of it, each a little farther back and fainter
+    img = vertical((6, 13, 22), (4, 6, 12))
+    img = over(img, rgb(18, 52, 78), 0.62 * blob(1440, 410, 720, 430))
+    far = 7
+    for k in range(far, -1, -1):
+        t = k / far
+        w, h = 430 * (1 - 0.40 * t), 300 * (1 - 0.40 * t)
+        cx, cy = 1210 + 560 * t ** 0.86, 500 - 330 * t ** 0.86
+        fill, edge = soft_rect(cx, cy, w, h, -0.10, 9 + 9 * t, 38)
+        near = 1 - t
+        # each lies before the one behind it: it takes away what shines through, then gives its own light
+        img = over(img, rgb(8, 22, 36), 0.55 * quiet(fill, 0.3))
+        img = over(img, rgb(52, 132, 178) * near + rgb(66, 84, 158) * t, (0.16 + 0.34 * near) * quiet(fill, 0.2))
+        img = over(img, rgb(196, 232, 250), (0.10 + 0.34 * near) * quiet(edge, 0.1))
+    return img
+
+
+def noise(rng, size=(H, W)):
     """Triangular noise of one step."""
-    return rng.random((H, W)) - rng.random((H, W))
+    return rng.random(size) - rng.random(size)
 
 
 def to_bytes(values):
@@ -273,37 +360,40 @@ def png_bytes(picture):
     return buf.getvalue()
 
 
-def save_backdrop(name, img, salt):
+def save_backdrop(name, img, salt, size=(W, H), limit=LIMIT):
     """Dither to 8 bits with triangular noise of one step and a faint fine grain. A PNG with a palette
     loses nothing when there are few enough colours. Else a JPEG 4:4:4, dithered in its own colour space
     (brightness and the two colour parts apart), so that the decoder's rounding makes no steps of colour."""
+    w, h = size
+    if size != (W, H):
+        img = np.stack([np.asarray(Image.fromarray(img[..., i].astype(np.float32), "F").resize(size, Image.LANCZOS), np.float64) for i in range(3)], axis=-1)
     rng = np.random.default_rng([SEED, 10, salt])
-    light = noise(rng) + 0.22 * rng.standard_normal((H, W))
+    light = noise(rng, (h, w)) + 0.22 * rng.standard_normal((h, w))
     plain = to_bytes(img + light[..., None])
     flat = plain.reshape(-1, 3).astype(np.uint32)
     codes = (flat[:, 0] << 16) | (flat[:, 1] << 8) | flat[:, 2]
     colours, index = np.unique(codes, return_inverse=True)
     data, suffix = None, "png"
     if len(colours) <= 256:
-        picture = Image.fromarray(index.reshape(H, W).astype(np.uint8), "P")
+        picture = Image.fromarray(index.reshape(h, w).astype(np.uint8), "P")
         picture.putpalette(np.stack([colours >> 16, colours >> 8, colours], axis=1).astype(np.uint8).tobytes())
         data = png_bytes(picture)
-    if data is None or len(data) > LIMIT:
+    if data is None or len(data) > limit:
         ycc = img @ np.array([[0.299, -0.168736, 0.5], [0.587, -0.331264, -0.418688], [0.114, 0.5, -0.081312]])
         ycc += [0.0, 128.0, 128.0]
         ycc[..., 0] += light
-        ycc[..., 1] += noise(rng)
-        ycc[..., 2] += noise(rng)
+        ycc[..., 1] += noise(rng, (h, w))
+        ycc[..., 2] += noise(rng, (h, w))
         picture = Image.fromarray(to_bytes(ycc), "YCbCr")
         suffix = "jpg"
         for quality in range(99, 89, -1):
             buf = io.BytesIO()
             picture.save(buf, "JPEG", quality=quality, subsampling=0, optimize=True)
             data = buf.getvalue()
-            if len(data) <= LIMIT:
+            if len(data) <= limit:
                 break
         print(f"{name}: quality {quality}")
-    assert len(data) <= LIMIT, name
+    assert len(data) <= limit, name
     for old in ("png", "jpg"):
         (OUT / f"{name}.{old}").unlink(missing_ok=True)
     (OUT / f"{name}.{suffix}").write_bytes(data)
@@ -341,13 +431,17 @@ FLOOR = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" width="8
 """
 
 
-# the square tiles of the Media tab's row: name, backdrop, the square cut out of it (side, left, top), the colour screened over its top
+# the square tiles of the rows of Media and Tools: name, backdrop, the square cut out of it (side, left, top), the colour screened over its top
 TILES = (
     ("youtube", "app-youtube", 820, 1100, 0, (0x7A, 0x32, 0x20)),
     ("browser", "app-browser", 760, 1070, 20, (0x1D, 0x43, 0x82)),
     ("spotify", "page-spotify", 700, 1150, 90, (0x64, 0x24, 0x5E)),
     ("gallery", "page-gallery", 780, 1020, 20, (0x3D, 0x2F, 0x72)),
     ("downloads", "page-downloads", 760, 1010, 80, (0x0F, 0x53, 0x58)),
+    ("extensions", "page-extensions", 760, 1020, 30, (0x17, 0x56, 0x3C)),
+    ("performance", "page-performance", 700, 1080, 30, (0x6A, 0x4A, 0x14)),
+    ("shaders", "page-shaders", 720, 1100, 10, (0x34, 0x34, 0x86)),
+    ("saves", "page-saves", 720, 940, 60, (0x17, 0x46, 0x6A)),
 )
 
 
@@ -355,7 +449,9 @@ def tiles():
     """Cut the tiles out of the backdrops already saved, so that a tile is its page's own picture at a smaller size."""
     fall = np.linspace(1.0, 0.0, 320)[:, None, None]
     for name, source, side, left, top, colour in TILES:
-        cut = Image.open(OUT / f"{source}.jpg").convert("RGB").crop((left, top, left + side, top + side))
+        whole = Image.open(OUT / f"{source}.jpg").convert("RGB")
+        n = whole.width / W
+        cut = whole.crop(tuple(round(v * n) for v in (left, top, left + side, top + side)))
         v = np.asarray(cut.resize((320, 320), Image.LANCZOS), np.float64) / 255
         v = 1 - (1 - v) * (1 - rgb(*colour) / 255 * fall)
         Image.fromarray(to_bytes(255 * v ** (1 / 1.06)), "RGB").save(OUT / f"tile-{name}.jpg", "JPEG", quality=92, optimize=True)
@@ -368,6 +464,8 @@ def main():
     # the order is the salt of the grain: add new pictures at the end
     for salt, make in enumerate((page, home, welcome, media, welcome_2, welcome_3, welcome_4, page_gallery, page_downloads, page_spotify, app_youtube, app_browser)):
         save_backdrop(make.__name__.replace("_", "-"), make(), salt)
+    for salt, make in enumerate((page_extensions, page_performance, page_shaders, page_saves), 12):
+        save_backdrop(make.__name__.replace("_", "-"), make(), salt, SMALL, SMALL_LIMIT)
     for make in (mote, lift):
         data = png_bytes(Image.fromarray(make(), "RGBA"))
         (OUT / f"{make.__name__}.png").write_bytes(data)

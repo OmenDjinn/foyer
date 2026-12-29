@@ -117,7 +117,7 @@ component Track inherits Rectangle {
         accel: Look.row-accel;  brake: Look.row-brake;  end-speed: Look.row-end;  lead: Look.row-lead;
         scale: Motion.scale;
         fade-rate: 0.71;  fade-power: 2;  dim-rate: 0.71;
-        deal-each: 100ms;  deal-rate: 11.3;
+        deal-each: 100ms;  deal-gap: Look.paced ? 100ms : 35ms;  deal-rate: Look.paced ? 11.3 : 18;  fold-speed: Look.paced ? 33 : 90;
         moved(i) => { root.step-at(); comes.turned(i < row.position); root.moved(i); }
     }
     visible: root.strength > 0;
@@ -132,10 +132,10 @@ component Track inherits Rectangle {
         property <ChannelItem> item: root.count > 0 ? root.items[self.i] : root.nothing;
         property <string> kind: self.item.kind;
         property <float> n: row.n-of(self.i);
-        // a picture over its whole face; what has none and is no text card has a sign
+        // a picture over its whole face; what has none, holds no covers and is no text card has a sign
         property <bool> cover: self.item.face == "cover";
         property <bool> art: self.cover || (!root.boxes && self.item.face == "art");
-        property <bool> signed: !self.art && self.item.face != "text" && !(!root.boxes && self.item.face == "tile");
+        property <bool> signed: !self.art && self.item.face != "text" && !(!root.boxes && (self.item.face == "tile" || self.item.covers.length > 2));
         // the door: below 0 the panel turns about an axis 128.5 px left of it, in its own plane; above 0 like a slate, about one 128.3 px behind its left edge
         property <angle> turn: self.i == root.current ? root.door : 0deg;
         property <float> swing: self.i == root.current ? root.door-strength : 1;
@@ -192,30 +192,36 @@ component Track inherits Rectangle {
                 x: (root.boxes ? (BoxSize.w - 180) / 2 : 90) * Lco.px; y: (root.boxes ? 26.5 : 13) * Lco.px; size: root.boxes ? 0.75 : 1;
                 item: s.item; front: s.i == root.lit; pops: root.pops; opacity: 1 - s.open;
             }
-            // words: not drawn where they would be smaller than a fiftieth of the window
+            // a picture that belongs to the face; what is written on it follows below
             if !Test.faces && !root.boxes : Rectangle {
                 x: 0px; y: 0px;
                 visible: s.n < 5.9;
                 cache-rendering-hint: true;
-                PanelText { item: s.item; green: root.green; }
+                PanelText { item: s.item; green: root.green; words: false; }
             }
-            // further back the words are weaker and greener: the face's own colours over them, so thin that the face does not change
-            if !Test.faces && !root.boxes && !s.art && s.kind != "tip" : Rectangle {
-                visible: s.n > 0 && s.n < 5.9; x: 16 * Lco.px; y: 252 * Lco.px; width: 388 * Lco.px; height: 60 * Lco.px; opacity: s.veil * (1 - s.open);
-                background: @linear-gradient(180deg, #4c8108 0%, #315506 50%, #1c3305 100%);
+            if s.light < 1 && !Test.faces : Rectangle { x: 0px; y: 0px; border-radius: 6 * Lco.px; background: black.with-alpha(1 - s.light); }
+        }
+        // the words are not in the mirror image: the counter stands on it. They are as dark as their tile, and weaker further back; not drawn where they
+        // would be smaller than a fiftieth of the window. A tile behind the second one shows only its right part: its words would be cut in the middle, so
+        // they come while it moves up to the second place. (A text card is nothing but its words: they lie under the card before it, as paper does)
+        if !root.people && !Test.faces && !root.boxes : Rectangle {
+            property <float> near: s.kind == "tip" ? (s.n < 5.9 ? 1 : 0) : Math.clamp(2 - s.n, 0, 1);
+            x: 0px; y: 0px;
+            visible: self.near > 0;
+            opacity: s.light * self.near;
+            Rectangle {
+                x: 0px; y: 0px;
+                cache-rendering-hint: true;
+                opacity: s.art || s.kind == "tip" ? 1 : 1 - (s.kind == "profile" ? 1.5 : 1) * s.veil * (1 - s.open);
+                PanelText { item: s.item; green: root.green; pictures: false; }
             }
-            if !Test.faces && s.kind == "profile" : Rectangle {
+            if s.kind == "profile" : Rectangle {
                 x: 0px; y: 0px; width: 260 * Lco.px; height: 100 * Lco.px;
-                visible: s.n < 5.9 && Profile.fact.text != "";
-                opacity: ProfileFacts.strength;
+                visible: Profile.fact.text != "";
+                opacity: ProfileFacts.strength * (1 - 1.5 * s.veil);
                 fact := FactText { x: 16.1 * Lco.px; baseline: 85 * Lco.px; color: #e6f4dc; shadow: #00000058; text: Profile.fact.text; width: Math.min(self.text-width, 200 * Lco.px); }
                 FactSign { x: fact.x + fact.width + 6.2 * Lco.px; y: 62.2 * Lco.px; key: Profile.fact.key; }
             }
-            if !Test.faces && s.kind == "profile" : Rectangle {
-                visible: s.n > 0 && s.n < 5.9; x: 16 * Lco.px; y: 22 * Lco.px; width: 250 * Lco.px; height: 142 * Lco.px; opacity: 1.5 * s.veil;
-                background: @linear-gradient(180deg, #b4df32 0%, #a6da24 50%, #96d512 100%);
-            }
-            if s.light < 1 && !Test.faces : Rectangle { x: 0px; y: 0px; border-radius: 6 * Lco.px; background: black.with-alpha(1 - s.light); }
         }
         if root.live && Clock.strength > 0 && !root.boxes && !root.people && !s.art && s.kind != "tip" && s.n > -0.3 && s.n < 0.3 && !Test.faces : FaceRings { strength: 1 - Math.abs(s.n) / 0.3; }
         }
@@ -362,11 +368,11 @@ export component Row inherits Rectangle {
     property <[float]> comes: [0, 0.05, 0.13, 0.23, 0.335, 0.45, 0.595, 0.74, 0.878, 1];
     fade := Timeline { length: 134ms; scale: Motion.scale; }
     property <float> old: !fade.running ? 0 : root.start * Table.at(root.going, fade.t / 1000ms * 60);
-    property <float> fresh: !root.coming ? 1 : Table.at(root.comes, (1 - root.names-left - 0.55) / 0.05);
+    property <float> fresh: !root.coming ? 1 : Table.at(root.comes, (1 - root.names-left - (Look.paced ? 0.55 : 0.3)) / 0.05);
     changed old => { Test.old = root.old; }
     changed fresh => { Test.fresh = root.fresh; }
     // one frame after the names stand the sign in front pops, after another one the panels behind it come
-    changed names-left => { if (root.coming && root.names-left == 0) { root.coming = false; root.wait = true; } }
+    changed names-left => { if (root.coming && root.names-left <= (Look.paced ? 0 : 0.25)) { root.coming = false; root.wait = true; } }
     Timer { interval: 17ms * Math.max(0.06, Motion.scale); running: root.wait && !root.popped; triggered => { root.popped = true; root.pop(); } }
     Timer { interval: 16ms * Math.max(0.06, Motion.scale); running: root.wait && root.popped; triggered => { root.wait = false; root.popped = false; root.deal(); } }
     property <bool> popped: false;

@@ -394,7 +394,7 @@ fn hold(src: &Capture, tmp: &Path) -> Result<PathBuf, Fail> {
 }
 
 /// The bytes a program may still write where `dir` is.
-fn free(dir: &Path) -> Option<u64> {
+pub fn free(dir: &Path) -> Option<u64> {
     let p = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
     // SAFETY: a zeroed struct of ours and a NUL-terminated path.
     unsafe {

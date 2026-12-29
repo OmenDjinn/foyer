@@ -1,5 +1,5 @@
-//! The page "Captures" of the Home channel (`page:gallery`, 1.42): a wall of every video and screenshot, and
-//! its panel on Home. A second [`ShareTab`] beside the guide's (`live/captures.rs`), which shares with it how
+//! The page "Captures" (`page:gallery`, 1.42): a wall of every video and screenshot, and its panel on the
+//! dashboard. A second [`ShareTab`] beside the guide's (`live/captures.rs`), which shares with it how
 //! `Captures` and `Gallery` are filled. SPDX-License-Identifier: GPL-3.0-only
 
 use super::captures::{Thumbs, picture_of};
@@ -11,6 +11,7 @@ use lco_core::share as sh;
 use lco_core::share_tab::wall::Tally;
 use lco_core::share_tab::{self as tab, Effect, Item, ShareTab};
 use lco_core::ui_words::tr;
+use std::collections::HashSet;
 
 /// The id of the question before a capture goes to the trash.
 pub(super) const ASK: &str = "gallery-delete";
@@ -102,7 +103,29 @@ impl Live {
         let kept = if latest == Some(true) { LATEST } else { 0 };
         let mut t = t.with_wall(columns, rows).keep_newest(kept);
         t.set_thumb_size(self.gallery_picture());
+        t.keep_quiet(self.quiet_games());
         t
+    }
+
+    /// The folders of the games the user hid: Home shows no capture of theirs. (A game that is not hidden may have the same name.)
+    fn quiet_games(&self) -> HashSet<String> {
+        let l = self.rows.borrow();
+        let of = |hidden: bool| {
+            let l = l.iter().filter(move |r| r.hidden == hidden);
+            l.map(|r| sh::sanitize(&r.name)).collect::<HashSet<_>>()
+        };
+        &of(true) - &of(false)
+    }
+
+    /// The library was read again: a game may be hidden now, or shown again.
+    pub(super) fn gallery_quiet(&self) {
+        let quiet = self.quiet_games();
+        let mut t = self.gallery.tab.borrow_mut();
+        let changed = t.as_mut().is_some_and(|t| t.keep_quiet(quiet));
+        drop(t);
+        if changed {
+            self.gallery_sync();
+        }
     }
 
     /// 1.49: `Gallery.latest`, for a theme that asks for it (`[gallery] latest`): there whether the page is open or not.

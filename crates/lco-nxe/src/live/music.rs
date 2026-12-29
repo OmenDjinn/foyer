@@ -117,7 +117,7 @@ impl Live {
     pub(super) fn tunes_on(&self) -> bool {
         self.music_flag("game-themes", true)
     }
-    /// Off until somebody asks for it: it searches YouTube for every game of the library, by name.
+    /// Off until somebody asks for it: it searches YouTube for every game of the library, by name and year.
     pub(super) fn tunes_online(&self) -> bool {
         self.music_flag("game-themes-online", false)
     }
@@ -168,6 +168,31 @@ impl Live {
         if self.music.held.replace(on) != on {
             self.music_play();
         }
+    }
+    /// The console goes in so long a time: the music is gone by then.
+    pub(super) fn music_goes(&self, over: Duration) {
+        let now = self
+            .music
+            .playing
+            .borrow()
+            .as_ref()
+            .and_then(|p| p.0.clone());
+        if let Some(p) = now {
+            let source = if p.is_dir() {
+                Source::Folder(p)
+            } else {
+                Source::File(p)
+            };
+            self.audio.send(Cmd::Music(Some(MusicReq {
+                fade_out: over,
+                ..self.music_req(source)
+            })));
+        }
+        self.music_held(true);
+    }
+    /// It stays after all.
+    pub(super) fn music_goes_on(&self) {
+        self.music_held(self.gallery.holds.get() || self.captures.holds.get());
     }
     /// The piece asked of the sound thread last (`None`: silence), for a test.
     #[cfg(test)]
@@ -278,10 +303,7 @@ impl Live {
                 r.sort_name.to_lowercase(),
             )
         });
-        let games = l.into_iter().map(|r| {
-            let g = crate::facts::game(&r.key, &r.name, &r.slug, &r.runner, &r.service, &r.appid);
-            (g, page::place(r))
-        });
+        let games = l.into_iter().map(|r| (page::game_of(r), page::place(r)));
         f.tunes_all(games.collect(), true, self.stand_in());
     }
     /// once a second
@@ -321,12 +343,7 @@ impl Live {
             && let Some(f) = self.page.facts.get()
         {
             *self.music.asked.borrow_mut() = (key, online);
-            f.tune(
-                crate::facts::game(&r.key, &r.name, &r.slug, &r.runner, &r.service, &r.appid),
-                page::place(r),
-                online,
-                self.stand_in(),
-            );
+            f.tune(page::game_of(r), page::place(r), online, self.stand_in());
         }
     }
     fn music_own(&self, key: &str) -> Option<PathBuf> {
@@ -725,7 +742,7 @@ const THEMES: [(&str, &str, &str); 3] = [
     (
         "online",
         "Your files and online",
-        "The main theme of every game in your library is fetched ahead, on YouTube by the game's name, two minutes each. It waits while a game runs, and for some hours when YouTube refuses.",
+        "The main theme of every game in your library is fetched ahead, on YouTube by the game's name and year, two minutes each. It waits while a game runs, and for some hours when YouTube refuses.",
     ),
 ];
 const SONG: [(&str, &str, &str); 3] = [

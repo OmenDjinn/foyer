@@ -1,6 +1,6 @@
 // The very wide picture of the game in front, behind the horizon of the dashboard: the floor, the sign on it and its ripples lie over it. The app says
 // which one and when (Scenery.art); here it comes, goes, and turns into the next one.
-import { Motion, Scenery } from "@lco/api.slint";
+import { Motion, Nav, Scenery } from "@lco/api.slint";
 import { Ease, Timeline } from "@lco/motion.slint";
 import { Behind, Look, NxeLogoSpot, NxeLogoGeometry, Spot } from "look.slint";
 
@@ -20,10 +20,11 @@ component Logo inherits Rectangle {
     property <float> strength: !come.running ? root.goal : root.from + (root.goal - root.from) * Ease.smooth(come.t / come.length);
     property <float> goal: 0;
     property <float> from: 0;
-    property <bool> on: Scenery.has-logo;
+    /// it waits until the page that lay over Home is gone: through a page that fades it would stand for a moment over that page's own logo
+    property <bool> on: Scenery.has-logo && !(Nav.route == "home" && Nav.leaving != "" && Nav.leaving != "home");
     changed on => { root.from = root.strength; root.goal = root.on ? 1 : 0; come.play(); }
     init => { root.one = Scenery.logo; root.place-one = root.place; root.seen = Scenery.logo-revision; root.goal = root.on ? 1 : 0; }
-    come := Timeline { length: 317ms; scale: Motion.scale; }
+    come := Timeline { length: root.on && !Look.paced ? 160ms : 317ms; scale: Motion.scale; }
     property <image> one;
     property <image> two;
     property <NxeLogoSpot> place: Behind.editing ? Behind.edit : { pin: Scenery.logo-place.pin, x: Scenery.logo-place.x, y: Scenery.logo-place.y, ax: Scenery.logo-place.ax, ay: Scenery.logo-place.ay, size: Scenery.logo-place.size };
@@ -50,6 +51,8 @@ component Logo inherits Rectangle {
 }
 
 export component Hero inherits Rectangle {
+    /// nothing stands at the top right of it (the editor of the logo): no shade there
+    in property <bool> alone: false;
     /// 0 to 1
     out property <float> strength: !come.running ? root.goal : root.from + (root.goal - root.from) * Ease.smooth(come.t / come.length);
     property <float> goal: 0;
@@ -80,7 +83,7 @@ export component Hero inherits Rectangle {
     if root.strength > 0 && root.upper > 0 : Image { width: 100%; height: 100%; image-fit: cover; source: root.two; opacity: root.upper; }
     // the names at the left and the profile at the top right stay readable on any picture, and the light of the horizon stays
     if root.strength > 0 : Rectangle { background: @linear-gradient(90deg, #000000a6 0%, #0000008c 14%, #00000052 30%, #00000000 52%); }
-    if root.strength > 0 : Rectangle { x: root.width / 2; width: root.width / 2; background: @linear-gradient(244deg, #00000099 0%, #00000059 22%, #00000000 46%); }
+    if root.strength > 0 && !root.alone : Rectangle { x: root.width / 2; width: root.width / 2; background: @linear-gradient(244deg, #000000b8 0%, #0000008c 24%, #00000000 54%); }
     if root.strength > 0 : Rectangle { y: 0.78 * root.height; height: 0.22 * root.height; background: @linear-gradient(180deg, #dfe7ec00 0%, #dfe7ec2e 60%, #dfe7ec66 100%); }
     if root.strength > 0 : Logo { }
 }

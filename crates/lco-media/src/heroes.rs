@@ -3,7 +3,8 @@
 //! lutris_steamgrid/heroes.py); here they are asked for, kept in a folder and unpacked, all off the window's thread.
 //! The games' logos, which lie on those pictures as they do in Steam, come the same way.
 //! So do the large upright covers: Lutris keeps them at 264x352, a third of what a box is drawn with; and the wide
-//! ones, into which the box in front turns. A theme that shows the games as squares gets square ones.
+//! ones, into which the box in front turns. The square ones are the small pictures of the games in every theme, and the
+//! covers in one that shows the games as squares.
 //! SPDX-License-Identifier: GPL-3.0-only
 use crate::data::{self, Art};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
@@ -541,6 +542,20 @@ pub fn decode(p: &Path) -> Result<image::DynamicImage, String> {
     l.max_alloc = Some(256 << 20);
     r.limits(l);
     r.decode().map_err(|e| e.to_string())
+}
+
+/// How much of the ring around a logo is kept for a small copy: its shadow is faint further out, and the room is for the
+/// logo itself.
+const SMALL_EDGE: u32 = 20;
+
+/// A logo as [`Heroes`] hands it on (light or shadow around it, colours weighed by their opacity), for a place where it is
+/// drawn small (`guide_pictures::Store::make_logo`).
+pub fn logo_rgba(p: &Path) -> Result<image::RgbaImage, String> {
+    let l = logo(p)?;
+    let (w, h) = (l.width(), l.height());
+    let full = image::RgbaImage::from_raw(w, h, l.as_bytes().to_vec()).ok_or("no picture")?;
+    let cut = LOGO_EDGE - SMALL_EDGE;
+    Ok(image::imageops::crop_imm(&full, cut, cut, w - 2 * cut, h - 2 * cut).to_image())
 }
 
 /// The logo on a shadow: there are white ones on white pictures.

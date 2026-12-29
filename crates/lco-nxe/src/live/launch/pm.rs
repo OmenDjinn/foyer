@@ -184,10 +184,15 @@ impl Live {
                 ("flag", b(overlay(l))),
                 (
                     "help",
-                    s("The frame rate and frame times drawn over the game."),
+                    s("The frame rate and frame times, drawn over the game. Off: they start hidden, and PresentMon in the guide shows them while the game runs."),
                 ),
             ]);
-            out.push(self.row("pm-overlay", "toggle", "Show the overlay", &f));
+            out.push(self.row(
+                "pm-overlay",
+                "toggle",
+                "Show the overlay from the start",
+                &f,
+            ));
             let names: Vec<(String, String)> = CORNERS
                 .iter()
                 .map(|x| (x.0.to_string(), x.1.to_string()))

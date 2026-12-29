@@ -53,6 +53,49 @@ fn sessions_are_filtered_by_the_game() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The list of every game's sessions has the newest first: a hidden game would be the first one named.
+#[test]
+fn the_sessions_of_a_hidden_game_are_left_out() {
+    let dir = scratch("quiet");
+    let mut idx = Index::load_from(&dir.join("sessions.json"));
+    idx.put("a.csv", entry("1", "Alpha"));
+    idx.put("b.csv", entry("2", "Beta"));
+    // written down under a number the library no longer has: its name says whose it is
+    idx.put("old.csv", entry("99", "Beta"));
+    idx.put("twins.csv", entry("98", "Twins"));
+    let all = [
+        file("a.csv", ""),
+        file("b.csv", ""),
+        file("old.csv", ""),
+        // recorded by PresentMon alone: only the name of the process is known
+        file("c.csv", "BETA\u{2122}"),
+        file("d.csv", "nobody.exe"),
+        file("twins.csv", ""),
+        file("two.csv", "Same name"),
+    ];
+    let games = |hidden: bool| {
+        vec![
+            (1, "Alpha", false),
+            (2, "Beta", hidden),
+            // two hidden games of one name: neither key can be told, the name is still theirs alone
+            (3, "Twins", hidden),
+            (4, "Twins", hidden),
+            // one of these two is not hidden
+            (5, "Same name", hidden),
+            (6, "Same name", false),
+        ]
+    };
+    let left = |hidden: bool| -> Vec<String> {
+        let games = games(hidden);
+        let names = NameKeys::of(games.iter().map(|g| (g.0, g.1)));
+        let l = Quiet::of(games).without(all.to_vec(), &idx, &names);
+        l.into_iter().map(|f| f.file_name).collect()
+    };
+    assert_eq!(left(true), ["a.csv", "d.csv", "two.csv"]);
+    assert_eq!(left(false).len(), all.len());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn a_session_is_named_by_what_we_know() {
     let f = file("x.csv", "game.exe");

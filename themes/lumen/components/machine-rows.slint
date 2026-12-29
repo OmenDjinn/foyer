@@ -27,6 +27,8 @@ export struct Row {
     /// it is picked (a mark), or how many of it are (a number)
     check: bool,
     badge: string,
+    /// a sign in place of the picture: the row does something
+    icon: string,
 }
 
 /// The square picture of a row or of the game in front.
@@ -128,15 +130,18 @@ export component MachineRows inherits Rectangle {
             x: root.width - self.width - 20 * Look.u; y: parent.height - self.height - 10 * Look.u; width: self.preferred-width; height: 36 * Look.u;
             visible: r.d.head; text: r.d.side; size: 24; color: Look.ink-3;
         }
-        if !r.d.head : Square {
+        if !r.d.head && r.d.icon != "" : Icon { x: (16 + (root.cover - self.size) / 2) * Look.u; y: (parent.height - self.height) / 2; name: r.d.icon; size: 38; ink: r.d.dim ? Look.ink-3 : Look.ink; }
+        if !r.d.head && r.d.icon == "" : Square {
             x: 16 * Look.u; y: (parent.height - self.height) / 2; width: root.cover * Look.u; height: self.width;
             art: r.d.art; has-art: r.d.has-art; initial: r.d.initial; generated: r.d.generated; opacity: r.d.dim ? 0.45 : 1;
         }
+        // a row that does something: its name is whole, and the word beside it goes where there is no room for both (Larger text)
+        property <bool> room: r.d.icon == "" || words.x + words.preferred-width + side.preferred-width + 40 * Look.u <= root.width;
         side := T {
             x: root.width - self.width - 20 * Look.u;
-            width: Math.min(self.preferred-width, 190 * Look.u);
+            width: r.d.icon != "" ? self.preferred-width : Math.min(self.preferred-width, 190 * Look.u);
             height: 100%;
-            visible: !r.d.head && r.d.side != "";
+            visible: !r.d.head && r.d.side != "" && r.room;
             text: r.d.side;
             size: 24;
             color: r.d.side-ink;

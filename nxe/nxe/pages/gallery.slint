@@ -3,7 +3,9 @@
 import { ActionItem, CaptureItem, Gallery, Input, Lco, Nav } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { BigPanel } from "../components/big.slint";
-import { PageHeader, TextGuide, TextPage, TextTitle, TextCounter } from "../components/text.slint";
+import { PageHeader, TextGuide, TextTitle, TextCounter } from "../components/text.slint";
+import { Empty } from "../components/empty.slint";
+import { Icons } from "../components/icons.slint";
 import { Look, Faces } from "../components/look.slint";
 import { Doors } from "../components/doors.slint";
 import { PageName } from "../screens/library.slint";
@@ -13,16 +15,16 @@ import { CaptureMenu, CapturePreview, Length } from "../guide/captures.slint";
 global Wall {
     // the panel
     out property <float> panel-x: 96;
-    out property <float> panel-y: 104;
+    out property <float> panel-y: 106;
     out property <float> panel-w: 1088;
-    out property <float> panel-h: 508;
+    out property <float> panel-h: 488;
     // a card's picture, and from one card to the next
     out property <float> left: 120;
-    out property <float> top: 168;
+    out property <float> top: 160;
     out property <float> picture-w: 242;
     out property <float> picture-h: 136;
     out property <float> step-x: 266;
-    out property <float> step-y: 222;
+    out property <float> step-y: 206;
 }
 
 component Card inherits Rectangle {
@@ -32,8 +34,9 @@ component Card inherits Rectangle {
     in property <bool> down;
     callback clicked();
     callback pointed();
+    // behind a picture that is not 16:9, and in place of one that is not there
     width: (Wall.picture-w + 16) * Lco.px;
-    height: (Wall.picture-h + 76) * Lco.px;
+    height: (Wall.picture-h + 70) * Lco.px;
     accessible-role: list-item;
     accessible-label: root.what.title + " " + root.what.line;
     accessible-item-selected: root.front;
@@ -43,7 +46,8 @@ component Card inherits Rectangle {
         background: root.down ? Faces.bar-down : Faces.bar; opacity: root.bar;
     }
     Rectangle {
-        x: 8 * Lco.px; y: 8 * Lco.px; width: Wall.picture-w * Lco.px; height: Wall.picture-h * Lco.px; background: #000000; clip: true;
+        x: 8 * Lco.px; y: 8 * Lco.px; width: Wall.picture-w * Lco.px; height: Wall.picture-h * Lco.px; background: @linear-gradient(180deg, #3d4a57 0%, #26303a 100%); clip: true;
+        if !root.what.has-thumb : Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 54 * Lco.px; height: self.width; source: Icons.face("captures"); opacity: 0.4; }
         if root.what.has-thumb : Image { width: 100%; height: 100%; source: root.what.thumb; image-fit: contain; }
         if root.what.length-text != "" : Length { x: parent.width - self.width - 5 * Lco.px; y: parent.height - self.height - 5 * Lco.px; text: root.what.length-text; }
     }
@@ -64,7 +68,6 @@ component Card inherits Rectangle {
 component Tab inherits TouchArea {
     in property <string> name;
     in property <bool> front;
-    in property <bool> lit;
     y: 111 * Lco.px; height: 42 * Lco.px;
     width: word.text-width;
     accessible-role: tab;
@@ -72,10 +75,9 @@ component Tab inherits TouchArea {
     accessible-item-selected: root.front;
     word := TextTitle {
         cap: 15 * Lco.px; baseline: 27 * Lco.px; text: root.name; width: self.text-width;
-        color: root.front ? #ffffff : Look.name; shadow: root.front ? #0000004d : transparent; opacity: root.front ? 1 : 0.72;
+        color: root.front ? #ffffff : Look.name; shadow: root.front ? #0000004d : transparent; opacity: root.front ? 1 : 0.8;
     }
-    // the keys are on the tabs
-    if root.lit : Rectangle { x: 0px; y: 35 * Lco.px; width: parent.width; height: 3 * Lco.px; border-radius: 1.5 * Lco.px; background: #8fc645; }
+    if root.front : Rectangle { x: 0px; y: 35 * Lco.px; width: parent.width; height: 3 * Lco.px; border-radius: 1.5 * Lco.px; background: #9fd034; }
 }
 
 export component Screen inherits Page {
@@ -108,16 +110,17 @@ export component Screen inherits Page {
     Rectangle {
         x: Look.ox; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
         opacity: doors.fade * (root.grown ? 1 - 0.65 * preview.part : 1);
+        Rectangle { x: 112 * Lco.px; y: 148.5 * Lco.px; width: 1056 * Lco.px; height: 1.3 * Lco.px; background: #ffffff22; }
         videos := Tab {
-            x: Wall.left * Lco.px; name: Gallery.kinds.length > 0 ? Gallery.kinds[0] : ""; front: Gallery.kind == 0; lit: root.on-tabs && self.front;
+            x: Wall.left * Lco.px; name: Gallery.kinds.length > 0 ? Gallery.kinds[0] : ""; front: Gallery.kind == 0;
             clicked => { root.kind-to(0); }
         }
         shots := Tab {
-            x: videos.x + videos.width + 34 * Lco.px; name: Gallery.kinds.length > 1 ? Gallery.kinds[1] : ""; front: Gallery.kind == 1; lit: root.on-tabs && self.front;
+            x: videos.x + videos.width + 34 * Lco.px; name: Gallery.kinds.length > 1 ? Gallery.kinds[1] : ""; front: Gallery.kind == 1;
             clicked => { root.kind-to(1); }
         }
         every := Tab {
-            x: shots.x + shots.width + 34 * Lco.px; name: Gallery.kinds.length > 2 ? Gallery.kinds[2] : ""; front: Gallery.kind == 2; lit: root.on-tabs && self.front;
+            x: shots.x + shots.width + 34 * Lco.px; name: Gallery.kinds.length > 2 ? Gallery.kinds[2] : ""; front: Gallery.kind == 2;
             clicked => { root.kind-to(2); }
         }
         TextGuide {
@@ -130,9 +133,10 @@ export component Screen inherits Page {
             pointed => { if (!root.grown && !Gallery.menu-open) { root.tabs-wanted = false; if (i != root.cursor) { Gallery.select(i); } } }
             clicked => { root.wake(); if (root.grown || Gallery.menu-open) { return; } root.tabs-wanted = false; Gallery.select(i); root.play(); }
         }
-        if Gallery.items.length == 0 && Gallery.empty-text != "" : TextPage { x: Wall.left * Lco.px; baseline: 206 * Lco.px; width: 826 * Lco.px; text: Gallery.empty-text; }
+        // the host's sentence is the title: it knows whether the wall is only filtered ("No screenshots of ...")
+        if Gallery.items.length == 0 && Gallery.empty-text != "" : Empty { x: 0px; y: 0px; sign: "captures"; title: Gallery.empty-text; text: Lco.tr("What you record or snap while you play shows up here."); mid-y: 360 * Lco.px; broad: 940 * Lco.px; }
         if Gallery.page-text != "" : TextCounter {
-            x: 1160 * Lco.px - self.width; baseline: 601 * Lco.px; cap: 11.6 * Lco.px; spacing: 0.015; color: Look.counter-in; shadow: #00000059; width: self.text-width;
+            x: 1160 * Lco.px - self.width; baseline: 580 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.015; color: Look.counter-in; shadow: #00000059; width: self.text-width;
             text: Gallery.page-text;
         }
     }

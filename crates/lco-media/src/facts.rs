@@ -221,6 +221,19 @@ pub struct Kept {
 }
 
 impl Kept {
+    /// What the game is about, as its page says it, from what is on the disk; "" when nobody was asked yet.
+    pub fn about(&self, game: &GameRef) -> String {
+        let meta = self.known.look(game, false, &AtomicBool::new(false));
+        let failed = Default::default();
+        crate::page::Known {
+            meta: &meta,
+            players: None,
+            size: None,
+            failed: &failed,
+        }
+        .text("short_description")
+    }
+
     /// The newest `most` of its news, each with its picture on the disk, as the game's page shows them.
     pub fn news(&self, game: &GameRef, most: usize) -> Vec<(news::Item, Option<PathBuf>)> {
         let info: &Info = &self.known;
@@ -332,6 +345,23 @@ impl Info {
         let mut m = get_game(sources, &self.cache, &self.reg, g, &[], opts, Some(stop));
         beat::believe(&mut m, now);
         m
+    }
+    /// The year a game came out: Lutris', else the one the pages told; `ask`: they may be asked when they have not told yet.
+    fn year(&self, g: &GameRef, ask: bool, stop: &AtomicBool) -> Option<i32> {
+        let of = |m: GameMeta| {
+            let d = m.fields.get("release_date")?.value.as_str()?;
+            d.get(..4)?.parse().ok()
+        };
+        g.year
+            .or_else(|| of(self.look(g, false, stop)))
+            .or_else(|| {
+                if !ask {
+                    return None;
+                }
+                // Wikidata may take its time: the others are enough
+                let quick: Vec<_> = self.sources.iter().map(sources::unhurried).collect();
+                of(self.look_at(&quick, g, true, stop))
+            })
     }
     /// How many play it and what is new. False when it was told to stop.
     fn live(&self, key: &str, id: &str, stop: &AtomicBool, said: &dyn Fn(Said)) -> bool {
@@ -538,6 +568,7 @@ impl Facts {
                 net,
                 tools,
                 &j.game,
+                || i.year(&j.game, j.stand == StandIn::Ask, stop),
                 &j.place,
                 &roots2,
                 stop,
@@ -605,7 +636,15 @@ impl Facts {
                                 break Err(tube::RESTS.to_string());
                             }
                             let file = tune::get(
-                                &place, "tune-all", net, tools, &game, &at, &roots3, stop,
+                                &place,
+                                "tune-all",
+                                net,
+                                tools,
+                                &game,
+                                || i.year(&game, j.stand == StandIn::Ask, stop),
+                                &at,
+                                &roots3,
+                                stop,
                             );
                             if stop.load(SeqCst) {
                                 return;

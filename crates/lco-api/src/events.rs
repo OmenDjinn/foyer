@@ -279,6 +279,11 @@ events! {
     "Shaders"."set-tab" => ShadersSetTab { index: i32 },
     "Shaders"."select" => ShadersSelect { index: i32 },
     "Shaders"."act" => ShadersAct { what: String },
+    // ---- theme API 1.54 (the page "saves")
+    "Backups"."refresh" => BackupsRefresh {},
+    "Backups"."set-tab" => BackupsSetTab { index: i32 },
+    "Backups"."select" => BackupsSelect { index: i32 },
+    "Backups"."act" => BackupsAct { what: String },
     // ---- theme API 1.30 (the download queue)
     "Downloads"."refresh" => DownloadsRefresh {},
     "Downloads"."select" => DownloadsSelect { index: i32 },

@@ -2,12 +2,13 @@
 //!
 //! Modules: [`paths`], [`library`], [`media`], [`launch`], [`tracker`], [`stop`],
 //! [`config`], [`guide`], [`guide_chord`], [`categories`], [`policy`], [`lutris_helper`], [`lutris_probe`], [`mask`],
-//! [`own_memory`], [`steam_bridge`], [`steam_env`], [`steam_login`], [`steam_reclaim`], [`steam_start`], [`lutris_env`], [`yaml_watch`], [`self_exe`]. See `docs/api.md` in the repository for the overview.
+//! [`own_memory`], [`steam_bridge`], [`steam_env`], [`steam_hidden`], [`steam_login`], [`steam_reclaim`], [`steam_start`], [`lutris_env`], [`yaml_watch`], [`self_exe`]. See `docs/api.md` in the repository for the overview.
 //!
 //! Hard rules for this crate:
 //! * Lutris data is read only, with ONE exception: [`categories`] writes `pga.db` (the `favorite` and
 //!   `.hidden` flags since phase 2; the user's categories since phase 4: create, add, remove, rename,
-//!   merge, delete and its Undo), each in one short IMMEDIATE transaction, a dated backup before the
+//!   merge, delete and its Undo; a game that is installed in Steam and missing in Lutris, for [`steam_hidden`]),
+//!   each in one short IMMEDIATE transaction, a dated backup before the
 //!   first write of a process and a fresh snapshot before every destructive one. Every write takes the
 //!   [`policy::WritePolicy`] (spec 4.9). Everything else opens `pga.db` `SQLITE_OPEN_READ_ONLY`.
 //! * Nothing here ever creates a Lutris directory, above all not `~/.config/lutris`
@@ -33,6 +34,7 @@ pub mod form_level;
 pub mod form_order;
 pub mod frames_page;
 pub mod game_halt;
+pub mod game_volume;
 pub mod guide;
 pub mod guide_cards;
 pub mod guide_chord;
@@ -43,11 +45,13 @@ pub mod guide_sound;
 pub mod hot;
 pub mod launch;
 pub mod library;
+pub mod limited;
 pub mod logo_draft;
 pub mod logo_places;
 pub mod lutris_env;
 pub mod lutris_helper;
 pub mod lutris_probe;
+pub mod mangohud;
 pub mod mask;
 pub mod media;
 pub mod memory_log;
@@ -62,14 +66,17 @@ pub mod policy;
 pub mod preview;
 mod procinfo;
 pub mod profile_page;
+pub mod programs;
 pub mod search;
 pub mod self_exe;
 pub mod share;
 pub mod share_tab;
+pub mod side_panel;
 pub mod sign;
 pub mod sort;
 pub mod steam_bridge;
 pub mod steam_env;
+pub mod steam_hidden;
 pub mod steam_login;
 pub mod steam_names;
 pub mod steam_reclaim;

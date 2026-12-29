@@ -201,6 +201,7 @@ was taken from an icon set.
 * `icons/runner-window.svg`
 * `icons/runner.svg`
 * `icons/save.svg`
+* `icons/saves.svg`
 * `icons/scale.svg`
 * `icons/scissors.svg`
 * `icons/screenshot.svg`
@@ -279,21 +280,31 @@ was taken from an icon set.
 * `icons/zoom.svg`
 
 ## Pictures (assets/art/)
-Own work, GPL-3.0-only: computed by `scripts/make-lumen-art.py` from nothing but its own numbers.
+Own work, GPL-3.0-only: computed by `scripts/make-lumen-art.py` (`entrance.png`: `scripts/make-entrance.py`) from nothing but
+its own numbers.
 * `assets/art/app-browser.jpg`
 * `assets/art/app-youtube.jpg`
+* `assets/art/entrance.png`
 * `assets/art/floor.svg`
 * `assets/art/home.jpg`
 * `assets/art/lift.png`
 * `assets/art/media.jpg`
 * `assets/art/mote.png`
 * `assets/art/page-downloads.jpg`
+* `assets/art/page-extensions.jpg`
 * `assets/art/page-gallery.jpg`
+* `assets/art/page-performance.jpg`
+* `assets/art/page-saves.jpg`
+* `assets/art/page-shaders.jpg`
 * `assets/art/page-spotify.jpg`
 * `assets/art/page.png`
 * `assets/art/tile-browser.jpg`
 * `assets/art/tile-downloads.jpg`
+* `assets/art/tile-extensions.jpg`
 * `assets/art/tile-gallery.jpg`
+* `assets/art/tile-performance.jpg`
+* `assets/art/tile-saves.jpg`
+* `assets/art/tile-shaders.jpg`
 * `assets/art/tile-spotify.jpg`
 * `assets/art/tile-youtube.jpg`
 * `assets/art/welcome-2.jpg`

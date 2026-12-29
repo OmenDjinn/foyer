@@ -8,16 +8,23 @@
 //! Since 1.39 the System tab has one row for both, [`LEVELS`], of the group [`MENU_GROUP`]: A on it opens a small menu
 //! (`GuideMenu.menu-id`, `menu-items`) and the two hot rows stand in there. A theme older than that keeps them in the tab.
 //!
+//! Since 1.52 the player's tab also has a row for each frame rate overlay that is really in the game that runs, MangoHud and
+//! PresentMon, of the group [`TOGGLE_GROUP`]: it says "Shown" or "Hidden" and A switches it. It has no steps.
+//!
 //! This file is the part without a system: the steps, the words, the rows and what the programs print. The programs
 //! themselves (`wpctl`, `pactl`, Plasma's brightness service) are run by `lco_desktop::hot`.
 
 use crate::game_halt;
+pub use crate::mangohud::{Hud, Why};
 use crate::ui_words::tr;
 
 /// `ActionItem.group` of a hot row.
 pub const GROUP: &str = "hot";
 /// `ActionItem.group` of a row that opens a small menu of its own (1.39).
 pub const MENU_GROUP: &str = "menu";
+/// `ActionItem.group` of a row that A switches on and off where it stands (1.52): `checked` says that it is on, `hint` says it
+/// in words.
+pub const TOGGLE_GROUP: &str = "toggle";
 /// The id of the row whose menu has the volume and the brightness (1.39).
 pub const LEVELS: &str = "hot.levels";
 /// The id of the row of the PC's sound volume.
@@ -26,6 +33,13 @@ pub const VOLUME: &str = "hot.volume";
 pub const BRIGHTNESS: &str = "hot.brightness";
 /// The id of the row of the running game's own volume.
 pub const GAME_VOLUME: &str = "hot.game-volume";
+/// The id of the row that shows and hides MangoHud in the running game (1.52).
+pub const MANGOHUD: &str = "hot.mangohud";
+/// The id of the row that shows and hides PresentMon's overlay in the running game (1.52).
+pub const PRESENTMON: &str = "hot.presentmon";
+/// The id of the card at the foot of the guide (`GuideMenu.foot.action`, 1.53) in a theme that asks for its menu: the hot rows of
+/// the game that runs stand in there (`guide_menu::card_menu`).
+pub const CARD: &str = "hot.card";
 /// `ActionItem.glyph` of a hot row that A switches off and on.
 pub const SWITCH_GLYPH: &str = "a";
 /// One step, in percent.
@@ -52,6 +66,26 @@ pub enum GameSound {
     Level(u32),
 }
 
+/// A frame rate overlay that can be in a game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Overlay {
+    /// MangoHud
+    MangoHud,
+    /// PresentMon for Linux
+    PresentMon,
+}
+
+impl Overlay {
+    /// The one that the row `id` switches.
+    pub fn of(id: &str) -> Option<Overlay> {
+        match id {
+            MANGOHUD => Some(Overlay::MangoHud),
+            PRESENTMON => Some(Overlay::PresentMon),
+            _ => None,
+        }
+    }
+}
+
 /// What is known of the hot settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct State {
@@ -61,12 +95,26 @@ pub struct State {
     pub brightness: Option<u32>,
     /// the game that runs
     pub game: GameSound,
+    /// MangoHud in that game
+    pub mangohud: Hud,
+    /// PresentMon's overlay in that game
+    pub presentmon: Hud,
+}
+
+impl State {
+    /// What is known of an overlay.
+    pub fn overlay(&self, o: Overlay) -> Hud {
+        match o {
+            Overlay::MangoHud => self.mangohud,
+            Overlay::PresentMon => self.presentmon,
+        }
+    }
 }
 
 /// One hot row, as the hosts make an `ActionItem` of it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
-    /// [`VOLUME`], [`BRIGHTNESS`], [`GAME_VOLUME`] or [`LEVELS`]
+    /// [`VOLUME`], [`BRIGHTNESS`], [`GAME_VOLUME`], [`MANGOHUD`], [`PRESENTMON`] or [`LEVELS`]
     pub id: &'static str,
     /// what the row says
     pub label: String,
@@ -78,7 +126,7 @@ pub struct Row {
     pub enabled: bool,
     /// A switches it off and on
     pub switch: bool,
-    /// it is switched off now (muted): `ActionItem.checked` (1.39)
+    /// it is switched off now (muted, hidden), see [`Row::checked`]
     pub off: bool,
 }
 
@@ -92,8 +140,24 @@ impl Row {
     pub fn group(&self) -> &'static str {
         if self.opens() {
             MENU_GROUP
+        } else if self.switches() {
+            TOGGLE_GROUP
         } else {
             GROUP
+        }
+    }
+
+    fn switches(&self) -> bool {
+        Overlay::of(self.id).is_some()
+    }
+
+    /// `ActionItem.checked`. A row of the group [`TOGGLE_GROUP`]: it is on. A hot row says with it that it is switched off, and
+    /// only in the small menu (`in_menu`, 1.39): a theme of 1.35 would draw a check mark on its own row.
+    pub fn checked(&self, in_menu: bool) -> bool {
+        if self.switches() {
+            !self.off
+        } else {
+            in_menu && self.off
         }
     }
 }
@@ -168,8 +232,39 @@ pub fn system_rows(s: &State) -> Vec<Row> {
     v
 }
 
-/// The hot rows of the player's tab: the volume of the game that runs (none without a game).
+/// The hot rows of the player's tab: the volume of the game that runs, then the overlays that are in it (none without a
+/// game).
 pub fn player_rows(s: &State) -> Vec<Row> {
+    let mut v = game_volume_row(s);
+    if !v.is_empty() {
+        v.extend(overlay_row(MANGOHUD, "MangoHud", s.mangohud));
+        v.extend(overlay_row(PRESENTMON, "PresentMon", s.presentmon));
+    }
+    v
+}
+
+fn overlay_row(id: &'static str, label: &str, h: Hud) -> Option<Row> {
+    let (hint, shown) = match h {
+        Hud::Absent => return None,
+        Hud::Shown(true) => ("Shown", true),
+        Hud::Shown(false) => ("Hidden", false),
+        Hud::Fixed(Why::AtLaunch) => ("Fixed at launch", false),
+        Hud::Fixed(Why::NoFile) => ("No settings file", false),
+        Hud::Fixed(Why::Locked) => ("Settings locked", false),
+        Hud::Fixed(Why::Unsafe) => ("Needs an update", false),
+    };
+    Some(Row {
+        id,
+        label: label.into(),
+        hint: tr(hint),
+        level: 0.0,
+        enabled: matches!(h, Hud::Shown(_)),
+        switch: false,
+        off: !shown,
+    })
+}
+
+fn game_volume_row(s: &State) -> Vec<Row> {
     match s.game {
         GameSound::NoGame => Vec::new(),
         GameSound::Silent => vec![Row {
@@ -224,6 +319,8 @@ pub enum Change {
     Brightness(u32),
     /// the game's streams are set
     Game(u32),
+    /// an overlay in the game is shown, or hidden
+    Overlay(Overlay, bool),
 }
 
 /// One step of the row `id`: the state after it and the change to make; `None` when the row is not there, cannot be
@@ -267,13 +364,24 @@ pub fn nudge(s: &State, id: &str, dir: i32) -> Option<(State, Change)> {
     }
 }
 
-/// A on the row `id`: the Volume row is muted or sounds again; the other rows have nothing for A.
+/// A on the row `id`: the Volume row is muted or sounds again, an overlay is shown or hidden; the other rows have nothing
+/// for A.
 pub fn press(s: &State, id: &str) -> Option<(State, Change)> {
+    let mut n = *s;
+    if let Some(o) = Overlay::of(id) {
+        let Hud::Shown(on) = s.overlay(o) else {
+            return None;
+        };
+        *match o {
+            Overlay::MangoHud => &mut n.mangohud,
+            Overlay::PresentMon => &mut n.presentmon,
+        } = Hud::Shown(!on);
+        return Some((n, Change::Overlay(o, !on)));
+    }
     if id != VOLUME {
         return None;
     }
     let l = s.volume?;
-    let mut n = *s;
     n.volume = Some(Level {
         pct: l.pct,
         muted: !l.muted,
@@ -282,14 +390,15 @@ pub fn press(s: &State, id: &str) -> Option<(State, Change)> {
 }
 
 /// The prompts while the bar is on the hot row `id`, as (glyph, label): left and right step it, the shoulders change the
-/// tab, and A mutes the Volume row. On [`LEVELS`] A opens the small menu. `None` for a row that is not hot. (NXE's own
+/// tab, and A mutes the Volume row. On what opens a small menu ([`LEVELS`], "Power", the card at the foot) A does that. `None` for a row
+/// that has no steps (an overlay's: A is the usual "Select" there). (NXE's own
 /// tables for the zones `guide-level`, `guide-switch` and `guide-opens` say the same in the console.)
 pub fn prompts(id: &str) -> Option<Vec<(&'static str, &'static str)>> {
-    if !is_hot(id) {
-        return None;
-    }
-    if id == LEVELS {
+    if crate::guide_menu::opens(id).is_some() {
         return Some(vec![("a", "Select"), ("lb+rb", "Tab"), ("b", "Back")]);
+    }
+    if !is_hot(id) || Overlay::of(id).is_some() {
+        return None;
     }
     let mut v = Vec::new();
     if id == VOLUME {
@@ -303,7 +412,8 @@ pub fn prompts(id: &str) -> Option<Vec<(&'static str, &'static str)>> {
 /// tabs do not turn there. (NXE's tables for the zones `guide-menu`, `guide-menu-level`, `guide-menu-switch` and
 /// `guide-menu-unmute` say the same in the console.)
 pub fn menu_prompts(s: &State, id: &str) -> Vec<(&'static str, &'static str)> {
-    match system_rows(s).iter().find(|r| r.id == id) {
+    let mut rows = system_rows(s).into_iter().chain(player_rows(s));
+    match rows.find(|r| r.id == id && r.group() == GROUP && r.enabled) {
         Some(r) => {
             let mut v = Vec::new();
             if r.switch {
@@ -319,7 +429,7 @@ pub fn menu_prompts(s: &State, id: &str) -> Vec<(&'static str, &'static str)> {
 /// True for an id of a hot row or of the row that opens their menu (the hosts answer `Actions.invoke` of these
 /// themselves).
 pub fn is_hot(id: &str) -> bool {
-    matches!(id, VOLUME | BRIGHTNESS | GAME_VOLUME | LEVELS)
+    matches!(id, VOLUME | BRIGHTNESS | GAME_VOLUME | LEVELS) || Overlay::of(id).is_some()
 }
 
 // ---- what the programs print and take
@@ -373,6 +483,8 @@ pub struct GameStream {
     pub index: u32,
     /// its volume in percent (the loudest channel), 100 at most
     pub pct: u32,
+    /// the process that sets it itself ([`game_halt::Stream::native`])
+    pub native: Option<u32>,
 }
 
 /// The streams of the processes `pids` with their volumes, from the JSON of `pactl -f json list clients` and
@@ -391,7 +503,7 @@ pub fn parse_game_streams(clients: &str, sink_inputs: &str, pids: &[u32]) -> Vec
         .flatten()
         .filter_map(|o| {
             let index = u32::try_from(num(&o["index"])?).ok()?;
-            mine.iter().any(|m| m.index == index).then_some(())?;
+            let of = mine.iter().find(|m| m.index == index)?;
             // a stream with no volume of its own (a passthrough) is left out: it cannot be set
             let loudest = o["volume"]
                 .as_object()?
@@ -401,6 +513,7 @@ pub fn parse_game_streams(clients: &str, sink_inputs: &str, pids: &[u32]) -> Vec
             Some(GameStream {
                 index,
                 pct: (((loudest as f64) * 100.0 / 65536.0).round() as u32).min(100),
+                native: of.native,
             })
         })
         .collect()
@@ -420,6 +533,40 @@ pub fn pactl_set(index: u32, pct: u32) -> Vec<String> {
         "set-sink-input-volume".into(),
         index.to_string(),
         format!("{}%", pct.min(100)),
+    ]
+}
+
+/// `presentmon overlay status --process_id P`: "game.exe[123]: overlay hidden, top-left, scale auto, available".
+/// [`Hud::Absent`] when the overlay is not loaded in the game ("not available"), or nothing is said.
+pub fn parse_presentmon(out: &str) -> Hud {
+    out.lines()
+        .find_map(|l| {
+            let says = l.rsplit_once("]: overlay ")?.1;
+            let mut words = says.split(", ");
+            let shown = match words.next()? {
+                "visible" => true,
+                "hidden" => false,
+                _ => return None,
+            };
+            words
+                .any(|w| w.trim() == "available")
+                .then_some(Hud::Shown(shown))
+        })
+        .unwrap_or_default()
+}
+
+/// The `presentmon` arguments that read (`None`), show or hide the overlay in the process `pid`.
+pub fn presentmon_args(pid: u32, on: Option<bool>) -> Vec<String> {
+    let what = match on {
+        None => "status",
+        Some(true) => "show",
+        Some(false) => "hide",
+    };
+    vec![
+        "overlay".into(),
+        what.into(),
+        "--process_id".into(),
+        pid.to_string(),
     ]
 }
 

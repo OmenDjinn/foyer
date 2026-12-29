@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds Foyer-<version>-x86_64.AppImage. Run it on Ubuntu 24.04 (a container, a virtual machine or a folder with
-# systemd-nspawn): the program then runs on every system with glibc 2.39 or newer. A build on a newer system stops at
-# the end, because it would run on that system and newer ones only.
+# systemd-nspawn): the program then runs on every system with glibc 2.38 or newer (AppRun's number). A build that needs
+# more stops at the end.
 #   packaging/appimage/build.sh OUT_DIR      the work goes to OUT_DIR/work, the AppImage to OUT_DIR
 #   packaging/appimage/build.sh --deps       install the Ubuntu packages the build needs (as root)
 # PARTS=DIR puts the parts the setup wizard installs into the image: the foyer-*.pkg.tar.zst packages of DIR and,
@@ -11,7 +11,8 @@
 # JOBS sets how many jobs run at a time (default: one per 2 GB of memory). See README.md beside this file.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
-OLDEST_GLIBC=2.39
+# the one AppRun tells an older system about
+OLDEST_GLIBC=$(sed -n 's/^glibc_needed=//p' "$ROOT/packaging/appimage/AppRun")
 # name, where from, SHA-256: a changed download stops the build
 SDL=3.4.20   # the version the crate sdl3-sys is made for (Cargo.lock)
 SDL_SUM=f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f
@@ -158,7 +159,8 @@ bash "$ROOT/packaging/check-clean.sh" AppDir "$A" "${words[@]}"
 desktop-file-validate "$A/$D.desktop" "$A/usr/share/applications/$WIZ.desktop"
 ! env -u LD_LIBRARY_PATH ldd "$A/usr/bin/foyer-setup" | grep 'not found' || { echo "foyer-setup misses a library" >&2; exit 1; }
 for f in "$A"/usr/bin/* "$A"/usr/lib/*.so* "$A"/usr/lib/foyer-setup/*; do
-  need=$(objdump -T "$f" | grep -oE 'GLIBC_[0-9.]+' | cut -d_ -f2 | sort -uV | tail -1 || true)
+  # a version marked weak is not asked for by the loader
+  need=$(readelf -V "$f" | sed -n 's/.*Name: GLIBC_\([0-9.]*\) *Flags: none.*/\1/p' | sort -uV | tail -1 || true)
   [[ $f == */foyer-setup/* ]] || echo "  $(basename "$f"): glibc $need"
   [[ -n $need ]] || continue
   [[ $(printf '%s\n%s\n' "$need" $OLDEST_GLIBC | sort -V | tail -1) == "$OLDEST_GLIBC" ]] ||

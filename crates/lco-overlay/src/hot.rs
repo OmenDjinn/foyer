@@ -19,6 +19,8 @@ const FIRST: Duration = Duration::from_millis(120);
 /// After a step no read starts for this long: the worker has to tell the system first (a screen takes its time), and a
 /// read before that would put the old value back into the row.
 const SETTLE: Duration = Duration::from_secs(1);
+/// When the guide closes, its last steps have this long to be made.
+const LAST: Duration = Duration::from_millis(800);
 
 pub struct Hot {
     backend: Arc<dyn Backend>,
@@ -150,6 +152,13 @@ impl Hot {
             .send(c, roots);
     }
 
+    /// The guide closes and its process ends: the last steps are made first, or they would be lost with it.
+    pub fn finish(&self) {
+        if let Some(w) = &self.worker {
+            w.finish(LAST);
+        }
+    }
+
     /// `GuideMenu.nudge`: true when the row changed.
     pub fn nudge(&mut self, id: &str, dir: i32) -> bool {
         match hs::nudge(&self.state, id, dir) {
@@ -194,6 +203,7 @@ mod tests {
                 }),
                 brightness: Some(80),
                 game: GameSound::Level(100),
+                ..State::default()
             }
         );
         assert!(h.nudge(hs::VOLUME, 1));

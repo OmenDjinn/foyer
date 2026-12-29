@@ -224,7 +224,7 @@ pub fn filter_summary(labels: &[String]) -> String {
 pub fn library_empty_text(reason: &str, note: &str) -> String {
     let head = match reason {
         "no-games" => tr("Lutris has no games yet."),
-        "filtered-out" => tr("No games match."),
+        "filtered-out" => tr("No games match these filters."),
         "empty-category" => {
             tr("This collection is empty. Choose \"Add to collection\" in the menu of a game.")
         }
@@ -1037,13 +1037,13 @@ pub fn extension_details(state: &str, summary: &str, permissions: &[String]) -> 
     s
 }
 
-/// `Extensions.empty-text`: the host's note when it has one, else that none are installed (the host is on) or that
-/// extensions are switched off.
+/// `Extensions.empty-text`: the host's note when it has one, else where one comes from (the host is on; the page's
+/// title already says there are none) or that extensions are switched off.
 pub fn extensions_empty_text(note: &str, host_state: &str) -> String {
     if !note.is_empty() {
         note.to_string()
     } else if host_state == "on" || host_state.is_empty() {
-        tr("No extensions are installed.")
+        tr("Put an extension in ~/.local/share/lutris-console/extensions and it shows up here.")
     } else {
         tr("Extensions are switched off.")
     }
@@ -1059,15 +1059,35 @@ pub fn extensions_count_text(count: usize) -> String {
 }
 
 /// `SplashInfo.line`: the sentence under the game's name on the launch splash: what the host says, else "Still starting..."
-/// once the launch is slow, else nothing.
-pub fn splash_line(message: &str, slow: bool) -> String {
+/// once the launch is slow, else "Starting..." (1.53: never nothing while a start goes on). Nothing without a splash.
+pub fn splash_line(message: &str, slow: bool, active: bool) -> String {
     if !message.is_empty() {
         message.to_string()
     } else if slow {
         tr("Still starting...")
+    } else if active {
+        tr("Starting...")
     } else {
         String::new()
     }
+}
+
+/// `ChannelItem.line` of the game played last (1.53): "Playing now", else when it was played and for how long,
+/// "Played yesterday, 12 h played"; "" when nothing is known. Both texts are the game's own.
+pub fn home_line(running: bool, last_played_text: &str, playtime_text: &str) -> String {
+    if running {
+        return tr("Playing now");
+    }
+    let time = if playtime_text.is_empty() {
+        String::new()
+    } else {
+        format!("{playtime_text} {}", tr("played"))
+    };
+    let parts: Vec<&str> = [last_played_text, &time]
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .collect();
+    parts.join(", ")
 }
 
 /// `Game.played-line`: the time played as a page of collections says it: the playtime text, else the hours and "played".

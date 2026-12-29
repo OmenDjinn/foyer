@@ -7,7 +7,8 @@
 //! never from inside it.
 
 use lco_core::guide::{self, GuideSnapshot, RunningFacts, SnapGame};
-use lco_core::guide_cards;
+use lco_core::guide_cards::{self, Card};
+use lco_core::guide_menu::{self as menu, CardRow, Fact, HotRows, Slot, Wishes};
 use lco_core::guide_params;
 use lco_core::guide_pictures::{self, Shape, Size, Sizes, Store};
 use lco_core::notices;
@@ -29,6 +30,8 @@ pub enum Ev {
     /// A game's page was asked for: `Nav.go("game", key)` (a row of the Games tabs, the playing
     /// block) or `Session.launch(key, _)`. The overlay never starts a game.
     OpenGame(String),
+    /// `Actions.invoke("game.menu", key)`: the menu of a game was asked for (1.53, the card at the foot).
+    GameMenu(String),
     /// `Actions.invoke(id, _)`: a row was picked.
     Invoke(String),
     /// `Nav.go(route, _)`.
@@ -74,6 +77,8 @@ pub struct ThemeCfg {
     pub cards: bool,
     /// `[overlay.pictures]` (1.49): how large the guide draws each kind of picture, in pixels of the design.
     pub pictures: Sizes,
+    /// `[guide]` (1.53): what the theme wants of the guide's rows.
+    pub wishes: Wishes,
     /// `[notices]` (1.49): the theme has a list for what came by itself.
     pub notices: bool,
 }
@@ -163,6 +168,7 @@ impl ThemeCfg {
             dim: yes("dim", true),
             cards: yes("cards", false),
             pictures: Sizes::of_theme(&t),
+            wishes: Wishes::of_theme(&t),
             notices: t.get("notices").is_some_and(|v| v.is_table()),
         })
     }
@@ -477,12 +483,16 @@ pub fn hook(ui: &ComponentInstance, events: &Events) {
     });
     let e = events.clone();
     let _ = ui.set_global_callback("Actions", "invoke", move |a| {
-        let (id, key) = (arg(a, 0), arg(a, 1));
+        let (id, mut key) = (arg(a, 0), arg(a, 1));
+        if key.is_empty() {
+            // 1.53: a row of the menu of the card at the foot is about the game of that card
+            key = menu_game().unwrap_or_default();
+        }
         // 1.49: the page of a game, from its card
-        let ev = if id == guide_cards::OPEN_GAME && !key.is_empty() {
-            Ev::OpenGame(key)
-        } else {
-            Ev::Invoke(id)
+        let ev = match id.as_str() {
+            guide_cards::OPEN_GAME if !key.is_empty() => Ev::OpenGame(key),
+            menu::GAME_MENU if !key.is_empty() => Ev::GameMenu(key),
+            _ => Ev::Invoke(id),
         };
         e.borrow_mut().push(ev);
         Value::Void
@@ -596,8 +606,8 @@ fn icon_of(id: &str) -> &'static str {
 
 /// The rows of the guide over a game: the two session rows and the controller rows of
 /// `guide::guide_rows(InGame, ..)`, then the rows the console put in the snapshot (greyed when the
-/// console cannot be reached), and Restart / Shut down on the System tab. Without a snapshot the
-/// rows that need the console are simply not there. `cards`: the theme's guide has them.
+/// console cannot be reached), and Restart / Shut down on the System tab (what the console says can be done to the computer, in a
+/// guide with a menu for it). Without a snapshot the rows that need the console are simply not there. `cards`: the theme's guide has them.
 pub fn build_rows(
     running: Option<&RunningFacts>,
     count: usize,
@@ -651,20 +661,31 @@ pub fn build_rows(
             hint: r.reason.clone().unwrap_or_default(),
         });
     }
-    let power = [
-        ("power.restart", "Restart", "restart"),
-        ("power.shutdown", "Shut down", "power"),
-    ]
-    .into_iter()
-    .map(|(id, label, icon)| Row {
+    let own = [
+        ("power.restart", "Restart"),
+        ("power.shutdown", "Shut down"),
+    ];
+    let power = |id: &str, label: &str, enabled| Row {
         id: id.into(),
         label: label.into(),
-        icon: icon.into(),
+        icon: if id == "power.restart" {
+            "restart"
+        } else {
+            "power"
+        }
+        .into(),
         group: "power",
-        enabled: true,
+        enabled,
         hint: String::new(),
-    })
-    .collect();
+    };
+    let menu = WISHES.with_borrow(|w| w.power_menu);
+    let power = match snap.and_then(|s| s.power_rows.as_ref()).filter(|_| menu) {
+        Some(told) => told
+            .iter()
+            .map(|r| power(&r.id, &r.label, r.enabled))
+            .collect(),
+        None => own.map(|(id, label)| power(id, label, true)).into(),
+    };
     Rows { main, power }
 }
 
@@ -686,7 +707,7 @@ pub struct Game {
     pub key: String,
     pub name: String,
     pub art: Option<Image>,
-    /// the large one, for a theme that names its size (`[overlay.pictures] cover`); `None`: `art` stands for it
+    /// the large one, for a theme that names its size (`[overlay.pictures] cover`), or the upright one; `None`: `art` stands for it
     pub cover: Option<Image>,
 }
 
@@ -775,19 +796,19 @@ impl Pictures {
         let Some(store) = self.store.clone() else {
             return;
         };
-        let shapes = [self.sizes.tile, self.sizes.cover]
-            .into_iter()
-            .flatten()
-            .map(|size| self.sizes.game(size))
-            .collect::<Vec<_>>();
         let l: Vec<(PathBuf, Shape)> = snap
             .favourites
             .iter()
             .chain(&snap.recent)
-            .filter_map(|g| g.thumbnail.as_ref())
-            .filter(|t| t.is_file())
-            .flat_map(|t| shapes.iter().map(|s| (t.clone(), *s)))
-            .filter(|(t, s)| store.there(t, *s).is_none())
+            .flat_map(|g| {
+                let large = g.cover.as_ref().or(g.thumbnail.as_ref());
+                [
+                    (g.thumbnail.as_ref(), self.sizes.tile),
+                    (large, self.sizes.cover),
+                ]
+            })
+            .filter_map(|(file, size)| Some((file?.clone(), self.sizes.game(size?))))
+            .filter(|(t, s)| t.is_file() && store.there(t, *s).is_none())
             .collect();
         if l.is_empty() {
             return;
@@ -817,19 +838,23 @@ pub fn games_cached(
     pics: &Pictures,
     cache: &mut std::collections::HashMap<(std::path::PathBuf, Option<Size>), Option<Image>>,
 ) -> Vec<Game> {
-    let mut of = |g: &SnapGame, size: Option<Size>| {
-        let t = g.thumbnail.as_deref()?;
+    let mut of = |file: Option<&Path>, size: Option<Size>| {
+        let t = file?;
         cache
             .entry((t.to_path_buf(), size))
             .or_insert_with(|| pics.load(t, size, false))
             .clone()
     };
+    let large = pics.sizes.cover;
     list.iter()
         .map(|g| Game {
             key: g.uuid.clone(),
             name: g.name.clone(),
-            art: of(g, pics.sizes.tile),
-            cover: pics.sizes.cover.and_then(|c| of(g, Some(c))),
+            art: of(g.thumbnail.as_deref(), pics.sizes.tile),
+            cover: match g.cover.as_deref() {
+                Some(c) => of(Some(c), large),
+                None => large.and_then(|c| of(g.thumbnail.as_deref(), Some(c))),
+            },
         })
         .collect()
 }
@@ -900,6 +925,8 @@ pub struct Data {
     pub running: Option<RunningFacts>,
     /// the picture of the game that runs, from the console's snapshot (its own picture of it, else a shelf): its file
     pub running_file: Option<PathBuf>,
+    /// the wide picture of the game that runs, when the console told one (`GuideMenu.foot`)
+    pub running_wide: Option<PathBuf>,
     /// and as it stands beside the question whether to quit it
     pub running_art: Option<Image>,
     /// and in the lists' size, for `Session.primary` (1.49)
@@ -1014,7 +1041,13 @@ impl Data {
                 pics.load(f, size, true)
             }
         };
+        let wide = running.as_ref().zip(snap).and_then(|(r, s)| {
+            let theirs = s.running.as_ref()?;
+            let same = theirs.id == r.id || (!r.uuid.is_empty() && theirs.uuid == r.uuid);
+            s.running_wide.clone().filter(|_| same)
+        });
         Data {
+            running_wide: wide,
             running_art: of(pics.sizes.ask),
             running_tile: of(pics.sizes.tile),
             rows: build_rows(running.as_ref(), count, snap, Default::default(), cards),
@@ -1108,33 +1141,170 @@ thread_local! {
         volume: None,
         brightness: None,
         game: lco_core::hot::GameSound::NoGame,
+        mangohud: lco_core::hot::Hud::Absent,
+        presentmon: lco_core::hot::Hud::Absent,
     }) };
     /// 1.39: the theme draws the small menu of a row (`set_menus`), so the System tab has one row for the volume and the
     /// brightness.
     static MENUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// 1.39: the menu of that row is open.
-    static LEVELS_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 1.39: the small menu that is open, of those [`menu::opens`] knows ("" for none).
+    static OPEN: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+    /// The ids of the rows of whichever small menu is open.
+    static IN_MENU: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 1.53: what the theme wants of the guide's rows (`set_menus`).
+    static WISHES: RefCell<Wishes> = RefCell::default();
+    /// 1.53: the card at the foot (`set_foot`).
+    static FOOT: RefCell<Card> = RefCell::default();
 }
 
-/// The theme draws `GuideMenu.menu-items` (1.39) or not; said before the first `refresh_guide_menu`.
-pub fn set_menus(draws: bool) {
+/// The theme draws `GuideMenu.menu-items` (1.39) or not, and what it wants of the rows (1.53); said before the first
+/// `refresh_guide_menu`.
+pub fn set_menus(draws: bool, wishes: &Wishes) {
     MENUS.set(draws);
-    LEVELS_OPEN.set(false);
+    OPEN.set("");
+    WISHES.set(wishes.clone());
+    FOOT.take();
 }
 
-/// The row "Volume and brightness" was pressed: its menu opens, or closes.
-pub fn levels_toggle(ui: &ComponentInstance) {
-    LEVELS_OPEN.set(!LEVELS_OPEN.get());
+/// A on what opens a small menu ("Volume and brightness"; 1.53: "Power", the card at the foot): it opens, or closes again.
+/// False: `id` is none of them.
+pub fn menu_press(ui: &ComponentInstance, id: &str) -> bool {
+    let Some(id) = menu::opens(id) else {
+        return false;
+    };
+    OPEN.set(if OPEN.get() == id { "" } else { id });
     write_menu(ui);
+    true
 }
 
-/// Close that menu; true when it was open.
-pub fn levels_close(ui: &ComponentInstance) -> bool {
-    let was = LEVELS_OPEN.replace(false);
+/// Close it; true when one was open.
+pub fn menu_close(ui: &ComponentInstance) -> bool {
+    let was = !OPEN.replace("").is_empty();
     if was {
         write_menu(ui);
     }
     was
+}
+
+/// The game the open small menu is about: the one of the card at the foot, while the menu of that card is open.
+fn menu_game() -> Option<String> {
+    (OPEN.get() == lco_core::hot::CARD).then(|| FOOT.with_borrow(|c| c.key.clone()))
+}
+
+/// `GuideMenu.foot` (1.53): `card` as this theme has it, with its pictures.
+pub fn set_foot(ui: &ComponentInstance, card: Card, picture: Option<Image>, wide: Option<Image>) {
+    set(ui, "GuideMenu", "foot", card_value(&card, picture, wide));
+    FOOT.set(card);
+    if OPEN.get() == lco_core::hot::CARD {
+        write_menu(ui);
+    }
+}
+
+/// `card` as this guide has it: with the menu of its game where the theme wants that one.
+pub fn wished_foot(card: Card) -> Card {
+    WISHES.with_borrow(|w| w.foot(card, &HOT.get()))
+}
+
+/// `Lco.overlay`: this guide stands over a game (the preview may say that it does not).
+fn over_a_game(ui: &ComponentInstance) -> bool {
+    matches!(
+        ui.get_global_property("Lco", "overlay"),
+        Ok(Value::Bool(true))
+    )
+}
+
+/// The rows of the small menu `id` as they are now.
+fn own_rows(ui: &ComponentInstance, id: &str) -> Vec<Value> {
+    let hot = HOT.get();
+    let rows: Vec<Value> = match id {
+        lco_core::hot::LEVELS => lco_core::hot::system_rows(&hot)
+            .iter()
+            .map(|r| hot_action(r, true))
+            .collect(),
+        menu::POWER_MENU => {
+            let power = items(ui.get_global_property("Actions", "power").ok());
+            menu::power_menu(&Words::of(&power).facts(), over_a_game(ui))
+                .into_iter()
+                .map(|i| power[i].clone())
+                .collect()
+        }
+        lco_core::hot::CARD => FOOT
+            .with_borrow(|c| menu::card_menu(c, &hot))
+            .iter()
+            .map(|r| match r {
+                CardRow::Hot(r) => hot_action(r, true),
+                CardRow::Do(id, label) => own_row(id, label, "main"),
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    rows.iter()
+        .filter(|r| WISHES.with_borrow(|w| w.has(&str_of(r, "id"))))
+        .map(guide_row)
+        .collect()
+}
+
+/// A row the host makes itself.
+fn own_row(id: &str, label: &str, group: &str) -> Value {
+    st(vec![
+        ("id", s(id)),
+        ("label", s(label)),
+        ("icon", s("")),
+        ("group", s(group)),
+        ("enabled", Value::Bool(true)),
+        ("hint", s("")),
+        (
+            "has-submenu",
+            Value::Bool(group == lco_core::hot::MENU_GROUP),
+        ),
+    ])
+}
+
+/// A row as the guide shows it, in a tab and in a small menu: with its sign, the icon blank where the guide shows a place of the app without one, and called
+/// what the theme calls it.
+fn guide_row(r: &Value) -> Value {
+    let Value::Struct(a) = r else {
+        return r.clone();
+    };
+    let mut a = a.clone();
+    let (id, group, hint) = (str_of(r, "id"), str_of(r, "group"), str_of(r, "hint"));
+    a.set_field("sign".into(), s(menu::sign(&id)));
+    if let Some(name) = WISHES.with_borrow(|w| w.name(&id)) {
+        a.set_field("label".into(), s(&name));
+    }
+    if menu::blank_icon(&group, &id, &hint) {
+        a.set_field("icon".into(), s(""));
+    }
+    Value::Struct(a)
+}
+
+/// What the sort needs to know of rows.
+struct Words(Vec<(String, String, String, bool)>);
+
+impl Words {
+    fn of(l: &[Value]) -> Words {
+        let quit = |r: &Value| matches!(r, Value::Struct(t) if t.get_field("quit") == Some(&Value::Bool(true)));
+        Words(
+            l.iter()
+                .map(|r| {
+                    let word = |f: &str| str_of(r, f);
+                    (word("id"), word("group"), word("hint"), quit(r))
+                })
+                .collect(),
+        )
+    }
+
+    fn facts(&self) -> Vec<Fact<'_>> {
+        self.0
+            .iter()
+            .map(|(id, group, hint, quit)| Fact {
+                id,
+                group,
+                hint,
+                quit: *quit,
+            })
+            .collect()
+    }
 }
 
 /// A small menu of a row is open (1.39), whichever it is.
@@ -1143,24 +1313,23 @@ pub fn small_menu_open(ui: &ComponentInstance) -> bool {
 }
 
 /// `GuideMenu.menu-id` and `menu-items` (1.39) from what is open: the lengths of Save gameplay (`set_share` wrote them),
-/// else the hot rows of the System tab.
+/// else the rows of the guide's own ([`menu::opens`]).
 fn write_menu(ui: &ComponentInstance) {
-    let rows = lco_core::hot::system_rows(&HOT.get());
-    if rows.is_empty() || !MENUS.get() {
-        LEVELS_OPEN.set(false);
+    let own = own_rows(ui, OPEN.get());
+    if own.is_empty() || !MENUS.get() {
+        OPEN.set("");
     }
     let share = matches!(
         ui.get_global_property("GuideMenu", "share-open"),
         Ok(Value::Bool(true))
     );
-    let id = lco_core::guide_menu::menu_id(false, share, LEVELS_OPEN.get());
-    let list = if share {
-        items(ui.get_global_property("GuideMenu", "share-options").ok())
-    } else if LEVELS_OPEN.get() {
-        rows.iter().map(|r| hot_action(r, r.off)).collect()
-    } else {
-        Vec::new()
+    let id = menu::menu_id(false, share, OPEN.get());
+    let list = match (share, id) {
+        (true, _) => items(ui.get_global_property("GuideMenu", "share-options").ok()),
+        (false, "") => Vec::new(),
+        _ => own,
     };
+    IN_MENU.set(list.iter().map(|r| str_of(r, "id")).collect());
     set(ui, "GuideMenu", "menu-items", model(list));
     set(ui, "GuideMenu", "menu-id", s(id));
 }
@@ -1171,16 +1340,15 @@ pub fn set_hot(ui: &ComponentInstance, state: lco_core::hot::State) {
     refresh_guide_menu(ui);
 }
 
-/// A hot row as an `ActionItem`: the group "hot", the value as words in `hint`, the meter in `level`. `off` is `checked`,
-/// which only the rows of the small menu say (1.39).
-fn hot_action(r: &lco_core::hot::Row, off: bool) -> Value {
+/// A hot row as an `ActionItem`: the value as words in `hint`, the meter in `level`. `in_menu`: a row of the small menu (1.39).
+fn hot_action(r: &lco_core::hot::Row, in_menu: bool) -> Value {
     st(vec![
         ("id", s(r.id)),
         ("label", s(&r.label)),
         ("icon", s("")),
         ("group", s(r.group())),
         ("enabled", Value::Bool(r.enabled)),
-        ("checked", Value::Bool(off)),
+        ("checked", Value::Bool(r.checked(in_menu))),
         ("has-submenu", Value::Bool(r.opens())),
         ("hint", s(&r.hint)),
         (
@@ -1198,67 +1366,34 @@ fn hot_action(r: &lco_core::hot::Row, off: bool) -> Value {
 /// `GuideMenu` (Theme API 1.21): the guide's lists, sorted from `Actions.main` and `Actions.power` as they stand in `ui`
 /// (and `Lco.overlay`), with the tab names and texts. Called after each write of the rows or the profile.
 pub fn refresh_guide_menu(ui: &ComponentInstance) {
-    use lco_core::guide_menu::{self as menu, Fact, Slot};
-    let overlay = matches!(
-        ui.get_global_property("Lco", "overlay"),
-        Ok(Value::Bool(true))
-    );
+    let overlay = over_a_game(ui);
     let main = items(ui.get_global_property("Actions", "main").ok());
     let power = items(ui.get_global_property("Actions", "power").ok());
-    let text = |r: &Value| {
-        let quit = matches!(r, Value::Struct(t) if t.get_field("quit") == Some(&Value::Bool(true)));
-        (str_of(r, "id"), str_of(r, "group"), str_of(r, "hint"), quit)
-    };
-    let mt: Vec<_> = main.iter().map(text).collect();
-    let pt: Vec<_> = power.iter().map(text).collect();
-    fn fact(t: &(String, String, String, bool)) -> Fact<'_> {
-        Fact {
-            id: &t.0,
-            group: &t.1,
-            hint: &t.2,
-            quit: t.3,
-        }
-    }
-    let mf: Vec<Fact> = mt.iter().map(fact).collect();
-    let pf: Vec<Fact> = pt.iter().map(fact).collect();
-    let mut l = menu::sort(&mf, &pf, overlay);
-    // 1.35: the hot rows (above Settings; the game's volume after the game's own rows)
+    // 1.35: with the hot rows (above Settings; the game's volume after the game's own rows)
     let hot = HOT.get();
     let (hot_player, hot_system) = (
         lco_core::hot::player_rows(&hot),
         lco_core::hot::system_top(&hot, MENUS.get()),
     );
-    menu::place_hot(&mut l, &mf, hot_player.len(), hot_system.len());
+    let (mt, pt) = (Words::of(&main), Words::of(&power));
+    let l = WISHES.with_borrow(|w| {
+        // (over a game the card at the foot is always the one of that game)
+        let rows = HotRows::of(&hot, MENUS.get(), true, w);
+        menu::arrange(&mt.facts(), &pt.facts(), overlay, &rows, w)
+    });
     let row = |sl: Slot| -> Value {
-        let r = match sl {
-            Slot::HotPlayer(i) => return hot_action(&hot_player[i], false),
-            Slot::HotSystem(i) => return hot_action(&hot_system[i], false),
+        guide_row(&match sl {
+            Slot::HotPlayer(i) => hot_action(&hot_player[i], false),
+            Slot::HotSystem(i) => hot_action(&hot_system[i], false),
             Slot::Main(i) => main[i].clone(),
             Slot::Power(i) => power[i].clone(),
-            Slot::Quick => {
-                return st(vec![
-                    ("id", s("quick")),
-                    ("label", s(&menu::quick_label())),
-                    ("icon", s("")),
-                    ("group", s("quick")),
-                    ("enabled", Value::Bool(true)),
-                    ("hint", s("")),
-                ]);
-            }
-        };
-        match r {
-            Value::Struct(mut a)
-                if menu::blank_icon(
-                    &str_of(&Value::Struct(a.clone()), "group"),
-                    &str_of(&Value::Struct(a.clone()), "id"),
-                    &str_of(&Value::Struct(a.clone()), "hint"),
-                ) =>
-            {
-                a.set_field("icon".into(), s(""));
-                Value::Struct(a)
-            }
-            r => r,
-        }
+            Slot::Quick => own_row(menu::QUICK, &menu::quick_label(), "quick"),
+            Slot::PowerMenu => own_row(
+                menu::POWER_MENU,
+                &menu::power_label(),
+                lco_core::hot::MENU_GROUP,
+            ),
+        })
     };
     for (prop, list) in [
         ("player", &l.player),
@@ -1357,6 +1492,7 @@ fn share_row(r: &lco_core::share::Row) -> Value {
             "has-submenu",
             Value::Bool(r.id == lco_core::share::SAVE_ROW),
         ),
+        ("sign", s(lco_core::guide_menu::sign(&r.id))),
     ])
 }
 
@@ -1805,11 +1941,10 @@ pub fn row_hints(id: &str) -> Vec<(String, String)> {
             .collect()
     };
     // 1.39: a row of an open menu (`cur-id` says it): a value, a length of Save gameplay
-    let value = LEVELS_OPEN.get() && lco_core::hot::system_rows(&hot).iter().any(|r| r.id == id);
-    if value || (MENUS.get() && lco_core::share::save_seconds(id).is_some()) {
+    if IN_MENU.with_borrow(|l| l.iter().any(|x| x == id)) {
         return words(&lco_core::hot::menu_prompts(&hot, id));
     }
-    let live = id == lco_core::hot::LEVELS
+    let live = menu::opens(id).is_some()
         || lco_core::hot::system_rows(&hot)
             .iter()
             .chain(&lco_core::hot::player_rows(&hot))

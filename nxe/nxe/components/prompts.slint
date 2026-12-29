@@ -7,7 +7,7 @@
 import { Hint, Input, Lco, Motion, Nav, Tokens } from "@lco/api.slint";
 import { Table, Timeline } from "@lco/motion.slint";
 import { CapText, TextPrompt, Type } from "text.slint";
-import { Test } from "look.slint";
+import { Look, Test } from "look.slint";
 import { PromptIcons } from "icons.slint";
 
 /// A round button: the art's disc. Pads of other makers get an empty disc with their own letter on it.
@@ -195,8 +195,8 @@ export component Prompts inherits Rectangle {
     init => { root.now = root.hints; }
     changed hints => { root.take(false); }
     changed channel => { root.take(true); }
-    clock := Timeline { length: 950ms; scale: Motion.scale; done => { root.old = []; root.ghosts = []; root.swap = false; } }
-    property <float> f: clock.running ? clock.t / 1000ms * 60 : 9999;
+    clock := Timeline { length: Look.paced ? 950ms : 380ms; scale: Motion.scale; done => { root.old = []; root.ghosts = []; root.swap = false; } }
+    property <float> f: clock.running ? clock.t / 1000ms * (Look.paced ? 60 : 150) : 9999;
     property <float> t0: root.how == "pop" ? 4 : 0;
     property <bool> goes: root.gone(0) || root.gone(1) || root.gone(2) || root.gone(3) || root.gone(4) || root.gone(5) || root.gone(6);
     property <float> t1: root.t0 + (root.goes || root.how != "" || root.swap ? 23 : 0);

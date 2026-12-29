@@ -1,4 +1,4 @@
-// PresentMon: the recorded play sessions of the games and their frame-time figures. It is reached from the tile in the System channel only.
+// Performance: the play sessions PresentMon recorded of the games and their frame-time figures. It is reached from the tile in the Tools channel.
 // The big panel holds the sessions at the left as cards (the game's picture, its name, when it was and how long, the average frame rate as a
 // pill that is green, amber or red; a red dot while it is being recorded, a tick when it is picked) and the figures of the one in front at the
 // right: a header with the picture of the game, the average frame rate and a verdict, four figure cards, the frame-time chart, the distribution
@@ -13,7 +13,7 @@ import { PageHeader, TextSlateHead, TextSecond, TextSection, TextRow, TextBody, 
 import { RowList, Triangle } from "../components/list.slint";
 import { Look } from "../components/look.slint";
 import { Clock } from "../components/look.slint";
-import { Icons } from "../components/icons.slint";
+import { Empty } from "../components/empty.slint";
 import { Doors } from "../components/doors.slint";
 import { PageName, Working } from "../screens/library.slint";
 
@@ -36,8 +36,8 @@ global Lv {
     pure public function slate() -> brush { return @linear-gradient(135deg, #46606d 0%, #222d35 100%); }
     /// the height of a chart's plot for its width: the host draws the lines in a 1000 x (1000 * this) box (PLOT_ASPECT in presentmon.rs)
     pure public function aspect() -> float { return 0.24; }
-    pure public function card-h() -> length { return 98 * Lco.px; }
-    pure public function gap() -> length { return 10 * Lco.px; }
+    pure public function card-h() -> length { return 84 * Lco.px; }
+    pure public function gap() -> length { return 8 * Lco.px; }
 }
 
 /// a dark card on the panel, as the figures stand on it
@@ -104,7 +104,7 @@ component Stat inherits Card {
     in property <FrameTile> t;
     // the accent at the left edge is always there: green, amber or red
     Rectangle { x: 0px; y: 10 * Lco.px; width: 3 * Lco.px; height: parent.height - 20 * Lco.px; border-radius: 1.5 * Lco.px; background: root.t.level >= 1 ? Lv.ink(root.t.level) : #9ed224; }
-    TextSection { x: 12 * Lco.px; baseline: 20 * Lco.px; cap: 9.2 * Lco.px; spacing: 0.06; text: root.t.label.to-uppercase(); width: root.width - 18 * Lco.px; overflow: elide; }
+    TextSection { x: 12 * Lco.px; baseline: 20 * Lco.px; cap: 10.4 * Lco.px; spacing: 0.04; text: root.t.label.to-uppercase(); width: root.width - 18 * Lco.px; overflow: elide; }
     value := TextSetting {
         x: 12 * Lco.px; baseline: 49 * Lco.px; cap: 24 * Lco.px; text: root.t.value; color: Lv.ink(root.t.level);
         width: Math.min(self.text-width, root.width - 24 * Lco.px);
@@ -169,11 +169,11 @@ component Plot inherits Rectangle {
     for t in root.yt : Rectangle {
         x: root.lm; y: (1 - t.at) * root.plot-h - 0.5 * Lco.px; width: root.width - root.lm - root.rm; height: 1 * Lco.px; background: #ffffff1a;
         TextSecond {
-            x: -root.lm; baseline: 4 * Lco.px; cap: 10 * Lco.px; width: root.lm - 8 * Lco.px; horizontal-alignment: right; text: t.text; color: Look.second-top;
+            x: -root.lm; baseline: 4 * Lco.px; cap: 10.4 * Lco.px; width: root.lm - 8 * Lco.px; horizontal-alignment: right; text: t.text; color: Look.second-top;
         }
     }
     for t in root.xt : TextSecond {
-        x: root.lm + t.at * (root.width - root.lm - root.rm) - 30 * Lco.px; baseline: root.plot-h + 22 * Lco.px; cap: 10 * Lco.px; width: 60 * Lco.px;
+        x: root.lm + t.at * (root.width - root.lm - root.rm) - 30 * Lco.px; baseline: root.plot-h + 22 * Lco.px; cap: 10.4 * Lco.px; width: 60 * Lco.px;
         horizontal-alignment: center; text: t.text; color: Look.second-top;
     }
     Rectangle {
@@ -211,7 +211,7 @@ component Histogram inherits Rectangle {
     for t[i] in Frames.histogram-x : TextSecond {
         property <length> at: root.lm + t.at * (root.width - root.lm - root.rm);
         x: self.at - 45 * Lco.px;
-        baseline: root.bars-h + 20 * Lco.px; cap: 10 * Lco.px; width: 90 * Lco.px;
+        baseline: root.bars-h + 20 * Lco.px; cap: 10.4 * Lco.px; width: 90 * Lco.px;
         horizontal-alignment: center; text: t.text; color: Look.second-top;
     }
 }
@@ -249,9 +249,9 @@ component Vrr inherits Card {
             background: Lv.verdict(Frames.vrr-level);
         }
         Rectangle { x: parent.width * Math.clamp(Frames.vrr-at, 0, 1) - 1.5 * Lco.px; y: 0px; width: 3 * Lco.px; height: 15 * Lco.px; border-radius: 1.5 * Lco.px; background: #ffffff; }
-        TextSecond { x: 0px; baseline: 28 * Lco.px; cap: 9.6 * Lco.px; text: Frames.vrr-scale-low; color: Look.second-top; width: parent.width * 0.5; }
+        TextSecond { x: 0px; baseline: 28 * Lco.px; cap: 10.4 * Lco.px; text: Frames.vrr-scale-low; color: Look.second-top; width: parent.width * 0.5; }
         TextSecond {
-            x: parent.width - self.width; baseline: 28 * Lco.px; cap: 9.6 * Lco.px; text: Frames.vrr-scale-high; color: Look.second-top;
+            x: parent.width - self.width; baseline: 28 * Lco.px; cap: 10.4 * Lco.px; text: Frames.vrr-scale-high; color: Look.second-top;
             width: Math.min(self.text-width, parent.width * 0.5); horizontal-alignment: right;
         }
     }
@@ -343,8 +343,8 @@ export component Screen inherits Page {
     property <length> scroll: 0px;
     property <length> content-h: last.y + 16 * Lco.px;
     property <length> max-scroll: Math.max(0px, root.content-h - root.view-h);
-    property <length> pane-w: 548 * Lco.px;
-    property <length> pane-x: 522 * Lco.px;
+    property <length> pane-w: 684 * Lco.px;
+    property <length> pane-x: 488 * Lco.px;
     property <length> note-h: note.visible ? note.height + 12 * Lco.px : 0px;
     property <bool> still: true;
     /// 0 to 1: the figures of a session that was just chosen come in
@@ -357,7 +357,7 @@ export component Screen inherits Page {
     property <length> vrr-w: Frames.vrr-shown ? (root.pane-w - Lv.gap()) / 2 : 0px;
     property <length> pair-h: Math.max(Frames.vrr-shown ? vrr.need : 0px, 190 * Lco.px);
     doors := Doors { leaving: root.leaving; fades: true; }
-    PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: Lco.tr("PresentMon"); }
+    PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: Lco.tr("Performance"); }
     header := PageHeader {
         opacity: doors.fade; width: Math.min(self.text-width, 500 * Lco.px);
         text: root.open >= 0 && root.open < Frames.games.length ? Frames.games[root.open].header : Frames.title;
@@ -374,23 +374,20 @@ export component Screen inherits Page {
                     return {
                         text: g.title,
                         second: g.second,
-                        value: "\u{2003}\u{2003}",
-                        picture: g.art, has-picture: g.has-art,
+                        picture: g.tile, has-picture: g.has-art,
                     };
                 }
                 let s = Frames.sessions[root.base + i];
                 return {
                     text: s.title,
                     second: s.second,
-                    // room for the pill of the frame rate that is drawn over it
-                    value: "\u{2003}\u{2003}",
-                    picture: s.art, has-picture: s.has-art,
+                    picture: s.tile, has-picture: s.has-art,
                 };
             }
-            bar-x: 203 * Lco.px; bar-w: 304 * Lco.px; picture-x: 214 * Lco.px; picture-w: 64 * Lco.px; ink-x: 290 * Lco.px; icon-x: 0px; icon-size: 1px;
+            bar-x: 108 * Lco.px; bar-w: 360 * Lco.px; picture-x: 119 * Lco.px; picture-w: 64 * Lco.px; ink-x: 195 * Lco.px; icon-x: 0px; icon-size: 1px;
             first-y: 126 * Lco.px; cap: 16 * Lco.px; cap-2: 10.4 * Lco.px; spacing: 0;
             bar-strength: doors.bar; down: Input.down == "a";
-            arrow-x: 478 * Lco.px; arrow-y: 570 * Lco.px; counter-right: 420 * Lco.px;
+            arrow-x: 439 * Lco.px; arrow-y: 570 * Lco.px; counter-right: 313 * Lco.px;
             moved(i) => { Lco.sound("list-click"); root.scroll = 0px; Frames.cursor(i); }
             chosen(i) => { root.scroll = 0px; Frames.enter(i); }
             options(i) => { root.pick(i); }
@@ -414,12 +411,12 @@ export component Screen inherits Page {
                 TextSecond { x: 0px; baseline: 14.4 * Lco.px; cap: 10.4 * Lco.px; width: parent.width; horizontal-alignment: center; text: g.picked; color: #17260a; shadow: transparent; }
             }
             Rectangle {
-                x: list.bar-x + list.bar-w - 14 * Lco.px - self.width; y: 11 * Lco.px; height: 24 * Lco.px; border-radius: 12 * Lco.px;
+                x: list.bar-x + list.bar-w - 14 * Lco.px - self.width; y: 42 * Lco.px; height: 22 * Lco.px; border-radius: 11 * Lco.px;
                 width: gpill.text-width + (g.fps != "" ? 32 : 20) * Lco.px;
                 background: i == list.current ? #00000052 : #00000040;
-                if g.fps != "" : Rectangle { x: 10 * Lco.px; y: 9 * Lco.px; width: 6 * Lco.px; height: 6 * Lco.px; border-radius: 3 * Lco.px; background: Lv.verdict(g.level); }
+                if g.fps != "" : Rectangle { x: 10 * Lco.px; y: 8 * Lco.px; width: 6 * Lco.px; height: 6 * Lco.px; border-radius: 3 * Lco.px; background: Lv.verdict(g.level); }
                 gpill := TextSecond {
-                    x: (g.fps != "" ? 22 : 10) * Lco.px; baseline: 16.6 * Lco.px; cap: 11 * Lco.px; spacing: 0.02; text: g.fps-text; width: self.text-width;
+                    x: (g.fps != "" ? 22 : 10) * Lco.px; baseline: 15.4 * Lco.px; cap: 10.6 * Lco.px; spacing: 0.02; text: g.fps-text; width: self.text-width;
                     color: i == list.current ? #ffffff : #dbe5ea;
                 }
             }
@@ -443,18 +440,18 @@ export component Screen inherits Page {
                 Image { x: 3 * Lco.px; y: 3 * Lco.px; width: 14 * Lco.px; height: 14 * Lco.px; source: Lco.icon("check"); colorize: #17260a; }
             }
             Rectangle {
-                x: list.bar-x + list.bar-w - 14 * Lco.px - self.width; y: 11 * Lco.px; height: 24 * Lco.px; border-radius: 12 * Lco.px;
+                x: list.bar-x + list.bar-w - 14 * Lco.px - self.width; y: 42 * Lco.px; height: 22 * Lco.px; border-radius: 11 * Lco.px;
                 width: pill.text-width + (s.fps != "" ? 32 : 20) * Lco.px;
                 // dark on the green of the row in front, a quiet one elsewhere; the colour of how it ran is the dot, the number is not coloured
                 background: i - root.base == list.current ? #00000052 : #00000040;
-                if s.fps != "" : Rectangle { x: 10 * Lco.px; y: 9 * Lco.px; width: 6 * Lco.px; height: 6 * Lco.px; border-radius: 3 * Lco.px; background: Lv.verdict(s.level); }
+                if s.fps != "" : Rectangle { x: 10 * Lco.px; y: 8 * Lco.px; width: 6 * Lco.px; height: 6 * Lco.px; border-radius: 3 * Lco.px; background: Lv.verdict(s.level); }
                 pill := TextSecond {
-                    x: (s.fps != "" ? 22 : 10) * Lco.px; baseline: 16.6 * Lco.px; cap: 11 * Lco.px; spacing: 0.02; text: s.fps-text; width: self.text-width;
+                    x: (s.fps != "" ? 22 : 10) * Lco.px; baseline: 15.4 * Lco.px; cap: 10.6 * Lco.px; spacing: 0.02; text: s.fps-text; width: self.text-width;
                     color: i - root.base == list.current ? #ffffff : #dbe5ea;
                 }
             }
         }
-        Rectangle { visible: root.has; x: 511 * Lco.px; y: 130 * Lco.px; width: 1.2 * Lco.px; height: 430 * Lco.px; background: #ffffff18; }
+        Rectangle { visible: root.has; x: 478 * Lco.px; y: 130 * Lco.px; width: 1.2 * Lco.px; height: 430 * Lco.px; background: #ffffff18; }
         // the figures of the session in front, or the comparison
         Rectangle {
             visible: root.has;
@@ -474,7 +471,7 @@ export component Screen inherits Page {
                 // ---- one session: the header
                 hero := Rectangle {
                     visible: !Frames.comparing && root.has;
-                    x: 0px; y: root.note-h; width: root.pane-w - 4 * Lco.px; height: self.visible ? 112 * Lco.px : 0px; border-radius: 6 * Lco.px; clip: true;
+                    x: 0px; y: root.note-h; width: root.pane-w - 4 * Lco.px; height: self.visible ? 98 * Lco.px : 0px; border-radius: 6 * Lco.px; clip: true;
                     background: Lv.ramp(Math.max(0, root.level));
                     if Frames.has-hero : Image { width: parent.width; height: parent.height; source: Frames.hero; image-fit: cover; opacity: 0.9; }
                     // no wide picture (it comes from the net): the game's cover, large, on the right
@@ -496,28 +493,29 @@ export component Screen inherits Page {
                     }
                     // the art shows from the middle to the right: dark where the title and chips are, a light scrim behind the number
                     Rectangle { background: @linear-gradient(90deg, #0a1217f2 0%, #0a1217e0 26%, #0a121700 62%); }
-                    Rectangle { background: @linear-gradient(270deg, #0a121790 0%, #0a121700 34%); }
+                    // the frame rate stands on it, whatever the picture is there
+                    Rectangle { background: @linear-gradient(270deg, #0a1217d8 0%, #0a1217b4 17%, #0a121700 46%); }
                     Rectangle { background: @linear-gradient(180deg, #0a121700 50%, #0a1217a8 100%); }
                     title := TextTitle {
-                        x: 20 * Lco.px; baseline: 44 * Lco.px; cap: 24 * Lco.px; text: Frames.heading; color: #ffffff; width: Math.min(self.text-width, parent.width - 230 * Lco.px);
+                        x: 20 * Lco.px; baseline: 41 * Lco.px; cap: 24 * Lco.px; text: Frames.heading; color: #ffffff; width: Math.min(self.text-width, parent.width - 230 * Lco.px);
                         shadow: #00000080; cast: false;
                     }
                     // the chips: when, how long, the limit, the mode; they stop short of the big number
                     ChipRow {
-                        x: 20 * Lco.px; y: 68 * Lco.px; width: parent.width - 56 * Lco.px - Math.max(avg.width, vchip.w); items: Frames.meta;
+                        x: 20 * Lco.px; y: 60 * Lco.px; width: parent.width - 56 * Lco.px - Math.max(avg.width, vchip.w); items: Frames.meta;
                     }
                     // the big number
                     avg := TextSetting {
-                        x: parent.width - 20 * Lco.px - self.width; baseline: 54 * Lco.px; cap: 40 * Lco.px; width: Math.min(self.text-width, 170 * Lco.px);
+                        x: parent.width - 20 * Lco.px - self.width; baseline: 44 * Lco.px; cap: 32 * Lco.px; width: Math.min(self.text-width, 170 * Lco.px);
                         text: Frames.tiles.length > 0 ? Frames.tiles[0].value : ""; color: #ffffff; shadow: #00000080;
                     }
                     TextSection {
-                        x: parent.width - 20 * Lco.px - self.width; baseline: 71 * Lco.px; cap: 10 * Lco.px; horizontal-alignment: right; width: Math.min(self.text-width, 190 * Lco.px);
+                        x: parent.width - 20 * Lco.px - self.width; baseline: 61 * Lco.px; cap: 10.4 * Lco.px; horizontal-alignment: right; width: Math.min(self.text-width, 190 * Lco.px);
                         text: Frames.tiles.length > 0 ? Frames.tiles[0].unit.to-uppercase() + " " + Lco.tr("average").to-uppercase() : "";
                     }
                     vchip := Chip {
                         visible: Frames.verdict != "";
-                        zoom: 1.35; x: parent.width - 20 * Lco.px - self.w; y: 78 * Lco.px; text: Frames.verdict.to-uppercase(); tint: Lv.tint(root.level); ink: Lv.verdict(root.level);
+                        zoom: 1.1; x: parent.width - 20 * Lco.px - self.w; y: 67 * Lco.px; text: Frames.verdict.to-uppercase(); tint: Lv.tint(root.level); ink: Lv.verdict(root.level);
                         dot: Lv.verdict(root.level);
                     }
                 }
@@ -530,9 +528,9 @@ export component Screen inherits Page {
                     visible: !Frames.comparing && root.has && Frames.chart-frames != "";
                     x: 0px; y: stats.y + stats.height + Lv.gap(); width: root.pane-w - 4 * Lco.px; height: self.visible ? chart-plot.y + chart-plot.height + 6 * Lco.px : 0px;
                     CardHead { x: 0px; y: 0px; width: parent.width; text: Frames.chart-title; }
-                    Legend { x: 14 * Lco.px; y: 30 * Lco.px; width: parent.width - 28 * Lco.px; names: Frames.chart-legend; shown: Frames.chart-display == "" ? 1 : 2; }
+                    Legend { x: 14 * Lco.px; y: 29 * Lco.px; width: parent.width - 28 * Lco.px; names: Frames.chart-legend; shown: Frames.chart-display == "" ? 1 : 2; }
                     chart-plot := Plot {
-                        x: 8 * Lco.px; y: 58 * Lco.px; width: parent.width - 16 * Lco.px; layered: true;
+                        x: 8 * Lco.px; y: 55 * Lco.px; width: parent.width - 16 * Lco.px; layered: true;
                         paths: [Frames.chart-display, Frames.chart-frames]; area: Frames.chart-area; yt: Frames.chart-y; xt: Frames.chart-x;
                     }
                 }
@@ -599,26 +597,14 @@ export component Screen inherits Page {
             }
         }
         // nothing yet: what to do, and where the files will be
-        if root.count == 0 && !Frames.loading : Rectangle {
-            x: 203 * Lco.px; y: 120 * Lco.px; width: 872 * Lco.px; height: 440 * Lco.px;
-            Rectangle {
-                x: (parent.width - 112 * Lco.px) / 2; y: 70 * Lco.px; width: 112 * Lco.px; height: 112 * Lco.px; border-radius: 56 * Lco.px; background: #ffffff10;
-                Image { x: 16 * Lco.px; y: 12 * Lco.px; width: 80 * Lco.px; height: 88 * Lco.px; source: Icons.face("presentmon"); image-fit: contain; opacity: 0.9; }
-            }
-            TextSlateHead { x: 0px; baseline: 234 * Lco.px; cap: 24 * Lco.px; width: parent.width; horizontal-alignment: center; text: Lco.tr("No sessions yet"); }
-            TextBody {
-                x: 150 * Lco.px; baseline: 278 * Lco.px; cap: 15 * Lco.px; pitch: 24 * Lco.px; width: parent.width - 300 * Lco.px; horizontal-alignment: center;
-                text: Frames.empty-text;
-            }
-            TextBody { x: 40 * Lco.px; baseline: 356 * Lco.px; cap: 13 * Lco.px; width: parent.width - 80 * Lco.px; horizontal-alignment: center; overflow: elide; text: Frames.subtitle; color: #ffffffb3; }
-        }
+        if root.count == 0 && !Frames.loading : Empty { sign: "presentmon"; title: Lco.tr("No sessions yet"); text: Frames.empty-text + (Frames.subtitle != "" ? "\n" + Frames.subtitle : ""); }
         // a first read of the folder
         if Frames.loading && root.count == 0 : Rectangle {
             x: 203 * Lco.px; y: 120 * Lco.px; width: 872 * Lco.px; height: 440 * Lco.px;
             Working { x: (parent.width - self.width) / 2; y: 150 * Lco.px; }
             TextSecond { x: 0px; baseline: 236 * Lco.px; cap: 13 * Lco.px; width: parent.width; horizontal-alignment: center; text: Lco.tr("Reading the sessions\u{2026}"); color: Look.counter-in; }
         }
-        if Frames.loading && root.count > 0 : Working { x: 1000 * Lco.px; y: 118 * Lco.px; }
+        if Frames.loading && root.count > 0 : Working { x: 1130 * Lco.px; y: 118 * Lco.px; }
         // how far down the right side is
         if root.has && root.max-scroll > 0px : Rectangle {
             x: root.pane-x + root.pane-w - 2 * Lco.px; y: 124 * Lco.px; width: 3 * Lco.px; height: root.view-h; border-radius: 1.5 * Lco.px; background: #ffffff14;
@@ -628,8 +614,8 @@ export component Screen inherits Page {
                 animate y { duration: 120ms * Motion.scale; easing: ease-out; }
             }
         }
-        if root.max-scroll > 0px && root.scroll < root.max-scroll - 1px : Triangle { x: 1038 * Lco.px; y: 570 * Lco.px; }
-        if root.scroll > 1px : Triangle { up: true; x: 1011 * Lco.px; y: 570 * Lco.px; }
+        if root.max-scroll > 0px && root.scroll < root.max-scroll - 1px : Triangle { x: 1151 * Lco.px; y: 570 * Lco.px; }
+        if root.scroll > 1px : Triangle { up: true; x: 1124 * Lco.px; y: 570 * Lco.px; }
     }
     changed sel => { root.still = true; root.scroll = 0px; root.come(); }
     changed cmp => { root.still = true; root.scroll = 0px; root.come(); }

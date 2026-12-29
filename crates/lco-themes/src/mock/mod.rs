@@ -22,6 +22,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
+mod backups;
 mod callbacks;
 mod captures;
 mod data;

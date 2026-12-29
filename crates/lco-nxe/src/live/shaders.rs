@@ -2,6 +2,7 @@
 //! and everything the Shaders page and the System blade show (Theme API 1.23 `Shaders`). The words are in
 //! `shaders_words.rs`; this file is the state and the processes. Nothing here runs when SCSKiller is not found.
 //! SPDX-License-Identifier: GPL-3.0-only
+use super::mods_menu::word_prompts;
 use super::presentmon::NameKeys;
 use super::shaders_words::{self as w, Ask, Game, Kind, Line, QItem, Status};
 use super::*;
@@ -232,6 +233,8 @@ pub struct Shaders {
     pub(super) work_since: RefCell<HashMap<String, Instant>>,
     pub(super) done: RefCell<Vec<Done>>,
     pub(super) pushed: RefCell<HashMap<&'static str, String>>,
+    /// the keys of the list in front where they are not the theme's zone's; empty: the zone's
+    pub(super) list_prompts: RefCell<Vec<(String, String)>>,
     pub(super) blade_line: RefCell<String>,
     /// covers found on the disk, by game id; a miss is remembered for one status read only (`covers_miss`)
     pub(super) covers: RefCell<HashMap<String, Image>>,
@@ -1033,28 +1036,34 @@ impl Live {
                 ""
             }),
         );
-        put(
-            "move-text",
-            s(if waiting.is_empty() {
-                ""
-            } else {
-                "Compile next"
-            }),
-        );
-        put(
-            "pause-text",
-            s(if paused {
-                "Resume"
-            } else if items.iter().any(|i| !i.finished()) {
-                "Pause"
-            } else {
-                ""
-            }),
-        );
-        put(
-            "remove-text",
-            s(if waiting.is_empty() { "" } else { "Remove" }),
-        );
+        let move_text = if waiting.is_empty() {
+            ""
+        } else {
+            "Compile next"
+        };
+        let pause_text = if paused {
+            "Resume"
+        } else if items.iter().any(|i| !i.finished()) {
+            "Pause"
+        } else {
+            ""
+        };
+        let remove_text = if waiting.is_empty() { "" } else { "Remove" };
+        put("move-text", s(move_text));
+        put("pause-text", s(pause_text));
+        put("remove-text", s(remove_text));
+        // the queue's keys change with what is in it; an unread page and an empty games list have B alone
+        *sh.list_prompts.borrow_mut() = match tab {
+            _ if state != "ok" => word_prompts(&[("b", "Back")]),
+            0 if game_total == 0 => word_prompts(&[("b", "Back")]),
+            1 => word_prompts(&[
+                ("a", move_text),
+                ("y", pause_text),
+                ("x", remove_text),
+                ("b", "Back"),
+            ]),
+            _ => Vec::new(),
+        };
         if tab == 1 {
             put("cursor", n(qcur.map_or(-1.0, |i| i as f64)));
         }
@@ -2178,6 +2187,35 @@ mod tests {
         assert_eq!(why("steam:2"), stopped);
         assert_eq!(why("steam:3"), None, "nobody had begun it");
         assert_eq!(sh.done.borrow().len(), 2);
+    }
+
+    /// NXE's prompts on the queue name what works on what is in it.
+    #[test]
+    fn the_queues_prompts_follow_what_is_in_it() {
+        use crate::live::own_theme_tests::rig;
+        let r = rig(false);
+        let l = &r.live;
+        *l.shaders.status.borrow_mut() = Some(w::parse_status(r#"{"games":[]}"#).unwrap());
+        let said = |tab: i32, line: &str| {
+            let items = match w::parse_queue_line(line) {
+                Some(Line::Queue { items, .. }) => items,
+                _ => Vec::new(),
+            };
+            *l.shaders.items.borrow_mut() = items;
+            l.shaders.tab.set(tab);
+            l.shaders_members();
+            let p = l.shaders_prompts().unwrap_or_default();
+            let p: Vec<String> = p.iter().map(|(k, w)| format!("{k} {w}")).collect();
+            p.join(", ")
+        };
+        assert_eq!(said(1, ""), "b Back");
+        let running =
+            r#"{"event":"queue","running":true,"items":[{"game":"steam:1","stage":"Warming"}]}"#;
+        assert_eq!(said(1, running), "y Pause, b Back");
+        let both = r#"{"event":"queue","running":true,"items":[{"game":"steam:1","stage":"Warming"},{"game":"steam:3","stage":"Waiting"}]}"#;
+        assert_eq!(said(1, both), "a Compile next, y Pause, x Remove, b Back");
+        // a games tab with no game has nothing to open or add
+        assert_eq!(said(0, ""), "b Back");
     }
 
     /// In a theme with a list of notices, that a compile failed leads to the game when the library has it.

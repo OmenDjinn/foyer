@@ -31,7 +31,7 @@ One run takes about 90 s and touches nothing of the real desktop. The console ru
 3. Stops the clock that NXE reads (`LCO_FROZEN_NOW=1795210000`, `TZ=UTC`) at the fixture's epoch. The guide clock
    reads 9:26 PM in every run, and "last played" times stay the same. Only part of the console's time stops (see
    "Why some things are pinned").
-4. Walks the steps in `steps` (the `NXE_STEPS` harness of `crates/lco-nxe/src/lib.rs`) and takes 166 pictures (the list is the `shot` lines of `steps`; n88-guide-share is the guide's Share tab over a running game with a recorder, made by the test-only step `share-game`, n88b to n88g are its dropdown (n88b2: its end, with the greyed row of 15 minutes), its strip and the grown preview over the four captures of `seed_captures.py`, n89-captures is Settings -> Captures, and n55b and n55c are Controller settings opened from the guide over the open layout editor, and the editor after B). Pictures n62-n67 are six of them: the six (n62-n67) need recorded PresentMon sessions: `make_sessions.py` writes
+4. Walks the steps in `steps` (the `NXE_STEPS` harness of `crates/lco-nxe/src/lib.rs`) and takes 169 pictures (the list is the `shot` lines of `steps`; n88-guide-share is the guide's Share tab over a running game with a recorder, made by the test-only step `share-game`, n88b to n88g are its dropdown (n88b2: its end, with the greyed row of 15 minutes), its strip and the grown preview over the four captures of `seed_captures.py`, n88i-guide-overlays is the player's tab over that game with MangoHud shown and PresentMon hidden (the test-only step `overlays`), n88j-guide-overlay-hidden the same after A on MangoHud, n89-captures is Settings -> Captures, and n55b and n55c are Controller settings opened from the guide over the open layout editor, and the editor after B). Pictures n62-n67 are six of them: the six (n62-n67) need recorded PresentMon sessions: `make_sessions.py` writes
    them into the walk's own folder at every run (no binary is kept), and the step `sessions DIR` (DIR relative to
    that folder) copies them into the capture folder and the index just before the page is opened.
    A step that did not happen fails the run with exit 4: the harness only logs a bad key, a failed `set` or
@@ -49,8 +49,7 @@ After the walk it prints what changed since the goldens were made (see `golden/s
 | --- | --- |
 | n01-home | Home, after start-up |
 | n02-guide | the guide |
-| n03-games … n06-welcome | the Games, Apps (n03a), Collections, System and Welcome channels |
-| n05b-extensions-tile | the System channel with the Extensions tile in front (Theme API 1.47) |
+| n03-games … n06-welcome | the Games, Media (n03a), Collections, Tools and Welcome channels |
 | n07-home-profile-card, n08-profile-blade | the profile card on Home, and its blade |
 | n09-game-overview, n10-game-about | a game page (game 900002), the Overview and About tabs |
 | n11 … n14 | Settings: Profile, Dashboard, Sound, Controllers |
@@ -69,6 +68,7 @@ After the walk it prints what changed since the goldens were made (see `golden/s
 | n103-launch-global … n103e | Settings → Launch options: its pages, Wine, the list of versions, another one chosen, and the same page read again from the file |
 | n103f-launch-game … n103j | the launch options of a game; a list that Lutris lets one type into ends with "Other...", and what was typed there is on its row |
 | n102-settings-updates, n102b-update-question | Settings -> Updates with a version that can be had (the step `updates offer`), and the question about it at Home (`updates ask`) |
+| n104-settings-hidden, n105-power-menu | Settings -> Hidden games; the Power menu with its signs and Quit at the end (Theme API 1.54) |
 
 The launch options (n103…) go the whole way: the console asks its real helper (`helper/lco_lutris_helper.py`), which reads
 and writes the made-up library's yml files with the installed Lutris. `pinned-helper.py` only fixes what Lutris offers,
@@ -86,6 +86,7 @@ left out, and nobody saw that every list on them showed raw JSON and saved nothi
 | `--bin PATH` | Another build. `lco-theme` must stand beside it. |
 | `--nxe DIR` | Other NXE files (a changed copy, for a trial). `--update` refuses it. The copy must be under the repo (the hidden run sees only some folders), and `nxe/lib/lco` is a link, so copy with `cp -rL`. |
 | `--shaders` | The second walk (`steps-shaders`, 23 pictures in `golden-shaders/`): the Shaders pages against `fake-scskiller`, which talks as the real SCSKiller does. Goes with the other options. |
+| `--saves` | The third walk (`steps-saves`, 12 pictures in `golden-saves/`): the page of the save backups against `fake-ludusavi`, which answers as the real Ludusavi does, and the backups `seed_saves.py` makes. Goes with the other options. |
 | `--steps FILE` | Another walk, for a trial. `--update` refuses it. |
 | `--out DIR` | Where the runs go. The default is `target/nxe-net/run1` (and `run2`). |
 | `--size WxH` | Another screen size. The goldens are 1280×720, and `--update` refuses other sizes. |

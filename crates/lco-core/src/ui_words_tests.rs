@@ -134,7 +134,10 @@ fn the_empty_library_words_are_the_old_ones() {
         library_empty_text("no-games", ""),
         "Lutris has no games yet."
     );
-    assert_eq!(library_empty_text("filtered-out", ""), "No games match.");
+    assert_eq!(
+        library_empty_text("filtered-out", ""),
+        "No games match these filters."
+    );
     assert_eq!(
         library_empty_text("empty-category", ""),
         "This collection is empty. Choose \"Add to collection\" in the menu of a game."
@@ -895,11 +898,11 @@ fn the_extension_words_are_the_old_theme_ones() {
     assert_eq!(extensions_empty_text("note", "off"), "note");
     assert_eq!(
         extensions_empty_text("", "on"),
-        "No extensions are installed."
+        "Put an extension in ~/.local/share/lutris-console/extensions and it shows up here."
     );
     assert_eq!(
         extensions_empty_text("", ""),
-        "No extensions are installed."
+        "Put an extension in ~/.local/share/lutris-console/extensions and it shows up here."
     );
     assert_eq!(
         extensions_empty_text("", "read-only"),
@@ -909,11 +912,28 @@ fn the_extension_words_are_the_old_theme_ones() {
 
 #[test]
 fn the_splash_line_is_the_old_theme_one() {
-    // message != "" ? message : slow ? tr("Still starting...") : ""
-    assert_eq!(splash_line("Steam is updating", true), "Steam is updating");
-    assert_eq!(splash_line("Steam is updating", false), "Steam is updating");
-    assert_eq!(splash_line("", true), "Still starting...");
-    assert_eq!(splash_line("", false), "");
+    // message != "" ? message : slow ? tr("Still starting...") : active ? tr("Starting...") : ""
+    assert_eq!(
+        splash_line("Steam is updating", true, true),
+        "Steam is updating"
+    );
+    assert_eq!(
+        splash_line("Steam is updating", false, true),
+        "Steam is updating"
+    );
+    assert_eq!(splash_line("", true, true), "Still starting...");
+    assert_eq!(splash_line("", false, true), "Starting...");
+    assert_eq!(splash_line("", false, false), "");
+}
+
+#[test]
+fn the_line_of_the_game_played_last() {
+    let line = home_line(false, "Played yesterday", "12 h");
+    assert_eq!(line, "Played yesterday, 12 h played");
+    assert_eq!(home_line(true, "Played today", "12 h"), "Playing now");
+    assert_eq!(home_line(false, "Played today", ""), "Played today");
+    assert_eq!(home_line(false, "", "45 min"), "45 min played");
+    assert_eq!(home_line(false, "", ""), "");
 }
 
 #[test]

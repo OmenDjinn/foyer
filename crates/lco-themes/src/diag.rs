@@ -172,6 +172,8 @@ pub mod code {
     /// overlay could not draw: its folder lacks one of `vocab::OVERLAY_GUIDE_FILES` or a file that these or the view
     /// import, or `theme.toml` has no `[overlay] file`.
     pub const OVERLAY_GUIDE: &str = "overlay-guide";
+    /// Added in 1.54 (a warning): an `[[entrance.picture]] file` is not in the theme's own folder, or no picture.
+    pub const ENTRANCE_PICTURE: &str = "entrance-picture";
     /// Added in 1.9 (a warning): a `[[tip]] picture` is neither a declared `[[slot]]` id nor a file.
     pub const TIP_PICTURE: &str = "tip-picture";
     /// Added in 1.9 (a warning): an id a theme's sources use (`Lco.asset("id")`, `Lco.asset-source("id")`, or

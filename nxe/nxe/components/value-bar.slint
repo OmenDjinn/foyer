@@ -8,16 +8,23 @@ import { TextBarValue } from "text.slint";
 export component ValueBar inherits Rectangle {
     in property <float> value: -1;
     in property <string> text;
+    /// the words at the right end, for a short bar: in the middle they would run into the light
+    in property <bool> at-right: false;
     width: 154.6 * Lco.px;
     height: 19 * Lco.px;
     border-radius: root.height / 2;
     background: #040607;
     clip: true;
-    if root.value >= 0 : Rectangle {
+    // white on the black, and dark where the light has reached the words: the light lies over the white ones and brings its own
+    property <length> cap: 10.3 * Lco.px * (root.height / (19 * Lco.px));
+    property <length> words-x: root.at-right ? root.width - words.width - 0.45 * root.height : (root.width - words.width) / 2 - 0.28 * root.height;
+    words := TextBarValue { x: root.words-x; cap: root.cap; baseline: root.height / 2 + self.cap / 2; text: root.text; width: Math.min(self.text-width, root.width - 0.8 * root.height); }
+    if root.value >= 0 : light := Rectangle {
         x: 0.6 * Lco.px; y: 0.7 * Lco.px; height: root.height - 1.4 * Lco.px;
         width: root.height * 0.9 + (root.width - 1.2 * Lco.px - root.height * 0.9) * Math.min(1, root.value);
         border-radius: self.height / 2;
         background: @linear-gradient(180deg, #4e7423 0%, #70a028 18%, #85bd29 34%, #9fd531 52%, #a6d543 100%);
+        clip: true;
+        TextBarValue { x: root.words-x - light.x; cap: root.cap; baseline: root.height / 2 + self.cap / 2 - light.y; text: root.text; width: words.width; color: #173000; }
     }
-    TextBarValue { x: (root.width - self.width) / 2 - 0.28 * root.height; cap: 10.3 * Lco.px * (root.height / (19 * Lco.px)); baseline: root.height / 2 + self.cap / 2; text: root.text; width: Math.min(self.text-width, root.width - 0.8 * root.height); }
 }

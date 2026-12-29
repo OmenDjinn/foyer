@@ -1,16 +1,18 @@
-// The pictures of a door of the Media tab: the one behind its page, and the square cut of it under its tile.
+// The pictures of a door of the tabs Media and Tools: the one behind its page, and the square cut of it under its tile.
+
 
 export global DoorArt {
     in-out property <string> id;
     /// the card a door was left by, for when its screen is built again
     in-out property <string> left-id;
     in-out property <int> left-at;
-    public pure function has(id: string) -> bool { return id == "app:youtube" || id == "app:browser" || id == "spotify" || id == "page:gallery" || id == "page:downloads"; }
+    public pure function has(id: string) -> bool { return id == "app:youtube" || id == "app:browser" || id == "spotify" || id == "page:gallery" || id == "page:downloads" || self.tool(id); }
+    pure function tool(id: string) -> bool { return id == "page:extensions" || id == "page:presentmon" || id == "page:shaders" || id == "page:saves"; }
     out property <bool> known: self.has(self.id);
     out property <image> picture: self.large(self.id);
-    public pure function large(id: string) -> image { return id == "app:youtube" ? @image-url("../assets/art/app-youtube.jpg") : id == "app:browser" ? @image-url("../assets/art/app-browser.jpg") : id == "spotify" ? @image-url("../assets/art/page-spotify.jpg") : id == "page:gallery" ? @image-url("../assets/art/page-gallery.jpg") : @image-url("../assets/art/page-downloads.jpg"); }
+    public pure function large(id: string) -> image { return id == "app:youtube" ? @image-url("../assets/art/app-youtube.jpg") : id == "app:browser" ? @image-url("../assets/art/app-browser.jpg") : id == "spotify" ? @image-url("../assets/art/page-spotify.jpg") : id == "page:gallery" ? @image-url("../assets/art/page-gallery.jpg") : id == "page:extensions" ? @image-url("../assets/art/page-extensions.jpg") : id == "page:presentmon" ? @image-url("../assets/art/page-performance.jpg") : id == "page:shaders" ? @image-url("../assets/art/page-shaders.jpg") : id == "page:saves" ? @image-url("../assets/art/page-saves.jpg") : @image-url("../assets/art/page-downloads.jpg"); }
     /// the sign of a program the desktop has no icon for
     public pure function sign(id: string) -> string { return id == "app:youtube" ? "tv" : id == "app:browser" ? "source-web" : ""; }
     /// 320 x 320 cut out of `picture` with its colour lifted: the row shows five at once, the large ones would cost 8 MB each
-    public pure function tile(id: string) -> image { return id == "app:youtube" ? @image-url("../assets/art/tile-youtube.jpg") : id == "app:browser" ? @image-url("../assets/art/tile-browser.jpg") : id == "spotify" ? @image-url("../assets/art/tile-spotify.jpg") : id == "page:gallery" ? @image-url("../assets/art/tile-gallery.jpg") : @image-url("../assets/art/tile-downloads.jpg"); }
+    public pure function tile(id: string) -> image { return id == "app:youtube" ? @image-url("../assets/art/tile-youtube.jpg") : id == "app:browser" ? @image-url("../assets/art/tile-browser.jpg") : id == "spotify" ? @image-url("../assets/art/tile-spotify.jpg") : id == "page:gallery" ? @image-url("../assets/art/tile-gallery.jpg") : id == "page:extensions" ? @image-url("../assets/art/tile-extensions.jpg") : id == "page:presentmon" ? @image-url("../assets/art/tile-performance.jpg") : id == "page:shaders" ? @image-url("../assets/art/tile-shaders.jpg") : id == "page:saves" ? @image-url("../assets/art/tile-saves.jpg") : @image-url("../assets/art/tile-downloads.jpg"); }
 }

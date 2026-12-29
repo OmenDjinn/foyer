@@ -15,12 +15,13 @@
 //! compiler's trees and the free pages given back) and waits for SIGUSR1 to show the menu, so it
 //! opens fast when the Home button comes; SIGTERM ends it.
 //!
-//! Exit codes: 0 closed (back to the game, or the game was quit); [`EXIT_TO_CONSOLE`] the console
-//! should come to the front (the overlay button was held, or the pick needs the console); 12 the
-//! console does what was asked and stays where it is; 1 an error.
+//! Exit codes: 0 closed (back to the game); [`EXIT_TO_CONSOLE`] the console should come to the front
+//! (the overlay button was held, the pick needs the console, or the game is quit: the console ends it
+//! where nobody sees it); 12 the console does what was asked and stays where it is; 1 an error.
 
 mod batteries;
 mod cards;
+mod foot;
 pub mod gallery;
 mod globals;
 mod hot;
@@ -51,7 +52,6 @@ use lco_core::guide_params;
 use lco_core::guide_sound::CAPTURE;
 use lco_core::notices::Ask;
 use lco_core::share_tab::{self, Effect, ShareTab};
-use lco_core::stop::{StopOptions, StopOutcome, spawn_stop};
 use lco_core::tracker::RunningGame;
 use lco_desktop::inputplumber::{self, State};
 use menu::{Do, Job, Menu};
@@ -395,7 +395,6 @@ struct Work {
 
 enum Phase {
     Open,
-    Quitting(mpsc::Receiver<StopOutcome>),
     Working(Work),
     Closing {
         at: Instant,
@@ -625,13 +624,14 @@ fn write_or_close(code: i32, request: lco_core::guide::GuideRequest) -> Option<i
     }
 }
 
-/// Start a stop of the game; the answer comes on the channel.
-fn start_stop(g: RunningGame) -> std::io::Result<mpsc::Receiver<StopOutcome>> {
-    let (tx, rx) = mpsc::channel();
-    spawn_stop(g, StopOptions::default(), move |o| {
-        let _ = tx.send(o);
-    })?;
-    Ok(rx)
+/// The game is quit: the console comes, and ends it behind the black it comes out of. (Ended from here, its window would
+/// go before anybody knows that the game has ended.)
+fn quit(game: Option<&RunningGame>) -> Option<i32> {
+    let uuid = game.map(|g| g.uuid.clone()).unwrap_or_default();
+    write_or_close(
+        EXIT_TO_CONSOLE,
+        lco_core::guide::GuideRequest::QuitGame { uuid },
+    )
 }
 
 /// What the confirm over the guide asks.
@@ -991,6 +991,8 @@ fn run(a: Args) -> anyhow::Result<i32> {
     {
         s.keep_notices(&pics);
     }
+    // 1.53: the card about the running game at the guide's foot, for a theme that names its picture's size
+    let mut foot: Option<foot::Foot> = None;
     if guide {
         let (w, h) = surf.size();
         let mut data = globals::Data::new(
@@ -1016,6 +1018,7 @@ fn run(a: Args) -> anyhow::Result<i32> {
         menu.set_batteries(batteries.seen());
         pad_shown = batteries.in_use(None, &[]).cloned();
         globals::set_pad(&ui.ui, pad_shown.as_ref());
+        foot = foot::Foot::new(&data, pics.clone(), Instant::now());
         guide_data = Some(data);
         if let Some(h) = &mut hot {
             h.settle();
@@ -1042,6 +1045,9 @@ fn run(a: Args) -> anyhow::Result<i32> {
     if let Some(c) = &mut cards {
         c.settle();
         c.write(&ui.ui, art_of(&guide_data), Instant::now());
+    }
+    if let Some(f) = &mut foot {
+        f.write(&ui.ui, Instant::now());
     }
     if let Some(t) = &mut told {
         t.write(&ui.ui);
@@ -1165,6 +1171,11 @@ fn run(a: Args) -> anyhow::Result<i32> {
             c.tick(now);
             c.write(&ui.ui, art_of(&guide_data), now);
         }
+        if let Some(f) = &mut foot
+            && matches!(phase, Phase::Open | Phase::Working(_))
+        {
+            f.write(&ui.ui, now);
+        }
         // a controller came or went, or its battery is low; while the guide closes the next overlay shows it
         if notice_waits && matches!(phase, Phase::Open | Phase::Working(_)) {
             notice_waits = false;
@@ -1222,7 +1233,7 @@ fn run(a: Args) -> anyhow::Result<i32> {
         let soon = now + Duration::from_millis(50);
         match &phase {
             Phase::Closing { at, .. } if now < *at => wake.push(*at),
-            Phase::Closing { .. } | Phase::Quitting(_) => wake.push(soon),
+            Phase::Closing { .. } => wake.push(soon),
             // no pad fds to wait on while they are closed, and the answer has no fd
             Phase::Working(w) => wake.push(w.ch.next_scan().unwrap_or(soon)),
             Phase::Open => {
@@ -1254,6 +1265,11 @@ fn run(a: Args) -> anyhow::Result<i32> {
             && let Some(c) = &cards
         {
             wake.push(c.wake(now));
+        }
+        if matches!(phase, Phase::Open)
+            && let Some(f) = &foot
+        {
+            wake.push(f.wake(now));
         }
         if matches!(phase, Phase::Open)
             && let Some(t) = &told
@@ -1724,18 +1740,9 @@ fn run(a: Args) -> anyhow::Result<i32> {
                                 });
                             }
                             Do::Quit => {
-                                if let Some(g) = game.clone() {
-                                    ui.set_int("pressed", current as i32);
-                                    ui.set_str("status", "Quitting...");
-                                    match start_stop(g) {
-                                        Ok(rx) => phase = Phase::Quitting(rx),
-                                        Err(e) => {
-                                            tracing::error!("overlay: stop: {e}");
-                                            ui.set_int("pressed", -1);
-                                            ui.set_str("status", "Could not quit the game");
-                                        }
-                                    }
-                                }
+                                ui.set_int("pressed", current as i32);
+                                ui.set_str("status", "Quitting...");
+                                leave = quit(game.as_ref());
                             }
                         }
                     }
@@ -1778,23 +1785,8 @@ fn run(a: Args) -> anyhow::Result<i32> {
                         );
                         break;
                     }
-                    match game.clone().filter(|g| g.can_stop).map(start_stop) {
-                        Some(Ok(rx)) => {
-                            phase = Phase::Quitting(rx);
-                            break;
-                        }
-                        other => {
-                            if let Some(Err(e)) = other {
-                                tracing::error!("overlay: stop: {e}");
-                            }
-                            // the console stops it
-                            leave = write_or_close(
-                                route::EXIT_QUIET,
-                                lco_core::guide::GuideRequest::QuitGame,
-                            );
-                            break;
-                        }
-                    }
+                    leave = quit(game.as_ref());
+                    break;
                 }
                 // the name keyboard's own callbacks (mouse and typed keys)
                 if let Some(nb) = naming.as_mut()
@@ -1812,26 +1804,34 @@ fn run(a: Args) -> anyhow::Result<i32> {
                 }
                 // what the guide asked for
                 let evs = ui.take_events();
-                // 1.35: the hot rows are answered here, every step of them (a held key can make several in one turn);
-                // the guide stays up
-                if let Some(h) = &mut hot
-                    && web.is_none()
+                let on_rows = web.is_none()
                     && ask.is_none()
                     && matches!(phase, Phase::Open)
                     && leave.is_none()
-                    && menu.page == menu::Page::Main
+                    && menu.page == menu::Page::Main;
+                // 1.39: the small menus of the guide: the volume and the brightness, "Power", the card at the foot
+                if on_rows {
+                    for e in &evs {
+                        match e {
+                            globals::Ev::Invoke(id) => {
+                                globals::menu_press(&ui.ui, id);
+                            }
+                            globals::Ev::MenuClose => {
+                                globals::menu_close(&ui.ui);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                // 1.35: the hot rows are answered here, every step of them (a held key can make several in one turn);
+                // the guide stays up
+                if let Some(h) = &mut hot
+                    && on_rows
                 {
                     let mut changed = false;
                     for e in &evs {
                         match e {
                             globals::Ev::Nudge(id, dir) => changed |= h.nudge(id, *dir),
-                            // 1.39: the volume and the brightness stand in a small menu
-                            globals::Ev::Invoke(id) if id == lco_core::hot::LEVELS => {
-                                globals::levels_toggle(&ui.ui)
-                            }
-                            globals::Ev::MenuClose => {
-                                globals::levels_close(&ui.ui);
-                            }
                             globals::Ev::Invoke(id) if lco_core::hot::is_hot(id) => {
                                 changed |= h.press(id)
                             }
@@ -1979,9 +1979,11 @@ fn run(a: Args) -> anyhow::Result<i32> {
                                 );
                             }
                         }
-                        // 1.49: the console has the music player; the card says what came of it
+                        // 1.49: the console has the music player; the card says what came of it. 1.53: it lets the computer
+                        // sleep, too, under this guide
                         route::Route::Press(id) => {
                             sound::press(id);
+                            globals::menu_close(&ui.ui);
                             if let Some(c) = &mut cards {
                                 c.pressed(Instant::now());
                             }
@@ -2112,29 +2114,9 @@ fn run(a: Args) -> anyhow::Result<i32> {
                 };
             }
         } else {
-            // the hold still reaches the console while quitting or closing
+            // the hold still reaches the console while closing
             let hold = acts.drain(..).any(|a| a == Act::ComboHold);
             clicks.borrow_mut().clear();
-            if let Phase::Quitting(rx) = &phase {
-                match rx.try_recv() {
-                    Ok(StopOutcome::Stopped | StopOutcome::AlreadyClosed)
-                    | Err(mpsc::TryRecvError::Disconnected) => {
-                        ui.set("open", slint_interpreter::Value::Bool(false));
-                        // the game is gone: nothing to shrink over
-                        phase = Phase::Closing {
-                            at: Instant::now() + hasty,
-                            code: 0,
-                            hidden: false,
-                        };
-                    }
-                    Ok(o) => {
-                        ui.set_int("pressed", -1);
-                        ui.set_str("status", &o.message());
-                        phase = Phase::Open;
-                    }
-                    Err(mpsc::TryRecvError::Empty) => {}
-                }
-            }
             if let Phase::Working(w) = &mut phase {
                 let now = Instant::now();
                 if worker.gone {
@@ -2225,9 +2207,9 @@ fn run(a: Args) -> anyhow::Result<i32> {
             }
         }
 
-        // 1.39: the volume's menu goes with the rows it stands on (closing, a question, a page, a pad lost)
+        // 1.39: a small menu goes with the rows it stands on (closing, a question, a page, a pad lost)
         if (!matches!(phase, Phase::Open) || ask.is_some() || menu.page != menu::Page::Main)
-            && globals::levels_close(&ui.ui)
+            && globals::menu_close(&ui.ui)
         {
             hint_row.clear();
         }
@@ -2274,6 +2256,9 @@ fn run(a: Args) -> anyhow::Result<i32> {
     };
     // the pads go back to the game first; the save may wait on a lock or the disk
     pads.release();
+    if let Some(h) = &hot {
+        h.finish();
+    }
     worker.finish_orders(ORDER_WAIT);
     saver.finish();
     tracing::info!("overlay: closed ({code})");

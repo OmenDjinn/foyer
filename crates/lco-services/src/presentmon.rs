@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 pub const READ_AHEAD: usize = 40;
 /// How many sessions go into one comparison.
 pub const MOST: usize = 6;
-/// What the System channel's tile knows of the sessions is kept this long (the channels are rebuilt at every change).
+/// What the tile "Performance" knows of the sessions is kept this long (the channels are rebuilt at every change).
 pub const TILE_FOR: Duration = Duration::from_secs(3);
 /// How often the wide picture of a game is looked for while it comes (every 500 ms).
 pub const HERO_TRIES: u32 = 10;
@@ -61,7 +61,7 @@ pub struct PresentMon {
     pub sbusy: Cell<bool>,
     pub cbusy: Cell<bool>,
     pub rgen: Cell<u64>,
-    /// what the tile of the System channel says: when it was worked out, how many sessions, the newest read one
+    /// what the tile "Performance" says: when it was worked out, how many sessions, the newest read one
     pub tile: RefCell<Option<(Instant, usize, Option<(PathBuf, String)>)>>,
     /// the average rate of the newest sessions for the tile, and the ones being read for it
     pub tile_fps: RefCell<HashMap<PathBuf, String>>,
@@ -408,7 +408,7 @@ pub fn bars_of(values: &[f64]) -> Vec<f32> {
         .collect()
 }
 
-/// Does the System channel show the PresentMon tile? When PresentMon can record, or there is something recorded to see.
+/// Is there a tile "Performance"? When PresentMon can record, or there is something recorded to see.
 pub fn tile_shown(available: bool, sessions: usize) -> bool {
     available || sessions > 0
 }
@@ -519,6 +519,49 @@ pub fn session_title(entry: Option<&IndexEntry>, f: &SessionFile) -> String {
         .filter(|n| !n.is_empty())
         .or_else(|| Some(f.process.clone()).filter(|p| !p.is_empty()))
         .unwrap_or_else(|| f.file_name.clone())
+}
+
+/// The games the user hid, for the lists of every game's sessions: with the newest first they say what was played last.
+#[derive(Default)]
+pub struct Quiet {
+    keys: std::collections::HashSet<String>,
+    /// the names (as they are compared) only hidden games have
+    names: std::collections::HashSet<String>,
+}
+
+impl Quiet {
+    /// Of the library's games: id, name, hidden.
+    pub fn of<'a>(games: impl IntoIterator<Item = (i64, &'a str, bool)>) -> Quiet {
+        let (mut q, mut shown) = (Quiet::default(), std::collections::HashSet::new());
+        for (id, name, hidden) in games {
+            if hidden {
+                q.keys.insert(id.to_string());
+                q.names.insert(name_form(name));
+            } else {
+                shown.insert(name_form(name));
+            }
+        }
+        q.names.retain(|n| !shown.contains(n));
+        q
+    }
+
+    /// Without the sessions of those games. One that belongs to no game of the library goes by its name.
+    pub fn without(
+        &self,
+        files: Vec<SessionFile>,
+        index: &Index,
+        names: &NameKeys,
+    ) -> Vec<SessionFile> {
+        let quiet = |f: &SessionFile| {
+            let entry = index.get(&f.file_name);
+            let title = session_title(entry, f);
+            match session_key(entry, &title, names) {
+                k if k.is_empty() => self.names.contains(&name_form(&title)),
+                k => self.keys.contains(&k),
+            }
+        };
+        files.into_iter().filter(|f| !quiet(f)).collect()
+    }
 }
 
 /// The count and the list line of "N sessions".

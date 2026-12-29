@@ -8,7 +8,7 @@ import { Look, Behind } from "look.slint";
 
 // ---- words
 export component T inherits Txt { in property <float> px: 16; cap: root.px * Lco.px; cast: false; color: #e8f3f8; spacing: 0.02; width: self.text-width; }
-export component Dim inherits T { color: #a9b5bd; }
+export component Dim inherits T { color: #bfcad1; }
 export component Para inherits Txt { in property <float> px: 13.6; cap: root.px * Lco.px; pitch: root.px * 1.78 * Lco.px; color: #cad5dc; cast: false; wrap: word-wrap; }
 
 // ---- grounds
@@ -216,7 +216,7 @@ export component Btn inherits TouchArea {
     accessible-action-default => { root.clicked(); }
     if !root.on : Rectangle { border-radius: 5 * Lco.px; background: #10191fb0; border-width: 1px; border-color: #ffffff22; }
     if root.on : Bar { x: 0px; y: 0px; width: root.width; height: root.height; down: root.down; off: root.off; strength: root.bar; }
-    t := T { x: 22 * Lco.px; baseline: 28.6 * Lco.px; px: 14.6; text: root.text; color: root.on ? #e0f5d2 : root.off ? #7d8890 : #cbd6dc; }
+    t := T { x: 22 * Lco.px; baseline: 28.6 * Lco.px; px: 14.6; text: root.text; color: root.on ? #ffffff : root.off ? #7d8890 : #cbd6dc; }
 }
 export component Tab inherits TouchArea {
     in property <string> name;

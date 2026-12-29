@@ -1,0 +1,355 @@
+diff --git a/src/fps_limiter.h b/src/fps_limiter.h
+index 509d20a..3d7f58f 100644
+--- a/src/fps_limiter.h
++++ b/src/fps_limiter.h
+@@ -1,10 +1,11 @@
+ #pragma once
++#include <atomic>
+ #include "overlay_params.h"
+ #include <mesa/util/os_time.h>
+ 
+ class fpsLimiter {
+     private:
+-        int64_t target = 0;
++        std::atomic<int64_t> target {0};
+         int64_t overhead = 0;
+         size_t fps_limits_idx = 0;
+         int64_t frame_start = 0;
+@@ -38,15 +39,24 @@ class fpsLimiter {
+         }
+ 
+     public:
+-        bool use_early;
+-        bool active = false;
++        std::atomic<bool> use_early;
++        std::atomic<bool> active {false};
+ 
+         fpsLimiter(bool use_early) : use_early(use_early) {
+-            auto& fps_limit = get_params()->fps_limit;
+-            if (fps_limit.empty())
+-                return;
++            reload(use_early);
++        }
+ 
+-            active = true;
++        // with the params of now
++        void reload(bool early) {
++            auto params = get_params();
++            auto& fps_limit = params->fps_limit;
++            use_early = early;
++            fps_limits_idx = 0;
++            active = !fps_limit.empty();
++            if (fps_limit.empty()) {
++                target = 0;
++                return;
++            }
+ 
+             float tar = fps_limit[fps_limits_idx];
+             target = tar <= 0.0f ? 0 : int64_t(1'000'000'000.0f / tar);
+@@ -68,7 +78,8 @@ class fpsLimiter {
+         }
+ 
+         void next_limit() {
+-            auto& v = get_params()->fps_limit;
++            auto params = get_params();
++            auto& v = params->fps_limit;
+             if (v.empty())
+                 return;
+ 
+@@ -79,8 +90,9 @@ class fpsLimiter {
+         }
+ 
+         int current_limit() {
+-            auto& v = get_params()->fps_limit;
+-            return v[fps_limits_idx];
++            auto params = get_params();
++            auto& v = params->fps_limit;
++            return fps_limits_idx < v.size() ? v[fps_limits_idx] : 0;
+         }
+ };
+ 
+diff --git a/src/gl/gl_hud.cpp b/src/gl/gl_hud.cpp
+index 2ef688d..c51c0b6 100644
+--- a/src/gl/gl_hud.cpp
++++ b/src/gl/gl_hud.cpp
+@@ -77,6 +77,7 @@ void imgui_init()
+     if (is_blacklisted())
+         return;
+ 
++    std::lock_guard<std::recursive_mutex> gate(reload_mtx);
+     parse_overlay_config(&params, getenv("MANGOHUD_CONFIG"), false);
+ 
+    //check for blacklist item in the config file
+@@ -207,6 +208,7 @@ void imgui_render(gl_context *ctx, unsigned int width, unsigned int height)
+     if (!imgui_contexts.imgui)
+         return;
+ 
++    std::lock_guard<std::recursive_mutex> gate(reload_mtx);
+     static int control_client = -1;
+     if (params.control >= 0) {
+         control_client_check(params.control, control_client, deviceName);
+diff --git a/src/hud_elements.cpp b/src/hud_elements.cpp
+index 8083591..925df82 100644
+--- a/src/hud_elements.cpp
++++ b/src/hud_elements.cpp
+@@ -2138,17 +2138,24 @@ void HudElements::update_exec(){
+     // We should probably use posix_spawn instead.
+     // This currently stalls games using feral launcher.
+     // For now don't init shell unless we have some exec options.
+-    if (exec_list.empty())
++    // the commands may take long: they run on a copy
++    std::vector<exec_entry> list;
++    {
++        std::lock_guard<std::recursive_mutex> gate(reload_mtx);
++        list = exec_list;
++    }
++    if (list.empty())
+         return;
+ 
+     if (!HUDElements.shell)
+         HUDElements.shell = std::make_unique<Shell>();
+ 
+-    for(auto& item : exec_list){
+-        std::string ret = HUDElements.shell->exec(item.value + "\n");
++    for(size_t i = 0; i < list.size(); i++){
++        std::string ret = HUDElements.shell->exec(list[i].value + "\n");
++        std::lock_guard<std::recursive_mutex> gate(reload_mtx);
+         // use the previous ret if we get bad system call
+-        if (ret.find("Bad system call") == std::string::npos)
+-            item.ret = ret;
++        if (ret.find("Bad system call") == std::string::npos && i < exec_list.size() && exec_list[i].value == list[i].value)
++            exec_list[i].ret = ret;
+     }
+ #endif
+ }
+diff --git a/src/logging.cpp b/src/logging.cpp
+index f542fcf..d145be1 100644
+--- a/src/logging.cpp
++++ b/src/logging.cpp
+@@ -255,6 +255,16 @@ Logger::Logger(const overlay_params* in_params)
+   SPDLOG_DEBUG("Logger constructed!");
+ }
+ 
++void Logger::reload(const overlay_params* in_params) {
++  output_folder = in_params->output_folder;
++  if(output_folder.empty()) output_folder = std::getenv("HOME");
++  log_interval = in_params->log_interval;
++  log_duration = in_params->log_duration;
++  autostart_init = false;
++  m_log_files.clear();
++  m_log_end = Clock::now() - 15s;
++}
++
+ void Logger::start_logging() {
+   if(m_logging_on) return;
+   m_values_valid = false;
+diff --git a/src/logging.h b/src/logging.h
+index 62d34c7..fa30142 100644
+--- a/src/logging.h
++++ b/src/logging.h
+@@ -2,6 +2,7 @@
+ #ifndef MANGOHUD_LOGGING_H
+ #define MANGOHUD_LOGGING_H
+ 
++#include <atomic>
+ #include <iostream>
+ #include <vector>
+ #include <fstream>
+@@ -36,6 +37,8 @@ struct logData{
+ class Logger {
+ public:
+   Logger(const overlay_params* in_params);
++  // starts over with these params
++  void reload(const overlay_params* in_params);
+ 
+   void start_logging();
+   void stop_logging();
+@@ -60,8 +63,8 @@ public:
+   void upload_last_logs();
+   void calculate_benchmark_data();
+   std::string output_folder;
+-  const int64_t log_interval;
+-  const int64_t log_duration;
++  std::atomic<int64_t> log_interval;
++  std::atomic<int64_t> log_duration;
+   bool autostart_init = false;
+ 
+ private:
+@@ -69,7 +72,7 @@ private:
+   std::vector<std::string> m_log_files;
+   Clock::time_point m_log_start;
+   Clock::time_point m_log_end;
+-  bool m_logging_on;
++  std::atomic<bool> m_logging_on;
+ 
+   std::mutex m_values_valid_mtx;
+   std::condition_variable m_values_valid_cv;
+diff --git a/src/notify.cpp b/src/notify.cpp
+index 0e07c71..124e9e9 100644
+--- a/src/notify.cpp
++++ b/src/notify.cpp
+@@ -6,6 +6,7 @@
+ #include <spdlog/spdlog.h>
+ #include "config.h"
+ #include "notify.h"
++#include "overlay_params.h"
+ 
+ #define EVENT_SIZE  ( sizeof (struct inotify_event) )
+ #define EVENT_BUF_LEN     ( 1024 * ( EVENT_SIZE + 16 ) )
+@@ -13,7 +14,11 @@
+ static void fileChanged(notify_thread *nt) {
+     int length, i = 0;
+     char buffer[EVENT_BUF_LEN];
+-    overlay_params local_params = *nt->params;
++    overlay_params local_params;
++    {
++        std::lock_guard<std::recursive_mutex> gate(reload_mtx);
++        local_params = *nt->params;
++    }
+ 
+     while (!nt->quit) {
+         length = read( nt->fd, buffer, EVENT_BUF_LEN );
+@@ -25,6 +30,7 @@ static void fileChanged(notify_thread *nt) {
+                 // In the case of IN_DELETE_SELF, some editors may do a save-to-temp-file/delete-original/move-temp-file
+                 // so sleep a little to let file to be replaced
+                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
++                std::lock_guard<std::recursive_mutex> gate(reload_mtx);
+                 parse_overlay_config(&local_params, getenv("MANGOHUD_CONFIG"), false);
+                 if ((event->mask & IN_DELETE_SELF) || (nt->params->config_file_path != local_params.config_file_path)) {
+                     SPDLOG_DEBUG("Watching config file: {}", local_params.config_file_path.c_str());
+diff --git a/src/overlay.cpp b/src/overlay.cpp
+index 2196953..dc68b45 100644
+--- a/src/overlay.cpp
++++ b/src/overlay.cpp
+@@ -125,7 +125,7 @@ void update_hw_info(const struct overlay_params& params, uint32_t vendorID)
+    if (real_params->enabled[OVERLAY_PARAM_ENABLED_battery])
+       Battery_Stats.update();
+    if (!real_params->device_battery.empty()) {
+-      device_update(params);
++      device_update(*real_params);
+       if (device_found) {
+             device_info();
+       }
+diff --git a/src/overlay_params.cpp b/src/overlay_params.cpp
+index b10a0ce..30a48ce 100644
+--- a/src/overlay_params.cpp
++++ b/src/overlay_params.cpp
+@@ -48,6 +48,9 @@ std::unique_ptr<fpsMetrics> fpsmetrics;
+ std::mutex config_mtx;
+ std::condition_variable config_cv;
+ bool config_ready = false;
++std::recursive_mutex reload_mtx;
++// Says to whoever writes the config file of a running program that this build can take it.
++extern "C" __attribute__((visibility("default"), used)) const char mangohud_reload_safe[] = "mangohud-reload-safe=1";
+ static std::shared_ptr<overlay_params> g_params;
+ std::shared_ptr<fpsLimiter> fps_limiter;
+ 
+@@ -960,6 +963,7 @@ void
+ parse_overlay_config(struct overlay_params *params,
+                   const char *env, bool use_existing_preset)
+ {
++   std::lock_guard<std::recursive_mutex> gate(reload_mtx);
+    SPDLOG_DEBUG("Version: {}", MANGOHUD_VERSION);
+    std::vector<int> default_preset = {-1, 0, 1, 2, 3, 4};
+    auto preset = std::move(params->preset);
+@@ -1172,7 +1176,11 @@ parse_overlay_config(struct overlay_params *params,
+       SPDLOG_DEBUG("Stopped logging because config reloaded");
+       logger->stop_logging();
+    }
+-   logger = std::make_unique<Logger>(params);
++   // the same object for good: other threads are using it
++   if (logger)
++      logger->reload(params);
++   else
++      logger = std::make_shared<Logger>(params);
+ #ifdef MANGOAPP
+    {
+       extern bool new_frame;
+@@ -1220,7 +1228,11 @@ parse_overlay_config(struct overlay_params *params,
+    auto snapshot = std::make_shared<overlay_params>(*params);
+    std::atomic_store_explicit(&g_params, std::move(snapshot), std::memory_order_release);
+ 
+-   fps_limiter = std::make_unique<fpsLimiter>(params->fps_limit_method ? false : true);
++   // the same object for good: a present may be sleeping in it
++   if (fps_limiter)
++      fps_limiter->reload(!params->fps_limit_method);
++   else
++      fps_limiter = std::make_shared<fpsLimiter>(!params->fps_limit_method);
+ 
+    if (!gpus)
+       gpus = std::make_unique<GPUS>();
+diff --git a/src/overlay_params.h b/src/overlay_params.h
+index 0ff802c..4ceb380 100644
+--- a/src/overlay_params.h
++++ b/src/overlay_params.h
+@@ -408,6 +408,9 @@ void add_to_options(struct overlay_params *params, std::string option, std::stri
+ extern std::mutex config_mtx;
+ extern std::condition_variable config_cv;
+ extern bool config_ready;
++// A reload (one watcher thread per VkInstance, a key, a new instance) rewrites HUDElements, the presets and the
++// instance's params. It takes turns, through this, with other reloads and with everything that reads those.
++extern std::recursive_mutex reload_mtx;
+ std::shared_ptr<overlay_params> get_params();
+ 
+ #endif /* MANGOHUD_OVERLAY_PARAMS_H */
+diff --git a/src/vulkan.cpp b/src/vulkan.cpp
+index 7030d29..0ceab0f 100644
+--- a/src/vulkan.cpp
++++ b/src/vulkan.cpp
+@@ -1545,6 +1545,7 @@ static struct overlay_draw *before_present(struct swapchain_data *swapchain_data
+ {
+    struct overlay_draw *draw = NULL;
+ 
++   std::lock_guard<std::recursive_mutex> gate(reload_mtx);
+    snapshot_swapchain_frame(swapchain_data);
+ 
+    if (swapchain_data->sw_stats.n_frames > 0) {
+@@ -1599,11 +1600,11 @@ static VkResult overlay_CreateSwapchainKHR(
+    createInfo.imageUsage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+ 
+    struct device_data *device_data = FIND(struct device_data, device);
+-   const auto& params = device_data->instance->params;
+ 
+    std::optional<VkPresentModeKHR> target_present_mode;
+-   if (params.m_vulkan_present_mode.has_value()) {
+-      target_present_mode = params.m_vulkan_present_mode;
++   {
++      std::lock_guard<std::recursive_mutex> gate(reload_mtx);
++      target_present_mode = device_data->instance->params.m_vulkan_present_mode;
+    }
+ 
+    if (target_present_mode.has_value()) {
+@@ -1620,6 +1621,7 @@ static VkResult overlay_CreateSwapchainKHR(
+ 
+    VkResult result = device_data->vtable.CreateSwapchainKHR(device, &createInfo, pAllocator, pSwapchain);
+    if (result != VK_SUCCESS) return result;
++   std::lock_guard<std::recursive_mutex> gate(reload_mtx);
+    struct swapchain_data *swapchain_data = new_swapchain_data(*pSwapchain, device_data);
+    setup_swapchain_data(swapchain_data, pCreateInfo);
+ 
+@@ -2053,6 +2055,7 @@ static VkResult overlay_CreateInstance(
+    if (is_blacklisted())
+       return result;
+ 
++   std::lock_guard<std::recursive_mutex> gate(reload_mtx);
+    parse_overlay_config(&instance_data->params, getenv("MANGOHUD_CONFIG"), false);
+    //check for blacklist item in the config file
+    for (auto& item : instance_data->params.blacklist) {
+@@ -2083,7 +2086,8 @@ static VkResult overlay_CreateSampler(
+ 	VkSampler*                   pSampler)
+ {
+    struct device_data *device_data = FIND(struct device_data, device);
+-   auto params = device_data->instance->params;
++   std::unique_lock<std::recursive_mutex> gate(reload_mtx);
++   const auto& params = device_data->instance->params;
+ 	VkSamplerCreateInfo sampler = *pCreateInfo;
+ 
+    if (params.picmip > -17 && params.picmip < 17)
+@@ -2113,6 +2117,7 @@ static VkResult overlay_CreateSampler(
+       sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    }
+ 
++	gate.unlock();
+ 	VkResult result = device_data->vtable.CreateSampler(device, &sampler, pAllocator, pSampler);
+ 
+ 	return result;

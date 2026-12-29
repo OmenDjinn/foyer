@@ -4,16 +4,19 @@
 # gpu-screen-recorder can be installed too, in any version.
 pkgname=foyer-recorder
 pkgver=6.2.2
-pkgrel=3
+pkgrel=4
 _commit=913adfe # branch lco-replay-pause
 pkgdesc="Screen recorder of Foyer's Share tab (patched gpu-screen-recorder)"
 arch=(x86_64)
 url='https://git.dec05eba.com/gpu-screen-recorder/about/' # what it is based on; our changes are in the release of Foyer
 license=(GPL-3.0-only)
+# glibc: what the built program asks for (readelf -V). No versions of ffmpeg and libva here: this package is in no repository, so
+# a limit would stop the whole system update on the day Arch gets a new ffmpeg. The setup wizard starts the program instead,
+# and says so when it has to be built again
 depends=(
   dbus
   ffmpeg
-  glibc
+  'glibc>=2.43'
   libcap
   libdrm
   libglvnd

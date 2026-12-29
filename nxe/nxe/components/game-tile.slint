@@ -1,0 +1,50 @@
+// The first tile of Home shows the game: its hero cut to the tile, a dark foot, its logo and one line, and a round play sign.
+// The picture belongs to the face of the panel, the words stand over it (face.slint draws the two apart, and only the first is mirrored).
+import { Lco } from "@lco/api.slint";
+import { TextSub, TextCardTitle } from "text.slint";
+
+export component GameTile inherits Rectangle {
+    in property <image> hero;
+    in property <image> logo;
+    in property <bool> has-logo;
+    in property <string> name;
+    in property <string> line;
+    in property <bool> picture: true;
+    in property <bool> words: true;
+    width: 420 * Lco.px;
+    height: 320 * Lco.px;
+    if root.picture : Rectangle {
+        width: parent.width;
+        height: parent.height;
+        Image { width: 100%; height: 100%; image-fit: cover; source: root.hero; }
+        // the foot: dark enough for a pale logo and the line under it on any picture
+        Rectangle {
+            x: 0px; y: 100 * Lco.px; width: parent.width; height: parent.height - self.y;
+            background: @linear-gradient(180deg, #00000000 0%, #0000007a 26%, #000000c4 52%, #000000eb 100%);
+        }
+        // a thin light edge along the top, as the green tiles have
+        Rectangle { x: 6 * Lco.px; y: 0px; width: parent.width - 12 * Lco.px; height: Math.max(1px, 1.2 * Lco.px); background: #ffffff40; }
+    }
+    if root.picture && root.has-logo : Image {
+        x: 19 * Lco.px; y: 158 * Lco.px; width: 260 * Lco.px; height: 106 * Lco.px;
+        image-fit: contain; horizontal-alignment: left; vertical-alignment: bottom;
+        source: root.logo;
+    }
+    if root.words && !root.has-logo : TextCardTitle {
+        x: 19 * Lco.px; baseline: (self.text-width > self.width ? 224 : 256) * Lco.px;
+        width: 300 * Lco.px; wrap: word-wrap; pitch: 32 * Lco.px; shadow: #000000a0;
+        text: root.name;
+    }
+    // a long month and many hours: a little smaller rather than cut short at the play sign
+    measure := TextSub { visible: false; text: root.words ? root.line : ""; }
+    if root.words : TextSub {
+        x: 17.65 * Lco.px; baseline: 291 * Lco.px; width: Math.min(self.text-width, 318 * Lco.px);
+        cap: 14.9 * Lco.px * Math.clamp(316 * Lco.px / Math.max(1px, measure.text-width), 0.82, 1);
+        color: #f4f7f1; shadow: #000000a0;
+        text: root.line;
+    }
+    if root.picture : Image {
+        x: 341 * Lco.px; y: 234 * Lco.px; width: 66 * Lco.px; height: 66 * Lco.px;
+        source: @image-url("../assets/parts/play-orb.svg");
+    }
+}

@@ -6,7 +6,9 @@ import { Page } from "@lco/page.slint";
 import { BigPanel } from "../components/big.slint";
 import { Bar } from "../components/bar.slint";
 import { RowList } from "../components/list.slint";
-import { PageHeader, TextDialog, TextBody } from "../components/text.slint";
+import { PageHeader, TextDialog } from "../components/text.slint";
+import { Empty } from "../components/empty.slint";
+import { Icons } from "../components/icons.slint";
 import { Doors } from "../components/doors.slint";
 import { PageName, GameFacts } from "library.slint";
 import { GameColumn } from "collection.slint";
@@ -27,24 +29,26 @@ export component Screen inherits Page {
     PageName { text: "Search"; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; }
     BigPanel {
         strength: doors.fade;
-        if root.on-field : Bar { x: 205.2 * Lco.px; y: 119.2 * Lco.px; width: 562.8 * Lco.px; height: 55 * Lco.px; strength: doors.bar; down: Input.down == "a"; }
+        if root.on-field : Bar { x: 108 * Lco.px; y: 118 * Lco.px; width: (Search.results.length > 0 ? 654 : 1064) * Lco.px; height: 55 * Lco.px; strength: doors.bar; down: Input.down == "a"; }
         Rectangle {
-            x: 210.2 * Lco.px; y: 124.2 * Lco.px; width: 552.8 * Lco.px; height: 45 * Lco.px; border-radius: 2 * Lco.px; background: #dad9e0;
+            x: 113 * Lco.px; y: 123 * Lco.px; width: (Search.results.length > 0 ? 644 : 1054) * Lco.px; height: 45 * Lco.px; border-radius: 2 * Lco.px; background: #dad9e0;
             Rectangle { x: 0px; y: 0px; width: 100%; height: 8 * Lco.px; background: @linear-gradient(180deg, #00000048, #00000000); }
-            TextDialog { x: 10 * Lco.px; baseline: 32.7 * Lco.px; text: Search.query == "" ? "Search" : Search.query; color: Search.query == "" ? #7d8288 : #17161b; width: Math.min(self.text-width, 530 * Lco.px); }
+            Image { x: 11 * Lco.px; y: 10 * Lco.px; width: 25 * Lco.px; height: 25 * Lco.px; source: Icons.flat("search"); colorize: #6d7278; }
+            TextDialog { x: 46 * Lco.px; baseline: 32.7 * Lco.px; text: Search.query == "" ? "Search" : Search.query; color: Search.query == "" ? #7d8288 : #17161b; width: Math.min(self.text-width, parent.width - 60 * Lco.px); }
             TouchArea { clicked => { root.up-there = true; root.act(); } }
         }
         list := RowList {
+            visible: Search.results.length > 0;
             active: !root.on-field; two: true; count: Search.results.length;
             row-of(i) => { let g = Search.results[i]; return { text: g.name, second: g.second-line, second-value: g.hours-text, picture: g.tile, has-picture: true }; }
-            bar-x: 210.2 * Lco.px; bar-w: 552.8 * Lco.px; first-y: 187 * Lco.px; ink-x: 304.2 * Lco.px; picture-x: 226 * Lco.px; fit: 5; cap: 16.6 * Lco.px; spacing: 0.032;
-            bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 742.4 * Lco.px; arrow-y: 569 * Lco.px; counter-right: 698.5 * Lco.px;
+            bar-x: 108 * Lco.px; bar-w: 654 * Lco.px; first-y: 187 * Lco.px; ink-x: 202 * Lco.px; picture-x: 124 * Lco.px; fit: 5; cap: 16.6 * Lco.px; spacing: 0.032; shrinks: true; folded-drop: 4 * Lco.px;
+            bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 734.4 * Lco.px; arrow-y: 563 * Lco.px; counter-right: 690.5 * Lco.px; counter-base: 574 * Lco.px;
             moved => { Lco.sound("list-click"); root.take(); }
             chosen => { root.up-there = false; root.act(); }
             options => { root.up-there = false; root.options(); }
         }
-        if Search.results.length > 0 : GameColumn { game: root.now; }
-        if Search.results.length == 0 : TextBody { x: 217.3 * Lco.px; baseline: 214.5 * Lco.px; shadow: #00000059; width: 520 * Lco.px; text: Search.empty-text; }
+        if Search.results.length > 0 : GameColumn { }
+        if Search.results.length == 0 : Empty { sign: "search"; title: Search.empty-text; text: root.query == "" ? Lco.tr("A part of the name is enough.") : Lco.tr("Try a shorter part of the name, or another word."); mid-y: 372 * Lco.px; }
     }
     PageHeader { opacity: doors.fade; text: Search.count-text; }
     function take() { if (Search.results.length > 0) { Library.select-key(Search.results[list.current].key); } }

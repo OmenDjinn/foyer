@@ -3,6 +3,7 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Cmd, Ctx, Entry, Page, Step, quote};
+use crate::facts::Gpu;
 use crate::model::*;
 
 const SGDB_PAGE: &str = "https://www.steamgriddb.com/profile/preferences/api";
@@ -11,6 +12,40 @@ const FLATHUB: &str = "https://dl.flathub.org/repo/flathub.flatpakrepo";
 const LUDUSAVI: &str = "com.github.mtkennerly.ludusavi";
 
 const RECORDER: &str = "/usr/lib/lutris-console/gsr/gpu-screen-recorder";
+const CLIP: &str = "~/.cache/foyer-setup/test.mp4";
+
+/// The row of a program that is there but does not start: nothing to install here.
+fn broken(mut s: Step, ctx: &Ctx, lost: &str) -> Step {
+    s.ready = false;
+    s.why = if ctx.update_first() {
+        "Install System updates, then check again.".into()
+    } else {
+        // updating cannot help, so say what the user is left with
+        format!(
+            "It does not start on this system. Foyer works without it, {lost}. A newer Foyer may bring one that starts."
+        )
+    };
+    s.unavailable("Does not start")
+}
+
+/// The five-second test, with the codecs, container and sound of Foyer's own recorder (`lco_core::share`), and its
+/// second try without Vulkan.
+fn record_test(program: &str, config: &lco_core::config::Config) -> String {
+    let s = lco_core::share::settings(config, None);
+    let sound = lco_core::share::audio_source(s.sound, s.mic, None, None)
+        .map(|a| format!(" -a '{a}'"))
+        .unwrap_or_default();
+    let record = |codec: &str| {
+        format!(
+            "timeout --preserve-status -s INT 5 {program} -w screen -f 60 -c mp4 -k {codec}{sound} -o {CLIP} && test -s {CLIP}"
+        )
+    };
+    format!(
+        "mkdir -p ~/.cache/foyer-setup && rm -f {CLIP} && {{ {} || {} || {{ rm -f {CLIP}; echo \"The test recording did not work, so Foyer could not record clips here. The lines above say why.\"; false; }}; }} && mpv {CLIP}",
+        record("hevc_vulkan"),
+        record("hevc"),
+    )
+}
 
 fn switch(id: &str, name: &str, why: &str, on: bool) -> Entry {
     Item::Switch(SwitchView {
@@ -25,14 +60,19 @@ fn switch(id: &str, name: &str, why: &str, on: bool) -> Entry {
 
 pub(super) fn recording(ctx: &Ctx) -> Page {
     let f = ctx.facts;
-    let have = f.ours_current("foyer-recorder") || f.programs.recorder;
+    let p = &f.programs;
+    let have = !p.recorder_broken && (f.ours_current("foyer-recorder") || p.recorder);
     let recorder = Step::new(
         "record.ours",
         "Our recorder",
         "Records the game and leaves the menu out.",
         have,
     );
-    let recorder = ctx.ours(recorder, "foyer-recorder");
+    let recorder = if p.recorder_broken {
+        broken(recorder, ctx, "but nothing is recorded")
+    } else {
+        ctx.ours(recorder, "foyer-recorder")
+    };
     let tools = Step::new(
         "record.tools",
         "Clip tools",
@@ -48,7 +88,7 @@ pub(super) fn recording(ctx: &Ctx) -> Page {
         "record.test",
         "Record five seconds",
         "Then play it back",
-        f.programs.recorded,
+        have && f.programs.recorded,
     )
     .not_in_all();
     if !test.ready {
@@ -58,15 +98,43 @@ pub(super) fn recording(ctx: &Ctx) -> Page {
             RECORDER
         };
         test = test
-            .line(format!(
-                "mkdir -p ~/.cache/foyer-setup && timeout --preserve-status -s INT 5 {program} -w screen -f 60 -o ~/.cache/foyer-setup/test.mp4 && mpv ~/.cache/foyer-setup/test.mp4"
-            ))
+            .line(record_test(program, ctx.config))
             .after(!have, "our recorder")
             .after(!f.programs.mpv, "the clip tools");
         if !have {
             test = ctx.on_arch(test);
         }
     }
+    let mut list: Vec<Entry> = vec![recorder.into(), tools.into()];
+    let intel = f.system.gpus.contains(&Gpu::Intel);
+    // with no other card nothing is recorded without the driver
+    let runs = |g: &Gpu| *g != Gpu::Nvidia || !(f.system.no_driver || f.system.driver_stopped);
+    let only_intel = intel && f.system.gpus.iter().all(|g| *g == Gpu::Intel || !runs(g));
+    test = test.after(only_intel && !p.intel_video, "the Intel driver");
+    if intel {
+        let driver = Step::new(
+            "record.intel",
+            "Intel video driver",
+            if only_intel {
+                "For Intel graphics of 2015 and newer. Older ones cannot record."
+            } else {
+                "Needed only when your screen hangs on the Intel chip. For Intel graphics of 2015 and newer; older ones cannot record."
+            },
+            p.intel_video,
+        );
+        let driver = if driver.ready {
+            driver.one_line()
+        } else {
+            let driver = ctx.repo(driver, &["intel-media-driver"]);
+            if only_intel {
+                driver.word("Needed to record")
+            } else {
+                driver.not_in_all()
+            }
+        };
+        list.push(driver.into());
+    }
+    list.push(test.into());
     let set = ctx.config.share_recording;
     // a longer ring than Foyer's own five minutes goes to the disk, as Foyer does it
     let minutes = lco_core::share::keep_minutes(ctx.config.share_keep_minutes);
@@ -79,12 +147,21 @@ pub(super) fn recording(ctx: &Ctx) -> Page {
     } else {
         "Uses up to about 1 GB of memory."
     };
-    let keep = switch(
-        "record",
-        &title,
-        &format!("Lets you save something that just happened. {cost}"),
-        ctx.on("record", set),
-    );
+    // without a recorder the switch would promise something
+    let cannot = !have && (!f.system.arch || p.recorder_broken);
+    let why = if cannot {
+        "There is no recorder here, so nothing can be kept.".to_owned()
+    } else {
+        format!("Lets you save something that just happened. {cost}")
+    };
+    let keep = Item::Switch(SwitchView {
+        id: "record".into(),
+        name: title,
+        why,
+        on: !cannot && ctx.on("record", set),
+        enabled: !cannot,
+    })
+    .into();
     let mut page = Page::titled("Recording", "Save clips and screenshots of your games.")
         .note(
             "Why ours",
@@ -95,7 +172,10 @@ pub(super) fn recording(ctx: &Ctx) -> Page {
             "A clip can catch your desktop when you switch windows.",
         )
         .note("If you skip it", "No clips or Share tab in Foyer.")
-        .block(None, vec![recorder.into(), tools.into(), test.into(), keep]);
+        .block(None, {
+            list.push(keep);
+            list
+        });
     page.kicker = ", optional";
     page.skip_text = Some("Foyer will not record anything.");
     page
@@ -104,16 +184,22 @@ pub(super) fn recording(ctx: &Ctx) -> Page {
 pub(super) fn presentmon(ctx: &Ctx) -> Page {
     let f = ctx.facts;
     let p = &f.programs;
-    let have = (f.ours_current("foyer-presentmon") || p.presentmon) && p.presentmon_layer;
+    // the package of that name is another version, without the limits Foyer sets
+    let other = f.has("presentmon-linux");
+    let have = !p.presentmon_broken
+        && (f.ours_current("foyer-presentmon") || p.presentmon && !other)
+        && p.presentmon_layer;
     let mut ours = Step::new(
         "pm.ours",
         "Our PresentMon",
         "The measuring part and its window.",
         have,
     );
-    if !have {
+    if p.presentmon_broken {
+        ours = broken(ours, ctx, "but frame times and limits are hidden");
+    } else if !have {
         ours = ctx.ours(ours, "foyer-presentmon");
-        if f.has("presentmon-linux") {
+        if other {
             ours.why
                 .push_str(" If pacman asks to remove presentmon-linux, answer y.");
         }
@@ -141,20 +227,16 @@ pub(super) fn presentmon(ctx: &Ctx) -> Page {
         "pm.test",
         "Measure a test window",
         "Checks that numbers arrive",
-        p.measured,
+        have && p.measured,
     )
     .not_in_all();
     if !test.ready {
-        let tools = if p.vkcube {
-            ""
-        } else {
-            "sudo pacman -S --needed vulkan-tools && "
-        };
         test = test
-            .line(format!(
-                "{tools}mkdir -p ~/.cache/foyer-setup && rm -f ~/.cache/foyer-setup/presentmon.csv && {{ PRESENTMON_LAYER=1 timeout 9 vkcube >/dev/null 2>&1 & sleep 2; presentmon capture --process_name vkcube --timed 5 --terminate_after_timed --terminate_on_proc_exit --no_console_stats --output_file ~/.cache/foyer-setup/presentmon.csv; test \"$(wc -l < ~/.cache/foyer-setup/presentmon.csv)\" -gt 1; }}"
-            ))
-            .after(!have, "PresentMon");
+            .line(
+                "mkdir -p ~/.cache/foyer-setup && rm -f ~/.cache/foyer-setup/presentmon.csv && { PRESENTMON_LAYER=1 timeout 9 vkcube >/dev/null 2>&1 & sleep 2; presentmon capture --process_name vkcube --timed 5 --terminate_after_timed --terminate_on_proc_exit --no_console_stats --output_file ~/.cache/foyer-setup/presentmon.csv; test \"$(wc -l < ~/.cache/foyer-setup/presentmon.csv)\" -gt 1; }"
+            )
+            .after(!have, "PresentMon")
+            .after(!p.vkcube, "vulkan-tools");
         if !p.vkcube && !f.system.arch {
             test = test.unavailable("Needs vkcube");
         }
@@ -162,6 +244,12 @@ pub(super) fn presentmon(ctx: &Ctx) -> Page {
             test = ctx.on_arch(test);
         }
     }
+    let mut list: Vec<Entry> = vec![ours.into(), games.into()];
+    if !p.vkcube && f.system.arch {
+        let tools = Step::new("pm.tools", "vulkan-tools", "Draws the test window", false);
+        list.push(ctx.repo(tools, &["vulkan-tools"]).not_in_all().into());
+    }
+    list.push(test.into());
     let mut page = Page::titled(
         "PresentMon",
         "Shows how smooth a game really is: frame times, stutter, frame limits and saved sessions.",
@@ -178,7 +266,7 @@ pub(super) fn presentmon(ctx: &Ctx) -> Page {
         "If you skip it",
         "The PresentMon page and frame limits are hidden.",
     )
-    .block(None, vec![ours.into(), games.into(), test.into()]);
+    .block(None, list);
     page.kicker = ", optional";
     page.skip_text = Some("Frame times and limits stay hidden.");
     page
@@ -232,6 +320,8 @@ pub(super) fn scskiller(ctx: &Ctx) -> Page {
                 } else {
                     ours.line(install)
                 };
+                // the source is inside the mounted image, gone once the window closes
+                ours.no_copy = f.appimage.is_some();
             }
         }
     }
@@ -283,6 +373,13 @@ fn fold(id: &'static str, name: &str, why: &str, items: Vec<Entry>) -> Entry {
         why: why.into(),
         items,
     }
+}
+
+fn steps(lines: &[&str]) -> Vec<Entry> {
+    lines
+        .iter()
+        .map(|l| Item::Text((*l).into()).into())
+        .collect()
 }
 
 pub(super) fn extras(ctx: &Ctx) -> Page {
@@ -345,10 +442,8 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
     );
     let web = if web.ready {
         web
-    } else if f.system.cachyos {
-        ctx.repo(web, &["brave-bin"])
     } else {
-        ctx.aur(web, &["brave-bin"])
+        ctx.extra(web, &[f.system.distro.brave])
     };
 
     let aria = done(
@@ -356,18 +451,22 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
             "x.aria2",
             "aria2",
             "Fetches files for Foyer.",
-            f.ours_current("foyer-aria2") || p.aria2,
+            !p.aria2_broken && (f.ours_current("foyer-aria2") || p.aria2),
         ),
         "",
     );
-    let aria = ctx.ours(aria, "foyer-aria2");
+    let aria = if p.aria2_broken {
+        broken(aria, ctx, "but downloads inside Foyer do not work")
+    } else {
+        ctx.ours(aria, "foyer-aria2")
+    };
 
     let music = done(
         Step::new(
             "x.ytdlp",
             "yt-dlp",
             "Finds a game's music online.",
-            f.has("yt-dlp"),
+            p.yt_dlp,
         ),
         "Switch it on in How Foyer behaves.",
     );
@@ -426,7 +525,11 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
     if art.ready {
         art.why = "A key is saved. Paste a new one to replace it.".into();
     }
-    let mut artwork: Vec<Entry> = vec![art.into()];
+    let mut artwork = steps(&[
+        "1. Open page. Sign in with your Steam account.",
+        "2. Make an API key there, copy it and paste it below.",
+    ]);
+    artwork.push(art.into());
     let mod_ready = p.steamgrid && f.lutris.steamgrid_on;
     let mut covers = Step::new(
         "x.covers",
@@ -472,7 +575,16 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
             "details",
             "Game details",
             "Descriptions and trailers from IGDB",
-            vec![igdb.into()],
+            {
+                let mut list = steps(&[
+                    "1. Open page. Sign in to Twitch, with two-step sign-in on.",
+                    "2. Register Your Application: any free name, address http://localhost,",
+                    "category Application Integration, type Confidential.",
+                    "3. Press Manage. Copy the Client ID, then press New Secret and copy that.",
+                ]);
+                list.push(igdb.into());
+                list
+            },
         ),
         fold(
             "nexus",
@@ -481,12 +593,14 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
             vec![
                 Step::new(
                     "x.nexus",
-                    "Nexus Mods",
-                    "Signing in to Nexus Mods is not offered yet.",
+                    "Nexus Mods key",
+                    "Type it inside Foyer: Settings, then Nexus Mods.",
                     false,
                 )
-                .unavailable("Not yet")
+                .unavailable("In Foyer")
                 .into(),
+                Item::Text("The key is on nexusmods.com: your avatar, Settings, API keys.".into())
+                    .into(),
             ],
         ),
     ];
@@ -500,7 +614,7 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
         "x.sound",
         "Sound and screenshot tools",
         "For the volume controls and screenshots.",
-        shots.iter().all(|s| f.has(s)),
+        p.wpctl && (!f.system.kde || p.spectacle),
     );
     let sound = if sound.ready {
         sound.one_line()
@@ -603,7 +717,7 @@ pub(super) fn behave(ctx: &Ctx) -> Page {
             switch(
                 "music",
                 "Play theme music",
-                "Searches YouTube for the music of your games, by their names.",
+                "Searches YouTube for the music of your games, by their names and years.",
                 ctx.on("music", music),
             ),
             switch(
@@ -633,8 +747,9 @@ pub(crate) fn theme_music(nxe: Option<&str>) -> bool {
 }
 
 /// The command of the "Keep Foyer on this PC" row.
-pub(crate) fn keep_command(image: &std::path::Path) -> Option<Cmd> {
-    let run = quote(image.join("AppRun").to_str()?)?;
+pub(crate) fn keep_command(file: &std::path::Path) -> Option<Cmd> {
+    // the file itself, not the mounted image: a copied line has to work after the window is closed
+    let run = quote(file.to_str()?)?;
     Some(Cmd::Line {
         line: format!("{run} --install"),
         stop: true,

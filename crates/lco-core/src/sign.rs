@@ -115,6 +115,9 @@ pub(crate) const ITEM_RULES: &[(&[&str], &str)] = &[
     (&["presentmon"], "presentmon"),
     (&["shaders"], "shaders"),
     (&["gallery"], "captures"),
+    // 1.54
+    (&["saves"], "saves"),
+    (&["downloads"], "download"),
     (&["profile"], "profile"),
     (&["figures", "figure", "first", "avatar"], "figure"),
     (&["editor"], "figure-face"),
@@ -145,6 +148,7 @@ pub(crate) const PAGE_GLYPHS: &[(&str, &str)] = &[
     ("sound", "sound"),
     ("saves", "tip-files"),
     ("launch", "launch"),
+    ("hidden", "hidden"),
     ("overlay", "overlay"),
     ("captures", "screenshot"),
     ("downloads", "installed"),

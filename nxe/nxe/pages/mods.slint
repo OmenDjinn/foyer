@@ -6,11 +6,12 @@
 import { Ask } from "../components/plates.slint";
 import { Lco, Input, Motion, Nav, ModList, ModItem } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
-import { TextSecond, TextRow, TextBody, TextTitle } from "../components/text.slint";
+import { PageHeader, TextSecond, TextRow, TextBody, TextTitle, TextCounter } from "../components/text.slint";
+import { Empty } from "../components/empty.slint";
 import { RowList, Triangle } from "../components/list.slint";
 import { Look } from "../components/look.slint";
 import { Doors } from "../components/doors.slint";
-import { Working } from "../screens/library.slint";
+import { Working, PageName } from "../screens/library.slint";
 import { WidePanel } from "shaders-parts.slint";
 import { Bar, Legend } from "downloads.slint";
 
@@ -33,14 +34,10 @@ export component Screen inherits Page {
     doors := Doors { leaving: root.leaving; fades: true; }
 
     // ---- above the panel: the title at the left; at the right what is being changed, else how many there are
-    TextRow {
-        x: Look.ox + 96 * Lco.px; baseline: 83 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.02; cast: true; text: ModList.title; color: #ffffff; shadow: #00000099; opacity: doors.fade;
-        width: Math.min(self.text-width, 480 * Lco.px);
-    }
-    TextRow {
-        x: Look.w - 96 * Lco.px - self.width; baseline: 81.5 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; cast: true; opacity: doors.fade;
-        text: ModList.busy ? ModList.busy-text : ModList.summary-line; color: ModList.busy ? #c9ea9c : #eef3f5;
-        width: Math.min(self.text-width, 560 * Lco.px);
+    PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: ModList.title; }
+    header := PageHeader {
+        opacity: doors.fade; text: ModList.busy ? ModList.busy-text : ModList.summary-line; color: ModList.busy ? #e2f7bf : #f4faf2;
+        width: Math.min(self.text-width, 520 * Lco.px);
     }
     if ModList.busy && ModList.progress >= 0 : Bar {
         x: Look.w - 396 * Lco.px; y: 91 * Lco.px; width: 300 * Lco.px; height: 5 * Lco.px; opacity: doors.fade; progress: ModList.progress;
@@ -52,23 +49,24 @@ export component Screen inherits Page {
         if !root.live && ModList.state-text != "" : TextSecond {
             x: 390 * Lco.px; baseline: 420 * Lco.px; width: 500 * Lco.px; horizontal-alignment: center; cap: 12.6 * Lco.px; text: ModList.state-text; color: #c3ced5;
         }
-        if root.live && !root.has : TextBody { x: 230 * Lco.px; baseline: 300 * Lco.px; width: 820 * Lco.px; horizontal-alignment: center; text: ModList.state-text; }
-        if root.live && !root.has && ModList.notice != "" : TextBody {
-            x: 330 * Lco.px; baseline: 380 * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; pitch: 20 * Lco.px; width: 620 * Lco.px; horizontal-alignment: center; text: ModList.notice; color: #ffc87a; shadow: transparent;
+        if root.live && !root.has : Empty {
+            sign: ModList.notice != "" ? "warning" : "extensions"; mid-y: 336 * Lco.px;
+            title: ModList.state == "failed" ? Lco.tr("Could not read the mods") : Lco.tr("No mods yet");
+            text: ModList.notice != "" ? ModList.state-text + "\n" + ModList.notice : ModList.state-text;
         }
-        if root.live && !root.has && ModList.add-text != "" : Legend { x: 570 * Lco.px; y: 420 * Lco.px; width: 200 * Lco.px; face: "y"; text: ModList.add-text; }
+        if root.live && !root.has && ModList.add-text != "" : Legend { x: 570 * Lco.px; y: 500 * Lco.px; width: 200 * Lco.px; face: "y"; text: ModList.add-text; }
 
         // ---- the list: the number of a mod with a place at the left, its version and its switch at the right
         list := RowList {
             visible: root.has;
-            active: root.live && !root.leaving; count: ModList.items.length; fit: 10;
+            active: root.live && !root.leaving; count: ModList.items.length; fit: 9;
             row-of(i) => {
                 let it = ModList.items[i];
                 return { text: it.name, value: it.version, switch: it.on ? 2 : 1 };
             }
             bar-x: 112 * Lco.px; bar-w: 628 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 116 * Lco.px; line-y: 0px;
             ink-x: 156 * Lco.px; icon-x: 736 * Lco.px; icon-size: 1px; value-right: 670 * Lco.px;
-            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 9.8 * Lco.px; spacing: 0.02;
+            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 10.5 * Lco.px; spacing: 0.02;
             bar-strength: doors.bar; down: Input.down == "a";
             // a mod in the hand stays under the bar: only the host moves it
             moved(i) => { if (ModList.moving) { list.jump(ModList.cursor); } else { Lco.sound("list-click"); ModList.select(i); } }
@@ -79,7 +77,7 @@ export component Screen inherits Page {
             visible: self.at >= 0 && self.at < list.slots;
             x: 112 * Lco.px; y: list.first-y + self.at * list.pitch; width: 628 * Lco.px; height: list.pitch;
             if it.movable : TextSecond {
-                x: 32 * Lco.px - self.width; baseline: 29.3 * Lco.px; cap: 9.8 * Lco.px; spacing: 0; text: i + 1; color: i == ModList.cursor ? #e9f6d4 : #a6d867; width: Math.min(self.text-width, 26 * Lco.px);
+                x: 32 * Lco.px - self.width; baseline: 29.3 * Lco.px; cap: 10.5 * Lco.px; spacing: 0; text: i + 1; color: i == ModList.cursor ? #e9f6d4 : #a6d867; width: Math.min(self.text-width, 26 * Lco.px);
             }
             // the first one without a place: a green rule over it
             if !it.movable && i > 0 && ModList.items[i - 1].movable : Rectangle { x: 4 * Lco.px; y: 0px; width: parent.width - 8 * Lco.px; height: 1 * Lco.px; background: #8cc63a99; }
@@ -90,10 +88,10 @@ export component Screen inherits Page {
                 Triangle { x: (parent.width - self.width) / 2; y: parent.height - self.height - 5 * Lco.px; }
             }
         }
-        // where the list stands, under the panel
-        TextRow {
+        // where the list stands, at its foot
+        TextCounter {
             visible: root.has;
-            x: 466 * Lco.px - self.width; baseline: 615.6 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; cast: true; text: ModList.position-text; color: #dde3e8; width: Math.min(self.text-width, 300 * Lco.px);
+            x: 732 * Lco.px - self.width; baseline: 574 * Lco.px; cap: 11.2 * Lco.px; text: ModList.position-text; color: Look.counter-in; width: Math.min(self.text-width, 300 * Lco.px);
         }
         // between the two columns
         Rectangle { visible: root.has; x: 748 * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
@@ -106,7 +104,7 @@ export component Screen inherits Page {
             property <length> pw: 404 * Lco.px;
             TextTitle { x: front.px; baseline: 150 * Lco.px; cap: 21.7 * Lco.px; spacing: 0.01; pitch: 34 * Lco.px; wrap: word-wrap; height: 68 * Lco.px; text: front.it.name; width: front.pw; color: #ffffff; }
             TextSecond { x: front.px; baseline: 222 * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; text: front.it.detail; color: #c3ced5; width: front.pw; overflow: elide; }
-            TextSecond { x: front.px; baseline: 248 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: front.it.order-text; color: #a9b5bc; width: front.pw; overflow: elide; }
+            TextSecond { x: front.px; baseline: 248 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; text: front.it.order-text; color: #c0cbd2; width: front.pw; overflow: elide; }
             if front.it.note != "" : TextBody {
                 x: front.px; baseline: 284 * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; pitch: 20 * Lco.px; height: 60 * Lco.px; width: front.pw; text: front.it.note; color: #ffc87a; shadow: transparent;
             }

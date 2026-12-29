@@ -79,7 +79,9 @@ export component Tall inherits BigOverlay {
         opacity: root.strength;
         count: root.count; row-of(i) => { return root.row-of(i); }
         bar-x: 229.3 * Lco.px; bar-w: 818.7 * Lco.px; bar-h: 43.5 * Lco.px; first-y: root.first-row; pitch: 45 * Lco.px; base: 30.7 * Lco.px; ink-x: 279.9 * Lco.px; fit: root.pages.length > 0 ? 9 : 10;
-        side-x: 251 * Lco.px; picture: 34 * Lco.px; icon: 30 * Lco.px; value-right: 1030 * Lco.px;
+        side-x: 251 * Lco.px; icon: 30 * Lco.px; value-right: 1030 * Lco.px;
+        // over a game exactly as large as it is made ([overlay.pictures] cover): nothing is scaled there
+        picture: Lco.overlay ? Math.round(34 * Lco.px / 1phx) * 1phx : 34 * Lco.px;
         ink: #a8b2bf; spacing: 0.0445; lines: true; line-x: 234 * Lco.px; line-w: 812 * Lco.px; line-y: 44.2 * Lco.px;
         arrow-x: 1002.7 * Lco.px; arrow-y: 579.7 * Lco.px;
         bar-strength: root.bar-strength;

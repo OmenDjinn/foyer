@@ -257,6 +257,8 @@ pub fn safe_screen(note: &SafeNote, windowed: bool, output: &str, config_dir: &P
         tracing::error!("the safe screen failed: {e}");
         lco_nxe::safe::SafeAct::Quit
     });
+    // (nothing covers the screen after it either)
+    lco_desktop::entrance::lift();
     match after(act, home().as_deref(), Some(config_dir), tried.as_deref()) {
         After::Quit => {}
         After::Restart => tracing::error!("cannot start again: {}", restart()),
@@ -477,21 +479,27 @@ pub fn show(s: &Start) -> Shown {
     match r {
         Ok(Ended::Quit) => Shown::Closed,
         Ok(Ended::Safe(why)) => Shown::Safe(why),
+        Ok(Ended::Restart) if crate::told_to_quit() => Shown::Closed,
         Ok(Ended::Restart) => {
             tracing::info!("starting again, as asked on the Updates page");
             tracing::error!("cannot start again: {}", restart());
             Shown::Closed
         }
         Ok(Ended::Switch(id)) => {
-            // when the choice cannot be written the new process is told (`LCO_THEME`), so the console does not just end
-            let err = match crate::ui_state::save_theme(s.config_dir, &id) {
-                Ok(()) => restart(),
-                Err(e) => {
-                    tracing::error!("saving the theme choice failed: {e}");
-                    restart_with_theme(&id)
-                }
-            };
+            let saved = crate::ui_state::save_theme(s.config_dir, &id);
+            if let Err(e) = &saved {
+                tracing::error!("saving the theme choice failed: {e}");
+            }
+            if crate::told_to_quit() {
+                tracing::info!("theme {id} was chosen: for the next start");
+                return Shown::Closed;
+            }
             tracing::info!("theme {id} was chosen: starting again");
+            // when the choice cannot be written the new process is told (`LCO_THEME`), so the console does not just end
+            let err = match saved {
+                Ok(()) => restart(),
+                Err(_) => restart_with_theme(&id),
+            };
             tracing::error!("cannot start again: {err}");
             Shown::Closed
         }

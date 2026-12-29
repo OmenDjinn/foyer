@@ -21,7 +21,8 @@ PARTS = [
 Font License, Version 1.1: `fonts/OFL.txt`. The files are unchanged."""),
     ("Signs (icons/)", "icons/*.svg", """Own work, GPL-3.0-only: thin line signs, drawn from numbers by `scripts/make-lumen-icons.py`. That script holds every one of them; nothing
 was taken from an icon set."""),
-    ("Pictures (assets/art/)", "assets/art/*", """Own work, GPL-3.0-only: computed by `scripts/make-lumen-art.py` from nothing but its own numbers."""),
+    ("Pictures (assets/art/)", "assets/art/*", """Own work, GPL-3.0-only: computed by `scripts/make-lumen-art.py` (`entrance.png`: `scripts/make-entrance.py`) from nothing but
+its own numbers."""),
     ("Sounds (assets/sounds/)", "assets/sounds/*.flac", """Own work, GPL-3.0-only: computed by `scripts/make-lumen-sounds.py`. No recording is in them."""),
     ("Music (assets/music/)", "assets/music/**/*.ogg", """Own work, GPL-3.0-only: five loops, computed by `scripts/make-lumen-music.py`. No recording is in them."""),
     ("Preview", "preview.png", """A picture of the theme itself, GPL-3.0-only. The game on it and the others in the row do not exist: their pictures are

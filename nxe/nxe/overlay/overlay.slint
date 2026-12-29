@@ -241,7 +241,7 @@ export component NxeOverlay inherits Window {
                 x: 7.2 * root.px; width: 18 * root.px; height: parent.height;
                 text: it.slot; vertical-alignment: center; horizontal-alignment: center;
                 font-size: 24 * root.px; font-weight: 600;
-                color: parent.row-focus ? #e0f2cd : it.pad ? #cccfd7 : #6e7480;
+                color: parent.row-focus ? #ffffff : it.pad ? #cccfd7 : #6e7480;
             }
             if it.slot > 0 || it.pad : Badge {
                 x: 30 * root.px; y: (parent.height - self.height) / 2; px: root.px;
@@ -254,14 +254,14 @@ export component NxeOverlay inherits Window {
                 width: parent.width - parent.lead - 7.2 * root.px - parent.chips - (it.detail != "" && !parent.slotted ? Math.min(det.preferred-width, parent.width * 0.5) + 10 * root.px : 0px);
                 text: it.label; vertical-alignment: center; overflow: elide;
                 font-size: 26 * root.px; font-weight: 400;
-                color: !it.enabled ? #545965 : it.off ? (parent.row-focus ? #c9d9bd : #6e7480) : parent.row-focus ? #e0f2cd : #a9b2be;
+                color: !it.enabled ? #545965 : it.off ? (parent.row-focus ? #c9d9bd : #6e7480) : parent.row-focus ? #ffffff : #a9b2be;
             }
             det := Text {
                 x: parent.width - parent.chips - self.width - 7.2 * root.px; width: Math.min(self.preferred-width, parent.width * 0.5); height: parent.height;
                 visible: !parent.slotted;
                 text: it.detail; vertical-alignment: center; horizontal-alignment: right; overflow: elide;
                 font-size: 21 * root.px; font-weight: 400;
-                color: parent.row-focus ? (it.off ? #c9d9bd : #e0f2cd) : it.off ? #6e7480 : #cccfd7;
+                color: parent.row-focus ? (it.off ? #c9d9bd : #ffffff) : it.off ? #6e7480 : #cccfd7;
             }
             if it.pad && it.slot > 0 : Chip {
                 x: parent.width - 7.2 * root.px - 3 * 34 * root.px - 2 * 5 * root.px; y: (parent.height - self.height) / 2;

@@ -38,9 +38,67 @@ pub struct OverlaySpec {
     pub dim: Option<bool>,
     /// 1.49: the theme's guide draws `GuideMenu.cards`: the hosts make them only for such a theme
     pub cards: Option<bool>,
-    /// 1.49, `[overlay.pictures]`: how large the guide draws each kind of picture (`card`, `wide`, `tile`, `cover`, `capture`, `ask`, `notice`), in
+    /// 1.49, `[overlay.pictures]`: how large the guide draws each kind of picture (`card`, `wide`, `tile`, `cover`, `capture`, `ask`, `notice`; 1.53: `foot`), in
     /// pixels of the design: the hosts make them exactly so (`lco_core::guide_pictures`)
     pub pictures: Option<BTreeMap<String, (u32, u32)>>,
+}
+
+/// API 1.53, `[guide]`: what the theme wants of the rows of its guide, in the console and over a game
+/// (`lco_core::guide_menu::Wishes` reads it). Without the table the rows are as they always were.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct GuideSpec {
+    /// `rows` (the default) or `menu`: Sleep, Restart, Shut down and Quit stand in the small menu of one row "Power", the last one
+    pub power: Option<String>,
+    /// `none` (the default) or `menu`: A on `GuideMenu.foot` opens a small menu for that game
+    pub card: Option<String>,
+    /// the ids of the rows this guide does not have
+    #[serde(default)]
+    pub leave_out: Vec<String>,
+    /// `[guide.names]`: what this guide calls a row, by its id
+    #[serde(default)]
+    pub names: BTreeMap<String, String>,
+}
+
+/// API 1.54, `[entrance]`: what the screen shows while the console starts again with this theme (another one was chosen on the
+/// Themes page, or an update goes in). The host draws it, no code of the theme runs meanwhile. Without the table: Foyer's sign on
+/// black.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct EntranceSpec {
+    /// the whole screen, `#rrggbb`; black when it is not said
+    pub color: Option<String>,
+    /// how long it takes to go once the theme has drawn itself behind it (450)
+    pub out_ms: Option<u32>,
+    /// `[[entrance.picture]]`, from the back to the front, in the middle of the screen
+    #[serde(default)]
+    pub picture: Vec<EntrancePicture>,
+}
+
+/// A picture of the entrance. The unit is that of a screen 1920 x 1080.
+#[derive(Debug, Clone, Deserialize)]
+pub struct EntrancePicture {
+    /// a file of the theme's own folder
+    pub file: String,
+    /// its height
+    pub size: f32,
+    /// how much of it comes and goes while it waits, 0 to 1
+    #[serde(default)]
+    pub breathe: f32,
+    /// where it goes in the end; nothing: it goes where it stands
+    pub to: Option<EntrancePlace>,
+}
+
+/// A place on the screen: where the theme has the same picture.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct EntrancePlace {
+    /// how far its middle is from the left edge of the screen
+    pub left: Option<f32>,
+    /// or from the right one
+    pub right: Option<f32>,
+    /// how far its middle is below that of the screen
+    #[serde(default)]
+    pub down: f32,
+    /// its height there
+    pub size: f32,
 }
 
 /// API 1.50, `[covers]`: which covers of the games the theme draws.
@@ -154,6 +212,9 @@ fn yes() -> bool {
 pub struct ChoiceSpec {
     pub id: String,
     pub label: String,
+    /// 1.53: times that stand in for those of `[motion]` while this option of a select is chosen (`page_ms`, `leave_ms` ...)
+    #[serde(default)]
+    pub motion: BTreeMap<String, i64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -253,8 +314,14 @@ pub struct Manifest {
     pub design: DesignSpec,
     /// `[overlay]` (API 1.9)
     pub overlay: Option<OverlaySpec>,
+    /// `[guide]` (API 1.53)
+    pub guide: Option<GuideSpec>,
     /// `[covers]` (API 1.50)
     pub covers: Option<CoversSpec>,
+    /// `[entrance]` (API 1.54)
+    pub entrance: Option<EntranceSpec>,
+    /// 1.53, `[pictures]`: how large the pages draw the pictures the host makes for one place: `last`, `side`
+    pub pictures: Option<BTreeMap<String, (u32, u32)>>,
     /// `[gallery]` (API 1.49)
     pub gallery: Option<GallerySpec>,
     /// `[notices]` (API 1.49)

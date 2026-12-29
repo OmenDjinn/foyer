@@ -47,7 +47,8 @@ export component Names inherits Rectangle {
     // from the place that has just been left (d -1) to the fourth name above and the one that is not there yet
     property <[float]> baselines: [248, 216.7, 169.8, 134.0, 106.1, 80.05, 56];
     property <[float]> sizes: [0.73, 1, 0.741, 0.540, 0.439, 0.393, 0.36];
-    property <[float]> strengths: [0, 1, 0.45, 0.315, 0.18, 0.09, 0];
+    // stronger than the console's (.45, .315, .18, .09): on the night sky the names above were lost
+    property <[float]> strengths: [0, 1, 0.84, 0.78, 0.74, 0.7, 0];
     // ---- the turn: a straight line when they go (the farthest first), tables when they come
     property <[float]> in-0: [60.9, 50.6, 40.1, 29.5, 19.4, 8.9, 0];
     property <[float]> in-1: [57.6, 47.5, 37.3, 26.9, 16.9, 6.8, 0];
@@ -62,6 +63,15 @@ export component Names inherits Rectangle {
             : root.how == "pop" ? Math.min(root.broke > 0 ? root.go(k, root.broke) : 90, root.come(Math.min(3, k), root.t-in - 46 - 2 * Math.min(3, k))) * 1deg
             : root.how == "start" || root.how == "push" ? root.come(Math.min(3, k), root.t-in - 46 + Math.min(3, k)) * 1deg
             : root.how == "return" ? (root.t-in < 44 ? 90 : Table.at(root.in-0, (root.t-in - 44) * 1.2)) * 1deg : 0deg;
+    }
+    // on the green stage the small names stood on a light green: the corner of the window is a little darker, from its edges, so nothing is seen
+    // to lie behind the words
+    Rectangle {
+        x: -Look.ox; y: -Look.oy; width: Look.ox + 620 * Lco.px; height: Look.oy + 330 * Lco.px;
+        visible: root.list.length > 1 && self.opacity > 0;
+        opacity: Math.clamp(1 - root.turn(1) / 60deg, 0, 1);
+        background: @linear-gradient(90deg, #00000052 0%, #0000004f 32%, #00000024 66%, #00000000 100%);
+        opacity-mask: @linear-gradient(180deg, black 0%, black 50%, #00000080 74%, transparent 100%);
     }
     for r in ladder.slots : s := RowSlot {
         r: r;
@@ -93,7 +103,7 @@ export component Names inherits Rectangle {
             Rectangle {
                 transform-origin: { x: 0px, y: 44 * Lco.px };
                 transform-scale: s.k;
-                Rectangle { cache-rendering-hint: true; what := TextName { x: -1.7 * Lco.px; baseline: 44 * Lco.px; cap: 28.3 * Lco.px; spacing: 0.0225; embolden: Type.own-title ? 0 : 0.005; text: s.label; width: Math.min(self.text-width, 860 * Lco.px); } }
+                Rectangle { cache-rendering-hint: true; what := TextName { shadow: #00000080; x: -1.7 * Lco.px; baseline: 44 * Lco.px; cap: 28.3 * Lco.px; spacing: 0.0225; embolden: Type.own-title ? 0 : 0.005; text: s.label; width: Math.min(self.text-width, 860 * Lco.px); } }
             }
         }
         // the start mark goes and comes with its name, but it does not turn

@@ -39,7 +39,7 @@ export component Screen inherits Page {
     }
     if LogoEditor.alone && root.there : Rectangle {
         background: @linear-gradient(180deg, #22303c 0%, #5d6d7a 58%, #c9d1d8 58.6%, #8e9aa5 100%);
-        Hero { }
+        Hero { alone: true; }
         // where the game in front will be
         Rectangle {
             x: 104 * Lco.px; y: Look.oy + 248 * Lco.px; width: 685 * Lco.px; height: 320 * Lco.px;

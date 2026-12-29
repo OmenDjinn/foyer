@@ -87,11 +87,11 @@ use crate::fill::{
 use crate::host::ApiHost;
 use crate::logo::LogoView;
 use crate::mirror::{
-    ActionItem, AvatarCard, AvatarEditCard, AvatarPreset, CaptureItem, Channel, DownloadItem,
-    Field, FormFact, FrameCompareRow, FrameGame, FrameSession, FrameTick, FrameTile, Game,
-    GameDetail, GraphicsMode, GuideRow, Hint, IntroItem, ModItem, ModsRow, MusicItem, NexusFact,
-    NexusFile, NexusMod, PadItem, ShaderCard, ShaderChip, ShaderJob, ShaderMark, ShaderRow,
-    ShaderSegment, ShaderSwitch,
+    ActionItem, AvatarCard, AvatarEditCard, AvatarPreset, BackupCopy, BackupDay, BackupFact,
+    BackupPart, BackupRow, CaptureItem, Channel, DownloadItem, Field, FormFact, FrameCompareRow,
+    FrameGame, FrameSession, FrameTick, FrameTile, Game, GameDetail, GraphicsMode, GuideRow, Hint,
+    IntroItem, ModItem, ModsRow, MusicItem, NexusFact, NexusFile, NexusMod, PadItem, ShaderCard,
+    ShaderChip, ShaderJob, ShaderMark, ShaderRow, ShaderSegment, ShaderSwitch,
 };
 use slint::Image;
 
@@ -332,6 +332,108 @@ impl Default for CapturesState {
             trim: TrimState::default(),
             preview_at_start: false,
             preview_at_end: false,
+        }
+    }
+}
+
+/// `Backups` (1.54): the page "saves", the backups of all games.
+#[derive(Clone, PartialEq)]
+pub struct BackupsState {
+    pub available: bool,
+    pub state: String,
+    pub line: String,
+    pub tab: i32,
+    pub tabs: Vec<String>,
+    pub ring: f32,
+    pub ring_text: String,
+    pub ring_note: String,
+    pub verdict: String,
+    pub verdict_tone: String,
+    pub verdict_lines: Vec<String>,
+    pub facts: Vec<BackupFact>,
+    pub days: Vec<BackupDay>,
+    pub days_head: String,
+    pub days_side: String,
+    pub parts: Vec<BackupPart>,
+    pub parts_head: String,
+    pub parts_side: String,
+    pub note: String,
+    pub rows: Vec<BackupRow>,
+    pub cursor: i32,
+    pub position_text: String,
+    pub empty_text: String,
+    pub progress: f32,
+    pub progress_text: String,
+    pub has_detail: bool,
+    pub detail_name: String,
+    pub detail_art: Image,
+    pub detail_has_art: bool,
+    pub detail_initial: String,
+    pub detail_tile_generated: bool,
+    pub detail_lines: Vec<String>,
+    pub detail_verdict: String,
+    pub detail_tone: String,
+    pub detail_facts: Vec<BackupFact>,
+    pub detail_copies: Vec<BackupCopy>,
+    pub detail_text: String,
+    pub game_open: bool,
+    pub copies: Vec<BackupCopy>,
+    pub copy_cursor: i32,
+    pub copies_empty_text: String,
+    pub copy_facts: Vec<BackupFact>,
+    pub shot: Image,
+    pub has_shot: bool,
+    pub shot_text: String,
+}
+
+impl Default for BackupsState {
+    fn default() -> Self {
+        BackupsState {
+            available: false,
+            state: String::new(),
+            line: String::new(),
+            tab: 0,
+            tabs: vec![],
+            ring: -1.0,
+            ring_text: String::new(),
+            ring_note: String::new(),
+            verdict: String::new(),
+            verdict_tone: String::new(),
+            verdict_lines: vec![],
+            facts: vec![],
+            days: vec![],
+            days_head: String::new(),
+            days_side: String::new(),
+            parts: vec![],
+            parts_head: String::new(),
+            parts_side: String::new(),
+            note: String::new(),
+            rows: vec![],
+            cursor: -1,
+            position_text: String::new(),
+            empty_text: String::new(),
+            progress: -1.0,
+            progress_text: String::new(),
+            has_detail: false,
+            detail_name: String::new(),
+            detail_art: Image::default(),
+            detail_has_art: false,
+            detail_initial: String::new(),
+            detail_tile_generated: false,
+            detail_lines: vec![],
+            detail_verdict: String::new(),
+            detail_tone: String::new(),
+            detail_facts: vec![],
+            detail_copies: vec![],
+            detail_text: String::new(),
+            game_open: false,
+            copies: vec![],
+            copy_cursor: -1,
+            copies_empty_text: String::new(),
+            copy_facts: vec![],
+            shot: Image::default(),
+            has_shot: false,
+            shot_text: String::new(),
         }
     }
 }
@@ -1511,6 +1613,10 @@ pub trait Services {
     fn gallery(&self) -> GalleryState {
         GalleryState::default()
     }
+    /// 1.54: the page "saves" (a default body: a host that has none keeps the empty state)
+    fn backups(&self) -> BackupsState {
+        BackupsState::default()
+    }
     /// 1.31: Nexus Mods
     fn nexus(&self) -> NexusState;
     fn pad_test(&self) -> PadTestState;
@@ -1884,6 +1990,56 @@ pub fn push_gallery(h: &mut ApiHost, g: &GalleryState) {
     h.set("Gallery", "trim-state", &g.trim.state);
 }
 
+/// All 45 members of `Backups` (1.54).
+pub fn push_backups(h: &mut ApiHost, b: &BackupsState) {
+    h.set("Backups", "available", &b.available);
+    h.set("Backups", "state", &b.state);
+    h.set("Backups", "line", &b.line);
+    h.set("Backups", "tab", &b.tab);
+    h.set_list("Backups", "tabs", &b.tabs);
+    h.set("Backups", "ring", &b.ring);
+    h.set("Backups", "ring-text", &b.ring_text);
+    h.set("Backups", "ring-note", &b.ring_note);
+    h.set("Backups", "verdict", &b.verdict);
+    h.set("Backups", "verdict-tone", &b.verdict_tone);
+    h.set_list_fresh("Backups", "verdict-lines", &b.verdict_lines);
+    h.set_list_fresh("Backups", "facts", &b.facts);
+    h.set_list_fresh("Backups", "days", &b.days);
+    h.set("Backups", "days-head", &b.days_head);
+    h.set("Backups", "days-side", &b.days_side);
+    h.set_list_fresh("Backups", "parts", &b.parts);
+    h.set("Backups", "parts-head", &b.parts_head);
+    h.set("Backups", "parts-side", &b.parts_side);
+    h.set("Backups", "note", &b.note);
+    h.set_list_fresh("Backups", "rows", &b.rows);
+    h.set("Backups", "cursor", &b.cursor);
+    h.set("Backups", "position-text", &b.position_text);
+    h.set("Backups", "empty-text", &b.empty_text);
+    h.set("Backups", "progress", &b.progress);
+    h.set("Backups", "progress-text", &b.progress_text);
+    h.set("Backups", "has-detail", &b.has_detail);
+    h.set("Backups", "detail-name", &b.detail_name);
+    h.set("Backups", "detail-art", &b.detail_art);
+    h.set("Backups", "detail-has-art", &b.detail_has_art);
+    h.set("Backups", "detail-initial", &b.detail_initial);
+    h.set("Backups", "detail-tile-generated", &b.detail_tile_generated);
+    h.set_list_fresh("Backups", "detail-lines", &b.detail_lines);
+    h.set("Backups", "detail-verdict", &b.detail_verdict);
+    h.set("Backups", "detail-tone", &b.detail_tone);
+    h.set_list_fresh("Backups", "detail-facts", &b.detail_facts);
+    h.set_list_fresh("Backups", "detail-copies", &b.detail_copies);
+    h.set("Backups", "detail-text", &b.detail_text);
+    h.set_list_fresh("Backups", "copies", &b.copies);
+    h.set("Backups", "copy-cursor", &b.copy_cursor);
+    h.set("Backups", "copies-empty-text", &b.copies_empty_text);
+    h.set_list_fresh("Backups", "copy-facts", &b.copy_facts);
+    h.set("Backups", "shot", &b.shot);
+    h.set("Backups", "has-shot", &b.has_shot);
+    h.set("Backups", "shot-text", &b.shot_text);
+    // last: a theme that watches it finds all of the page there
+    h.set("Backups", "game-open", &b.game_open);
+}
+
 /// All 25 members of `Captures` (1.34, 1.46, 1.49).
 pub fn push_captures(h: &mut ApiHost, c: &CapturesState) {
     h.set_list_fresh("Captures", "items", &c.items);
@@ -2053,6 +2209,7 @@ pub fn push_all(h: &mut ApiHost, s: &dyn Services) {
     push_gallery(h, &s.gallery());
     push_gallery_latest(h, &s.gallery_latest());
     push_nexus(h, &s.nexus());
+    push_backups(h, &s.backups());
 }
 
 /// All 52 members of `Frames`.

@@ -1,0 +1,8 @@
+- Save backups have a page of their own in both looks: what is backed up, what is not, and older saves to put back. It needs Ludusavi.
+- Hidden games have a page in Settings. Games hidden in Steam are hidden here too, and none of them shows up among the games played last.
+- Changing the look is one movement. Foyer no longer closes and opens again.
+- NXE is quicker and tidier, with the new channels Media and Tools. Lumen has a tab Tools.
+- The guide shows and hides MangoHud and PresentMon while the game runs. In NXE, Sleep, Restart, Shut down and Quit are behind one Power button.
+- The start page stays until the game's window is there, and quitting from the guide leads straight to Home.
+- B on the start page really calls off the start, and the volume of a paused game is kept.
+- The setup wizard has install buttons on EndeavourOS, Garuda and Manjaro, and installs Lutris on systems that are not in English too.

@@ -68,7 +68,7 @@ pub(super) struct Ext {
     /// jobs that came before the host stood
     queue: RefCell<Vec<Job>>,
     infos: RefCell<Vec<ExtInfo>>,
-    /// how many are installed, as the tile of the System row says it (1.47); `None`: not counted yet
+    /// how many are installed, as its tile says it (1.47); `None`: not counted yet
     count: Cell<Option<usize>>,
     /// the consent question on display
     asked: RefCell<Option<ConsentAsk>>,

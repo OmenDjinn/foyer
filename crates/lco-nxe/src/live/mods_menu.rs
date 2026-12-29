@@ -249,15 +249,25 @@ fn prompt(key: &str, label: &str) -> (String, String) {
     (key.to_string(), label.to_string())
 }
 
-/// Browse: the words the Nexus page put for A, X, Y and Start ("" = the key does nothing now).
-fn browse_prompts(words: &[&str; 4]) -> Vec<(String, String)> {
-    ["a", "x", "y", "start"]
+/// A prompt per key that has a word ("" = the key does nothing now).
+pub(super) fn word_prompts(words: &[(&str, &str)]) -> Vec<(String, String)> {
+    words
         .iter()
-        .zip(words)
         .filter(|(_, word)| !word.is_empty())
         .map(|(key, word)| prompt(key, word))
-        .chain([prompt("b", "Back")])
         .collect()
+}
+
+/// Browse: the words the Nexus page put for A, X, Y and Start.
+fn browse_prompts(words: &[&str; 4]) -> Vec<(String, String)> {
+    let [a, x, y, start] = *words;
+    word_prompts(&[
+        ("a", a),
+        ("x", x),
+        ("y", y),
+        ("start", start),
+        ("b", "Back"),
+    ])
 }
 
 /// Manage: what the row in front allows; a mod in the hand has keys of its own.
@@ -418,7 +428,30 @@ impl Live {
             p.retain(|(k, _)| k != "a");
             p.insert(0, prompt("a", "Select"));
         }
-        if p.is_empty() { None } else { Some(p) }
+        if p.is_empty() {
+            return self.nexus_bare_prompts();
+        }
+        Some(p)
+    }
+    /// NXE's Nexus page outside a game's menu with nothing in its list: only the keys that do something then.
+    fn nexus_bare_prompts(&self) -> Option<Vec<(String, String)>> {
+        let nx = &self.nexus;
+        if self.theme_id.is_some()
+            || self.mods_menu_on()
+            || matches!(nx.page.borrow().as_str(), "mod" | "files")
+            || !nx.rows.borrow().is_empty()
+            || nx.loading.get()
+        {
+            return None;
+        }
+        let words = self.mods_menu.browse_words.get();
+        let mut p = browse_prompts(&words);
+        // the tabs are searches: they turn only where one can be made
+        if !words[1].is_empty() {
+            let at = p.iter().position(|(k, _)| k == "start" || k == "b")?;
+            p.insert(at, prompt("lb+rb", "Tabs"));
+        }
+        Some(p)
     }
     /// The Nexus page put its words: the prompts of Browse follow them.
     pub(super) fn mods_menu_browse_words(&self, words: [&'static str; 4]) {
@@ -1111,6 +1144,28 @@ mod tests {
             keys(manage_prompts(&face, true)),
             "dpad Move, a Put down, b Put back"
         );
+    }
+
+    /// NXE's Nexus page with nothing in its list offers only what works.
+    #[test]
+    fn an_empty_nexus_list_says_only_what_works() {
+        let keys = |l: &Rc<Live>| {
+            l.mods_prompts(false).map(|p| {
+                let p: Vec<String> = p.iter().map(|(k, w)| format!("{k} {w}")).collect();
+                p.join(", ")
+            })
+        };
+        let r = crate::live::own_theme_tests::rig(false);
+        let l = &r.live;
+        l.mods_menu_browse_words(["", "Search", "", "Options"]);
+        let said = "x Search, lb+rb Tabs, start Options, b Back";
+        assert_eq!(keys(l).as_deref(), Some(said));
+        l.mods_menu_browse_words(["Find it", "", "", ""]);
+        assert_eq!(keys(l).as_deref(), Some("a Find it, b Back"));
+        // with mods in the list the theme's zone speaks
+        l.nexus.rows.borrow_mut().push(Default::default());
+        assert_eq!(keys(l), None);
+        assert_eq!(keys(&crate::live::own_theme_tests::rig(true).live), None);
     }
 
     /// The prompts of a mod's own page and of its files follow what the keys do there. In NXE the pages have a legend of their own.

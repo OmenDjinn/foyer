@@ -1,20 +1,14 @@
 // Where the user was: pages are built when they come and are gone when they have left, this stays.
-import { Channels } from "@lco/api.slint";
 
 export global Here {
     // ---- Home
-    /// 0 the games, 1 the media: also the index of the channel
+    /// 0 the games, 1 the media, 2 the tools: also the index of the channel
     in-out property <int> tab: 0;
     /// "top" the line above, "row" the tiles, "hub" what lies under the row
     in-out property <string> place: "row";
     in-out property <int> top: 0;
     /// the row has been put on its first game once
     in-out property <bool> begun: false;
-    /// the game that was started from here, until the row has been put right or the cursor moves
-    in-out property <string> sent: "";
-    /// its place in the row then
-    in-out property <int> sent-at: 0;
-    public function send(key: string) { self.sent = key; self.sent-at = Channels.list[0].at; }
     /// the cursor rests on a tile: what lies under the row is about it
     in-out property <bool> rest: true;
     /// the first step down lifts what lies under the row by this much, and the tile in front becomes the small picture at the top left

@@ -1240,7 +1240,7 @@ type Kept = FilterState;
 mod live_tests;
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use lco_rules::query::{Group, Grouped};
     use lco_state::identity::{IdState, Identity};
@@ -1498,7 +1498,7 @@ mod tests {
     }
 
     /// A pga.db the engine can open (the tables it reads).
-    pub(super) const PGA: &str = "CREATE TABLE games (id INTEGER PRIMARY KEY, name TEXT, sortname TEXT, slug TEXT,
+    pub(in crate::live) const PGA: &str = "CREATE TABLE games (id INTEGER PRIMARY KEY, name TEXT, sortname TEXT, slug TEXT,
         installer_slug TEXT, parent_slug TEXT, platform TEXT, runner TEXT, executable TEXT,
         directory TEXT, updated DATETIME, lastplayed INTEGER, installed INTEGER, installed_at INTEGER,
         year INTEGER, configpath TEXT, has_custom_banner INTEGER, has_custom_icon INTEGER,

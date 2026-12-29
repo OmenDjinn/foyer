@@ -1035,6 +1035,7 @@ impl crate::services::Services for MockServices {
                     game: 0,
                     second: "Today, 20:10 · 4:51".into(),
                     fps_text: "141 fps".into(),
+                    tile: art(8, 8, 4, false),
                 },
                 FrameSession {
                     title: "Mock Game".into(),
@@ -1053,6 +1054,7 @@ impl crate::services::Services for MockServices {
                     game: 0,
                     second: "Recording".into(),
                     fps_text: "88 fps".into(),
+                    tile: art(8, 8, 5, false),
                 },
             ],
             games: vec![FrameGame {
@@ -1072,6 +1074,7 @@ impl crate::services::Services for MockServices {
                 second: "2 sessions".into(),
                 fps_text: "141 fps".into(),
                 header: "Mock Game · 2".into(),
+                tile: art(8, 8, 6, false),
             }],
             selected: 0,
             loading: true,
@@ -1276,8 +1279,17 @@ impl crate::services::Services for MockServices {
                 id: "game.stop".into(),
                 label: "Quit".into(),
                 enabled: true,
+                sign: "stop".into(),
                 ..Default::default()
             }],
+            logo: art(8, 4, n as u32 + 1, false),
+            has_logo: true,
+            line: "Played yesterday".into(),
+            covers: vec![
+                art(4, 6, 1, false),
+                art(4, 6, 2, false),
+                art(4, 6, 3, false),
+            ],
         };
         crate::services::ChannelGroupState {
             group: "recent".into(),
@@ -1575,6 +1587,21 @@ impl crate::services::Services for MockServices {
             sort_label: "Name".into(),
             facets: vec![],
             filters: vec![],
+            side: SideGame {
+                key: "g1".into(),
+                name: "Game".into(),
+                kind: "hero".into(),
+                picture: art(16, 8, 5, false),
+                logo: art(8, 4, 6, false),
+                has_logo: true,
+                facts: vec![FormFact {
+                    key: "playtime".into(),
+                    label: "Time played".into(),
+                    value: "12 h".into(),
+                    ..Default::default()
+                }],
+                about: "About it".into(),
+            },
         }
     }
     fn scenery(&self) -> SceneryState {
@@ -1768,6 +1795,14 @@ impl crate::services::Services for MockServices {
                 capture: "c1".into(),
                 ..Default::default()
             }],
+            foot: crate::mirror::GuideCard {
+                id: "playing".into(),
+                kind: "playing".into(),
+                head: "Playing now".into(),
+                title: "Game".into(),
+                line: "Playing for 5 min".into(),
+                ..Default::default()
+            },
         }
     }
     fn text_entry_words(&self) -> crate::services::TextEntryWords {
@@ -1934,6 +1969,7 @@ impl crate::services::Services for MockServices {
             returning: true,
             starting: true,
             arriving: "in".into(),
+            entering: true,
         }
     }
     fn motion_words(&self) -> crate::services::MotionWords {

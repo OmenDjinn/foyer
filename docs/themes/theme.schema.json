@@ -29,7 +29,21 @@
     "choice": {
       "type": "object",
       "required": ["id", "label"],
-      "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" }, "label": { "type": "string", "maxLength": 60 } }
+      "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" }, "label": { "type": "string", "maxLength": 60 },
+        "motion": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "1.53: only for an option of a [[param]] of the kind select: times that stand in for those of [motion] while this option is chosen (Motion.page-ms and the others, and how long the host keeps the page that goes)",
+          "properties": {
+            "focus_ms": { "type": "integer", "minimum": 0, "maximum": 10000 },
+            "move_ms": { "type": "integer", "minimum": 0, "maximum": 10000 },
+            "panel_ms": { "type": "integer", "minimum": 0, "maximum": 10000 },
+            "page_ms": { "type": "integer", "minimum": 0, "maximum": 10000 },
+            "leave_ms": { "type": "integer", "minimum": 0, "maximum": 10000 },
+            "stagger_ms": { "type": "integer", "minimum": 0, "maximum": 10000 },
+            "hero_ms": { "type": "integer", "minimum": 0, "maximum": 10000 }
+          }
+        } }
     }
   },
   "properties": {
@@ -221,10 +235,11 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
           "label": { "type": "string", "maxLength": 60 },
-          "items": { "type": "array", "maxItems": 60, "items": { "type": "string", "maxLength": 80 }, "description": "panel tokens: last, profile, recent[:n], all, favourites, categories, running, figures, more, search, themes, settings, extensions, power, page:library, page:hidden, group:categories, tip:<id>" },
+          "items": { "type": "array", "maxItems": 60, "items": { "type": "string", "maxLength": 80 }, "description": "panel tokens: last, profile, recent[:n], latest[:n], all, favourites, categories, running, figures, more, search, themes, settings, extensions, power, page:library, page:hidden, hidden, page:downloads, page:gallery, page:presentmon, page:shaders, page:saves, group:categories, spotify, app:<id>, tip:<id>" },
           "limit": { "type": "integer", "minimum": 1, "maximum": 500 },
           "start": { "type": "boolean", "description": "the channel Home opens on" },
-          "arrange": { "type": "boolean", "description": "API 1.49: the user may put its items in another order and take some out: Channels.place, leave-out and put-back, Channel.arrange and Channel.left-out. The app keeps what they did for this theme (not for NXE's own dashboard)" }
+          "arrange": { "type": "boolean", "description": "API 1.49: the user may put its items in another order and take some out: Channels.place, leave-out and put-back, Channel.arrange and Channel.left-out. The app keeps what they did for this theme (not for NXE's own dashboard)" },
+          "enabled": { "type": "boolean", "description": "API 1.54: false = the channel stays in this file and is nowhere to be seen, as if it were not written down (default true)" }
         }
       }
     },
@@ -240,7 +255,8 @@
           "label": { "type": "string", "maxLength": 60 },
           "text": { "type": "string", "maxLength": 300 },
           "picture": { "type": "string", "maxLength": 120, "description": "1.9: the picture of the card: the id of a [[slot]] (or a key of [assets]), else a file of this theme (it must contain a dot)" },
-          "action": { "type": "string", "maxLength": 80, "description": "what activating it does: page:<route>, settings, settings:<page>, search, themes, power; the NXE look also knows guide, collections, sources and hide-welcome" }
+          "action": { "type": "string", "maxLength": 80, "description": "what activating it does: page:<route>, settings, settings:<page>, search, themes, power; the NXE look also knows guide, collections, sources and hide-welcome" },
+          "enabled": { "type": "boolean", "description": "API 1.54: false = the card stays in this file and is nowhere to be seen, as if it were not written down (default true)" }
         }
       }
     },
@@ -276,8 +292,52 @@
             "cover": { "$ref": "#/$defs/pictureSize", "description": "Game.cover of the same lists, for a guide that draws its games as large tiles; without it Game.cover is the picture of `tile`" },
             "capture": { "$ref": "#/$defs/pictureSize", "description": "CaptureItem.thumb" },
             "ask": { "$ref": "#/$defs/pictureSize", "description": "the game's picture in the question whether to quit it (AskLayout.picture)" },
-            "notice": { "$ref": "#/$defs/pictureSize", "description": "ToastItem.picture, in the pop-up and in Toasts.history" }
+            "notice": { "$ref": "#/$defs/pictureSize", "description": "ToastItem.picture, in the pop-up and in Toasts.history" },
+            "foot": { "$ref": "#/$defs/pictureSize", "description": "1.53: GuideMenu.foot: its `wide`; a game without a wide picture has `picture`, a square as high as this. Only a theme that names it gets the card" }
           }
+        }
+      }
+    },
+    "pictures": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.53: pictures of a game that the host makes for one place of the theme's pages, [width, height] in pixels of this theme's [design]: each comes exactly so large for the window, cut to fill it. The host makes none for a place that is not named",
+      "properties": {
+        "last": { "$ref": "#/$defs/pictureSize", "description": "ChannelItem.art of the panel \"last\": the wide picture of the game played last, with ChannelItem.logo" },
+        "side": { "$ref": "#/$defs/pictureSize", "description": "Library.side.picture, a \"wide\" or a \"hero\" one: what stands beside a list about the game in front. Without it the host leaves Library.side empty" }
+      }
+    },
+    "guide": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.53: what this theme wants of the rows of its guide (GuideMenu), in the console and over a game. Without the table the rows are as in every theme",
+      "properties": {
+        "power": {
+          "enum": [
+            "rows",
+            "menu"
+          ],
+          "default": "rows",
+          "description": "rows: Sleep, Restart and Shut down are rows of GuideMenu.system. menu: one row \"Power\" (id \"power.menu\", group \"menu\") opens them as a small menu (GuideMenu.menu-id and menu-items), with Quit at the very end of it (not over a game). It is always the last row of the tab, whatever other rows the app has or gets"
+        },
+        "card": {
+          "enum": [
+            "none",
+            "menu"
+          ],
+          "default": "none",
+          "description": "menu: GuideMenu.foot has the action \"hot.card\": A on the card opens a small menu: of the game that runs, what can be changed in it (its volume, MangoHud and PresentMon while they are in it); of the one played last, Play, its page and its options. Those hot rows are not in GuideMenu.player. The menu has `menu-id` \"hot.card\", and its rows are done with Actions.invoke(id, \"\"). Needs `foot` of [overlay.pictures]"
+        },
+        "leave_out": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "description": "the ids of the rows this guide does not have (\"nav.profile\")"
+        },
+        "names": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "description": "what this guide calls a row, by its id (\"nav.settings\")"
         }
       }
     },
@@ -305,6 +365,42 @@
         "rows": { "type": "integer", "minimum": 1, "maximum": 8, "default": 2, "description": "the cards down on one page: Gallery.rows. More than the window shows make a page that scrolls; the pictures of this page and the next are held while the page is open" },
         "picture": { "$ref": "#/$defs/pictureSize", "description": "how large the picture of a card is drawn, [width, height] in pixels of this theme's [design]: Gallery.items[].thumb comes exactly so large for the window, made of the capture itself. Without it, at most 320 x 180" },
         "latest": { "type": "boolean", "default": false, "description": "1.49: the theme draws Gallery.latest (the newest captures, on Home or in a panel): the host reads the folders and makes their pictures only for such a theme" }
+      }
+    },
+    "entrance": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.54: what the screen shows while the console starts again with this theme: another theme was chosen, or an update goes in. The host draws it over the old look, and lifts it once the new one has drawn itself behind it: Lco.starting begins with that, and Lco.entering is true while it goes. No code of the theme is needed for it. Without the table: Foyer's sign on black. Sizes are those of a screen 1920 x 1080",
+      "properties": {
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "default": "#000000", "description": "the whole screen" },
+        "out_ms": { "type": "integer", "minimum": 0, "maximum": 2000, "default": 450, "description": "how long it takes to go: the theme's own start is seen through it from its first moment" },
+        "picture": {
+          "type": "array",
+          "maxItems": 4,
+          "description": "in the middle of the screen, from the back to the front. The desktop moves them and makes them larger and smaller; each is read once, as large as it is shown (png, jpeg or webp)",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "size"],
+            "properties": {
+              "file": { "$ref": "#/$defs/relPath", "description": "a picture of this theme's folder" },
+              "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 2160, "description": "its height" },
+              "breathe": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "how much of it comes and goes while it waits, about every two seconds" },
+              "to": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["size"],
+                "description": "where it goes in the end: to the place where the theme has the same picture, on which it lies then (the theme leaves its own away while Lco.entering). Without it, it goes where it stands",
+                "properties": {
+                  "left": { "type": "number", "description": "how far its middle is from the left edge of the screen" },
+                  "right": { "type": "number", "description": "or from the right one" },
+                  "down": { "type": "number", "default": 0, "description": "how far its middle is below that of the screen" },
+                  "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 2160, "description": "its height there" }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "notices": {
@@ -399,7 +495,8 @@
           "help": { "type": "string", "maxLength": 200 },
           "size": { "type": "string", "pattern": "^[0-9]{1,5}x[0-9]{1,5}$", "description": "the size the picture is made for, 1920x1080" },
           "file": { "type": "string", "maxLength": 80, "description": "the name to give the file, without its ending; default: the id" },
-          "fallback": { "type": "string", "maxLength": 120, "description": "picture, sound, music: a path in this theme (a music slot may name a folder); font: a family of [[font]] or an installed one" }
+          "fallback": { "type": "string", "maxLength": 120, "description": "picture, sound, music: a path in this theme (a music slot may name a folder); font: a family of [[font]] or an installed one" },
+          "enabled": { "type": "boolean", "description": "API 1.54: false = the slot stays in this file and is nowhere to be seen, as if it were not written down (default true)" }
         }
       }
     },

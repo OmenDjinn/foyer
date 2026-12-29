@@ -2,6 +2,7 @@
 //!
 //! * [`activate`]: bring our window to the front (KWin scripting over D-Bus, with fallbacks).
 //! * [`curtain`]: a black sheet over one screen, above a game in full screen, under which a window can change places.
+//! * [`entrance`]: what the screen shows while the console starts again with another look: a curtain in a process of its own.
 //! * [`power`]: sleep, restart, shut down, log out (logind and `org.kde.Shutdown`).
 //! * [`inputplumber`]: the game controllers InputPlumber manages (player order, on/off, bluetooth power-off) and the choices kept across restarts.
 //! * [`layer_shell`]: can this desktop draw the overlay over games (one read of the Wayland registry).
@@ -33,6 +34,7 @@ pub mod activate;
 pub(crate) mod atomic;
 mod bus;
 pub mod curtain;
+pub mod entrance;
 pub mod evdev_ioctl;
 pub mod gyro;
 pub mod hot;
@@ -186,6 +188,17 @@ pub fn sandboxed() -> bool {
     sandboxed_with(&|k| std::env::var(k).ok())
 }
 
+/// The real environment as a console sees it: for a trial it says test mode, whatever is set. A unit test builds a
+/// whole console with `trial` and no variable set, and must reach the user's bus no more than a hidden run does.
+pub fn env_for(trial: bool) -> impl Fn(&str) -> Option<String> {
+    move |k| {
+        if trial && k == ENV_TEST_MODE {
+            return Some("1".into());
+        }
+        std::env::var(k).ok()
+    }
+}
+
 /// [`fakes_required_with`] on the real environment.
 pub fn fakes_required() -> bool {
     fakes_required_with(&|k| std::env::var(k).ok())
@@ -194,6 +207,17 @@ pub fn fakes_required() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_trial_is_test_mode_without_any_variable() {
+        assert!(fakes_required_with(&env_for(true)));
+        assert_eq!(env_for(false)("PATH"), std::env::var("PATH").ok());
+        assert_eq!(env_for(true)("PATH"), std::env::var("PATH").ok());
+        assert_eq!(
+            env_for(false)(ENV_TEST_MODE),
+            std::env::var(ENV_TEST_MODE).ok()
+        );
+    }
 
     #[test]
     fn the_passwd_entry_is_the_account_of_this_process() {

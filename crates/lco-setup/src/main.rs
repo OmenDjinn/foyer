@@ -33,6 +33,8 @@ struct Options {
     size: Option<(i32, i32)>,
     steps: Option<PathBuf>,
     text_scale: Option<f64>,
+    /// The AppImage's start file opened the wizard on its own, not because somebody asked for it.
+    by_itself: bool,
 }
 
 enum Ask {
@@ -67,6 +69,7 @@ fn options(args: &[String]) -> Result<Ask, String> {
             "--size" => {
                 o.size = Some(ui::steps::parse_size(value()?).ok_or("--size is WIDTHxHEIGHT")?);
             }
+            "--by-itself" => o.by_itself = true,
             "--steps" => o.steps = Some(value()?.into()),
             "--text-scale" => {
                 let scale: f64 = value()?.parse().map_err(|_| "--text-scale is a number")?;
@@ -276,7 +279,14 @@ fn main() -> glib::ExitCode {
             app.window.window.present();
             return;
         }
-        let app = match App::new(application, made(o.demo.as_deref(), &env), env.clone()) {
+        // the wizard speaks English on every PC: GTK would mirror it for a system in Arabic or Hebrew
+        gtk4::Widget::set_default_direction(gtk4::TextDirection::Ltr);
+        let mut made = made(o.demo.as_deref(), &env);
+        if o.by_itself {
+            made.wizard.opened_by_itself();
+        }
+        let desktop_scale = lco_setup::wizard::gnome_text_scale(made.host.as_ref());
+        let app = match App::new(application, made, env.clone()) {
             Ok(app) => app,
             Err(error) => {
                 eprintln!("foyer-setup: could not set up the terminal: {error}");
@@ -285,7 +295,7 @@ fn main() -> glib::ExitCode {
             }
         };
         let weak = Rc::downgrade(&app);
-        ui::style::install(o.text_scale, move |scale| {
+        ui::style::install(o.text_scale.or(desktop_scale), move |scale| {
             if let Some(app) = weak.upgrade() {
                 app.set_text_scale(scale);
             }
@@ -329,5 +339,10 @@ mod tests {
         assert!(options(&args(&["--demo", "nope"])).is_err());
         assert!(options(&args(&["--size"])).is_err());
         assert!(options(&args(&["--frobnicate"])).is_err());
+        // what AppRun hands over when it opens the wizard on its own
+        let Ok(Ask::Run(o)) = options(&args(&["--by-itself"])) else {
+            panic!("not read");
+        };
+        assert!(o.by_itself && !HELP.contains("by-itself"));
     }
 }

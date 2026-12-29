@@ -1,17 +1,30 @@
 // "Past creations": the avatars the user made, newest first (at most ten), standing on the floor in a row that goes back
 // into the room, as the dashboard's channel "Avatars" had them. Opened from the card "Past creations" in "Your avatars".
 // A takes one, X removes one (the host asks first), B goes back.
-import { Avatar, Creations, Nav } from "@lco/api.slint";
+import { Avatar, Creations, Lco, Nav } from "@lco/api.slint";
 import { Board } from "../screens/home.slint";
 import { ProfileBlock } from "../components/profile-block.slint";
+import { Empty } from "../components/empty.slint";
+import { BigPanel } from "../components/big.slint";
+import { PageTitle } from "../components/text.slint";
 
 export component Screen inherits Board {
     page: "creations";
-    list: [Creations.shelf];
+    property <bool> none: Creations.shelf.count == 0;
+    list: root.none ? [] : [Creations.shelf];
     chosen: 0;
     own-keys: true;
-    zone: "figure";
-    chose(it) => { Avatar.choose(it.id); Nav.back(); }
-    removing(it) => { Creations.forget(it.id); }
-    ProfileBlock { strength: root.corner; }
+    zone: root.none ? "empty" : "figure";
+    chose(it) => { if (!root.none) { Avatar.choose(it.id); Nav.back(); } }
+    removing(it) => { if (!root.none) { Creations.forget(it.id); } }
+    ProfileBlock { visible: !root.none; strength: root.corner; }
+    if root.none : PageTitle { strength: root.corner; text: Lco.tr("Past creations"); }
+    if root.none : BigPanel { strength: root.corner; }
+    if root.none : Empty {
+        x: 0px; y: 0px;
+        opacity: root.corner;
+        sign: "profile";
+        title: Lco.tr("No past creations yet");
+        text: Lco.tr("Avatars you make in \"New avatar\" are kept here, the last ten.");
+    }
 }

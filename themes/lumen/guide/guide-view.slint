@@ -331,8 +331,8 @@ export component GuideView inherits Rectangle {
             : w == "notices" ? { label: Lco.tr("Notifications"), icon: "bell", dot: Toasts.unseen > 0 }
             : w == "music" ? { label: Lco.tr("Music"), icon: "music" }
             : w == "share" ? { label: root.name-of-tab("share"), icon: "captures" } : w == "power" ? { label: Lco.tr("Power"), icon: "power" }
-            // (one that is off says why: "Controllers · IP is off")
-            : { label: root.host-row(k).label + (!root.host-row(k).enabled && root.host-row(k).hint != "" ? " \u{b7} " + root.host-row(k).hint : ""), icon: Signs.of(root.host-row(k).id, root.host-row(k).icon), off: !root.host-row(k).enabled, tile: root.host-row(k).id == "nav.resume" && Session.has-running,
+            // (one that is off says why: "Controllers · IP is off", and one that A switches what it is now: "MangoHud · Hidden")
+            : { label: root.host-row(k).label + ((!root.host-row(k).enabled || root.host-row(k).group == "toggle") && root.host-row(k).hint != "" ? " \u{b7} " + root.host-row(k).hint : ""), icon: Signs.of(root.host-row(k).id, root.host-row(k).icon), off: !root.host-row(k).enabled, tile: root.host-row(k).id == "nav.resume" && Session.has-running,
                 letter: Signs.of(root.host-row(k).id, root.host-row(k).icon) == "more" ? Signs.letter(root.host-row(k).label) : "" };
     }
     function take-spot(k: int) {

@@ -4,6 +4,7 @@ import { Ask } from "../components/plates.slint";
 import { Library, Actions, Nav, Lco, Input, Motion, Online, GamePage } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { Doors } from "../components/doors.slint";
+import { Turned } from "../components/turned.slint";
 import { RowList, Triangle } from "../components/list.slint";
 import { Bar } from "../components/bar.slint";
 import { T, Dim, Para, Pane, Well, Flag, Key, Trailer, Film, NewsFilm, Shot, Muted, CoverArt, Beat, Tile, Line, Tab, Scroll, NewsReader, ShotView, Backdrop, Under } from "../components/facts-parts.slint";
@@ -36,6 +37,7 @@ export component Screen inherits Page {
     changed good => { if (!root.good) { root.section = 0; } }
 
     Under { z: -49; width: root.width; strength: doors.fade; shade: #05090cb8; }
+    turned := Turned { at: root.section; }
     body := Rectangle {
         x: 0px; y: 0px; width: root.width; height: root.height;
         opacity: doors.fade; visible: doors.fade > 0;
@@ -47,7 +49,7 @@ export component Screen inherits Page {
         Key { x: (root.there(3) ? shots-tab.x + shots-tab.width + 34 * Lco.px : shots-tab.x) - 12 * Lco.px; y: 69 * Lco.px; text: "RB"; }
         if Online.busy : Working { x: 1094 * Lco.px; y: 66 * Lco.px; }
 
-        Pane { x: 96 * Lco.px; y: 106 * Lco.px; width: 1088 * Lco.px; height: 496 * Lco.px; }
+        Pane { x: 96 * Lco.px; y: 106 * Lco.px; width: 1088 * Lco.px; height: 488 * Lco.px; }
         CoverArt { x: 120 * Lco.px; y: 130 * Lco.px; width: 212 * Lco.px; height: 318 * Lco.px; }
         list := RowList {
             active: root.section == 0; count: Actions.game.length;
@@ -60,7 +62,7 @@ export component Screen inherits Page {
 
         // ---- overview
         if root.section == 0 : ov := Rectangle {
-            x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+            x: turned.dx; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px; opacity: turned.part;
             // 1.33: the Mods slot takes the fourth tile when a mod manager fills it (the facts' fourth stays in the lists
             // below): the grid keeps its two rows, so the wells under it stay where they are. The tile only tells, so it goes
             // by what the manager says and not by `mods-button` (1.40): the way in is "Mods" in Options
@@ -109,7 +111,7 @@ export component Screen inherits Page {
 
         // ---- about
         if root.section == 1 : Rectangle {
-            x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+            x: turned.dx; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px; opacity: turned.part;
             Scroll { x: 362 * Lco.px; y: 126 * Lco.px; width: 400 * Lco.px; height: 446 * Lco.px; px: 14; text: GamePage.about != "" ? GamePage.about : GamePage.empty-note; line <=> root.about-line; }
             Rectangle {
                 x: 786 * Lco.px; y: 126 * Lco.px; width: 374 * Lco.px; height: 448 * Lco.px; clip: true;
@@ -122,7 +124,7 @@ export component Screen inherits Page {
 
         // ---- news
         if root.section == 2 && root.news-at < root.news : Rectangle {
-            x: 0px; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px;
+            x: turned.dx; y: 0px; width: 1280 * Lco.px; height: 720 * Lco.px; opacity: turned.part;
             NewsFilm { x: 362 * Lco.px; y: 130 * Lco.px; width: 470 * Lco.px; height: 264 * Lco.px; border-radius: 3 * Lco.px; item: Online.news[root.news-at]; live: Trailer.window && !Online.news[root.news-at].has-image; }
             Flag { x: 374 * Lco.px; y: 142 * Lco.px; px: 10.4; item: Online.news[root.news-at]; }
             big := Para { x: 362 * Lco.px; baseline: 428 * Lco.px; pitch: 29 * Lco.px; px: 18; width: 470 * Lco.px; height: 64 * Lco.px; color: #eef6fa; overflow: elide; text: Online.news[root.news-at].title; }
@@ -135,7 +137,7 @@ export component Screen inherits Page {
                 accessible-role: list-item; accessible-label: n.title; accessible-item-selected: self.on;
                 if !self.on : Well { }
                 if self.on : Bar { x: -2 * Lco.px; y: -2 * Lco.px; width: 308 * Lco.px; height: 108 * Lco.px; strength: doors.bar; down: Input.down == "a"; }
-                Para { x: 18 * Lco.px; baseline: 31 * Lco.px; pitch: 22 * Lco.px; px: 13; width: 270 * Lco.px; height: 46 * Lco.px; overflow: elide; text: n.title; color: parent.on ? #e0f5d2 : #dbe5ea; }
+                Para { x: 18 * Lco.px; baseline: 31 * Lco.px; pitch: 22 * Lco.px; px: 13; width: 270 * Lco.px; height: 46 * Lco.px; overflow: elide; text: n.title; color: parent.on ? #ffffff : #dbe5ea; }
                 Dim { x: 18 * Lco.px; baseline: 88 * Lco.px; px: 11; text: n.date-text; color: parent.on ? #d3eabf : #a9b5bd; width: Math.min(self.text-width, 200 * Lco.px); }
                 Flag { x: parent.width - self.width - 12 * Lco.px; y: 74 * Lco.px; px: 8.6; item: n; visible: (n.is-new || n.hot) && !parent.on; }
                 TouchArea { clicked => { root.wake(); if (i == root.news-at) { root.read(i); } else { root.news-go(i); } } }
@@ -148,7 +150,7 @@ export component Screen inherits Page {
         if root.section == 3 : Rectangle {
             x: 354 * Lco.px; y: 122 * Lco.px; width: 814 * Lco.px; height: 464 * Lco.px; clip: true;
             Rectangle {
-                x: 8 * Lco.px; width: 798 * Lco.px; height: 0px;
+                x: 8 * Lco.px + turned.dx; width: 798 * Lco.px; height: 0px; opacity: turned.part;
                 y: (8 - 159 * root.shot-top) * Lco.px;
                 animate y { duration: 130ms * Motion.scale; easing: ease-out; }
                 for p[i] in Library.selected.shots : Shot {

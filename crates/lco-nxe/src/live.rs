@@ -41,14 +41,17 @@ mod attract;
 mod avatars;
 mod batteries;
 mod calib;
+mod call_off;
 mod captures;
 mod channels;
 mod chords;
 mod collage;
 mod collections;
+mod comes_back;
 mod controller;
 mod downloads;
 mod e3spike;
+mod entrance;
 mod ext;
 mod ext_bridge;
 mod ext_form;
@@ -60,6 +63,8 @@ mod guide_menu;
 mod halt;
 mod heap;
 mod hero;
+mod hidden_page;
+mod home_tile;
 mod hot;
 mod idle;
 mod intros;
@@ -84,18 +89,23 @@ mod own_memory;
 mod own_pictures;
 mod pads;
 mod page;
+mod played;
 mod playing;
 mod power;
 mod presentmon;
+mod quit;
 mod reclaim;
 mod saves;
+mod saves_page;
 mod search;
 mod shaders;
 mod shaders_game;
 mod shaders_words;
 mod share;
 mod shared;
+mod side;
 mod spotify;
+mod start_page;
 mod steam;
 mod tester;
 mod theme_page;
@@ -104,6 +114,9 @@ mod unlocks;
 mod updates;
 mod updates_words;
 mod web;
+use call_off::Again;
+use lco_services::start_page::StartPage;
+use start_page::SLOW;
 
 const ME: Asker = Asker::Window(1);
 /// What NXE announces always. "saves" comes with Ludusavi (`features`): since theme API 1.14 NXE fills `Saves`.
@@ -171,6 +184,17 @@ struct Chosen {
     names: Vec<String>,
 }
 
+/// What a launch does before anything else
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum First {
+    /// Lutris was asked.
+    Nothing,
+    /// Steam has to start.
+    Steam,
+    /// Everybody gets an Xbox controller.
+    Pads,
+}
+
 struct Launching {
     key: String,
     since: Instant,
@@ -192,6 +216,12 @@ struct Launching {
     /// "Starting Steam..." (or that Steam waits for a sign-in), and the "still starting" hint (which
     /// counts from the call of Lutris) and the launch timeout stay off
     steam_wait: bool,
+    /// Lutris has the game, and has not said that it cannot start it: it may come
+    asked: bool,
+    /// the Lutris that was asked has ended
+    lutris_ended: bool,
+    /// once the game runs: whether its start page still waits for its window
+    page: Option<StartPage>,
 }
 
 /// The next [`Launching::token`].
@@ -216,7 +246,7 @@ pub struct Live {
     version: String,
     /// the theme that was chosen: the console starts again with it
     wanted: RefCell<Option<String>>,
-    /// the timer of the choice has ended the loop: no later press changes the choice any more
+    /// the choice has ended the loop: no later press changes it any more
     leaving: Cell<bool>,
     /// the manifest of the theme that is shown (`manifest.rs`)
     toml: toml::Table,
@@ -275,6 +305,8 @@ pub struct Live {
     group: RefCell<String>,
     /// 1.21: the games of each group of `Library.groups`, for `Library.selected-row`
     row_lens: RefCell<Vec<usize>>,
+    /// 1.53: `Library.side` (`side.rs`)
+    side: side::Side,
     /// the group and the place in it a row was chosen at (`Library.select-row`)
     group_at: Cell<Option<(usize, usize)>>,
     selected: RefCell<String>,
@@ -317,8 +349,24 @@ pub struct Live {
     halt: halt::Halt,
     /// 1.51: the way from a game to the console
     arrival: arrival::Arrival,
+    /// the way to another look (`entrance.rs`)
+    entrance: entrance::Entrance,
+    /// Home after a game
+    comes_back: comes_back::ComesBack,
     launching: RefCell<Option<Launching>>,
     coming: RefCell<Vec<playing::Coming>>,
+    /// the launches that were called off after Lutris had been asked
+    called_off: RefCell<Vec<call_off::CalledOff>>,
+    /// the games that were quit from the guide, until nothing is left of them
+    quits: quit::Quits,
+    call_off_timer: Timer,
+    /// what the tracker said last, with the games of those launches
+    tracker_said: RefCell<Vec<RunningGame>>,
+    /// the games that ran a moment ago, by key
+    ran: RefCell<Vec<String>>,
+    /// what the console knows better than Lutris about when a game was played, by its id
+    played: RefCell<HashMap<i64, played::Seen>>,
+    library_timer: Timer,
     focused: Cell<bool>,
     pad: Cell<bool>,
     connected_pads: Cell<usize>,
@@ -332,9 +380,13 @@ pub struct Live {
     /// the large covers, and their folder
     covers: OnceCell<Heroes>,
     covers_dir: PathBuf,
-    /// the square covers, and their folder: for a theme that shows the games as squares (1.50, `[covers] shape`)
+    /// the square covers, and their folder: the small pictures of the games are made of them
     squares: OnceCell<Heroes>,
-    squares_dir: Option<PathBuf>,
+    squares_dir: PathBuf,
+    /// the theme shows the games as squares (1.50, `[covers] shape`): they are its covers, too
+    square: bool,
+    /// what the theme wants of the guide's rows (1.53, `[guide]`)
+    wishes: lco_core::guide_menu::Wishes,
     /// the rows are made anew after some have come
     covers_timer: Timer,
     /// the game whose wide picture is to stand behind the horizon, 0 = none
@@ -350,6 +402,7 @@ pub struct Live {
     hero_told: Cell<bool>,
     /// the logos that lie on those pictures, as `hero_shown` and `hero_kept`
     logos: OnceCell<Heroes>,
+    home_tile: home_tile::HomeTile,
     logo_shown: Cell<i64>,
     /// the game whose logo is being put somewhere else, 0 = none
     logo_edit: Cell<i64>,
@@ -422,6 +475,9 @@ pub struct Live {
     /// the Share tab's captures and grown preview
     captures: captures::Captures,
     gallery: gallery::Gallery,
+    backups: saves_page::SavesPage,
+    /// 1.54: the settings page "Hidden games", and Steam's list
+    hidden_page: hidden_page::HiddenPage,
     /// what of the avatar editor has to be earned
     unlocks: unlocks::Unlocks,
     updates: updates::Updates,
@@ -716,6 +772,7 @@ impl Live {
             let line = lco_core::ui_words::splash_line(
                 &text(&field(&v, "message")),
                 field(&v, "slow") == b(true),
+                field(&v, "active") == b(true),
             );
             with(&v, &[("line", s(&line))])
         } else if g == "Dialog" && p == "spec" {
@@ -778,21 +835,45 @@ impl Live {
     }
     /// The theme shows the games as squares: `Game.cover` and what the guide shows are square (1.50).
     fn square_covers(&self) -> bool {
-        self.squares_dir.is_some()
+        self.square
     }
+    /// The `[[k]]` of theme.toml. One with `enabled = false` (1.54) is kept there and is not to be seen anywhere.
     fn list(&self, k: &str) -> Vec<toml::Table> {
-        self.toml
-            .get(k)
-            .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|v| v.as_table().cloned()).collect())
-            .unwrap_or_default()
+        let all = self.toml.get(k).and_then(|v| v.as_array());
+        let on = |t: &&toml::Table| t.get("enabled").and_then(|v| v.as_bool()) != Some(false);
+        let all = all.into_iter().flatten().filter_map(|v| v.as_table());
+        all.filter(on).cloned().collect()
     }
     fn ms(&self, k: &str, d: i64) -> u64 {
-        self.table("motion")
-            .get(k)
-            .and_then(|v| v.as_integer())
+        self.chosen_ms(k)
+            .or_else(|| self.table("motion").get(k).and_then(|v| v.as_integer()))
             .unwrap_or(d)
             .max(0) as u64
+    }
+    /// 1.53: the time `k` of an option of a `[[param]]` that is chosen and has times of its own (`motion`)
+    fn chosen_ms(&self, k: &str) -> Option<i64> {
+        let selects = self.list("param").into_iter();
+        selects
+            .filter(|p| str_of(p, "kind") == "select")
+            .find_map(|p| {
+                let timed: Vec<&toml::Table> = p
+                    .get("options")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(|o| o.as_table())
+                    .filter(|o| o.contains_key("motion"))
+                    .collect();
+                if timed.is_empty() {
+                    return None;
+                }
+                let chosen = self.param(&p).2;
+                timed
+                    .into_iter()
+                    .find(|o| str_of(o, "id") == chosen)?
+                    .get("motion")?
+                    .get(k)?
+                    .as_integer()
+            })
     }
     fn motion(&self) -> f64 {
         self.set
@@ -892,6 +973,8 @@ impl Live {
             sound_names: crate::manifest::sound_names(&toml),
             squares: OnceCell::new(),
             squares_dir: own.squares.clone(),
+            square: square_covers(&toml),
+            wishes: lco_core::guide_menu::Wishes::of_theme(&toml),
             toml,
             own_params,
             blank,
@@ -936,6 +1019,7 @@ impl Live {
             sort: RefCell::new(("name".into(), false)),
             group: RefCell::new("none".into()),
             row_lens: Default::default(),
+            side: side::Side::new(at.wide.clone()),
             group_at: Default::default(),
             selected: Default::default(),
             entry: Default::default(),
@@ -962,8 +1046,17 @@ impl Live {
             ended: Default::default(),
             halt: Default::default(),
             arrival: Default::default(),
+            entrance: Default::default(),
+            comes_back: Default::default(),
             launching: Default::default(),
             coming: Default::default(),
+            called_off: Default::default(),
+            quits: Default::default(),
+            call_off_timer: Timer::default(),
+            tracker_said: Default::default(),
+            ran: Default::default(),
+            played: Default::default(),
+            library_timer: Timer::default(),
             focused: Cell::new(true),
             pad: Cell::new(false),
             connected_pads: Cell::new(0),
@@ -985,6 +1078,7 @@ impl Live {
             hero_late: Timer::default(),
             hero_told: Cell::new(false),
             logos: OnceCell::new(),
+            home_tile: Default::default(),
             logo_shown: Cell::new(0),
             logo_edit: Cell::new(0),
             logo_was: Cell::new(None),
@@ -1036,6 +1130,8 @@ impl Live {
             share: Default::default(),
             captures: Default::default(),
             gallery: Default::default(),
+            backups: Default::default(),
+            hidden_page: Default::default(),
             unlocks: Default::default(),
             updates: updates::Updates::new(&at.version, trial),
             org: Default::default(),
@@ -1077,6 +1173,7 @@ impl Live {
                 heroes: own.heroes.clone(),
                 logos: own.logos.clone(),
                 squares: live.squares_dir.clone(),
+                square: live.square_covers(),
                 originals: live.paths.cache_dir.join("steamgrid"),
             };
             live.art_menu.set(dirs, p.clone());
@@ -1120,14 +1217,13 @@ impl Live {
             },
             |id, said| post(move |h| h.cover_said(id, said)),
         ));
-        if let Some(dir) = &live.squares_dir {
-            let _ = live.squares.set(Heroes::new(
-                Kind::Square,
-                dir.clone(),
-                of_theme.clone(),
-                |id, said| post(move |h| h.square_said(id, said)),
-            ));
-        }
+        let _ = live.squares.set(Heroes::new(
+            Kind::Square,
+            own.squares.clone(),
+            of_theme.clone(),
+            |id, said| post(move |h| h.square_said(id, said)),
+        ));
+        live.home_keeps(own.heroes.with_file_name("home-tile"));
         let _ = live.heroes.set(Heroes::new(
             Kind::Hero,
             own.heroes.clone(),
@@ -1167,9 +1263,12 @@ impl Live {
         live.spotify_set(at.facts.with_file_name("music-covers"));
         // The controller order and use/ignore picked in the overlay, put back whenever InputPlumber
         // (re)starts or adopts a pad. Once per process: a theme reload comes through here again.
-        static KEEP_PADS: std::sync::Once = std::sync::Once::new();
-        KEEP_PADS.call_once(lco_desktop::inputplumber::keep);
-        lco_desktop::gyro::start();
+        // Not in a trial: its controllers are made up, and the user's are not its business.
+        if !trial {
+            static KEEP_PADS: std::sync::Once = std::sync::Once::new();
+            KEEP_PADS.call_once(lco_desktop::inputplumber::keep);
+            lco_desktop::gyro::start();
+        }
         live.intro_set(&at.facts);
         for (g, l) in globals {
             for cb in l {
@@ -1192,7 +1291,7 @@ impl Live {
         live
     }
 
-    pub fn size(&self, w: f64, h: f64) {
+    pub fn size(self: &Rc<Live>, w: f64, h: f64) {
         if w < 10.0 || h < 10.0 {
             return;
         }
@@ -1211,6 +1310,7 @@ impl Live {
         self.put("Lco", "app-version", s(&self.version));
         self.put_features();
         self.tokens();
+        self.home_sized();
     }
     /// `Lco.features` as it is now.
     fn put_features(&self) {
@@ -1255,17 +1355,6 @@ impl Live {
                 _ => n(f * px),
             };
             self.put("Tokens", &k, val);
-        }
-        for (k, d) in [
-            ("focus_ms", 150),
-            ("move_ms", 200),
-            ("panel_ms", 200),
-            ("page_ms", 300),
-            ("leave_ms", 0),
-            ("stagger_ms", 100),
-            ("hero_ms", 500),
-        ] {
-            self.put("Motion", &k.replace('_', "-"), n(self.ms(k, d) as f64));
         }
         for k in ["focus_curve", "panel_curve", "page_curve"] {
             if let Some(v) = self.table("motion").get(k).and_then(|v| v.as_str()) {
@@ -1321,7 +1410,23 @@ impl Live {
             s(self.theme_id.as_deref().unwrap_or("nxe")),
         );
     }
+    /// The `Motion` times as the theme and the chosen options have them.
+    fn times(&self) {
+        for (k, d) in [
+            ("focus_ms", 150),
+            ("move_ms", 200),
+            ("panel_ms", 200),
+            ("page_ms", 300),
+            ("leave_ms", 0),
+            ("stagger_ms", 100),
+            ("hero_ms", 500),
+        ] {
+            self.put("Motion", &k.replace('_', "-"), n(self.ms(k, d) as f64));
+        }
+    }
     fn params(&self) {
+        // 1.53: before the values, so the theme that reads a new one already has its times
+        self.times();
         let items = self
             .list("param")
             .iter()
@@ -1810,47 +1915,48 @@ impl Live {
             // the press names what is shown (or nothing that is there, or a game runs): an earlier pick that is still
             // waiting for its timer is cancelled, so the timer does not quit into it
             SwitchChoice::Same => {
-                *self.wanted.borrow_mut() = None;
+                self.keep_theme();
                 self.accept();
                 return;
             }
             SwitchChoice::Gone => {
-                *self.wanted.borrow_mut() = None;
+                self.keep_theme();
                 self.refuse("This theme is not there any more.");
                 return;
             }
             SwitchChoice::Busy => {
-                *self.wanted.borrow_mut() = None;
+                self.keep_theme();
                 self.refuse("Close the game first, then change the theme.");
                 return;
             }
             SwitchChoice::To => {}
         }
         self.accept();
-        // a second press while the first one is waiting for its timer only changes the choice
-        let pending = self.wanted.borrow().is_some();
-        *self.wanted.borrow_mut() = Some(id.into());
-        if pending {
+        // a second press while the first one is on its way changes the choice, and what covers the screen with it
+        if self.wanted.replace(Some(id.into())).as_deref() == Some(id) {
             return;
         }
-        // the press is heard and seen before the window goes; a game that started in the meantime keeps the console
-        let me = Rc::downgrade(self);
-        Timer::single_shot(Duration::from_millis(180), move || {
-            if let Some(l) = me.upgrade()
-                && l.switch_timer_fired()
-            {
+        // the old look goes dark first; a game that started in the meantime keeps the console
+        self.cover_then(Some(id), |l| {
+            if l.switch_timer_fired() {
                 let _ = slint::quit_event_loop();
             }
         });
     }
-    /// The 180 ms of a choice are over: does the loop end? Only when a choice is still wanted and no game runs or starts. A
+    /// No other theme is wanted (any more): what covers the screen for it goes.
+    fn keep_theme(&self) {
+        if self.wanted.take().is_some() {
+            self.cover_off();
+        }
+    }
+    /// The screen is covered for a choice: does the loop end? Only when a choice is still wanted and no game runs or starts. A
     /// cleared `wanted` never ends the run (it would be `Ended::Quit`, the console closing).
     pub(crate) fn switch_timer_fired(self: &Rc<Live>) -> bool {
         if self.wanted.borrow().is_none() {
             return false;
         }
         if !self.safe_ok() {
-            *self.wanted.borrow_mut() = None;
+            self.keep_theme();
             self.refuse("Close the game first, then change the theme.");
             return false;
         }
@@ -1995,23 +2101,28 @@ impl Live {
     }
     fn read_library(&self) {
         let have: BTreeSet<i64> = self.art.borrow().keys().copied().collect();
+        // (a trial shows the same on every PC)
+        let steam = if self.trial {
+            vec![]
+        } else {
+            lco_core::steam_names::home_roots()
+        };
         let from = data::Covers {
             large: &self.covers_dir,
-            squares: self.squares_dir.as_deref(),
+            squares: &self.squares_dir,
+            square: self.square_covers(),
+            steam: &steam,
         };
         match data::load(&self.paths, from, &have) {
             Ok((mut l, games)) => {
+                self.played_into(&mut l);
                 for r in l.iter_mut().rev() {
-                    let covers = self.squares.get().or(self.covers.get());
-                    if let (Some(c), Some(covers)) = (r.no_large.take(), covers) {
-                        covers.ask(
-                            Ask {
-                                // a square one does not go by it
-                                cover: (!self.square_covers()).then_some(c),
-                                ..ask_of(r)
-                            },
-                            true,
-                        );
+                    if let (Some(c), Some(covers)) = (r.no_large.take(), self.covers.get()) {
+                        let cover = Some(c);
+                        covers.ask(Ask { cover, ..ask_of(r) }, true);
+                    }
+                    if let (true, Some(squares)) = (r.no_square, self.squares.get()) {
+                        squares.ask(ask_of(r), true);
                     }
                     if let Some(a) = r.art.take() {
                         self.art.borrow_mut().insert(r.id, images(&a));
@@ -2046,7 +2157,11 @@ impl Live {
             }
         }
         self.remake();
+        // a game may be hidden now: neither the tile "Performance" nor the panel of the captures goes on naming or showing it
+        self.presentmon.tile.take();
+        self.gallery_quiet();
         self.unlocks_again();
+        self.hidden_again();
     }
     /// 1.21: what the profile page used to work out in the theme: the fact in turn, the two bars, the bubble, the rows
     fn profile_page(&self) {
@@ -2837,7 +2952,11 @@ impl Live {
             .ok()
             .and_then(|i| lco_core::ui_words::library_row_at(&lens, games, i));
         match row_pick(r) {
-            RowPick::Nothing => {}
+            RowPick::Nothing => {
+                // a group's name stands there: the column is about no game
+                self.side.heading.set(true);
+                self.side_look(false);
+            }
             RowPick::Game(i) => self.choose_at(i),
             RowPick::InGroup { group, at } => {
                 if let Value::Model(m) = self.get("Library", "groups")
@@ -2901,6 +3020,8 @@ impl Live {
         }
         self.place_in_groups(key);
         self.put_selected_row();
+        self.side.heading.set(false);
+        self.side_look(false);
         if !self.rows.borrow().iter().any(|r| r.key == key) {
             return;
         }
@@ -3059,6 +3180,7 @@ impl Live {
         }
         self.org_route();
         self.gallery_gate();
+        self.backups_gate();
         self.launch_inline_off();
         self.ext_form_off();
         // a screen of the settings or the properties that comes anew (another route than the one before) stands on its list
@@ -3083,6 +3205,8 @@ impl Live {
                         h.art_left();
                         h.page_left();
                         h.gallery_left();
+                        h.backups_left();
+                        h.side_left();
                     }
                 },
             );
@@ -3091,6 +3215,8 @@ impl Live {
             self.art_left();
             self.page_left();
             self.gallery_left();
+            self.backups_left();
+            self.side_left();
         }
         if old.page == "editor" {
             self.form_close();
@@ -3117,7 +3243,16 @@ impl Live {
         self.hero_look();
         self.page_turn();
         self.film_look();
+        let other = old.route != self.top().route || old.page != self.top().page;
+        if other {
+            self.side.heading.set(false);
+            self.list_chooses();
+        }
         self.focus();
+        if other {
+            // after the page took the keys: some say only then which game is in front
+            self.side_look(true);
+        }
         self.poll();
     }
     pub fn focus(&self) {
@@ -3148,6 +3283,7 @@ impl Live {
             "shaders" => self.go("home", params, "shaders"),
             "downloads" => self.go("home", params, "downloads"),
             "gallery" => self.go("home", params, "gallery"),
+            "saves" => self.go("home", params, "saves"),
             "nexus" => self.go("home", params, "nexus"),
             _ => self.go(route, params, page),
         }
@@ -3186,8 +3322,8 @@ impl Live {
             "home" if page == "shaders" => self.shaders_open(),
             "home" if page == "downloads" => self.downloads_open(),
             "home" if page == "nexus" => self.nexus_open(params),
-            // 1.42: the page opens when its place is on the stack (`gallery_gate`)
-            "home" if page == "gallery" => {}
+            // 1.42: the page opens when its place is on the stack (`gallery_gate`); 1.54: so does that of the save backups
+            "home" if page == "gallery" || page == "saves" => {}
             // 1.38: a game's mods as a list, after `modman_open` said whose
             "home" if page == "mods" && !self.modman_ready(params) => {
                 self.refuse("Open the mods from the page of their game.");
@@ -3222,6 +3358,7 @@ impl Live {
             self.menu_before.take();
             self.push_layer();
         }
+        let intros = route == "home" && page == "intros";
         if route == "home" && page.is_empty() {
             self.change(
                 |st| {
@@ -3240,6 +3377,10 @@ impl Live {
                 },
                 "push",
             )
+        }
+        // once the page is in front: its pictures are asked for only then
+        if intros {
+            self.intro_enter();
         }
     }
     /// B came back to a page of the "properties" route: its own rows again, for a page of the settings opened on top of
@@ -3419,6 +3560,7 @@ impl Live {
             // 1.49: how long the game runs, and what there is to tell
             self.running_times();
             self.cards_put();
+            self.foot_open();
         }
         if l == "filter" {
             self.org_opened();
@@ -3507,7 +3649,7 @@ impl Live {
             launch: self.launch_there(&key),
             controllers: true,
             modes: self.modes_there(&key),
-            // only a game an installed mod manager extension is made for, on or off. 1.40: one row, the menu with Browse and Manage; an
+            // only a game a mod manager extension looks after that is switched on. 1.40: one row, the menu with Browse and Manage; an
             // older theme has the two pages
             nexus: self.mods_menu_is_flat() && mods,
             mods: if self.mods_menu_is_flat() {
@@ -3660,7 +3802,7 @@ impl Live {
         }
         self.captures_gate();
         self.gallery_gate();
-        self.hot_gate();
+        self.guide_menu_gate();
         self.more_gate();
         self.focus();
         self.poll();
@@ -3799,6 +3941,10 @@ impl Live {
                 self.accept();
                 self.go("home", "", "gallery")
             }
+            (_, "page") if k == "saves" => {
+                self.accept();
+                self.go("home", "", "saves")
+            }
             (_, "page") => {
                 self.accept();
                 self.go(k, "", "")
@@ -3843,6 +3989,12 @@ impl Live {
         lco_core::ui_words::invoke_refused(&list, id)
     }
     fn invoke(self: &Rc<Live>, id: &str, target: &str) {
+        // a row of a small menu of the guide: the menu closes, and the game it is about is the one of its card
+        let of_card = self.guide_menu_ran(id);
+        let target = match &of_card {
+            Some(key) if target.is_empty() => key.as_str(),
+            _ => target,
+        };
         let key = if target.is_empty() {
             self.selected.borrow().clone()
         } else {
@@ -4024,6 +4176,8 @@ impl Live {
                 }
             }
             id if self.power_invoke(id) => {}
+            // 1.39, 1.53: A on what opens a small menu of the guide
+            id if self.guide_menu_press(id) => {}
             // 1.35: A on a hot row of the guide (the Volume row is muted; the others have nothing for A)
             id if self.hot_press(id) => {}
             id if self.share_invoke(id) => {}
@@ -4037,19 +4191,11 @@ impl Live {
 
     // ---- games
     fn running_keys(&self) -> Vec<String> {
-        if self.trial {
-            return self
-                .trial_games
-                .borrow()
-                .iter()
-                .map(|g| g.0.clone())
-                .collect();
-        }
-        self.running
-            .borrow()
-            .iter()
-            .filter_map(running_key)
-            .collect()
+        // (a trial has pretend games, its tests also some of the tracker's)
+        let pretend = self.trial_games.borrow();
+        let running = self.running.borrow();
+        let keys = pretend.iter().map(|g| g.0.clone());
+        keys.chain(running.iter().filter_map(running_key)).collect()
     }
     fn launch(self: &Rc<Live>, key: &str) {
         // an app of the Apps channel ("app:<id>") is no tile of the library
@@ -4065,6 +4211,10 @@ impl Live {
         if self.launching.borrow().is_some() {
             return;
         }
+        if self.saves_back(key) {
+            self.refuse("Its saves are being put back. Try again in a moment.");
+            return;
+        }
         let name = match app {
             Some(a) => a.label.to_string(),
             None => text(&field(&g.unwrap_or(Value::Void), "name")),
@@ -4075,35 +4225,24 @@ impl Live {
         // a game that only knows Xbox controllers: everybody gets one first
         let mut pads_first = false;
         let game = self.steam_game_of(key);
-        let started = if self.trial {
+        // it was called off a moment ago, and is wanted again
+        let again = match self.called_off_again(key) {
+            // it was quit just now, and is still ending
+            Again::New if self.is_quit(key) => Again::Wait,
+            again => again,
+        };
+        let started = if self.trial || again != Again::New {
             Ok(())
         } else if let Some(a) = app {
             // 1.31: a page of Nexus Mods the browser opens at (a free member's download)
             start_app(a, key, self.nexus.open_url.borrow_mut().take().as_deref())
         } else {
-            match &self.launcher {
-                Err(e) => Err(e.clone()),
-                Ok(l) => {
-                    // a virtual pad whose real pad is gone would be player 1 in the game
-                    lco_desktop::inputplumber::drop_orphans_now();
-                    match self.steam_plan(&game) {
-                        (steam::FirstStep::StartAndWait, _) => {
-                            steam_first = self.steam_first(l, key, token, None)
-                        }
-                        (steam::FirstStep::WaitOnly, own) => {
-                            steam_first = self.steam_first(l, key, token, own)
-                        }
-                        (steam::FirstStep::CallLutris, _) => {}
-                    }
-                    pads_first = !steam_first && self.is_xbox_only(&[key.to_owned()]);
-                    if steam_first || pads_first {
-                        Ok(())
-                    } else {
-                        self.ask_lutris(l, key)
-                    }
-                }
-            }
+            self.launch_ask(key, token, &game).map(|first| {
+                steam_first = first == First::Steam;
+                pads_first = first == First::Pads;
+            })
         };
+        let asked = !steam_first && !pads_first && again != Again::Wait;
         if let Err(e) = started {
             self.refuse(&format!("{name} could not be started.\n{e}"));
             return;
@@ -4139,9 +4278,7 @@ impl Live {
                 ],
             ),
         );
-        if self.theme_id.is_some()
-            && let Ok(id) = key.parse()
-        {
+        if let Ok(id) = key.parse() {
             self.start_art(id);
             // what is missing comes in a moment
             self.hero_ask(id, true);
@@ -4157,9 +4294,12 @@ impl Live {
             busy: false,
             token,
             steam_wait: steam_first,
+            asked,
+            lutris_ended: matches!(again, Again::OnItsWay { lutris_ended: true }),
+            page: None,
         });
         if app.is_none() {
-            self.game_comes(key, token, !steam_first && !pads_first);
+            self.game_comes(key, token, asked);
         }
         if pads_first {
             self.ask_in_time(key, token);
@@ -4182,14 +4322,109 @@ impl Live {
             },
             "push",
         );
+        if matches!(again, Again::OnItsWay { .. }) {
+            // Steam may be at work on it: its page says so
+            self.look_at_tracked(key);
+        }
+    }
+    /// Lutris is asked for the game now, unless something else comes first.
+    fn launch_ask(
+        self: &Rc<Live>,
+        key: &str,
+        token: u64,
+        game: &steam::SteamGame,
+    ) -> Result<First, String> {
+        let l = self.launcher.as_ref().map_err(Clone::clone)?;
+        // a virtual pad whose real pad is gone would be player 1 in the game
+        lco_desktop::inputplumber::drop_orphans_now();
+        let steam_first = match self.steam_plan(game) {
+            (steam::FirstStep::StartAndWait, _) => self.steam_first(l, key, token, None),
+            (steam::FirstStep::WaitOnly, own) => self.steam_first(l, key, token, own),
+            (steam::FirstStep::CallLutris, _) => false,
+        };
+        if steam_first {
+            return Ok(First::Steam);
+        }
+        if self.is_xbox_only(&[key.to_owned()]) {
+            return Ok(First::Pads);
+        }
+        self.ask_lutris(l, key).map(|()| First::Nothing)
+    }
+    /// The launch that waited for the end of the one before, which was called off or quit
+    fn launch_goes_on(self: &Rc<Live>, key: &str) {
+        let waits = |l: &&Launching| l.key == key && !l.asked && !l.steam_wait;
+        let Some(token) = self
+            .launching
+            .borrow()
+            .as_ref()
+            .filter(waits)
+            .map(|l| l.token)
+        else {
+            return;
+        };
+        let started = match lco_core::apps::by_key(key) {
+            _ if self.trial => Ok(First::Nothing),
+            Some(a) => start_app(a, key, None).map(|()| First::Nothing),
+            None => self.launch_ask(key, token, &self.steam_game_of(key)),
+        };
+        match started {
+            Err(e) => self.launch_fails(key, &e),
+            Ok(First::Pads) => self.ask_in_time(key, token),
+            Ok(first) => {
+                if let Some(l) = self.launching.borrow_mut().as_mut() {
+                    l.since = Instant::now();
+                    l.asked = first == First::Nothing;
+                    l.steam_wait = first == First::Steam;
+                }
+                if first == First::Steam {
+                    let sp = self.get("Session", "splash");
+                    let says = with(&sp, &[("message", s(steam::STARTING_STEAM))]);
+                    self.put("Session", "splash", says);
+                }
+            }
+        }
+    }
+    /// A game that does not run has no say over the controllers: they go back to the latest one that does, else to none.
+    fn pads_go_back(self: &Rc<Live>, key: &str) {
+        let Some(id) = self.stable_of(key) else {
+            return;
+        };
+        let left: Vec<(String, Option<String>)> = self
+            .running_keys()
+            .into_iter()
+            .map(|k| {
+                let st = self.stable_of(&k);
+                (k, st)
+            })
+            .collect();
+        let heir = layout::heir_after(&left, key);
+        self.layout_reconcile(move |a| {
+            if a.game.as_deref() == Some(id.as_str()) {
+                a.game = heir;
+            }
+        });
     }
     fn lutris_ended(self: &Rc<Live>, key: &str, code: Option<i32>) {
         tracing::info!("lutris ended: {code:?}");
+        if self.called_off_lutris(key, code) | self.quit_lutris(key) {
+            return;
+        }
         if let Some(t) = self.tracker.borrow().as_ref() {
             t.poke();
         }
         if code != Some(0) {
             self.game_does_not_come(key);
+        }
+        let mut launching = self.launching.borrow_mut();
+        let launch = launching.as_mut().filter(|l| l.key == key && !l.seen);
+        let is_launch = launch.is_some();
+        if let Some(l) = launch {
+            l.lutris_ended = true;
+            l.asked &= code == Some(0);
+        }
+        drop(launching);
+        if !is_launch && !self.running_keys().iter().any(|k| k == key) {
+            self.library_after_lutris();
         }
         let failed = self
             .launching
@@ -4202,24 +4437,7 @@ impl Live {
             None => "Lutris could not start it. Press B to go back.".to_string(),
         };
         if failed {
-            // it never ran: it does not own the pads
-            if let Some(id) = self.stable_of(key) {
-                // the pads go back to the latest game that does run, else to none
-                let left: Vec<(String, Option<String>)> = self
-                    .running_keys()
-                    .into_iter()
-                    .map(|k| {
-                        let st = self.stable_of(&k);
-                        (k, st)
-                    })
-                    .collect();
-                let heir = layout::heir_after(&left, key);
-                self.layout_reconcile(move |a| {
-                    if a.game.as_deref() == Some(id.as_str()) {
-                        a.game = heir;
-                    }
-                });
-            }
+            self.pads_go_back(key);
             let sp = self.get("Session", "splash");
             self.put(
                 "Session",
@@ -4229,12 +4447,20 @@ impl Live {
         }
     }
     fn tracked(self: &Rc<Live>, l: Vec<RunningGame>) {
+        let l = self.without_called_off(l);
+        let l = self.without_quit(l);
         let names = |l: &[RunningGame]| l.iter().map(|g| g.name.clone()).collect::<Vec<_>>();
         // a Steam group with no game process yet is Steam at work (starting, updating, asking),
         // not the game: the Steam client must never be taken for a running game
         let (starting, l): (Vec<_>, Vec<_>) = l
             .into_iter()
             .partition(|g| g.steam == Some(SteamPhase::Launching));
+        let was_nothing =
+            self.running.borrow().is_empty() && self.steam_starting.borrow().is_empty();
+        if self.quit_there() && was_nothing && l.is_empty() && starting.is_empty() {
+            // the end of a game that was quit: everybody took it for ended before
+            return self.quit_look();
+        }
         if starting.is_empty() {
             tracing::info!("running games: {:?}", names(&l));
         } else {
@@ -4260,14 +4486,35 @@ impl Live {
         }
         self.games_changed();
         self.playing_tick();
+        if !self.trial {
+            // the first list too: what a console that ended before its game left behind
+            lco_desktop::hot::tidy_overlays();
+        }
         if let Some(pids) = ended {
             self.ended.replace(pids.clone());
             self.back_after_game(pids);
         }
+        self.quit_look();
+    }
+    /// The tracker only speaks up when something changes: what it said last is looked at again.
+    fn tracked_again(self: &Rc<Live>) {
+        let l = self.tracker_said.borrow().clone();
+        self.tracked(l);
     }
     fn games_changed(self: &Rc<Live>) {
         self.layout_games();
         let keys = self.running_keys();
+        let mut ended = self.ran.replace(keys.clone());
+        ended.retain(|k| !keys.contains(k));
+        let is_ended = !ended.is_empty();
+        ended.retain(|k| !self.is_called_off(k));
+        // called off just after its start: the user is somewhere already
+        let is_unwanted = is_ended && ended.is_empty();
+        if !ended.is_empty() {
+            // Lutris writes it down in a moment. The rows made below have to know it now
+            self.played_now(&ended);
+            self.library_after_game();
+        }
         let list = self.running_list();
         let was = self.get("Session", "has-running") == b(true);
         let now = !list.is_empty();
@@ -4278,11 +4525,15 @@ impl Live {
                 .cloned()
                 .unwrap_or(self.made("running", &[])),
         );
-        self.saves_after(&keys);
-        self.pm_after(&keys);
+        // (one that was quit may still write to its files: `quit_is_gone` comes back here for them)
+        let there = self.keys_there();
+        self.saves_after(&there);
+        self.pm_after(&there);
         self.reclaim_after();
         // a mod file that waited for the end of its game goes in now
-        self.modman_due();
+        if !self.quit_goes_on() {
+            self.modman_due();
+        }
         // nothing may be changed while the game runs: the page in front says so, and takes it back at its end
         if was != now && self.modman_here() {
             self.modman_look();
@@ -4290,11 +4541,7 @@ impl Live {
         self.put("Session", "running", rows(list));
         self.put("Session", "has-running", b(now));
         self.audio.send(Cmd::Game(now));
-        if let Some(l) = self.launching.borrow_mut().as_mut()
-            && keys.contains(&l.key)
-        {
-            l.seen = true;
-        }
+        self.start_page_begins(&keys);
         if was && !now {
             self.read_library();
         }
@@ -4308,7 +4555,7 @@ impl Live {
         self.film_look();
         // a launch still on its way (Steam prepares it) keeps its splash when another game ends
         let pending = self.launching.borrow().as_ref().is_some_and(|l| !l.seen);
-        if was && !now && !pending {
+        if was && !now && !pending && !is_unwanted {
             self.returned();
         } else if now && !was && self.top().route != "splash" && self.focused.get() {
             self.toast("A game is running.");
@@ -4381,7 +4628,7 @@ impl Live {
                 self.games_changed();
             }
         }
-        let (mut begin, mut slow, mut hide) = (None, false, false);
+        let (mut begin, mut slow) = (None, false);
         if let Some(l) = self.launching.borrow_mut().as_mut() {
             let t = l.since.elapsed().as_secs();
             if self.trial && t >= 4 && !l.seen {
@@ -4390,10 +4637,10 @@ impl Live {
             if t >= 15 && !l.seen && !l.steam && !l.busy && !l.steam_wait {
                 slow = true;
             }
-            if l.seen && !l.away && (!self.focused.get() || self.trial || t >= 40) {
-                l.away = true;
-                hide = true;
-            }
+            // its processes are there, and still no window
+            slow |= !l.away && l.page.as_ref().is_some_and(|p| p.age() >= SLOW);
+            // (the games of a trial have no windows)
+            l.away |= self.trial && l.seen;
         }
         if let Some(k) = begin {
             self.trial_games.borrow_mut().push((k, Instant::now()));
@@ -4405,10 +4652,7 @@ impl Live {
                 self.put("Session", "splash", with(&sp, &[("slow", b(true))]));
             }
         }
-        // the game is in front: behind it stands the dashboard again
-        if hide && !self.trial {
-            self.leave_splash("none");
-        }
+        self.start_page_look();
         if !self.trial {
             self.steam_launch_tick();
         }
@@ -4424,10 +4668,11 @@ impl Live {
             .map(|l| l.steamed);
         match late {
             Some(true) => self.steam_gave_up(),
-            Some(false) => {
+            // (while its page is up B still calls it off: Lutris may be fetching what it needs)
+            Some(false) if self.top().route != "splash" => {
                 *self.launching.borrow_mut() = None;
             }
-            None => {}
+            _ => {}
         }
         self.attract_tick();
         self.music_tick();
@@ -4443,6 +4688,7 @@ impl Live {
         // 1.30: the download manager starts with the first tick (a thread; the engine only with the first download)
         self.downloads_start();
         self.gallery_start();
+        self.hidden_tick();
         self.updates_tick();
         let idle = self.attract_on()
             || !self.focused.get()
@@ -4473,14 +4719,21 @@ impl Live {
         self.focus();
         self.poll();
     }
-    /// the game has ended: the dashboard comes as after the start
+    /// the last game has ended
     fn returned(self: &Rc<Live>) {
         self.shaders_after_game();
         *self.launching.borrow_mut() = None;
         self.put("Session", "splash", self.made("splash", &[]));
+        self.comes_back_end();
+        if let Some(v) = self.avatar.get() {
+            v.back_from_a_long_game();
+        }
+    }
+    /// The way back from a game leads Home. `plays`: Home comes in as after the start; else it stands there already
+    fn home_comes(self: &Rc<Live>, plays: bool) {
         self.close_layers();
         self.put("Lco", "returning", b(true));
-        self.start_clock();
+        self.start_clock(plays);
         {
             let mut st = self.stack.borrow_mut();
             st.clear();
@@ -4496,13 +4749,10 @@ impl Live {
         self.page_turn();
         self.focus();
         self.poll();
-        if let Some(v) = self.avatar.get() {
-            v.back_from_a_long_game();
-        }
     }
-    /// Lco.starting for as long as the start is played
-    pub fn start_clock(self: &Rc<Live>) {
-        self.put("Lco", "starting", b(true));
+    /// Lco.starting for as long as the start is played (or only `returning`, when there is nothing to play)
+    pub fn start_clock(self: &Rc<Live>, plays: bool) {
+        self.put("Lco", "starting", b(plays));
         let me = Rc::downgrade(self);
         let t = Timer::default();
         t.start(
@@ -4512,12 +4762,15 @@ impl Live {
             ),
             move || {
                 if let Some(h) = me.upgrade() {
-                    h.put("Lco", "starting", b(false));
-                    h.put("Lco", "returning", b(false));
+                    h.start_is_over();
                 }
             },
         );
         *self.start_timer.borrow_mut() = Some(t);
+    }
+    fn start_is_over(&self) {
+        self.put("Lco", "starting", b(false));
+        self.put("Lco", "returning", b(false));
     }
     fn ask_stop(self: &Rc<Live>, key: &str) {
         let name = text(&field(
@@ -4640,8 +4893,8 @@ impl Live {
         self.put("Dialog", "spec", spec);
         self.open_layer("dialog", "");
     }
-    /// Stop the game this key names (library id or uuid), without asking: the question was answered
-    /// here, or by the in-game overlay (exit 12, `GuideRequest::QuitGame`).
+    /// Stop the game this key names (library id or uuid), without asking: the question was answered here. (The guide over a
+    /// game asks itself: `quit_game`.)
     pub(super) fn stop_game(self: &Rc<Live>, key: &str) {
         if self.trial {
             self.trial_games.borrow_mut().retain(|g| g.0 != key);
@@ -4692,6 +4945,7 @@ impl Live {
             "shaders-driver" if i == CONFIRM_YES => self.shaders_driver_answered(),
             "shaders-clear" => self.shaders_clear_answered(i == CONFIRM_YES),
             "saves" if i == CONFIRM_YES => self.saves_restore(),
+            saves_page::ASK if i == CONFIRM_YES => self.backups_restore(),
             "modes-replace" | "modes-remove" if i == CONFIRM_YES => self.modes_yes(&id),
             "coll-delete" if i == CONFIRM_YES => self.coll_delete(),
             "presentmon-trash" if i == CONFIRM_YES => self.frames_trash(),
@@ -4752,8 +5006,10 @@ impl Live {
         let shaders = match page.as_str() {
             _ if layer != "none" && !layer.is_empty() => None,
             "shaders" => self.shaders_prompts(),
+            "downloads" => self.downloads_prompts(),
             "nexus" => self.mods_prompts(zone == "tabs"),
             "gallery" => self.gallery_prompts(zone == "tabs"),
+            "saves" => self.backups_prompts(),
             _ => None,
         };
         let shaders_key = shaders.as_ref().map_or(String::new(), |v| format!("{v:?}"));
@@ -4967,6 +5223,8 @@ impl Live {
 fn most(owner: &str) -> usize {
     match owner {
         "form:saves-folder" => 240,
+        // a line beside a backup
+        saves_page::NOTE => 60,
         // a Nexus Mods API key (a long base64 text)
         "form:nexus-key" => 400,
         "form:pad-name" | "form:lay-name" | "form:profile-name" => 24,
@@ -5030,7 +5288,7 @@ const MORE: [&str; 6] = [
 
 /// The settings: id, name, and the list it stands in. A page that other pages stand in holds them: A on it opens its list, B
 /// comes back. The editor's avatar is in none.
-const FORMS: [(&str, &str, &str); 46] = [
+const FORMS: [(&str, &str, &str); 47] = [
     ("profile", "Profile", ""),
     ("customization", "Customization", ""),
     // (only for a theme that has something for it: `Live::access_there`)
@@ -5038,6 +5296,7 @@ const FORMS: [(&str, &str, &str); 46] = [
     ("sound", "Sound", ""),
     ("saves", "Save backups", ""),
     ("launch", "Global launch options", ""),
+    (hidden_page::PAGE, "Hidden games", ""),
     ("controllers", "Controllers", ""),
     ("overlay", "Overlay options", ""),
     ("captures", "Captures", ""),
@@ -5478,6 +5737,8 @@ mod guide_row_tests {
     }
 }
 
+#[cfg(test)]
+mod hidden_played_tests;
 #[cfg(test)]
 mod own_theme_tests;
 

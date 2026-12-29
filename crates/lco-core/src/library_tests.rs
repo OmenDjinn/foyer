@@ -53,6 +53,29 @@ fn category(con: &Connection, cid: i64, name: &str, games: &[i64]) {
 }
 
 #[test]
+fn the_year_of_a_game_is_the_one_lutris_has() {
+    let d = tempfile::tempdir().unwrap();
+    let con = make_db(d.path());
+    for i in 1..=5 {
+        add(&con, i, "A game", Some("linux"), 1, None, None, "", "");
+    }
+    let paths = LutrisPaths::for_data_dir(d.path());
+    let one = |id: i64| Library::load(&paths).unwrap().by_id(id).unwrap().year;
+    // a database without the column
+    assert_eq!(one(1), None);
+    con.execute_batch(
+        "ALTER TABLE games ADD COLUMN year INTEGER; UPDATE games SET year = 2012 WHERE id = 1;
+         UPDATE games SET year = 'soon' WHERE id = 3; UPDATE games SET year = 0 WHERE id = 4;
+         UPDATE games SET year = x'32303132' WHERE id = 5;",
+    )
+    .unwrap();
+    assert_eq!(
+        [1, 2, 3, 4, 5].map(one),
+        [Some(2012), None, None, None, None]
+    );
+}
+
+#[test]
 fn a_game_is_new_for_two_weeks_until_it_is_played() {
     let d = tempfile::tempdir().unwrap();
     let con = make_db(d.path());

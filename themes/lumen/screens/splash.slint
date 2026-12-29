@@ -1,7 +1,7 @@
 // A game starts: everything of Home goes and the game's wide picture stays. The shade that made words on it readable lifts, from the left to
 // the right, while the picture comes a little nearer, fast at first and then ever slower. Only when the start takes its time does the game's
 // logo come, large and in the middle, with a line at the foot that says what goes on; the picture draws slowly nearer then. B calls it off.
-import { Library, Session, SplashInfo, Motion, Nav, Lco } from "@lco/api.slint";
+import { Library, MediaSet, Session, SplashInfo, Motion, Nav, Lco } from "@lco/api.slint";
 import { Page, Ambient } from "@lco/page.slint";
 import { Look } from "../components/look.slint";
 import { T, Lines } from "../components/type.slint";
@@ -30,16 +30,25 @@ export component Screen inherits Page {
     changed heard => { root.hear(); }
     // (read before the first tick: a value nobody has read yet does not travel, it is simply there)
     property <float> first;
-    init => { root.hear(); root.first = root.near + root.slow + root.come + root.words + root.swept + root.full + root.faint; }
+    init => { root.hear(); root.keep(); root.first = root.near + root.slow + root.come + root.words + root.swept + root.full + root.faint; }
 
     property <length> u: Look.u;
     property <string> name: root.s.name != "" ? root.s.name : Library.selected.game.name;
     // an app is no game of the library: it has the picture of its page in the Media tab
     property <bool> app: DoorArt.has(root.s.key);
-    property <image> art: root.s.has-art ? root.s.art : root.app ? DoorArt.large(root.s.key) : Library.selected.media.hero;
-    property <bool> wide: root.s.has-art || root.app || Library.selected.media.has-hero;
-    property <bool> has-logo: root.s.has-logo || (!root.app && Library.selected.media.has-logo);
-    property <image> logo: root.s.has-logo ? root.s.logo : Library.selected.media.logo;
+    // what the app has no picture for: those of the game that is looked at, if it is the one that starts (not after a start from the guide).
+    // They are held: the list behind may stand on another game before this one has its window
+    property <string> seen: root.app || (root.s.key != "" && Library.selected.game.key != root.s.key) ? "" : Library.selected.game.key + "|"
+        + (Library.selected.media.has-hero ? "h" : "") + (Library.selected.media.has-logo ? "l" : "") + (Library.selected.media.has-cover ? "c" : "");
+    property <MediaSet> kept;
+    property <string> kept-of;
+    function keep() { if (root.seen != "") { root.kept-of = Library.selected.game.key; root.kept = Library.selected.media; } }
+    changed seen => { root.keep(); }
+    property <bool> mine: !root.app && root.kept-of != "" && (root.s.key == "" || root.kept-of == root.s.key);
+    property <image> art: root.s.has-art ? root.s.art : root.app ? DoorArt.large(root.s.key) : root.kept.hero;
+    property <bool> wide: root.s.has-art || root.app || (root.mine && root.kept.has-hero);
+    property <bool> has-logo: root.s.has-logo || (root.mine && root.kept.has-logo);
+    property <image> logo: root.s.has-logo ? root.s.logo : root.kept.logo;
 
     // the picture takes the window as Home fades. Behind Home lies the same one with the same shade: only what follows is seen
     property <float> come: root.age > 0 && !root.leaving ? 1 : 0;
@@ -48,7 +57,7 @@ export component Screen inherits Page {
     // cover come, faint
     property <float> full: root.wide ? 1 : 0;
     animate full { duration: root.begun ? Motion.dur(350) : 0ms; easing: ease-in-out; }
-    property <float> faint: root.begun && !root.wide && Library.selected.media.has-cover ? 1 : 0;
+    property <float> faint: root.begun && !root.wide && root.mine && root.kept.has-cover ? 1 : 0;
     animate faint { duration: Motion.dur(400); delay: root.wide ? 0ms : Motion.dur(500); easing: ease-in-out; }
     // the logo and the line wait: a game that is quick shows neither. What went wrong is said at once (a target of its own, or the way there
     // would not begin anew)
@@ -94,7 +103,7 @@ export component Screen inherits Page {
             height: parent.height * root.zoom;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            source: Library.selected.media.cover;
+            source: root.kept.cover;
             image-fit: cover;
             opacity: 0.35 * root.faint;
         }

@@ -12,7 +12,8 @@ use lco_api::fill::GameList;
 use lco_api::fill::{ArtworkState, DecksState, SceneryState, VideoState};
 use lco_api::logo::LogoView;
 use lco_api::mirror::{
-    ArtItem, Collection, DeckCard, DeckItem, LibraryRow, LogoPlace, Param, Section, WideCover,
+    ArtItem, Collection, DeckCard, DeckItem, LibraryRow, LogoPlace, Param, Section, SideGame,
+    WideCover,
 };
 use lco_api::page_family::*;
 
@@ -177,6 +178,19 @@ fn b(v: &Value) -> bool {
     flag(v.clone())
 }
 
+/// 1.53: `Library.side`.
+fn side_of(r: &Value) -> SideGame {
+    SideGame {
+        key: tx(r, "key"),
+        name: tx(r, "name"),
+        kind: tx(r, "kind"),
+        picture: img(field(r, "picture")),
+        logo: img(field(r, "logo")),
+        has_logo: fl(r, "has-logo"),
+        facts: form_facts(&field(r, "facts")),
+        about: tx(r, "about"),
+    }
+}
 fn collection_of(r: &Value) -> Collection {
     Collection {
         id: tx(r, "id"),
@@ -343,6 +357,7 @@ fn build(g: &str, p: &str, v: &Value) -> Option<Part> {
             "view-kind" => LibraryPart::ViewKind(s(v)),
             "view-subtitle" => LibraryPart::ViewSubtitle(s(v)),
             "view-title" => LibraryPart::ViewTitle(s(v)),
+            "side" => LibraryPart::Side(side_of(v)),
             _ => return None,
         }),
         "Scenery" => Part::Scenery(match p {

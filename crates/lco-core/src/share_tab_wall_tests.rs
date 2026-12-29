@@ -1,5 +1,6 @@
 //! Tests of the Captures page's wall: filters, pages, the cursor, delete, the words and sizes.
 
+use std::collections::HashSet;
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::super::script::scripted;
@@ -467,4 +468,53 @@ fn the_newest_have_their_pictures_while_the_page_is_closed() {
     let then = told(&r.tab);
     assert_eq!((then.len(), &then[1].0, then[0].1), (2, &c.0, true));
     assert_eq!(r.tab.newest(now())[0].title, "Beta");
+}
+
+/// The user hid a game: Home shows nothing of it, the page still has all of its captures.
+#[test]
+fn the_captures_of_a_quiet_game_are_on_the_page_alone() {
+    let mut r = Rig::new("quiet");
+    let tab = std::mem::replace(
+        &mut r.tab,
+        ShareTab::new(PathBuf::new(), PathBuf::new(), scripted().0),
+    );
+    r.tab = tab.keep_newest(2);
+    r.videos("Alpha", 2, 2_000);
+    r.videos("Beta", 3, 9_000);
+    r.tab.peek();
+    r.settle();
+    let titles = |t: &ShareTab| -> Vec<String> {
+        let l = t.newest(now()).into_iter();
+        l.map(|i| i.title).collect()
+    };
+    let face = |t: &ShareTab| {
+        let id = t.newest_video().map(str::to_string);
+        let w = t.wall.as_ref().unwrap();
+        id.map(|id| w.all.iter().find(|c| c.0 == id).unwrap().1.game.clone())
+    };
+    assert_eq!(titles(&r.tab), ["Beta", "Beta"]);
+    assert_eq!(face(&r.tab).as_deref(), Some("Beta"));
+
+    let beta = || HashSet::from(["Beta".to_string()]);
+    assert!(r.tab.keep_quiet(beta()));
+    assert!(!r.tab.keep_quiet(beta()), "it is that already");
+    r.settle();
+    assert_eq!(titles(&r.tab), ["Alpha", "Alpha"]);
+    assert_eq!(face(&r.tab).as_deref(), Some("Alpha"));
+    // the counts and the page itself are of all
+    assert_eq!(r.tab.tally().unwrap().videos, 5);
+    r.open();
+    assert_eq!(r.tab.wall_view(now()).count, 5);
+    assert_eq!(r.tab.wall_view(now()).view.items[0].title, "Beta");
+    r.tab.rest();
+
+    // nobody else has a video: there is none to show
+    assert!(r.tab.keep_quiet(["Alpha", "Beta"].map(String::from).into()));
+    assert_eq!((titles(&r.tab).len(), face(&r.tab)), (0, None));
+    // shown again
+    assert!(r.tab.keep_quiet(HashSet::new()));
+    assert_eq!(face(&r.tab).as_deref(), Some("Beta"));
+    // the guide's strip is no wall: nothing to keep quiet there
+    let mut strip = ShareTab::new(PathBuf::new(), PathBuf::new(), scripted().0);
+    assert!(!strip.keep_quiet(beta()));
 }

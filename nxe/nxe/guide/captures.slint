@@ -51,7 +51,7 @@ component Card inherits Rectangle {
         text: root.item.title; width: Math.min(self.text-width, Size.picture-w * Lco.px);
     }
     TextGuide {
-        x: 7 * Lco.px; baseline: (Size.picture-h + 41.5) * Lco.px; cap: 10.4 * Lco.px; spacing: 0.02; color: root.lit ? #e9f6da : #98a3af;
+        x: 7 * Lco.px; baseline: (Size.picture-h + 41.5) * Lco.px; cap: 10.4 * Lco.px; spacing: 0.02; color: root.lit ? #e9f6da : #a9b4bf;
         text: root.item.when-text; width: Math.min(self.text-width, Size.picture-w * Lco.px);
     }
     TouchArea {
@@ -116,7 +116,7 @@ export component CaptureMenu inherits Rectangle {
         if i == root.menu-at : OverBar { x: 0px; y: 0px; width: parent.width; height: parent.height; off: !row.enabled; }
         TextGuide {
             x: 12 * Lco.px; baseline: 22.5 * Lco.px; cap: 13.6 * Lco.px; spacing: 0.03; embolden: Type.own ? 0 : 0.004;
-            color: !row.enabled ? #6a7683 : i == root.menu-at ? #f4faec : Look.over-guide;
+            color: !row.enabled ? (i == root.menu-at ? #c3cfc9 : #8a97a3) : i == root.menu-at ? #f4faec : Look.over-guide;
             text: row.label; width: Math.min(self.text-width, parent.width - 24 * Lco.px);
         }
         TouchArea {

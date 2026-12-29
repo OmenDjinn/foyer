@@ -8,18 +8,18 @@ export component SlateFill inherits Rectangle {
     cache-rendering-hint: true;
     border-radius: 4 * Lco.px;
     clip: true;
-    Rectangle { background: @linear-gradient(180deg, #526269 1.2%, #4c5d65 4%, #485a5f 13.4%, #41525a 30%, #3a4b54 50%, #37454e 65.8%, #303c47 82.1%, #2c3842 94.3%, #2c3742 98.5%); }
-    Rectangle { background: @linear-gradient(180deg, #506068 1.2%, #4a5b62 4%, #46575e 13.4%, #425057 30%, #3a4852 50%, #33424b 65.8%, #2d3943 82.1%, #28353e 94.3%, #27333f 98.5%);
+    Rectangle { background: @linear-gradient(180deg, #465359 1.2%, #414f56 4%, #3d4c51 13.4%, #37464c 30%, #314047 50%, #2f3b42 65.8%, #29333c 82.1%, #253038 94.3%, #252f38 98.5%); }
+    Rectangle { background: @linear-gradient(180deg, #445258 1.2%, #3f4d53 4%, #3c4a50 13.4%, #38444a 30%, #313d46 50%, #2b3840 65.8%, #263039 82.1%, #222d35 94.3%, #212b36 98.5%);
         opacity-mask: @linear-gradient(90deg, transparent 1.2%, black 18%); }
-    Rectangle { background: @linear-gradient(180deg, #485a60 1.2%, #42535b 4%, #3e4f55 13.4%, #384852 30%, #2f3d46 50%, #26343f 65.8%, #212e38 82.1%, #202d38 94.3%, #212e39 98.5%);
+    Rectangle { background: @linear-gradient(180deg, #3d4c52 1.2%, #38474d 4%, #354348 13.4%, #303d46 30%, #28343c 50%, #202c36 65.8%, #1c2730 82.1%, #1b2630 94.3%, #1c2730 98.5%);
         opacity-mask: @linear-gradient(90deg, transparent 18%, black 50%); }
-    Rectangle { background: @linear-gradient(180deg, #44525b 1.2%, #3d4e55 4%, #384951 13.4%, #304149 30%, #2a3942 50%, #24303c 65.8%, #1f2b36 82.1%, #212f3a 94.3%, #23313d 98.5%);
+    Rectangle { background: @linear-gradient(180deg, #3a464d 1.2%, #344248 4%, #303e45 13.4%, #29373e 30%, #243038 50%, #1f2933 65.8%, #1a252e 82.1%, #1c2831 94.3%, #1e2a34 98.5%);
         opacity-mask: @linear-gradient(90deg, transparent 50%, black 66%); }
-    Rectangle { background: @linear-gradient(180deg, #3c4c54 1.2%, #34454f 4%, #314148 13.4%, #2e3c45 30%, #293841 50%, #27333d 65.8%, #27333f 82.1%, #2c3945 94.3%, #2e3c48 98.5%);
+    Rectangle { background: @linear-gradient(180deg, #334147 1.2%, #2c3b43 4%, #2a373d 13.4%, #27333b 30%, #233037 50%, #212b34 65.8%, #212b36 82.1%, #25303b 94.3%, #27333d 98.5%);
         opacity-mask: @linear-gradient(90deg, transparent 66%, black 98.5%); }
 }
 
-/// The big panel, 889.8 x 482.8 at (194.5, 110.7) in the middle of the window; the settings take a wider one (`left`, `broad`). What you put into it lies in the page's own coordinates: what
+/// The big panel of every page, 1088 x 488 at (96, 106): its edges stand under the title at the left and under the page's text at the right. What you put into it lies in the page's own coordinates: what
 /// you measure on a frame is what you write (children start at x 0 of a 1280 wide page).
 export component BigPanel inherits Rectangle {
     /// 0 to 1: the whole page comes in without a swing
@@ -27,12 +27,12 @@ export component BigPanel inherits Rectangle {
     /// false while a step of the list changes the rows: the mirror image is drawn from what is inside
     in property <bool> mirror: true;
     /// where it begins and how wide it is, in the page's coordinates
-    in property <length> left: 194.5 * Lco.px;
-    in property <length> broad: 889.8 * Lco.px;
+    in property <length> left: 96 * Lco.px;
+    in property <length> broad: 1088 * Lco.px;
     x: Look.ox + root.left;
-    y: 110.7 * Lco.px;
+    y: 106 * Lco.px;
     width: root.broad;
-    height: 482.8 * Lco.px;
+    height: 488 * Lco.px;
     visible: root.strength > 0;
     opacity: root.strength;
     // a dark line around it
@@ -44,5 +44,5 @@ export component BigPanel inherits Rectangle {
         reflection-offset: 1.4 * Lco.px;
         reflection-opacity: 0.19;
     }
-    Rectangle { x: -root.left; y: -110.7 * Lco.px; width: 1280 * Lco.px; height: 720 * Lco.px; @children }
+    Rectangle { x: -root.left; y: -106 * Lco.px; width: 1280 * Lco.px; height: 720 * Lco.px; @children }
 }

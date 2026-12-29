@@ -30,6 +30,8 @@ fn data() -> PreviewData {
             context: GuideContext::InGame,
             portrait: None,
             running_thumbnail: None,
+            running_wide: None,
+            power_rows: None,
             motion: Default::default(),
             page: String::new(),
             share: None,
@@ -44,6 +46,7 @@ fn state(pct: u32, muted: bool, brightness: Option<u32>) -> State {
         volume: Some(Level { pct, muted }),
         brightness,
         game: GameSound::NoGame,
+        ..State::default()
     }
 }
 
@@ -147,7 +150,8 @@ fn the_volume_and_the_brightness_in_one_menu() {
     assert_eq!(click(&mut p, 600.0 * k, 317.0 * k), none);
     at(&p, "hot.brightness", "a click takes the bar there");
     for (x, y, what) in [
-        (460.0, 275.0, "the row beside it"),
+        // the box with the meters begins at 460: beside it stand the signs of the rows
+        (440.0, 275.0, "the row beside it"),
         (600.0, 480.0, "a row under it"),
         (348.7, 355.0, "another tab"),
     ] {

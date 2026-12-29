@@ -129,7 +129,15 @@ async fn one(app: &Rc<App>, step: &Step, tabbed: &mut Vec<String>) -> Result<(),
         Step::Press(what) => press(app, what)?,
         Step::Picture(path) => {
             wait(400).await;
-            picture(app, Path::new(path))?;
+            // between two frames a window has nothing to show
+            let mut tries = 20;
+            loop {
+                match picture(app, Path::new(path)) {
+                    Err(why) if why == NOTHING && tries > 0 => tries -= 1,
+                    done => break done?,
+                }
+                wait(50).await;
+            }
         }
         Step::Dump(path) => {
             let text =
@@ -179,6 +187,8 @@ async fn one(app: &Rc<App>, step: &Step, tabbed: &mut Vec<String>) -> Result<(),
     Ok(())
 }
 
+const NOTHING: &str = "nothing was drawn";
+
 /// The window as it is on screen.
 fn picture(app: &App, path: &Path) -> Result<(), String> {
     let window = &app.window.window;
@@ -187,7 +197,7 @@ fn picture(app: &App, path: &Path) -> Result<(), String> {
     let snapshot = gtk4::Snapshot::new();
     snapshot.scale(scale as f32, scale as f32);
     gtk4::WidgetPaintable::new(Some(window)).snapshot(&snapshot, f64::from(w), f64::from(h));
-    let node = snapshot.to_node().ok_or("nothing was drawn")?;
+    let node = snapshot.to_node().ok_or(NOTHING)?;
     let renderer = window.renderer().ok_or("no renderer")?;
     let area = graphene::Rect::new(
         0.0,

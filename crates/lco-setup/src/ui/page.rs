@@ -116,6 +116,25 @@ impl Doc {
             act: self.act.clone(),
             fields: &mut fields,
         };
+        if let Some(welcome) = &view.welcome {
+            let bar = row(14, &["welcome"]);
+            let words = column(0, &[]);
+            words.set_hexpand(true);
+            words.append(&label(&welcome.hello, &["hello"]));
+            if let Some(more) = &welcome.more {
+                words.append(&label(more, &["more"]));
+            }
+            bar.append(&words);
+            let out = button(&welcome.out.label, &["plain"]);
+            out.set_widget_name("k:welcome:");
+            out.set_valign(gtk4::Align::Center);
+            let act = self.act.clone();
+            let action = welcome.out.action.clone();
+            out.connect_clicked(move |_| act(action.clone()));
+            bar.append(&out);
+            self.body.append(&bar);
+        }
+
         let head = column(0, &[]);
         head.append(&label(&view.kicker, &["kicker"]));
         let title = gtk4::Label::builder()

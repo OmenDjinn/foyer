@@ -458,8 +458,11 @@ pub struct SnapGame {
     pub uuid: String,
     /// Name.
     pub name: String,
-    /// A small cover on disk, if there is one.
+    /// Its small square picture on disk, if there is one.
     pub thumbnail: Option<PathBuf>,
+    /// Its upright cover, for a theme that draws that one, too (`guide_pictures::Sizes::upright`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<PathBuf>,
 }
 
 /// The user's motion setting, as the console has it: the overlay's guide moves the same way.
@@ -529,6 +532,13 @@ pub struct GuideSnapshot {
     /// Share (Theme API 1.25): the recorder and the folders, for the Share tab of the overlay. None: no Share tab.
     #[serde(default)]
     pub share: Option<crate::share::Facts>,
+    /// The wide picture of the game that runs, for `GuideMenu.foot` (1.53): told only for a theme that names its size.
+    #[serde(default)]
+    pub running_wide: Option<PathBuf>,
+    /// What can be done to the computer, for the menu of the row "Power" (1.53); empty where the computer allows none of it. Not
+    /// told, and in a guide without that menu: the two of the overlay's own (restart, shut down).
+    #[serde(default)]
+    pub power_rows: Option<Vec<SnapRow>>,
 }
 
 /// [`GuideSnapshot::page`] of the web browser's bar.
@@ -563,6 +573,9 @@ pub enum GuideRequest {
     OpenGame {
         /// Lutris uuid.
         uuid: String,
+        /// With the menu of the game open on it (1.53).
+        #[serde(default)]
+        menu: bool,
     },
     /// Do this to the machine; the console is not raised.
     Power {
@@ -571,9 +584,13 @@ pub enum GuideRequest {
     },
     /// The console's Home page (Y).
     Home,
-    /// Stop the running game (the overlay could not do it itself, exit code 12); the console is not
-    /// raised. The overlay has asked already, so the console does not ask again.
-    QuitGame,
+    /// Quit the game the overlay is over. The overlay has asked, the console does not ask again: it comes to the front and
+    /// ends the game behind it.
+    QuitGame {
+        /// Its uuid; empty: the newest game.
+        #[serde(default)]
+        uuid: String,
+    },
     /// Raise the console on the layout editor, bound to one layout profile (written by the overlay's profile
     /// page after it saved the layouts file; the console never creates the profile). Picking, switching,
     /// creating, naming and deleting profiles stay in the overlay: only the button-by-button editing needs the

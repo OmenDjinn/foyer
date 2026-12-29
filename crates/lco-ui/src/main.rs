@@ -299,6 +299,7 @@ fn main() -> Result<()> {
     lco_core::self_exe::restore_name();
     // before anything is started that would get the variable
     lco_base::installed::take_image();
+    lco_desktop::entrance::take();
     // Brave starts this program as the browser helper's native host, with the extension's origin as
     // the only argument (a host manifest cannot add any): stdout is then the message pipe, so this
     // comes before the log, which writes there
@@ -314,6 +315,19 @@ fn main() -> Result<()> {
     if std::env::args().nth(1).is_some_and(|a| a == "--fpv") {
         let args: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(lco_fpv::main(&args));
+    }
+    // `--entrance`: covers the screen while the console starts again with another look, started by lco_desktop::entrance. Its
+    // word goes to stdout, so the log goes to stderr
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == lco_desktop::entrance::ARG)
+    {
+        tracing_subscriber::fmt()
+            .with_env_filter(log_filter(std::env::var("RUST_LOG").ok().as_deref()))
+            .with_writer(std::io::stderr)
+            .with_ansi(std::io::stderr().is_terminal())
+            .init();
+        std::process::exit(lco_desktop::entrance::main());
     }
     // `--trim-clip ...`: saves a part of a clip in a process of its own, started by lco_core::trim. Its answer goes to
     // stdout, so the log goes to stderr
@@ -484,6 +498,12 @@ fn main() -> Result<()> {
     }
 }
 
+/// A signal has told the program to end: it does not start again then, whatever was chosen.
+pub(crate) fn told_to_quit() -> bool {
+    TOLD_TO_QUIT.load(std::sync::atomic::Ordering::Relaxed)
+}
+static TOLD_TO_QUIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// SIGTERM and SIGHUP (logout, shutdown, `kill`) quit like the Exit entry, so the clean-exit
 /// path runs and the boot record is not left counted (r6-ST-2). Installed once; the fatal screen
 /// installs it too, so a `kill` ends it as well (r22-AW-8).
@@ -492,6 +512,7 @@ pub(crate) fn install_quit_signals() {
     ONCE.call_once(|| {
         if let Err(e) = signals::install(signals::GRACE, |sig| {
             tracing::info!("signal {sig}: quitting");
+            TOLD_TO_QUIT.store(true, std::sync::atomic::Ordering::Relaxed);
             let _ = slint::invoke_from_event_loop(|| {
                 let _ = slint::quit_event_loop();
             });

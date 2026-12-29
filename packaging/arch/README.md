@@ -9,6 +9,7 @@
 | `foyer-steamgrid` | lutris-steamgrid: wide art, logos, large covers and the picture chooser, from SteamGridDB with the user's own key |
 | `foyer-inputplumber` | Optional. The patched InputPlumber of the controller pages. Takes the place of `inputplumber` |
 | `foyer-presentmon` | Optional. presentmon-linux: frame limits, recordings of frame times, the readout over games |
+| `mangohud`, `lib32-mangohud` | Optional. MangoHud 0.8.4 with one fix: without it Foyer does not show or hide MangoHud in a running game, because 0.8.4 can crash the game then. Same name as the distribution's, so its next version takes over. Built only when named (`build.sh OUT_DIR mangohud`) |
 
 `foyer` needs all of them but the two optional ones, so installing it brings them. The Cyberpunk mods extension is not in it: people download
 it separately.

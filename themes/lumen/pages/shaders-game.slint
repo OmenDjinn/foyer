@@ -24,7 +24,12 @@ export component Card inherits Rectangle {
     border-radius: Look.corner * Look.u;
     background: Look.card;
     T { x: 18 * Look.u; y: (root.big ? 6 : 12) * Look.u; width: parent.width - 36 * Look.u; height: (root.big ? 34 : 30) * Look.u; text: root.d.label; size: 22; color: Look.ink-3; }
-    T { x: 18 * Look.u; y: (root.big ? 40 : 42) * Look.u; width: parent.width - 36 * Look.u; height: (root.big ? 50 : 46) * Look.u; text: root.d.value == "" ? "—" : root.d.value; size: 36; }
+    // a value that is a little too long for its card gets a little smaller
+    probe := T { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; text: root.d.value; size: 36; }
+    T {
+        x: 18 * Look.u; y: (root.big ? 40 : 42) * Look.u; width: parent.width - 32 * Look.u; height: (root.big ? 50 : 46) * Look.u; text: root.d.value == "" ? "—" : root.d.value;
+        size: 36 * Math.clamp((root.width - 36 * Look.u) / Math.max(1px, probe.preferred-width), 0.7, 1);
+    }
     Lines { x: 18 * Look.u; y: (root.big ? 89 : 83) * Look.u; width: parent.width - 28 * Look.u; height: (root.big ? 78 : 66) * Look.u; text: root.d.note; size: 22; color: Look.ink-3; vertical-alignment: top; overflow: elide; }
 }
 

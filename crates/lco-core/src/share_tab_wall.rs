@@ -24,6 +24,8 @@ pub struct Wall {
     game: Option<String>,
     /// so many of the newest of all keep their pictures, page open or not
     kept: usize,
+    /// the games (their folders) nothing but the page itself shows a capture of
+    quiet: HashSet<String>,
     /// every capture of every game, newest first
     pub(super) all: Vec<(String, Capture)>,
 }
@@ -109,9 +111,16 @@ impl Wall {
             .collect()
     }
 
+    /// Every capture that may be shown outside the page.
+    fn open(&self) -> impl Iterator<Item = &(String, Capture)> {
+        self.all
+            .iter()
+            .filter(|(_, c)| !self.quiet.contains(&c.game))
+    }
+
     /// Those of [`ShareTab::keep_newest`].
-    pub(super) fn newest(&self) -> &[(String, Capture)] {
-        &self.all[..self.kept.min(self.all.len())]
+    pub(super) fn newest(&self) -> impl Iterator<Item = &(String, Capture)> {
+        self.open().take(self.kept)
     }
 
     fn per_page(&self) -> usize {
@@ -128,6 +137,7 @@ impl ShareTab {
             kind: VIDEOS,
             game: None,
             kept: 0,
+            quiet: HashSet::new(),
             all: Vec::new(),
         });
         self
@@ -142,13 +152,23 @@ impl ShareTab {
         self
     }
 
-    pub(super) fn kept(&self) -> &[(String, Capture)] {
-        self.wall.as_ref().map_or(&[], Wall::newest)
+    /// The captures of these games (named as their folders are) are for the page alone: the newest ones that are shown outside it
+    /// pass them over. True when that is another set than before.
+    pub fn keep_quiet(&mut self, games: HashSet<String>) -> bool {
+        match &mut self.wall {
+            Some(w) if w.quiet != games => w.quiet = games,
+            _ => return false,
+        }
+        true
+    }
+
+    pub(super) fn kept(&self) -> impl Iterator<Item = &(String, Capture)> {
+        self.wall.iter().flat_map(Wall::newest)
     }
 
     /// The captures of [`Self::keep_newest`], newest first, with the pictures there are by now.
     pub fn newest(&self, now: SystemTime) -> Vec<Item> {
-        let l = self.kept().iter();
+        let l = self.kept();
         l.map(|(id, c)| self.item(id, c, now)).collect()
     }
 
@@ -187,10 +207,8 @@ impl ShareTab {
 
     /// The newest video, its thumbnail's id.
     pub fn newest_video(&self) -> Option<&str> {
-        let w = self.wall.as_ref()?;
-        w.all
-            .iter()
-            .find(|(_, c)| c.kind == Kind::Clip)
+        let mut l = self.wall.as_ref()?.open();
+        l.find(|(_, c)| c.kind == Kind::Clip)
             .map(|(id, _)| id.as_str())
     }
 
@@ -198,8 +216,8 @@ impl ShareTab {
     /// [`Self::keep_newest`].
     pub(super) fn face_wanted(&self) -> Option<&(String, Capture)> {
         let w = self.wall.as_ref()?;
-        let face = w.all.iter().find(|(_, c)| c.kind == Kind::Clip);
-        let kept = self.kept().iter();
+        let face = w.open().find(|(_, c)| c.kind == Kind::Clip);
+        let kept = self.kept();
         face.filter(|(id, _)| !self.thumb_file(id).is_file())
             .into_iter()
             .chain(kept.filter(|(id, _)| !self.thumbs.contains_key(id)))

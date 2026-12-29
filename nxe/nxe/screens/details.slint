@@ -4,10 +4,10 @@ import { Library, Nav, Lco, Input } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { Slate } from "../components/slate.slint";
 import { RowList, Triangle } from "../components/list.slint";
-import { TextSlateHead, TextSlateBody, TextHead } from "../components/text.slint";
+import { TextSlateHead, TextSlateBody, TextHead, Txt } from "../components/text.slint";
 import { Counter } from "../components/counter.slint";
 import { Doors } from "../components/doors.slint";
-import { Behind } from "../components/look.slint";
+import { Behind, Look } from "../components/look.slint";
 import { PageSlates, GameFacts } from "library.slint";
 
 /// The facts of the selected game as rows. The description has a slate of its own; `brief` leaves out what stands above the rows there.
@@ -99,7 +99,12 @@ export component Screen inherits Page {
         wanted => { slates.go(0); }
         TextSlateHead { x: 132.7 * Lco.px; baseline: 155.4 * Lco.px; text: Library.selected.game.name; width: Math.min(self.text-width, 388 * Lco.px); shadow: #00000059; }
         if GameFacts.all.length == 0 : TextSlateBody { x: 132 * Lco.px; baseline: 202 * Lco.px; width: 390 * Lco.px; text: Lco.tr("Nothing is known about this game yet."); shadow: #00000059; }
-        list := FactRows { active: slates.current == 0; first-y: 175 * Lco.px; bar-strength: doors.bar; moved => { Lco.sound("list-click"); } }
+        list := FactRows { active: slates.current == 0; roomy: true; squeezes: true; first-y: 175 * Lco.px; bar-strength: doors.bar; moved => { Lco.sound("list-click"); } }
+        // the whole of a value that its row had to cut (a folder's path), under the rows
+        if slates.current == 0 && list.cut : Txt {
+            x: 133 * Lco.px; baseline: (210 + 45 * list.slots) * Lco.px; width: 375 * Lco.px; height: 70 * Lco.px;
+            cap: 13.6 * Lco.px; pitch: 22 * Lco.px; wrap: char-wrap; cast: false; color: Look.head-body; text: list.row-of(list.current).value;
+        }
     }
     Counter { at: Math.round(slates.position); count: slates.count; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : doors.in-at(68, 70); }
     /// a key that needs the page ends its way in

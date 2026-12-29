@@ -23,8 +23,8 @@ component Plate inherits Rectangle {
     in property <string> second;
     x: 3 * Lco.px; y: 244 * Lco.px; width: 414 * Lco.px; height: 73 * Lco.px;
     if root.on : Bar { x: 0px; y: 0px; width: root.width; height: root.height; down: root.down; off: root.off; strength: root.bar; }
-    T { x: 21 * Lco.px; baseline: (root.second == "" ? 44 : 35) * Lco.px; px: 20; text: root.text; width: Math.min(self.text-width, 372 * Lco.px); overflow: elide; color: root.off ? #7d8890 : root.on ? #e0f5d2 : #e8f3f8; }
-    T { x: 21 * Lco.px; baseline: 60 * Lco.px; px: 12.6; text: root.second; width: Math.min(self.text-width, 372 * Lco.px); overflow: elide; color: root.on ? #d3eabf : #a9b5bd; }
+    T { x: 21 * Lco.px; baseline: (root.second == "" ? 44 : 35) * Lco.px; px: 20; text: root.text; width: Math.min(self.text-width, 372 * Lco.px); overflow: elide; color: root.off ? #7d8890 : root.on ? #ffffff : #e8f3f8; }
+    T { x: 21 * Lco.px; baseline: 60.5 * Lco.px; px: 14.4; text: root.second; width: Math.min(self.text-width, 372 * Lco.px); overflow: elide; color: root.on ? #f2fae8 : #bfcad1; }
 }
 component Card inherits Rectangle {
     in property <int> channel;
@@ -188,7 +188,7 @@ export component Screen inherits Page {
             visible: root.there(t) && self.k > -1 && self.k < 4;
             x: 98 * Lco.px; baseline: (self.ramp(216.7, 169.8, 134, 106.1) - (self.k < 0 ? self.k * 40 : self.k > 3 ? (self.k - 3) * 22 : 0)) * Lco.px;
             cap: self.ramp(28.7, 21.3, 15.5, 12.6) * Lco.px; color: #ffffff; text: root.name(t);
-            opacity: self.k < 0 ? 1 + self.k : self.k > 3 ? 0.24 * (4 - self.k) : self.ramp(1, 0.5, 0.36, 0.24);
+            opacity: self.k < 0 ? 1 + self.k : self.k > 3 ? 0.74 * (4 - self.k) : self.ramp(1, 0.84, 0.78, 0.74);
             accessible-role: tab; accessible-label: root.name(t); accessible-item-selected: root.channel == t;
         }
         for t in 5 : TouchArea {

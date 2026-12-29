@@ -119,6 +119,7 @@ pub(super) fn action_of(r: &Value) -> ActionItem {
         quit: fl(r, "quit"),
         // 1.35: the meter of a hot row
         level: num(&field(r, "level")) as f32,
+        sign: tx(r, "sign"),
     }
 }
 fn card_of(r: &Value) -> GuideCard {
@@ -266,6 +267,7 @@ fn build(g: &str, p: &str, v: &Value) -> Option<Part> {
             "menu-id" => GuideMenuPart::MenuId(s(v)?),
             "menu-items" => GuideMenuPart::MenuItems(list(v, action_of)?),
             "cards" => GuideMenuPart::Cards(list(v, card_of)?),
+            "foot" => GuideMenuPart::Foot(card_of(v)),
             _ => return None,
         }),
         "TextEntry" => Part::TextEntry(match p {

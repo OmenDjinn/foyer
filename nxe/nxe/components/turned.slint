@@ -1,0 +1,17 @@
+// How a panel comes to another of its tabs: what it holds then stands a little to the side of that tab and fades in on its way. What was there is gone at
+// once: two lists over each other cannot be read. The page adds `dx` to the place of its body and takes `part` as its strength.
+import { Lco, Motion } from "@lco/api.slint";
+import { Ease, Timeline } from "@lco/motion.slint";
+
+export component Turned inherits Rectangle {
+    /// the place of the tab in front
+    in property <int> at;
+    out property <float> part: !come.running ? 1 : Ease.out-quad(come.t / come.length);
+    out property <length> dx: root.side * (1 - root.part) * 22 * Lco.px;
+    property <int> was: 0;
+    property <int> side: 1;
+    width: 0px; height: 0px;
+    init => { root.was = root.at; }
+    changed at => { if (root.at != root.was) { root.side = root.at > root.was ? 1 : -1; root.was = root.at; come.play(); } }
+    come := Timeline { length: 150ms; scale: Motion.scale; }
+}

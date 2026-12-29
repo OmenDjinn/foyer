@@ -78,6 +78,7 @@ impl MockApp {
                 .set("game", game)
                 .set("second", format!("{when}\u{2009}\u{b7}\u{2009}{len}"))
                 .set("fps-text", if fps.is_empty() { "\u{2013}" } else { fps })
+                .set("tile", px(3, 36, 36))
                 .build()
         };
         let tile =
@@ -204,6 +205,7 @@ impl MockApp {
                     "header",
                     format!("{title}\u{2002}\u{b7}\u{2002}{count} sessions"),
                 )
+                .set("tile", px(3, 36, 36))
                 .build()
         };
         sg(

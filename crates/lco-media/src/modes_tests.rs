@@ -91,6 +91,7 @@ fn world(name: &str) -> World {
 
 fn game_a() -> Game {
     Game {
+        hidden: false,
         key: "7".into(),
         slug: "game-a".into(),
         name: "Game A".into(),
@@ -306,6 +307,7 @@ fn a_game_of_lutris_has_its_programs_folder_as_base() {
     );
     put_file(&w.r.configs.join("own-1.yml"), &yml);
     let g = Game {
+        hidden: false,
         key: "9".into(),
         slug: "own-game".into(),
         name: "Own Game".into(),
@@ -523,6 +525,7 @@ fn real_library_settings_are_found() {
         let c: Vec<&str> = l.split('\t').collect();
         let of = |i: usize| c.get(i).copied().unwrap_or_default().to_string();
         let g = Game {
+            hidden: false,
             key: of(0),
             slug: of(1),
             name: of(2),

@@ -16,6 +16,8 @@ use lco_core::guide::{GuideContext, GuideSnapshot, SnapRow};
 use lco_overlay::preview::{Preview, PreviewData};
 use std::path::{Path, PathBuf};
 
+mod common;
+
 /// One member of the contract: how it is declared in the GuideView, its name, and whether the wrapper (so the
 /// overlay) uses it. The others are used by the console's own screen only (`GuideView` is shared).
 struct Member {
@@ -117,6 +119,8 @@ fn data() -> PreviewData {
             context: GuideContext::InGame,
             portrait: None,
             running_thumbnail: None,
+            running_wide: None,
+            power_rows: None,
             motion: Default::default(),
             page: String::new(),
             share: None,
@@ -379,7 +383,8 @@ fn the_overlay_fills_the_system_fields() {
 }
 
 /// In the overlay the guide does not offer the row that ends the console, whichever place the host puts it at: it
-/// is the row the host flags `quit` (api.slint, `ActionItem.quit`), not the last one.
+/// is the row the host flags `quit` (api.slint, `ActionItem.quit`), not the last one. What is done to the computer stands in the
+/// menu of NXE's one row "Power", and Quit is not in there either.
 #[test]
 fn the_system_tab_leaves_out_the_row_flagged_quit_wherever_it_is() {
     let style = real_theme().join("overlay/overlay.slint");
@@ -405,16 +410,16 @@ fn the_system_tab_leaves_out_the_row_flagged_quit_wherever_it_is() {
             vec![
                 ("power.sleep", "Sleep", false),
                 ("power.shutdown", "Shut down", false),
-                ("power.quit", "Quit the console", true),
+                ("power.quit", "Quit", true),
             ],
             vec![
-                ("power.quit", "Quit the console", true),
+                ("power.quit", "Quit", true),
                 ("power.sleep", "Sleep", false),
                 ("power.shutdown", "Shut down", false),
             ],
             vec![
                 ("power.sleep", "Sleep", false),
-                ("power.quit", "Quit the console", true),
+                ("power.quit", "Quit", true),
                 ("power.shutdown", "Shut down", false),
             ],
             vec![
@@ -424,7 +429,11 @@ fn the_system_tab_leaves_out_the_row_flagged_quit_wherever_it_is() {
         ] {
             p.set_power(&rows);
             p.settle();
-            all.push(walk(&mut p));
+            let mut ids = walk(&mut p);
+            assert!(p.small_menu("power.menu"));
+            ids.extend(common::ids(&p, "menu-items"));
+            p.small_menu("power.menu");
+            all.push(ids);
         }
         Ok::<_, String>(all)
     })
@@ -434,10 +443,12 @@ fn the_system_tab_leaves_out_the_row_flagged_quit_wherever_it_is() {
     for (i, ids) in all.iter().enumerate() {
         assert_eq!(
             ids,
-            &vec![
-                "nav.settings".to_string(),
-                "power.sleep".to_string(),
-                "power.shutdown".to_string()
+            &[
+                "nav.settings",
+                "power.menu",
+                // in its menu
+                "power.sleep",
+                "power.shutdown"
             ],
             "case {i}"
         );

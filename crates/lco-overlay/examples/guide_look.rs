@@ -16,6 +16,7 @@
 //!   on:TAB:ROW  open  close                  `open-on`; the guide anew; the guide closes (not played out)
 //!   strip:N:AT  grown:N:AT:STATE:PART  gmenu:0|1  trim:STATE   the captures of the Share tab
 //!   levels:0|1[:muted]  drop:0|1             the small menus of Volume and brightness and of Save gameplay
+//!   menu:power.menu  menu:hot.card           that of the row Power, of the card at the foot: it opens, or closes again
 //!   page:controllers|profiles|template       the host's own pages
 //!   row:N                                    the bar on this row of it
 //!   quit  power:restart|shutdown  ask:0|1  askoff   the question before it, the answer in front
@@ -129,6 +130,8 @@ fn sound(muted: bool) -> hot::State {
         volume: Some(hot::Level { pct: 65, muted }),
         brightness: Some(80),
         game: hot::GameSound::Level(100),
+        mangohud: hot::Hud::Shown(true),
+        presentmon: hot::Hud::Shown(false),
     }
 }
 
@@ -264,6 +267,9 @@ fn run(o: &Opts) -> Result<(), String> {
             }
             "levels" => {
                 p.levels(sound(word(2) == "muted"), on(1));
+            }
+            "menu" => {
+                p.small_menu(word(1));
             }
             "drop" => p.share_drop(on(1)),
             "page" => p.page(match word(1) {

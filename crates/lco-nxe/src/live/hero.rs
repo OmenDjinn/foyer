@@ -259,7 +259,7 @@ impl Live {
             self.put("WideCovers", "items", rows(all));
         }
     }
-    fn wide_ask(&self, id: i64, unpack: bool) {
+    pub(super) fn wide_ask(&self, id: i64, unpack: bool) {
         let ask = {
             let rows = self.rows.borrow();
             let r = rows.iter().find(|r| r.id == id);
@@ -313,10 +313,26 @@ impl Live {
             self.wide_show(id, at);
         }
     }
-    /// Large covers come one after the other at the first start: the rows are made anew for some at a time.
     pub(super) fn cover_said(&self, id: i64, said: Said) {
         let Said::Cover(a) = said else { return };
-        self.art.borrow_mut().insert(id, images(&a));
+        let (cover, mut tile, mut generated) = images(&a);
+        if !self.square_covers() && self.has_square(id) {
+            // the small picture is the square cover's
+            if let Some((_, t, g)) = self.art.borrow().get(&id) {
+                (tile, generated) = (t.clone(), *g);
+            }
+        }
+        self.art_came(id, (cover, tile, generated));
+    }
+    /// The square cover of a game is there, in this theme's folder.
+    fn has_square(&self, id: i64) -> bool {
+        let l = self.rows.borrow();
+        let r = l.iter().find(|r| r.id == id);
+        r.is_some_and(|r| crate::heroes::square_file(&self.squares_dir, id, &r.slug).is_some())
+    }
+    /// Covers come one after the other at the first start: the rows are made anew for some at a time.
+    fn art_came(&self, id: i64, art: (Option<Image>, Image, bool)) {
+        self.art.borrow_mut().insert(id, art);
         self.unlocks_cover(id);
         if !self.covers_timer.running() {
             self.covers_timer
@@ -332,16 +348,26 @@ impl Live {
                         }
                         h.hero_look();
                         h.gates();
+                        h.overlay_covers();
                     }
                 });
         }
     }
-    /// A square cover came. Where there is none, all of the upright one is shown, and for that it is to be a large one.
+    /// A square cover came: it is the game's small picture, and its cover in a theme that shows squares. Where there is none, such a
+    /// theme shows all of the upright one, and for that it is to be a large one.
     pub(super) fn square_said(&self, id: i64, said: Said) {
-        if let Said::Cover(_) = said {
-            return self.cover_said(id, said);
+        match said {
+            Said::Cover(a) if self.square_covers() => self.cover_said(id, Said::Cover(a)),
+            Said::Cover(a) => {
+                let had = self.art.borrow().get(&id).cloned();
+                // (none: the game went meanwhile)
+                if let Some((cover, ..)) = had {
+                    self.art_came(id, (cover, image_of(&a.tile), false));
+                }
+            }
+            _ if self.square_covers() => self.upright_wanted(id, true),
+            _ => {}
         }
-        self.upright_wanted(id, true);
     }
     /// The large upright cover of a game, unless it is there. `shown`: it is shown when it comes, else it is only kept.
     pub(super) fn upright_wanted(&self, id: i64, shown: bool) {
@@ -387,14 +413,11 @@ impl Live {
         self.wide_rest();
     }
     // ---- the page of a start (1.49)
-    /// The game `id` starts, or a picture of it has come: in a theme of its own the page of the start has its wide picture and its logo, also
-    /// where another game stood in front (a card of Welcome, a quick step). NXE's page draws neither.
+    /// The game `id` starts, or a picture of it has come: the page of the start has its wide picture and its logo, also
+    /// where another game stood in front (a card of Welcome, a quick step).
     pub(super) fn start_art(&self, id: i64) {
         let page = self.get("Session", "splash");
-        if self.theme_id.is_none()
-            || field(&page, "active") != b(true)
-            || text(&field(&page, "key")).parse() != Ok(id)
-        {
+        if field(&page, "active") != b(true) || text(&field(&page, "key")).parse() != Ok(id) {
             return;
         }
         let mut f = vec![];
@@ -441,6 +464,7 @@ impl Live {
         self.hero_keep(id, &img);
         self.page_art(id);
         self.start_art(id);
+        self.home_came(id);
         self.attract_art(id, "hero", false);
         if id == self.hero.get() && !self.hero_timer.running() {
             self.hero_show(id, img);

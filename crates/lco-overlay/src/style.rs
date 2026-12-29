@@ -411,7 +411,7 @@ impl Style {
         tracing::info!("overlay guide compiled in {} ms", t.elapsed().as_millis());
         let events = Events::default();
         globals::hook(&ui, &events);
-        globals::set_menus(cfg.api_at_least("1.39"));
+        globals::set_menus(cfg.api_at_least("1.39"), &cfg.wishes);
         let asks: Rc<RefCell<Vec<i32>>> = Rc::default();
         {
             let picks = asks.clone();

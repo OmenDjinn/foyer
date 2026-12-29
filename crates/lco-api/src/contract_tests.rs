@@ -290,6 +290,7 @@ fn golden_theme_compiles_and_exports_every_global() {
         "Nexus",
         "ModList",
         "ModsMenu",
+        "Backups",
     ] {
         assert!(globals.contains(g), "global {g} missing from {globals:?}");
     }
@@ -1488,4 +1489,23 @@ fn the_field_kinds_groups_and_states_rust_sends_are_the_documented_ones() {
             "KNOWN_GROUPS has {g}, api.slint does not"
         );
     }
+}
+
+/// 1.53: the option that is chosen brings its own times.
+#[test]
+fn a_chosen_options_motion_stands_in_the_other_host_too() {
+    let mut s = crate::fill::StyleState::default();
+    let times = [("page_ms".to_string(), 1500), ("leave_ms".to_string(), 750)];
+    s.motion_of = vec![("turns".into(), "old".into(), times.into_iter().collect())];
+    let chosen = |v: &str| {
+        let mut s = s.clone();
+        s.params = vec![crate::mirror::Param {
+            key: "turns".into(),
+            text: v.into(),
+            ..Default::default()
+        }];
+        s.paced_ms()
+    };
+    assert_eq!(chosen("new"), s.motion_ms);
+    assert_eq!(chosen("old")[3..5], [1500, 750]);
 }

@@ -99,6 +99,8 @@ pub struct Config {
     /// A Steam the console starts keeps less memory for itself; its games start without that (see
     /// [`crate::steam_env::LEAN`] and [`crate::steam_start::lean_possible`]). On by default.
     pub steam_lean: bool,
+    /// A game that is hidden in Steam's own library is hidden here too (see [`crate::steam_hidden`]). On by default.
+    pub steam_hidden: bool,
     /// The overlay drawn over games: the guide, radial menus, notices and the web browser's bar and pad keyboard.
     /// On by default; a desktop that cannot draw it is off whatever this says.
     pub in_game_overlay: bool,
@@ -161,6 +163,7 @@ impl Default for Config {
             share_quick_seconds: crate::share::QUICK_DEFAULT_S,
             steam_reclaim: true,
             steam_lean: true,
+            steam_hidden: true,
             in_game_overlay: true,
             update_look: true,
             update_from: String::new(),

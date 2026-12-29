@@ -1,10 +1,12 @@
-// What stands on the black of a launch. The black itself is the root's (Fade). Nothing for two seconds; a game that
-// takes longer gets our working sign and its name, and after the app's own patience its sentence. B goes back.
-import { Session, Lco, Motion } from "@lco/api.slint";
+// The page of a start: right after the press the game's hero comes in over the black of the launch (the root's Fade), its
+// logo at the lower left, one calm line and our working sign under it; a game that takes longer gets the app's sentence in
+// the same place. B goes back.
+import { Session, Lco, Motion, Tokens } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
+import { CapText } from "@lco/text.slint";
 import { WorkingSign } from "../components/overlay.slint";
-import { TextLabel, TextSub } from "../components/text.slint";
-import { Test } from "../components/look.slint";
+import { TextLabel } from "../components/text.slint";
+import { Look, Test } from "../components/look.slint";
 
 export component Screen inherits Page {
     route: "splash";
@@ -16,11 +18,45 @@ export component Screen inherits Page {
     init => { Test.sign = 0; }
     changed late => { Test.sign = root.late ? 1 : 0; }
     Timer { interval: 2717ms * Motion.scale; running: !root.late; triggered => { root.late = true; } }
-    if root.late : Rectangle {
-        WorkingSign { x: parent.width / 2 - 28 * Lco.px; y: 296 * Lco.px; on: !root.leaving; }
-        TextLabel { x: (parent.width - self.width) / 2; baseline: 404 * Lco.px; color: #d7dee3; cast: false; text: Session.splash.name; width: Math.min(self.text-width, 900 * Lco.px); }
-        TextSub {
-            x: (parent.width - self.width) / 2; baseline: 436 * Lco.px; color: #8a949b; cast: false; width: Math.min(self.text-width, 900 * Lco.px);
+    Rectangle {
+        // the whole window, not only the 720 units of a screen
+        x: 0px; y: -Look.oy; width: parent.width; height: Look.h;
+        background: black;
+        opacity: root.age > 0 ? 1 : 0;
+        animate opacity { duration: 250ms * Motion.scale; easing: ease-out; }
+        if Session.splash.has-art : Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: Math.min(parent.height, 600 * Lco.px);
+            clip: true;
+            Image { width: 100%; height: 100%; image-fit: cover; source: Session.splash.art; }
+            // darkened, and running out into black at the foot and the sides
+            Rectangle { background: #00000040; }
+            Rectangle { background: @linear-gradient(180deg, #00000000 0%, #00000000 34%, #00000061 58%, #000000c7 79%, #000000ff 100%); }
+            Rectangle { background: @linear-gradient(90deg, #000000e6 0%, #00000073 14%, #00000000 34%, #00000000 68%, #00000073 86%, #000000f2 100%); }
+        }
+    }
+    Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        // the logo and the line a moment after the picture, so that they never lie over the words of the page that goes
+        opacity: root.age > 0 ? 1 : 0;
+        animate opacity { delay: 130ms * Motion.scale; duration: 170ms * Motion.scale; easing: ease-out; }
+        if Session.splash.has-logo : Image {
+            x: 96 * Lco.px; y: 400 * Lco.px; width: 380 * Lco.px; height: 150 * Lco.px;
+            image-fit: contain; horizontal-alignment: left; vertical-alignment: bottom;
+            source: Session.splash.logo;
+        }
+        if !Session.splash.has-logo : CapText {
+            x: 96 * Lco.px; baseline: (self.text-width > self.width ? 484 : 544) * Lco.px;
+            width: 800 * Lco.px; wrap: word-wrap; pitch: 60 * Lco.px;
+            cap: 40 * Lco.px; font-family: Tokens.font; font-weight: Tokens.weight; color: #f4f6f8;
+            text: Session.splash.name;
+        }
+        WorkingSign {
+            x: 81 * Lco.px; y: 564.5 * Lco.px; transform-scale: 0.8;
+            on: !root.leaving && !Session.splash.failed; visible: !Session.splash.failed;
+        }
+        TextLabel {
+            x: (Session.splash.failed ? 96 : 136) * Lco.px; baseline: 601 * Lco.px; width: 880 * Lco.px; wrap: word-wrap; pitch: 34 * Lco.px;
+            color: #c3ccd3; cast: false;
             text: Session.splash.line;
         }
     }

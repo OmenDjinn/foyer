@@ -1,14 +1,14 @@
-// The parts the Shaders page and a game's own page (shaders-game.slint) share: the wide panel, a cover tile, the state dot, a section
+// The parts the Shaders page, a game's own page (shaders-game.slint) and the page Save backups (saves.slint) share: the wide panel, a cover tile, the state dot, a section
 // head, a chip, a figure card, a switch row and a finished job. Moved here from shaders.slint as they were (1.28); every word comes from the host.
 import { Lco, Motion, ShaderCard, ShaderSwitch, ShaderJob } from "@lco/api.slint";
 import { SlateFill } from "../components/big.slint";
-import { TextSlateHead, TextSecond, TextSection, TextRow } from "../components/text.slint";
+import { TextSlateHead, TextSecond, TextSection, TextRow, TextBody, TextTitle } from "../components/text.slint";
 import { Look } from "../components/look.slint";
 
-/// the wide panel of this page: 1088 x 496 at (96, 106); what lies in it is in the page's own coordinates, as in the BigPanel
+/// the wide panel of this page: 1088 x 488 at (96, 106); what lies in it is in the page's own coordinates, as in the BigPanel
 export component WidePanel inherits Rectangle {
     in property <float> strength: 1;
-    x: Look.ox + 96 * Lco.px; y: 106 * Lco.px; width: 1088 * Lco.px; height: 496 * Lco.px;
+    x: Look.ox + 96 * Lco.px; y: 106 * Lco.px; width: 1088 * Lco.px; height: 488 * Lco.px;
     visible: root.strength > 0; opacity: root.strength;
     Rectangle { x: -0.4 * Lco.px; y: -0.7 * Lco.px; width: parent.width + 0.7 * Lco.px; height: parent.height + 1.3 * Lco.px; border-radius: 4 * Lco.px; background: #00000044; }
     SlateFill {
@@ -50,8 +50,8 @@ export component Head inherits Rectangle {
     in property <string> count;
     height: 28 * Lco.px;
     Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #8cc63a99; }
-    TextSection { x: 10 * Lco.px; baseline: 21 * Lco.px; cap: 9.1 * Lco.px; spacing: 0.115; color: #a6d867; text: root.text.to-uppercase(); width: Math.min(self.text-width, root.width - 60 * Lco.px); }
-    TextSecond { x: root.width - 10 * Lco.px - self.width; baseline: 21 * Lco.px; cap: 9.1 * Lco.px; spacing: 0; color: #8b98a0; text: root.count; width: Math.min(self.text-width, 90 * Lco.px); }
+    TextSection { x: 10 * Lco.px; baseline: 21 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.115; color: #a6d867; text: root.text.to-uppercase(); width: Math.min(self.text-width, root.width - 60 * Lco.px); }
+    TextSecond { x: root.width - 10 * Lco.px - self.width; baseline: 21 * Lco.px; cap: 10.5 * Lco.px; spacing: 0; color: #a5b2ba; text: root.count; width: Math.min(self.text-width, 90 * Lco.px); }
 }
 
 /// a small tag; warm ones are outlined in amber
@@ -63,7 +63,7 @@ export component Chip inherits Rectangle {
     background: root.warn ? transparent : #ffffff1a;
     border-width: root.warn ? 1 * Lco.px : 0px; border-color: #f2a33a;
     label := TextSecond {
-        x: 10 * Lco.px; baseline: 17.4 * Lco.px; cap: 9.8 * Lco.px; spacing: 0.02; text: root.text; color: root.warn ? #ffc87a : #c3ced5; width: self.text-width;
+        x: 10 * Lco.px; baseline: 17.4 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: root.text; color: root.warn ? #ffc87a : #c3ced5; width: self.text-width;
     }
 }
 
@@ -73,8 +73,8 @@ export component Figure inherits Rectangle {
     in property <length> value-cap: 19.6 * Lco.px;
     border-radius: 3 * Lco.px; background: #121e288c;
     TextSecond { x: 14 * Lco.px; baseline: 24 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: root.c.label; color: #b9c4cb; width: root.width - 24 * Lco.px; overflow: elide; }
-    TextRow { x: 14 * Lco.px; baseline: 56 * Lco.px; cap: root.value-cap; spacing: 0.01; text: root.c.value; color: #ffffff; width: root.width - 24 * Lco.px; overflow: elide; }
-    TextSecond { x: 14 * Lco.px; baseline: 75 * Lco.px; cap: 9.1 * Lco.px; spacing: 0.02; text: root.c.note; color: #9fabb3; width: root.width - 24 * Lco.px; overflow: elide; }
+    TextRow { x: 14 * Lco.px; baseline: 56 * Lco.px; cap: root.value-cap; spacing: 0.01; text: root.c.value != "" ? root.c.value : "—"; color: #ffffff; width: root.width - 24 * Lco.px; overflow: elide; }
+    TextSecond { x: 14 * Lco.px; baseline: 75 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: root.c.note; color: #9fabb3; width: root.width - 24 * Lco.px; overflow: elide; }
 }
 
 /// a row of the pane that A changes: its name at the left, its value at the right, a rule under it; green bar when it has the keys
@@ -95,7 +95,59 @@ export component Job inherits Rectangle {
     if root.j.state != "failed" : Image { x: 8 * Lco.px; y: 15 * Lco.px; width: 16 * Lco.px; height: 16 * Lco.px; source: Lco.icon("check"); colorize: #8cc63a; }
     if root.j.state == "failed" : Image { x: 8 * Lco.px; y: 15 * Lco.px; width: 16 * Lco.px; height: 16 * Lco.px; source: @image-url("../assets/signs/dialog-error.svg"); }
     Tile { x: 36 * Lco.px; y: 5 * Lco.px; width: 36 * Lco.px; height: 36 * Lco.px; art: root.j.art; has-art: root.j.has-art; initial: root.j.initial; generated: root.j.tile-generated; }
-    side := TextSecond { x: parent.width - 8 * Lco.px - self.width; baseline: 28 * Lco.px; cap: 9.8 * Lco.px; spacing: 0.02; text: root.j.side-text; color: #8f9ca4; width: Math.min(self.text-width, 150 * Lco.px); }
+    side := TextSecond { x: parent.width - 8 * Lco.px - self.width; baseline: 28 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: root.j.side-text; color: #b0bdc5; width: Math.min(self.text-width, 150 * Lco.px); }
     TextRow { x: 84 * Lco.px; baseline: 29.3 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; text: root.j.name; color: #b1bbc2; shadow: transparent; width: Math.max(1px, side.x - 96 * Lco.px); overflow: elide; }
     Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #ffffff1a; }
+}
+
+/// the colour of a tone the host names
+export global Tone {
+    pure public function of(t: string) -> color {
+        if (t == "good") { return #8cc63a; }
+        if (t == "warn") { return #f2a33a; }
+        if (t == "bad") { return #e86a5a; }
+        if (t == "info") { return #4fb3e8; }
+        if (t == "hitch") { return #ffffff; }
+        if (t == "busy") { return #8d9aa2; }
+        return #8d9aa2;
+    }
+}
+
+/// the strip under the name: a tinted band with a bar at its left; while the game compiles the band fills from the left
+export component Verdict inherits Rectangle {
+    in property <string> text;
+    in property <string> tone;
+    in property <float> progress: -1;
+    border-radius: 3 * Lco.px; clip: true;
+    background: Tone.of(root.tone).with-alpha(root.tone == "busy" ? 0.12 : 0.17);
+    if root.progress >= 0 : Rectangle {
+        x: 0px; width: parent.width * Math.clamp(root.progress, 0, 1); height: parent.height; background: #8cc63a40;
+        animate width { duration: 240ms * Motion.scale; easing: ease-out; }
+    }
+    Rectangle { x: 0px; width: 4 * Lco.px; height: parent.height; background: Tone.of(root.tone); }
+    // one line stands in the middle of the band; two lines fill it, a third is elided (a hidden unwrapped copy measures the words)
+    probe := TextBody { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; cap: 12.3 * Lco.px; spacing: 0.02; wrap: no-wrap; text: root.text; }
+    property <bool> one-line: probe.text-width <= root.width - 28 * Lco.px;
+    TextBody {
+        x: 16 * Lco.px; baseline: (root.one-line ? 27.5 : 19) * Lco.px; cap: 12.3 * Lco.px; spacing: 0.02; pitch: 19 * Lco.px; width: parent.width - 28 * Lco.px; height: (root.one-line ? 22 : 40) * Lco.px;
+        text: root.text; color: #ffffff; shadow: transparent; overflow: elide;
+    }
+}
+
+/// the ring: the share the host gives, a big number in it and a small word under that
+export component Ring inherits Rectangle {
+    in property <float> share;
+    in property <string> text;
+    in property <string> note;
+    in property <color> ink: #9be04a;
+    property <float> p: Math.clamp(root.share, 0, 0.9999);
+    property <float> a: 2 * 3.14159265 * self.p;
+    Rectangle { border-radius: self.width / 2; border-width: 8 * Lco.px; border-color: #ffffff1c; }
+    Path {
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        visible: root.share > 0; stroke: root.ink; stroke-width: 8 * Lco.px; stroke-line-cap: round;
+        commands: "M 50 4 A 46 46 0 " + (parent.p > 0.5 ? "1" : "0") + " 1 " + (50 + 46 * Math.sin(parent.a * 1rad)) + " " + (50 - 46 * Math.cos(parent.a * 1rad));
+    }
+    TextTitle { x: 0px; baseline: root.height * 0.56; cap: 20 * Lco.px; spacing: 0.01; width: root.width; horizontal-alignment: center; text: root.text; color: #ffffff; }
+    TextSecond { x: 0px; baseline: root.height * 0.74; cap: 10.5 * Lco.px; spacing: 0.02; width: root.width; horizontal-alignment: center; text: root.note; color: #c0cbd2; }
 }

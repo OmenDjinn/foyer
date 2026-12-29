@@ -467,15 +467,11 @@ mod tests {
         // NXE has every one of them itself
         let (nxe, _) = nxe();
         let has = sound_names(&nxe);
-        for (k, _) in STAND_IN
-            .iter()
-            .filter(|(k, _)| !["key", "home"].contains(k))
-        {
-            assert_eq!(sound_slot(k, &has), *k);
+        for (k, _) in STAND_IN {
+            assert_eq!(sound_slot(k, &has), k);
         }
-        // but for a key of the keyboard: a step in a list, as ever
-        assert_eq!(sound_slot("key", &has), "list-click");
-        // and for the way home: the one of going back
-        assert_eq!(sound_slot("home", &has), "back");
+        for k in ["launch", "favourite", "capture"] {
+            assert!(has.contains(k), "{k}");
+        }
     }
 }

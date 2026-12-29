@@ -74,10 +74,12 @@ pub fn is_console_next(data: &[u8]) -> bool {
 }
 
 /// A press in the guide over a game that the console carries out while the guide stays (1.49: the card of the song,
-/// [`crate::guide_cards::music_id`]): `press` and the id of the action, split by a tab. A console from before this drops it.
+/// [`crate::guide_cards::music_id`]; 1.53: [`crate::guide_menu::SLEEP`]): `press` and the id of the action, split by a tab. A
+/// console from before this drops it.
 pub fn parse_press(data: &[u8]) -> Option<&'static str> {
+    use crate::guide_menu::SLEEP;
     let id = std::str::from_utf8(data.strip_prefix(b"press\t")?).ok()?;
-    crate::guide_cards::music_id(id)
+    crate::guide_cards::music_id(id).or((id == SLEEP).then_some(SLEEP))
 }
 
 /// The file the console keeps the action set of each pad in, for the overlay to read (in
@@ -353,12 +355,17 @@ mod tests {
     }
 
     #[test]
-    fn a_press_is_no_other_datagram_and_only_the_music_is_pressed() {
+    fn a_press_is_no_other_datagram_and_only_what_keeps_the_guide_up_is_pressed() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("s.sock");
         let (console, _) = bind(&path).unwrap();
         let overlay = SoundSender::to(path).unwrap();
-        for id in ["music.toggle", "music.next", "music.previous"] {
+        for id in [
+            "music.toggle",
+            "music.next",
+            "music.previous",
+            "power.sleep",
+        ] {
             assert!(overlay.send_press(id));
             let mut buf = [0u8; 64];
             let n = console.recv(&mut buf).unwrap();
@@ -370,7 +377,14 @@ mod tests {
             assert!(crate::browser::bar::parse_datagram(word).is_none());
         }
         // what would leave the game, end it or start something is none of it
-        for id in ["", "music", "nav.home", "power.shutdown", "game.play"] {
+        for id in [
+            "",
+            "music",
+            "nav.home",
+            "power.shutdown",
+            "power.restart",
+            "game.play",
+        ] {
             assert!(!overlay.send_press(id), "{id}");
         }
         for bad in [&b"press"[..], b"press\t", b"tab", b"set\t2\tk"] {

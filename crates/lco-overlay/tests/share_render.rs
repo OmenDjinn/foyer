@@ -46,6 +46,8 @@ fn data() -> PreviewData {
         context: GuideContext::InGame,
         portrait: None,
         running_thumbnail: None,
+        running_wide: None,
+        power_rows: None,
         motion: Default::default(),
         page: String::new(),
         share: Some(Facts {
@@ -279,7 +281,10 @@ fn the_share_states_reach_the_theme_and_are_drawn() {
     p.captures_empty();
     shoot(&mut p, &out, "share-empty");
     assert_eq!(number(&p, "count"), 0.0);
-    assert_eq!(text(&p, "empty-text"), "No captures of this game yet");
+    assert_eq!(
+        text(&p, "empty-text"),
+        "This game's clips and screenshots show up here."
+    );
     assert_eq!(text(&p, "preview-id"), "");
     assert!(!flag(&p, "Captures", "preview-has-image"));
 

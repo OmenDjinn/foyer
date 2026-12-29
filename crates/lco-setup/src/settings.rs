@@ -46,6 +46,11 @@ impl Paths {
     pub fn done(&self) -> PathBuf {
         self.data.join("lutris-console/setup-done")
     }
+    /// There while a wizard that opened by itself has not reached its end; holds the page it was on. The AppImage's
+    /// start file opens the wizard again while it is there.
+    pub fn unfinished(&self) -> PathBuf {
+        self.data.join("lutris-console/setup-open")
+    }
     pub fn igdb_toml(&self) -> PathBuf {
         self.config.join("lutris-console/igdb.toml")
     }
@@ -62,8 +67,8 @@ pub struct Notes {
     pub skipped: BTreeSet<usize>,
     /// What the wizard installed.
     pub installed: BTreeSet<String>,
-    /// The system was updated from here (when updates cannot be checked).
-    pub updated: bool,
+    /// When the system was last updated from here, in seconds since 1970; 0 = never.
+    pub updated_at: u64,
     /// The start of the PC on which something was installed: a restart is wanted while it is still this one.
     pub restart_boot: String,
 }
@@ -78,6 +83,12 @@ impl Notes {
     pub fn save(&self, host: &dyn Host) -> std::io::Result<()> {
         let text = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
         host.write(&Paths::of(host).notes(), &text, 0o644)
+    }
+
+    /// Was the system updated from here within the last day? That holds where updates cannot be checked, and where
+    /// some stay in the list whatever is done.
+    pub fn updated_lately(&self, now: u64) -> bool {
+        self.updated_at != 0 && now.saturating_sub(self.updated_at) < 24 * 60 * 60
     }
 
     pub fn skips(&self, page: PageId) -> bool {
@@ -113,6 +124,14 @@ fn edit(text: Option<&str>, changes: &[Set]) -> Option<String> {
     Some(doc.to_string())
 }
 
+/// A path as it is shown, with `~` for the home folder, so it can be found.
+pub(crate) fn shown(host: &dyn Host, path: &std::path::Path) -> String {
+    match path.strip_prefix(host.home()) {
+        Ok(under) => format!("~/{}", under.display()),
+        Err(_) => path.display().to_string(),
+    }
+}
+
 /// The text of a file about to be changed; `None` when it is not there. A file that cannot be read, or not as text,
 /// is never written over.
 fn old(host: &dyn Host, path: &std::path::Path) -> Result<Option<String>, String> {
@@ -123,18 +142,54 @@ fn old(host: &dyn Host, path: &std::path::Path) -> Result<Option<String>, String
     match host.read(path) {
         Some(text) if !text.contains('\u{FFFD}') => Ok(Some(text)),
         _ => {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let name = shown(host, path);
             Err(format!("{name} cannot be read. It was left as it is."))
         }
+    }
+}
+
+/// Why a settings file was not written to.
+fn left(name: &str, error: Option<String>) -> String {
+    let at = error
+        .map(|e| format!(" {}", where_it_breaks(&e)))
+        .unwrap_or_default();
+    format!("{name} cannot be read, so it was left as it is.{at}")
+}
+
+/// The parser's line and words, from an error that spans several lines.
+pub(crate) fn where_it_breaks(error: &str) -> String {
+    let line = error
+        .split_once("at line ")
+        .map(|(_, rest)| {
+            rest.chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+        })
+        .filter(|n| !n.is_empty());
+    let what = error
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or_default()
+        .trim();
+    match line {
+        Some(n) => format!("Line {n}: {what}."),
+        None => format!("{what}."),
     }
 }
 
 /// Writes the keys into Foyer's `config.toml`. The result must still be settings Foyer can read.
 pub fn write_config(host: &dyn Host, changes: &[Set]) -> Result<(), String> {
     let path = Paths::of(host).config_toml();
-    let new = edit(old(host, &path)?.as_deref(), changes)
+    let text = old(host, &path)?;
+    let new = edit(text.as_deref(), changes)
         .filter(|t| lco_core::config::Config::parse(t, "config.toml").is_ok())
-        .ok_or("Foyer's settings file is not one the wizard can change. It was left as it is.")?;
+        .ok_or_else(|| {
+            let error = text
+                .as_deref()
+                .and_then(|t| lco_core::config::Config::parse(t, "config.toml").err());
+            left(&shown(host, &path), error.map(|e| e.to_string()))
+        })?;
     // who may read it stays the user's choice
     host.write(&path, new.as_bytes(), host.mode(&path).unwrap_or(0o644))
         .map_err(|e| format!("Could not save Foyer's settings: {e}"))
@@ -143,8 +198,13 @@ pub fn write_config(host: &dyn Host, changes: &[Set]) -> Result<(), String> {
 /// The same for the settings of Foyer's own screen.
 pub fn write_nxe(host: &dyn Host, changes: &[Set]) -> Result<(), String> {
     let path = Paths::of(host).nxe_toml();
-    let new = edit(old(host, &path)?.as_deref(), changes)
-        .ok_or("Foyer's screen settings cannot be read. They were left as they are.")?;
+    let text = old(host, &path)?;
+    let new = edit(text.as_deref(), changes).ok_or_else(|| {
+        let error = text
+            .as_deref()
+            .and_then(|t| t.parse::<toml_edit::DocumentMut>().err());
+        left(&shown(host, &path), error.map(|e| e.to_string()))
+    })?;
     host.write(&path, new.as_bytes(), host.mode(&path).unwrap_or(0o644))
         .map_err(|e| format!("Could not save Foyer's settings: {e}"))
 }

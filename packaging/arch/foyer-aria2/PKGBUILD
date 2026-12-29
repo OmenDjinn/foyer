@@ -3,13 +3,15 @@
 # one server (upstream issue 2073). It lies alone in Foyer's own folder; the distribution's aria2 is left alone.
 pkgname=foyer-aria2
 pkgver=1.37.0
-pkgrel=2
+pkgrel=3
 _commit=bb72cbc3c421afd30569c7a1e4492da2cf787739
 pkgdesc="Download engine of Foyer's Downloads page (patched aria2)"
 arch=(x86_64)
 url='https://github.com/aria2/aria2' # what it is based on; the source of our changes is in the release of Foyer
 license=('GPL-2.0-or-later WITH cryptsetup-OpenSSL-exception')
-depends=(ca-certificates expat glibc libgcc libstdc++ openssl)
+# the versions are what the built program asks for (readelf -V): pacman then refuses a system that is too old for it. No version of
+# openssl: this package is in no repository, so a limit would stop the whole system update on the day Arch gets a new one
+depends=(ca-certificates expat 'glibc>=2.38' libgcc 'libstdc++>=13' openssl)
 makedepends=(git lld)
 options=(!debug)
 # FOYER_ARIA2_GIT: a clone on this PC to build from (build.sh). It is needed: the address after it is not public

@@ -49,7 +49,9 @@ file` names something that is not a file of the theme folder, and `overlay-guide
 The table `[overlay]` has three more keys since API 1.49, for a guide of a theme's own (`docs/themes/guide.md` 3.42):
 `dim = false` (the wrapper draws no dark rectangle over the game, the guide draws its own shade), `cards = true` (the
 host makes `GuideMenu.cards`) and `[overlay.pictures]` (how large the guide draws its pictures; the host then cuts each to
-exactly that size for the window). NXE has none of them and is drawn as before.
+exactly that size for the window). Which rows the guide has, in what order and what they are called is worked out by
+`lco_core::guide_menu::arrange` for both hosts, from the rows there are and the table `[guide]` of the theme whose guide is drawn (1.53,
+3.53 there). What the computer allows for the menu of "Power" stands in the snapshot (`power_rows`).
 
 ### Notices over the game (1.49)
 
@@ -108,10 +110,13 @@ The overlay button itself can never be remapped (the layout editor refuses it). 
 | pick | action | exit code |
 |---|---|---|
 | Return to game (`nav.resume`), B at top, Home tap | close | 0 |
-| Quit game (`nav.quit-game`) | confirm (the texts come from `lco_core::guide::quit_confirm`: the fixed title "Stop the game?", the warning, "Stop" and "Cancel"; over an app of the Apps channel `stop_confirm` gives `app_close_confirm` instead: "Close the app?", "Anything playing in it stops.", "Close" and "Cancel"; a power row from `power_confirm`, not from a key of `theme.toml`; the `[confirm]` table styles the console's own confirm window; the built-in wrapper draws the game's picture and name in the panel, see "The question before stopping" below); then stop the game (`spawn_stop`; Steam games too, by kill) and leave once it is gone; when the overlay cannot stop it itself, write `QuitGame` for the console and leave | 0; 12 with `QuitGame` |
+| Quit game (`nav.quit-game`) | confirm (the texts come from `lco_core::guide::quit_confirm`: the fixed title "Stop the game?", the warning, "Stop" and "Cancel"; over an app of the Apps channel `stop_confirm` gives `app_close_confirm` instead: "Close the app?", "Anything playing in it stops.", "Close" and "Cancel"; a power row from `power_confirm`, not from a key of `theme.toml`; the `[confirm]` table styles the console's own confirm window; the built-in wrapper draws the game's picture and name in the panel, see "The question before stopping" below); then write `QuitGame` with the game's `uuid` and leave: the console comes, and ends the game once nothing of it is seen any more (an overlay started by hand has no console, and ends nothing) | 10 with `QuitGame` |
 | a game of the Favourites or Games tab (`Nav.go("game", key)`; `Session.launch` gives the same), the game-page button of the playing block | request `OpenGame { uuid }`: the console opens the game's page, no game is started | 10 |
 | other `nav.*` rows, Home | request `OpenPage { page }` / `Home` | 10 |
 | Power: restart, shut down | request `Power { action }` | 12 |
+| Power: sleep (1.53, a theme with `[guide] power = "menu"`) | the guide stays and tells the console (the datagram `press`, `lco_core::guide_sound::parse_press`): the computer sleeps, and the game still stands when it wakes. What goes wrong comes as a notice | |
+| the card of the game at the foot (`hot.card`), "Power" (`power.menu`), "Volume and brightness" (`hot.levels`) | its small menu opens or closes in the guide | |
+| `Actions.invoke("game.menu", key)`, from a theme's own guide | request `OpenGame { uuid, menu }`: the game's menu opens on its page | 10 |
 | Controllers | the overlay's own page: the theme's `GuidePage` draws the rows through `sub` and `page-items` (the v2/v3 contract below is what the host builds), B returns to the guide; Y on a player slot opens the slot's layout profiles (see "The layout profile pages" below) | |
 
 The request file is `lco_core::guide::request_path()`, written atomically

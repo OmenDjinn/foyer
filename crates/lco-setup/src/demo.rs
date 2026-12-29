@@ -27,6 +27,7 @@ struct State {
     locks: BTreeSet<PathBuf>,
     written: Vec<(PathBuf, u32)>,
     modes: BTreeMap<PathBuf, u32>,
+    games: Option<usize>,
 }
 
 const HOME: &str = "/demo/home";
@@ -74,6 +75,11 @@ impl Fake {
         self.state().answers.insert(line.into(), (code, out.into()));
     }
 
+    /// So many games stand in Lutris's library.
+    pub fn games_in_lutris(&self, n: usize) {
+        self.state().games = Some(n);
+    }
+
     pub fn lock(&self, path: &str) {
         self.state().locks.insert(Path::new(HOME).join(path));
     }
@@ -99,6 +105,23 @@ impl Fake {
 
     pub fn text(&self, path: &str) -> Option<String> {
         self.read(&Path::new(HOME).join(path))
+    }
+
+    /// Takes programs off the PATH.
+    pub fn no_program(&self, names: &[&str]) {
+        self.state()
+            .programs
+            .retain(|p| !names.contains(&p.as_str()));
+    }
+
+    /// The program is not there any more, or never answers.
+    pub fn no_answer(&self, line: &str) {
+        self.state().answers.remove(line);
+    }
+
+    /// Nothing waits for an update.
+    pub fn up_to_date(&self) {
+        self.answer("checkupdates", 2, "");
     }
 
     /// Without the packages that would come in the image.
@@ -187,6 +210,9 @@ impl Host for Fake {
         let bytes = bytes.ok_or(io::ErrorKind::NotFound)?;
         self.write(to, &bytes, 0o644)
     }
+    fn games(&self) -> Option<usize> {
+        self.state().games
+    }
     fn remove(&self, path: &Path) -> io::Result<()> {
         self.state().files.remove(path);
         Ok(())
@@ -209,7 +235,7 @@ pub fn fresh() -> Fake {
     ] {
         pc.env.insert(k.into(), v.into());
     }
-    pc.program(&["pacman", "paru"]);
+    pc.program(&["pacman", "paru", "sudo"]);
     pc.answer("checkupdates", 0, &"pkg 1 -> 2\n".repeat(14));
     pc.answer("locale -a", 0, "C\nPOSIX\nen_US.utf8\n");
     pc.file(
@@ -224,11 +250,24 @@ pub fn fresh() -> Fake {
     pc.file("/sys/class/drm/card1-DP-1/status", "connected\n");
     pc.file("/sys/class/drm/card1-DP-2/status", "connected\n");
     pc.file("/usr/lib/libGLX_nvidia.so.0", "");
+    pc.file(
+        "/proc/driver/nvidia/version",
+        "NVRM version: NVIDIA UNIX x86_64 Kernel Module  595.80  Mon Jan  5 2026\n",
+    );
+    // our programs start, wherever a PC has them
+    for tool in [
+        "/usr/lib/lutris-console/gsr/gpu-screen-recorder",
+        "aria2c",
+        "/usr/lib/lutris-console/aria2c/aria2c",
+        "presentmon",
+    ] {
+        pc.answer(&format!("{tool} --version"), 0, "1.0");
+    }
     pc.file("/proc/swaps", "Filename\n/dev/zram0 partition\n");
     pc.file("/proc/sys/kernel/random/boot_id", "boot-one\n");
     pc.file("/proc/sys/kernel/osrelease", "6.0.0\n");
     pc.file("/usr/lib/modules/6.0.0/build/Makefile", "");
-    pc.package(&["glibc 2.42-1", "systemd 258-1"]);
+    pc.package(&["glibc 2.42-1", "systemd 258-1", "nano 8.7-1"]);
     for p in PACKAGES {
         pc.file(
             &format!("{IMAGE}/usr/share/foyer-setup/packages/{p}.pkg.tar.zst"),
@@ -268,6 +307,7 @@ pub fn half() -> Fake {
         "\"AccountName\"  \"player\"\n",
     );
     pc.file(".local/share/lutris/pga.db", "library");
+    pc.games_in_lutris(3);
     pc.file("/proc/bus/input/devices", PAD);
     pc.file("/dev/input/event7", "");
     pc
@@ -303,10 +343,13 @@ pub fn done() -> Fake {
     );
     let list: Vec<&str> = all.iter().map(String::as_str).collect();
     pc.package(&list);
-    pc.answer("checkupdates", 2, "");
+    pc.up_to_date();
     pc.answer("pacman -T", 0, "");
     pc.answer("systemctl", 0, "");
     pc.program(&[
+        "yt-dlp",
+        "wpctl",
+        "spectacle",
         "umu-run",
         "mpv",
         "vkcube",
@@ -382,11 +425,8 @@ pub fn ubuntu() -> Fake {
     );
     pc.delete("/etc/pacman.conf");
     pc.delete("/var/lib/pacman");
-    let fresh_programs = ["pacman", "paru"];
-    pc.state()
-        .programs
-        .retain(|p| !fresh_programs.contains(&p.as_str()));
-    pc.state().answers.remove("checkupdates");
+    pc.no_program(&["pacman", "paru"]);
+    pc.no_answer("checkupdates");
     pc
 }
 

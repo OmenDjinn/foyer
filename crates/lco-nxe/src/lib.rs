@@ -251,11 +251,12 @@ pub fn run(o: Options) -> anyhow::Result<Ended> {
                 }
             }
             let log = log.upgrade();
-            // 1.51: behind the black it is drawn before that goes
+            // 1.51: behind the black it is drawn before that goes; 1.54: and so behind the entrance of this look
             if matches!(state, slint::RenderingState::AfterRendering)
                 && let Some(l) = &log
             {
                 l.arrival_drawn();
+                l.entrance_drawn();
             }
             // the record of the memory counts the frames as well
             let log = log.filter(|l| l.frames_are_logged());
@@ -305,9 +306,14 @@ pub fn run(o: Options) -> anyhow::Result<Ended> {
         Some((w, h)) => c.window().set_size(slint::PhysicalSize::new(w, h)),
         None => c.window().set_fullscreen(true),
     }
-    // an intro of the user's own first: the console comes when it ends
-    if !live.intro_start() {
-        live.start_clock();
+    // a console before this one covered the screen: this one comes when it is drawn. Else an intro of the user's own first: it
+    // comes when that ends
+    if !live.entrance_waits() && !live.intro_start() {
+        live.start_clock(true);
+    }
+    // the way to the next one is covered where the window has a screen to itself
+    if windowed.is_none() {
+        live.entrance_with(lco_core::self_exe::path());
     }
     c.show()?;
     live.focus();
@@ -805,6 +811,8 @@ fn steps(live: &Rc<Live>, c: &slint_interpreter::ComponentInstance, file: PathBu
                 }
                 // the guide as it is over a running game with a recorder: the Share tab (Theme API 1.25)
                 ("share-game", _) => l.step_share_game(),
+                // the overlays in that game (Theme API 1.52): "overlays" has MangoHud shown and PresentMon hidden
+                ("overlays", _) => l.step_overlays(),
                 // the page of a game's mods with made-up ones (Theme API 1.38): "mods-page KEY [notice|empty|slot]"
                 ("mods-page", r) => {
                     let mut it = r.split_whitespace();

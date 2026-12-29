@@ -4,6 +4,7 @@
 use super::channel::{self, Kind, Report, Splitter};
 use gtk4::prelude::*;
 use gtk4::{gdk, gio, glib};
+use lco_setup::shell;
 use std::cell::{Cell, RefCell};
 use std::ffi::{CString, OsString};
 use std::io::Read;
@@ -55,6 +56,24 @@ struct Inner {
     events: Box<dyn Fn(Event)>,
 }
 
+/// Is one of the programs in this process group sudo?
+fn sudo_in(group: i32) -> bool {
+    let Ok(processes) = std::fs::read_dir("/proc") else {
+        return false;
+    };
+    processes.flatten().any(|p| {
+        let Ok(stat) = std::fs::read_to_string(p.path().join("stat")) else {
+            return false;
+        };
+        // "pid (name) state parent group ..."
+        let Some((head, rest)) = stat.rsplit_once(") ") else {
+            return false;
+        };
+        head.split_once('(').is_some_and(|(_, name)| name == "sudo")
+            && rest.split(' ').nth(2).and_then(|g| g.parse().ok()) == Some(group)
+    })
+}
+
 #[derive(Clone)]
 pub struct Terminal(Rc<Inner>);
 
@@ -86,7 +105,7 @@ impl Terminal {
             channel::rcfile(&fifo_path.to_string_lossy()),
         )?;
 
-        let mut vars: Vec<String> = env
+        let mut vars: Vec<String> = shell::environment(env)
             .iter()
             .filter(|(k, _)| k != "TERM")
             .map(|(k, v)| format!("{}={}", k.to_string_lossy(), v.to_string_lossy()))
@@ -340,16 +359,28 @@ impl Terminal {
         }
     }
 
-    /// A program asks for a password when it reads whole lines and shows nothing.
+    /// Nothing typed shows while a password is asked for: see [`shell::asks_password`].
     fn watch_echo(&self) {
+        let shell_pid = self.0.pid.get();
         let now = self.0.term.pty().is_some_and(|pty| {
+            let fd = pty.fd().as_raw_fd();
             // SAFETY: a zeroed termios is a valid value to be filled in, and the descriptor is open.
-            unsafe {
-                let mut mode: libc::termios = std::mem::zeroed();
-                libc::tcgetattr(pty.fd().as_raw_fd(), &mut mode) == 0
-                    && mode.c_lflag & libc::ICANON != 0
-                    && mode.c_lflag & libc::ECHO == 0
+            let mut mode: libc::termios = unsafe { std::mem::zeroed() };
+            // SAFETY: as above.
+            if unsafe { libc::tcgetattr(fd, &mut mode) } != 0 {
+                return false;
             }
+            let flag = |f| mode.c_lflag & f != 0;
+            shell::asks_password(
+                flag(libc::ICANON),
+                flag(libc::ECHO),
+                flag(libc::ISIG),
+                || {
+                    // SAFETY: as above.
+                    let front = unsafe { libc::tcgetpgrp(fd) };
+                    Some(front) != shell_pid && sudo_in(front)
+                },
+            )
         });
         if now != self.0.password.replace(now) {
             (self.0.events)(Event::Password(now));

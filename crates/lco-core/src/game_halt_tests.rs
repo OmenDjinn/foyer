@@ -186,6 +186,20 @@ fn the_streams_of_the_game_come_from_its_clients() {
 }
 
 #[test]
+fn who_sets_the_volume_of_a_stream() {
+    // a client of the Pulse side leaves it to the sound server, a native one does it itself
+    let inputs = r#"[
+      {"index":10,"client":"57","properties":{"client.api":"pipewire-pulse"}},
+      {"index":11,"client":"57","properties":{"node.name":"game"}}
+    ]"#;
+    let s = parse_streams(CLIENTS, inputs, &[4242]);
+    assert_eq!(
+        s.iter().map(|s| s.native).collect::<Vec<_>>(),
+        [None, Some(4242)]
+    );
+}
+
+#[test]
 fn the_record_round_trips_and_bad_lines_are_ignored() {
     let d = tempfile::tempdir().unwrap();
     let f = [Target { pid: 5, start: 77 }, Target { pid: 6, start: 88 }];

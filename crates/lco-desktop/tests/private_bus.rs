@@ -8,7 +8,7 @@
 //! One `#[test]` sets process environment variables, so it is the only one that touches the bus
 //! variables; the guard test below uses its own daemon and no environment.
 
-use lco_desktop::activate::{ActivationStrategy, KwinScript, WindowsRunner};
+use lco_desktop::activate::{ActivationStrategy, KwinScript, Shows, WindowsRunner};
 use lco_desktop::power::{Avail, PowerAction, PowerBackend, PowerError, RealPower};
 use std::collections::HashMap;
 use std::process::Command;
@@ -537,9 +537,14 @@ fn real_code_paths_against_stand_in_services() {
     // ---- window activation: sequence and script text
     KwinScript::cleanup_leak();
     let unload_look = "kwin.unloadScript(lutris-console-look)";
+    let unload_shows = "kwin.unloadScript(lutris-console-shows)";
     assert_eq!(
         take(),
-        ["kwin.unloadScript(lutris-console-activate)", unload_look]
+        [
+            "kwin.unloadScript(lutris-console-activate)",
+            unload_look,
+            unload_shows
+        ]
     );
     KwinScript::new(4242).try_activate().unwrap();
     assert_eq!(
@@ -616,6 +621,24 @@ fn real_code_paths_against_stand_in_services() {
     assert!(KwinScript::game_has_window(&[4242], None).is_err());
     assert!(t.elapsed() >= lco_desktop::activate::REPORT_WAIT);
     assert_eq!(*take().last().unwrap(), unload_look);
+    // ---- "how much of the screen has the game?", asked once a second while a game starts
+    for (run, answer) in [(0, Shows::Nothing), (1, Shows::Part), (2, Shows::Full)] {
+        knobs.lock().unwrap().run = RunMode::Report(run);
+        assert_eq!(KwinScript::game_shows(&[4242], Some(42)), Ok(answer));
+        let calls = take();
+        let others = ["activate", "-look"];
+        assert!(
+            !calls.iter().any(|c| others.iter().any(|o| c.contains(o))),
+            "{calls:?}"
+        );
+        assert_eq!(*calls.last().unwrap(), unload_shows);
+    }
+    knobs.lock().unwrap().load_id = -1;
+    assert!(KwinScript::game_shows(&[4242], None).is_err());
+    knobs.lock().unwrap().load_id = 7;
+    knobs.lock().unwrap().run = RunMode::Silent;
+    assert!(KwinScript::game_shows(&[4242], None).is_err());
+    assert_eq!(*take().last().unwrap(), unload_shows);
     knobs.lock().unwrap().run = RunMode::Report(2);
     // the chain: a script that found nothing hands over to the WindowsRunner, which runs
     {

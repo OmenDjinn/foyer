@@ -7,6 +7,8 @@ import { TextGuide } from "text.slint";
 import { Icons } from "icons.slint";
 import { Look, Mouse } from "look.slint";
 import { ListRow } from "list.slint";
+import { Steady } from "steady.slint";
+import { Ease } from "@lco/motion.slint";
 
 /// What the plates and the page behind them know of each other. All places are pixels of the window.
 export global Ask {
@@ -227,8 +229,13 @@ export global PlateRow {
 /// How a plate comes and goes: in 160 ms from the side of what it belongs to, away in 100 ms.
 export component PlateWay {
     in property <bool> on;
-    out property <float> way: root.on ? 1 : 0;
-    animate way { duration: Motion.dur(root.on ? 160 : 100); easing: ease-out; }
+    out property <float> way: !clock.running ? root.goal : root.from + (root.goal - root.from) * Ease.out-quad(clock.t / clock.length);
+    property <float> goal: 0;
+    // it turns round from where it stands
+    property <float> from: 0;
+    init => { root.goal = root.on ? 1 : 0; }
+    changed on => { root.from = root.way; root.goal = root.on ? 1 : 0; clock.play(); }
+    clock := Steady { length: root.goal > 0.5 ? 160ms : 100ms; scale: Motion.scale; }
     out property <length> off: (1 - root.way) * 9 * Lco.px;
     visible: false; width: 0px; height: 0px;
 }

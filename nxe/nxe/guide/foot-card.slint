@@ -1,0 +1,69 @@
+// At the foot of the player's tab: what the app puts there (`GuideMenu.foot`, 1.53), the game that runs or the one played last. The bar goes
+// down to it from the last row where the app has something for A there (`action`): the small menu of that game, which
+// stands over the rows (guide-view.slint has the keys).
+import { Lco, GuideCard, GuideMenu } from "@lco/api.slint";
+import { TextGuide } from "../components/text.slint";
+import { Look, Mouse } from "../components/look.slint";
+import { OverBar, OpenSign } from "../components/overlay.slint";
+
+export component FootCard inherits Rectangle {
+    /// the bar is on it
+    in property <bool> lit;
+    in property <float> bar-strength: 1;
+    /// its small menu is open
+    in property <bool> open;
+    /// five rows stand over it: it is lower, and its picture is cut and not made smaller (over a game nothing is scaled)
+    in property <bool> low;
+    callback pointed();
+    callback pressed();
+    property <GuideCard> card: GuideMenu.foot;
+    property <bool> opens: root.card.action != "";
+    property <length> pic-w: root.card.has-wide ? 205 * Lco.px : root.card.has-picture ? 96 * Lco.px : 0px;
+    property <length> cut-w: root.low ? root.pic-w * 80 / 96 : root.pic-w;
+    property <length> text-x: root.pic-w > 0px ? root.cut-w + 18 * Lco.px : 0px;
+    property <length> text-w: root.width - root.text-x - (root.opens ? 36 : 0) * Lco.px;
+    property <color> ink: root.lit ? #f4faec : Look.over-row;
+    // the left edge is the one of the signs over it
+    x: 430 * Lco.px; y: (root.low ? 425 : 401) * Lco.px; width: 463 * Lco.px; height: (root.low ? 80 : 96) * Lco.px;
+    accessible-role: button;
+    accessible-enabled: root.opens;
+    accessible-label: root.card.head + ", " + root.card.title + (root.card.line == "" ? "" : ", " + root.card.line);
+    accessible-action-default => { root.pressed(); }
+
+    changed lit => { if (root.lit) { bar.land(); } }
+    bar := OverBar {
+        visible: root.lit;
+        strength: root.bar-strength;
+        x: -6 * Lco.px; y: -5 * Lco.px; width: 474.5 * Lco.px; height: root.height + 10 * Lco.px;
+    }
+    if root.pic-w > 0px : Rectangle {
+        x: 0px; y: 0px; width: root.cut-w; height: root.height; clip: true;
+        Image {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: root.pic-w; height: 96 * Lco.px; image-fit: cover;
+            source: root.card.has-wide ? root.card.wide : root.card.picture;
+        }
+    }
+    TextGuide {
+        x: root.text-x; baseline: (root.low ? 18 : title.two ? 15 : 23) * Lco.px; cap: 13 * Lco.px; color: root.ink;
+        text: root.card.head;
+    }
+    title := TextGuide {
+        // a long name takes a second line, a longer one ends in dots there
+        property <bool> two: !root.low && self.text-width > self.width;
+        x: root.text-x; baseline: (root.low ? 47 : self.two ? 42 : 56) * Lco.px; cap: 16.5 * Lco.px; spacing: 0.02; color: #ffffff;
+        width: root.text-w; height: (self.two ? 50 : 26) * Lco.px; wrap: word-wrap; pitch: 23 * Lco.px;
+        text: root.card.title;
+    }
+    TextGuide {
+        x: root.text-x; baseline: (root.low ? 73 : title.two ? 89 : 85) * Lco.px; cap: 13 * Lco.px; color: root.ink;
+        width: Math.min(self.text-width, root.text-w);
+        text: root.card.line;
+    }
+    // where the rows have theirs; the menu comes out upwards
+    if root.opens : OpenSign { x: 438.5 * Lco.px; y: (root.height - self.height) / 2; up: !root.open; fill: root.lit ? #ffffff : #e7eaf4; }
+    if root.opens : TouchArea {
+        pointer-event(e) => { if (e.kind == PointerEventKind.move && Mouse.moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) { root.pointed(); } }
+        clicked => { root.pressed(); }
+    }
+}

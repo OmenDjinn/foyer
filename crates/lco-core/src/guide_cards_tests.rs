@@ -405,3 +405,36 @@ fn the_file_comes_back_as_it_was_and_another_games_news_are_left_out() {
         ("party", -1.0)
     );
 }
+
+#[test]
+fn the_foot_names_the_running_game_and_has_nothing_to_press() {
+    let c = foot_playing(&facts("12", true), Some(72 * 60));
+    assert_eq!(
+        [&c.id, &c.head, &c.title, &c.line],
+        [
+            PLAYING,
+            "Playing now",
+            "Blue Harbor",
+            "Playing for 1 h 12 min"
+        ]
+    );
+    assert!(c.text.is_empty() && c.action.is_empty() && c.rows.is_empty());
+}
+
+#[test]
+fn the_foot_names_the_game_played_last() {
+    let line = |played: &str, s: i64| foot_last("7", "Echo Valley", played, s).line;
+    assert_eq!(
+        line("Played yesterday", 12 * 3600),
+        "Yesterday, 12 h played"
+    );
+    assert_eq!(line("Played 3 days ago", 30), "3 days ago");
+    assert_eq!(line("Played in June", 5400), "In June, 1.5 h played");
+    assert_eq!(line("", 3600), "1 h played");
+    let c = foot_last("7", "Echo Valley", "Played today", 0);
+    assert_eq!(
+        [&c.id, &c.head, &c.title, &c.key],
+        [GAME, "Last played", "Echo Valley", "7"]
+    );
+    assert!(c.action.is_empty() && c.rows.is_empty());
+}

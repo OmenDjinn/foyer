@@ -8,8 +8,9 @@ import { Slates, Slate } from "../components/slate.slint";
 import { RowList } from "../components/list.slint";
 import { PageTitle, TextHead, TextBody } from "../components/text.slint";
 import { Counter } from "../components/counter.slint";
+import { Empty } from "../components/empty.slint";
 import { Doors } from "../components/doors.slint";
-import { Clock } from "../components/look.slint";
+import { Clock, Look } from "../components/look.slint";
 
 /// The facts of the selected game: where a field stands in the app's list (Slint has no loops: eight at a time), and how its value reads.
 export global GameFacts {
@@ -44,16 +45,18 @@ export component PageName inherits Rectangle {
     /// how wide the title may be: PageHeader.room on a page with a text at the right
     in property <length> room: 900 * Lco.px;
     property <float> from: 14;
+    // the short page turns: 40 ms after the key the old name has gone, and the new one comes in 80 ms (what Pace makes of these times)
+    property <bool> brisk: !Look.paced && (root.how == "push" || root.how == "pop");
     x: 0px; y: 0px; width: 1280 * Lco.px; height: 100 * Lco.px;
     init => { if (Nav.previous-route == "home") { root.from = 44; } }
     changed turns => { again.play(); }
-    again := Timeline { length: 370ms; scale: Motion.scale; }
-    property <float> there: again.running ? Math.max(Math.clamp((10 - root.broke) / 9, 0, 1), Math.clamp((again.t / 1000ms * 60 - 14) / 8, 0, 1))
-        : root.how == "none" ? 1 : Math.clamp((root.t-in - root.from) / 8, 0, 1);
+    again := Timeline { length: root.brisk ? 130ms : 370ms; scale: Motion.scale; }
+    property <float> there: again.running ? Math.max(Math.clamp((10 - root.broke) / 9, 0, 1), root.brisk ? Math.clamp((again.t - 50ms) / 80ms, 0, 1) : Math.clamp((again.t / 1000ms * 60 - 14) / 8, 0, 1))
+        : root.how == "none" ? 1 : root.brisk ? Math.clamp((root.t-in - (root.how == "pop" ? 35 : 53)) / 10, 0, 1) : Math.clamp((root.t-in - root.from) / 8, 0, 1);
     PageTitle { text: root.text; room: root.room; strength: root.t-out > 0 ? Math.min(root.there, Math.clamp((10 - root.t-out) / 9, 0, 1)) : root.there; }
 }
 
-/// The slates of a page: only the front one comes by the door; the others are dealt out at +75, or at once when a key needs them, and fold away
+/// The slates of a page: only the front one comes by the door; the others are dealt out at +60 (+75 with the page turns of the 360), or at once when a key needs them, and fold away
 /// when the page goes (B: at once, A: from +3). Call begin() from Page.focused, turn() from the keys left and right.
 export component PageSlates inherits Slates {
     in property <string> how;
@@ -68,12 +71,12 @@ export component PageSlates inherits Slates {
     public function begin() {
         if (root.begun) { return; }
         root.begun = true;
-        if (root.how != "none" && root.t-in < 75) { root.due = true; root.folded(); }
+        if (root.how != "none" && root.t-in < (Look.paced ? 75 : 60)) { root.due = true; root.folded(); }
     }
     public function deal() { if (root.due) { root.due = false; root.deal-out(); } }
     public function turn(d: int) -> bool { root.deal(); return root.step(d); }
     function go-away() { if (!root.folding) { root.folding = true; if (root.due) { root.due = false; } else { root.fold(); } } }
-    changed t-in => { if (!root.leaving && root.t-in >= 75) { root.deal(); } }
+    changed t-in => { if (!root.leaving && root.t-in >= (Look.paced ? 75 : 60)) { root.deal(); } }
     changed t-out => { if (root.t-out >= 3) { root.go-away(); } }
     changed leaving => { if (root.leaving && Nav.action == "pop") { root.go-away(); } }
     changed turns => { if (root.folding) { root.folding = false; root.due = true; } }
@@ -111,7 +114,7 @@ export component Screen inherits Page {
         modes := RowList {
             active: slates.current == 2; count: Library.group-modes.length;
             row-of(i) => { return { text: Library.group-modes[i].label, icon: Library.group-modes[i].checked ? "check" : "" }; }
-            first-y: 175 * Lco.px; cap: 16.3 * Lco.px; icon-x: 498 * Lco.px; bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 514.3 * Lco.px;
+            first-y: 175 * Lco.px; cap: 16.3 * Lco.px; icon-x: 498 * Lco.px; bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 507.5 * Lco.px;
             moved(i) => { Lco.sound("list-click"); Nav.remember("library/row-2", i); }
             chosen => { root.act(); }
         }
@@ -124,7 +127,7 @@ export component Screen inherits Page {
         shows := RowList {
             active: slates.current == 1; count: root.sets.length;
             row-of(i) => { let c = root.sets[i]; return { text: c.name, value: c.has-count ? "" + c.count : "", off: !c.enabled }; }
-            first-y: 175 * Lco.px; cap: 16.3 * Lco.px; bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 514.3 * Lco.px;
+            first-y: 175 * Lco.px; cap: 16.3 * Lco.px; bar-strength: doors.bar; down: Input.down == "a"; arrow-x: 507.5 * Lco.px;
             moved(i) => { Lco.sound("list-click"); Nav.remember("library/row-1", i); }
             chosen => { root.act(); }
         }
@@ -137,15 +140,15 @@ export component Screen inherits Page {
         games := RowList {
             active: slates.current == 0; two: true; count: Library.recent.length;
             row-of(i) => { let g = Library.recent[i]; return { text: g.name, second: g.last-played-text != "" ? g.last-played-text : g.subtitle, second-value: g.hours-text, picture: g.tile, has-picture: true }; }
-            first-y: 175.6 * Lco.px; ink-x: 211.3 * Lco.px; picture-x: 133.3 * Lco.px; cap: 16.5 * Lco.px; bar-strength: doors.bar; fit: 5; down: Input.down == "a"; arrow-x: 514.3 * Lco.px;
+            first-y: 175.6 * Lco.px; ink-x: 211.3 * Lco.px; picture-x: 133.3 * Lco.px; cap: 16.5 * Lco.px; bar-strength: doors.bar; fit: 5; shrinks: true; folded-drop: 4 * Lco.px; down: Input.down == "a"; arrow-x: 507.5 * Lco.px;
             moved(i) => { Lco.sound("list-click"); Library.select-key(Library.recent[i].key); Nav.remember("library/row-0", i); }
             chosen => { root.act(); }
             options(i) => { Library.select-key(Library.recent[i].key); root.options(); }
         }
-        if Library.recent.length == 0 && !Library.loading : TextBody { x: 132 * Lco.px; baseline: 200 * Lco.px; text: "Nothing played yet"; width: 380 * Lco.px; shadow: #00000059; }
+        if Library.recent.length == 0 && !Library.loading : Empty { sign: "recent"; title: Lco.tr("Nothing played yet"); text: Lco.tr("A game stands here once you have played it."); mid-x: 326.4 * Lco.px; mid-y: 362 * Lco.px; broad: 430 * Lco.px; }
         if Library.recent.length == 0 && Library.loading : Working { x: 281 * Lco.px; y: 340 * Lco.px; }
     }
-    Counter { at: Math.round(slates.position); count: slates.count; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : doors.in-at(68, 70); }
+    Counter { at: Math.round(slates.position); count: slates.count; on-sky: true; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : doors.in-at(68, 70); }
     focused => {
         slates.begin();
         if (!root.placed) {

@@ -111,6 +111,8 @@ pub struct LcoWords {
     pub starting: bool,
     /// `Lco.arriving`
     pub arriving: String,
+    /// `Lco.entering`
+    pub entering: bool,
 }
 
 impl Default for LcoWords {
@@ -127,6 +129,7 @@ impl Default for LcoWords {
             returning: false,
             starting: false,
             arriving: String::new(),
+            entering: false,
         }
     }
 }
@@ -143,6 +146,7 @@ family!(LcoWords, LcoPart, push_lco_part, push_lco_words, LCO_MEMBERS, "Lco";
     Returning(bool) set returning "returning",
     Starting(bool) set starting "starting",
     Arriving(String) set arriving "arriving",
+    Entering(bool) set entering "entering",
 );
 
 // ---- Motion (part 2)

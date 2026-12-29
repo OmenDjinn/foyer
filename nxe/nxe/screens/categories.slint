@@ -13,8 +13,8 @@ import { PageName } from "library.slint";
 
 /// The left half of a list with detail, rows of one line.
 export component PanelRows inherits RowList {
-    bar-x: 210.2 * Lco.px; bar-w: 552.8 * Lco.px; first-y: 129 * Lco.px; ink-x: 220.8 * Lco.px; value-right: 749 * Lco.px; cap: 16.3 * Lco.px;
-    fit: 9; arrow-x: 742.4 * Lco.px; arrow-y: 569 * Lco.px; counter-right: 698.5 * Lco.px; down: Input.down == "a";
+    bar-x: 108 * Lco.px; bar-w: 654 * Lco.px; first-y: 122 * Lco.px; ink-x: 122 * Lco.px; value-right: 748 * Lco.px; cap: 16.3 * Lco.px;
+    fit: 9; arrow-x: 742.4 * Lco.px; arrow-y: 563 * Lco.px; counter-right: 698.5 * Lco.px; counter-base: 574 * Lco.px; down: Input.down == "a";
 }
 
 /// The right half: a title and a text; it changes by a cut.
@@ -22,10 +22,10 @@ export component SideText inherits Rectangle {
     in property <string> title;
     in property <string> text;
     in property <string> error;
-    x: 787 * Lco.px; y: 0px; width: 285 * Lco.px; height: 590 * Lco.px; clip: true;
-    TextHead { x: 1 * Lco.px; baseline: 158.3 * Lco.px; cap: 16.3 * Lco.px; spacing: 0.045; color: Look.body; shadow: #00000059; text: root.title; width: Math.min(self.text-width, 280 * Lco.px); }
-    TextBody { x: 1.7 * Lco.px; baseline: 200.6 * Lco.px; shadow: #00000059; text: root.text; width: 270 * Lco.px; height: (root.error == "" ? 360 : 240) * Lco.px; }
-    if root.error != "" : TextBody { x: 1.7 * Lco.px; baseline: 480 * Lco.px; cap: 15 * Lco.px; pitch: 27 * Lco.px; color: Tokens.danger; shadow: #00000059; text: root.error; width: 270 * Lco.px; height: 108 * Lco.px; }
+    x: 790 * Lco.px; y: 0px; width: 380 * Lco.px; height: 590 * Lco.px; clip: true;
+    TextHead { x: 1 * Lco.px; baseline: 158.3 * Lco.px; cap: 16.3 * Lco.px; spacing: 0.045; color: Look.body; shadow: #00000059; text: root.title; width: Math.min(self.text-width, 376 * Lco.px); }
+    TextBody { x: 1.7 * Lco.px; baseline: 200.6 * Lco.px; shadow: #00000059; text: root.text; width: 366 * Lco.px; height: (root.error == "" ? 360 : 240) * Lco.px; }
+    if root.error != "" : TextBody { x: 1.7 * Lco.px; baseline: 480 * Lco.px; cap: 15 * Lco.px; pitch: 27 * Lco.px; color: Tokens.danger; shadow: #00000059; text: root.error; width: 366 * Lco.px; height: 108 * Lco.px; }
 }
 
 export component Screen inherits Page {

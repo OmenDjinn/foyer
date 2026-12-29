@@ -16,6 +16,8 @@ export component Screen inherits Rectangle {
     property <bool> ran: false;
     property <bool> live: false;
     property <bool> still: false;
+    // the entrance of theme.toml showed our light while the console started again: it is there from the first moment
+    property <bool> lit: false;
     // when the last step was: a step adds 50 ms at most, so that the time in which the console
     // is still loading (nothing is drawn) is not taken from the opening
     property <duration> seen: 0ms;
@@ -41,6 +43,7 @@ export component Screen inherits Rectangle {
         if (root.ran || !root.cold) { return; }
         root.ran = true;
         root.still = Motion.reduced;
+        root.lit = Lco.entering;
         root.seen = animation-tick();
         root.live = true;
         Here.greets = !Motion.reduced && Profile.name != "";
@@ -109,13 +112,13 @@ export component Screen inherits Rectangle {
         if root.asks && (Here.waits || !root.asked) : TouchArea { width: 100%; height: 100%; clicked => { Here.waits = false; } }
         if !root.still : Rectangle {
             // the point of light: comes, then gives itself to the ring
-            property <length> dia: (10 + 26 * root.soft(root.cut(parent.t / 0.6))) * parent.u;
+            property <length> dia: (root.lit ? 36 : 10 + 26 * root.soft(root.cut(parent.t / 0.6))) * parent.u;
             width: self.dia * 3;
             height: self.width;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             border-radius: self.width / 2;
-            opacity: root.soft(root.cut(parent.t / 0.35)) * (1 - root.soft(root.cut((parent.t - 0.6) / 0.4)));
+            opacity: (root.lit ? 1 : root.soft(root.cut(parent.t / 0.35))) * (1 - root.soft(root.cut((parent.t - 0.6) / 0.4)));
             background: @radial-gradient(circle, #ffffff 0%, #dbe8ffcc 18%, #9fc0ff33 46%, #9fc0ff00 70%);
         }
         if !root.still && self.t > 0.55 : Rectangle {

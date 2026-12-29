@@ -69,7 +69,19 @@ pub const API_MAJOR: u32 = 1;
 /// new member).
 /// 1.51 adds, never changes: `Lco.arriving` and `[motion] arrive_ms` (the way from a running game to the app), and the sound `home` of a
 /// theme that has a `[[slot]]` for it ("back" stands in).
-pub const API_MINOR: u32 = 51;
+/// 1.52 adds, never changes: the group "toggle" of a row of the guide, with the rows `hot.mangohud` and `hot.presentmon` of
+/// `GuideMenu.player`; the `Artwork` kind "square" in every theme, whose `Game.tile` is the square cover; and that small picture for the
+/// recorded sessions, `FrameSession.tile` and `FrameGame.tile`.
+/// 1.53 adds, never changes: `ChannelItem.logo`, `has-logo`, `line` and `covers`, the struct `SideGame` and `Library.side`, `GuideMenu.foot`,
+/// `ActionItem.sign`, and in a theme.toml the table `[pictures]` (`last`, `side`), the size `foot` of `[overlay.pictures]` and `motion` of an
+/// option of a `[[param]]`: times that stand in for those of `[motion]` while it is chosen. Also the table `[guide]` with `[guide.names]`:
+/// the row `power.menu`, always the last one, in place of the three of the computer, the menu `hot.card` of `GuideMenu.foot`, rows this
+/// guide does not have and names of its own; and the actions `game.menu` with a game's key over a game and `power.sleep` there.
+/// 1.54 adds, never changes: the global `Backups` with `BackupRow`, `BackupFact`, `BackupDay`, `BackupPart` and `BackupCopy` (the page "saves"
+/// of the route "home"), the panel `page:saves` of a channel with the sign "saves", `ActionItem.sign` of the rows of `Actions.power`, and in a
+/// theme.toml the table `[entrance]`: what the screen shows while the console changes to this theme, and `enabled = false` at a
+/// `[[channel]]`, a `[[tip]]` or a `[[slot]]`: it stays in the file and is nowhere to be seen.
+pub const API_MINOR: u32 = 54;
 
 /// The settings of the console itself that stand on the settings pages in every theme, by key: a theme may declare a `[[param]]` of
 /// that key (its own value then), or leave one out with `[settings] without` (1.49).

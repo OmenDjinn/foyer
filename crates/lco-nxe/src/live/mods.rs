@@ -164,7 +164,7 @@ impl Live {
                 r.service.clone()
             },
             installed: true,
-            running: self.running_keys().contains(&r.key),
+            running: self.keys_there().contains(&r.key),
             ids,
             year: None,
             dir: (!r.dir.is_empty()).then(|| r.dir.clone()),
@@ -173,9 +173,9 @@ impl Live {
         })
     }
 
-    /// An installed extension is made for the game's mods: its page has the Mods button and its Options the "Mods" row, also
-    /// while the extension is off (the menu then leads to its switch). A game without one has neither, as nothing could put
-    /// a mod into it.
+    /// An extension that is switched on is made for the game's mods: its page has the Mods button and its Options the "Mods"
+    /// row. A game without one has neither, nor one whose extension is off (its switch is on the Extensions page): nothing
+    /// could put a mod into it.
     pub(super) fn mods_on(&self, key: &str) -> bool {
         if self.mods_has(key) || (self.modman.fake.get() && self.modman_ready(key)) {
             return true;
@@ -183,7 +183,7 @@ impl Live {
         let (Some(host), Some(game)) = (self.ext_host(), self.mods_game(key)) else {
             return false;
         };
-        host.mods_managed(&game)
+        host.mods_manager(&game).is_some()
     }
 
     /// The slot into `GamePage`.

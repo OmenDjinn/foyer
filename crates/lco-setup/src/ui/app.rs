@@ -9,6 +9,7 @@ use lco_setup::facts::Facts;
 use lco_setup::host::Host;
 use lco_setup::model::{Action, Effect};
 use lco_setup::pads::{self, Listening};
+use lco_setup::shell;
 use lco_setup::wizard::Wizard;
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
@@ -17,7 +18,13 @@ use std::process::{Command, Stdio};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// The last few kilobytes of a file.
+fn read_end(path: &std::path::Path) -> String {
+    let bytes = std::fs::read(path).unwrap_or_default();
+    String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(8192)..]).into_owned()
+}
 
 /// The wizard and the PC it looks at.
 pub struct Made {
@@ -48,6 +55,8 @@ pub struct App {
     env: Vec<(OsString, OsString)>,
     pub looking: Cell<bool>,
     again: Cell<bool>,
+    /// Foyer was started and is being watched: the window takes no press.
+    starting: Cell<bool>,
     pads: RefCell<Option<Listening>>,
 }
 
@@ -91,6 +100,7 @@ impl App {
             env,
             looking: Cell::new(false),
             again: Cell::new(false),
+            starting: Cell::new(false),
             pads: RefCell::new(None),
         });
         *weak.borrow_mut() = Rc::downgrade(&app);
@@ -135,6 +145,15 @@ impl App {
             }
         });
         self.window.window.add_controller(keys);
+
+        let app = Rc::downgrade(self);
+        self.window.window.connect_is_active_notify(move |window| {
+            let Some(app) = app.upgrade() else { return };
+            if window.is_active() {
+                let effects = app.wizard.borrow_mut().returned();
+                app.perform(effects);
+            }
+        });
 
         let app = Rc::downgrade(self);
         self.window.window.connect_close_request(move |_| {
@@ -202,6 +221,9 @@ impl App {
     }
 
     pub fn act(self: &Rc<Self>, action: Action) {
+        if self.starting.get() {
+            return;
+        }
         let effects = self.wizard.borrow_mut().act(action);
         self.perform(effects);
     }
@@ -236,7 +258,8 @@ impl App {
     }
 
     pub fn perform(self: &Rc<Self>, effects: Vec<Effect>) {
-        for effect in effects {
+        let mut effects = effects.into_iter().peekable();
+        while let Some(effect) = effects.next() {
             match effect {
                 Effect::Look => self.look(),
                 Effect::Feed(line) if self.demo => {
@@ -261,7 +284,12 @@ impl App {
                 Effect::OpenUrl(address) => self.open(&address),
                 Effect::Start(command) => {
                     self.record.borrow_mut().started.push(command.clone());
-                    self.spawn(&command);
+                    // closing straight after: it is Foyer, and the window stays until it has held
+                    if !self.demo && effects.next_if_eq(&Effect::Quit).is_some() {
+                        self.start_foyer(&command);
+                    } else {
+                        self.spawn(&command);
+                    }
                 }
                 Effect::Toast(text) => {
                     self.window.toast(&text);
@@ -298,6 +326,11 @@ impl App {
             app.looking.set(false);
             // Asked for again meanwhile (a command ended): these may be from before it, so the next look judges.
             if let Some(facts) = facts.filter(|_| !app.again.get()) {
+                // By now the terminal has drawn all the command printed; a failure says why there.
+                if app.wizard.borrow().judging() {
+                    let said = app.term.text();
+                    app.wizard.borrow_mut().printed(&said);
+                }
                 let effects = app.wizard.borrow_mut().facts(facts);
                 app.perform(effects);
             }
@@ -313,17 +346,12 @@ impl App {
             return;
         }
         self.record.borrow_mut().opened.push(address.to_string());
+        self.wizard.borrow_mut().went_out();
         self.spawn(&["xdg-open".to_string(), address.to_string()]);
     }
 
-    /// Starts a program in the user's own session and leaves it be. A demo starts nothing.
-    fn spawn(&self, command: &[String]) {
-        let Some((program, args)) = command.split_first() else {
-            return;
-        };
-        if self.demo {
-            return;
-        }
+    /// A program in the user's own session, in a session of its own so it outlives the window.
+    fn in_session(&self, program: &str, args: &[String]) -> Command {
         let mut c = Command::new(program);
         c.args(args)
             .env_clear()
@@ -338,7 +366,69 @@ impl App {
                 Ok(())
             });
         }
-        match c.spawn() {
+        c
+    }
+
+    /// Starts Foyer and closes the window once it has stayed for three seconds. One that ends sooner is reported,
+    /// with what it printed: else the window is gone and nothing shows at all.
+    fn start_foyer(self: &Rc<Self>, command: &[String]) {
+        let Some((program, args)) = command.split_first() else {
+            return;
+        };
+        // a file, not a pipe: Foyer goes on printing after the window has closed
+        let log = self.host.home().join(".cache/foyer-setup/foyer-start.log");
+        let mut c = self.in_session(program, args);
+        if let Some(dir) = log.parent()
+            && std::fs::create_dir_all(dir).is_ok()
+            && let Ok(out) = std::fs::File::create(&log)
+            && let Ok(errors) = out.try_clone()
+        {
+            c.stdout(out).stderr(errors);
+        }
+        let mut child = match c.spawn() {
+            Ok(child) => child,
+            Err(error) => {
+                let said = format!("{program}: {error}");
+                let effects = self.wizard.borrow_mut().foyer_ended(&said);
+                self.perform(effects);
+                return;
+            }
+        };
+        self.starting.set(true);
+        self.window.toast("Starting Foyer.");
+        let app = Rc::downgrade(self);
+        let since = Instant::now();
+        glib::timeout_add_local(Duration::from_millis(100), move || {
+            let Some(app) = app.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            let ended = child.try_wait().ok().flatten();
+            if ended.is_none() && since.elapsed() < Duration::from_secs(3) {
+                return glib::ControlFlow::Continue;
+            }
+            app.starting.set(false);
+            // ending well while another Foyer is open: it only handed over to that one
+            match ended {
+                Some(status) if !(status.success() && app.wizard.borrow().foyer_runs()) => {
+                    let said = shell::last_lines(&read_end(&log));
+                    let effects = app.wizard.borrow_mut().foyer_ended(&said);
+                    app.perform(effects);
+                }
+                _ => app.window.window.close(),
+            }
+            glib::ControlFlow::Break
+        });
+    }
+
+    /// Starts a program and leaves it be. A demo starts nothing.
+    fn spawn(&self, command: &[String]) {
+        let Some((program, args)) = command.split_first() else {
+            return;
+        };
+        if self.demo {
+            return;
+        }
+        match self.in_session(program, args).spawn() {
             Ok(mut child) => {
                 std::thread::spawn(move || {
                     let _ = child.wait();

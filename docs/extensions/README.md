@@ -6,7 +6,7 @@ reports achievements, shows info panels, manages a game's mods (1.2) or reacts t
 the program, talks to it over stdin and stdout, and draws everything itself: an extension never
 ships UI code, so every theme and the controller work with it.
 
-**What the console uses in 0.2.0:** the kind `mods` (the Mods part of a game's page and the manager's own page), the settings page with its
+**What the console uses in 0.2.1:** the kind `mods` (the Mods part of a game's page and the manager's own page), the settings page with its
 buttons, and the events `downloads.done`, `settings.changed` and `app.stopping`. The rest of the protocol is in the host and in `lco-ext`
 (`check`, `run`), but the console does not ask for it yet: fields, badges, achievements and menu entries of a game, library sources, other
 panels, the events about games, `app.started`, `host.toast` and `host.ui.prompt`.
@@ -31,4 +31,4 @@ Install, update and remove never need a restart or a rebuild: copy a folder into
 The example's folder is named `hello-metadata` but its id is `dev.example.hello-metadata`, and
 discovery requires the folder name to equal the id. `lco-ext install extensions/examples/hello-metadata`
 (or `lco-ext check` / `run`) handles that and installs it as `<id>`; if you copy it by hand, name the
-copy `dev.example.hello-metadata`. Turn extensions on on the Extensions page (in NXE the tile in the System row of Home, in Lumen the card under Welcome).
+copy `dev.example.hello-metadata`. Turn extensions on on the Extensions page (the tile in the row Tools).

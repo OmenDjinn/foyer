@@ -7,7 +7,7 @@ import { Names } from "../components/names.slint";
 import { Row } from "../components/row.slint";
 import { Counter } from "../components/counter.slint";
 import { ProfileBlock } from "../components/profile-block.slint";
-import { Test } from "../components/look.slint";
+import { Look, Test } from "../components/look.slint";
 
 /// A dashboard: names, a row, the counter under it, the doors and the keys. What stands at the top right is the page's own.
 export component Board inherits Page {
@@ -63,6 +63,7 @@ export component Board inherits Page {
         activated(i) => { root.act(); }
     }
     Counter {
+        on-floor: true;
         at: row.at-now; count: row.count-now; standing: !row.moving && !row.coming && !root.away;
         name: row.named ? root.item.label : ""; source: !row.named ? "" : root.item.has-game && root.item.game.running ? Lco.tr("Playing now") : root.item.detail;
         mark: row.named && root.item.has-game && !root.item.game.running ? Lco.icon("source-" + root.item.game.runner) : Lco.icon("");
@@ -76,8 +77,9 @@ export component Board inherits Page {
     property <float> t-in: doors.t-in;
     property <int> turns: doors.turns;
     changed t-out => { if (root.away && root.t-out >= 3 && !root.folding) { root.folding = true; if (root.dealt) { row.fold(); } } }
-    changed t-in => { if (!root.away && root.t-in >= (doors.how == "return" ? 88 : 75)) { root.deal(); } }
-    changed turns => { if (root.folding) { root.folding = false; root.dealt = false; } }
+    changed t-in => { if (!root.away && root.t-in >= (doors.how == "return" ? 88 : doors.how == "start" || Look.paced ? 75 : root.back-again ? 38 : 60)) { root.deal(); } }
+    property <bool> back-again: false;
+    changed turns => { if (root.folding) { root.folding = false; root.dealt = false; root.back-again = true; } }
     function deal() { if (!root.dealt) { root.dealt = true; row.deal-out(); } }
     /// the options of the game in front stand beside its panel, a wide one's over the end of its picture
     function ask() { if (root.item.has-game) { Ask.at(96 * Lco.px, Math.min(row.front-edge, 596 * Lco.px), 248.1 * Lco.px); } Channels.options(root.item.id); }

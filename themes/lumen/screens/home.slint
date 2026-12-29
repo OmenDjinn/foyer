@@ -39,7 +39,7 @@ export component Screen inherits Page {
     quick := Timer { interval: 200ms; running: false; triggered => { self.running = false; } }
     property <duration> wait: 60ms;
     settle := Timer { interval: root.wait; running: false; triggered => { self.running = false; Here.rest = true; } }
-    /// before the row moves, by a step or to the other half; `side` is where it goes
+    /// before the row moves, by a step or to another tab; `side` is where it goes
     function leave(side: int) {
         root.side-of-step = side;
         if (quick.running) {
@@ -58,7 +58,6 @@ export component Screen inherits Page {
     function to(i: int) -> bool {
         if (i < 0 || i >= root.here.count || i == root.here.at) { return false; }
         root.leave(i > root.here.at ? 1 : -1);
-        Here.sent = "";
         Here.fresh = false;
         Channels.front(i);
         hub.reset();
@@ -66,7 +65,7 @@ export component Screen inherits Page {
     }
     function step(d: int) { Lco.sound(root.to(root.here.at + d) ? "row-step" : root.repeating ? "" : "bump"); }
     function half(t: int) {
-        if (t < 0 || t > 1 || t >= Channels.list.length) { Lco.sound("bump"); return; }
+        if (t < 0 || t > 2) { Lco.sound("bump"); return; }
         Here.place = "row";
         if (t == Here.tab) { Lco.sound("accept"); return; }
         root.leave(t > Here.tab ? 1 : -1);
@@ -90,31 +89,28 @@ export component Screen inherits Page {
         asks.start(); asks.restart();
     }
     changed count => { root.begin(); }
-    // a game that was played has gone to the front of the row: the cursor goes with it, not on to whatever took its place
-    property <string> lead: root.here.items[root.first()].has-game ? root.here.items[root.first()].game.key : "";
-    pure function is-sent(i: ChannelItem) -> bool { return i.has-game && i.game.key == Here.sent; }
-    function follow() {
-        if (Here.sent == "" || root.lead != Here.sent) { return; }
-        Here.sent = "";
-        if (Here.tab == 0 && root.here.at != root.first()) { Channels.front(root.first()); hub.reset(); }
+    // ---- a game: it stands at the front of the row while it runs and after it (the app sees to that), and the way back out of it leads
+    // there, from wherever it was started
+    property <bool> plays: Channels.list[0].items[1].has-game && Channels.list[0].items[1].game.running;
+    function land() {
+        Here.place = "row"; Here.tab = 0; Here.top = 0;
+        Channels.select(0, -1);
+        Channels.front(Channels.list[0].items[1].has-game ? 1 : 0);
     }
-    changed lead => { root.follow(); }
+    // Home stood behind the game all the time (`returning`: this is its end, not one that was only looked in on)
+    property <bool> returns: Lco.returning;
+    changed returns => { if (root.returns) { root.land(); hub.reset(); } }
     init => {
         root.under-menu = Nav.layer == "main-menu";
         root.keep();
         Here.rest = true;
         // what a page left behind is not what is shown now: a change is only told for what differs from the start
         Here.push(root.push);
-        // a game is over, or the app went back to its beginning: the row is in front, on the game that was played. It may still stand
-        // where it was started: it goes to the front once the app has noted that it was played (follow)
-        if (Nav.action == "root" && Here.begun) {
-            Here.place = "row"; Here.tab = 0; Channels.select(0, -1);
-            Channels.front(Here.sent != "" && root.lead != Here.sent && root.is-sent(Channels.list[0].items[Here.sent-at]) ? Here.sent-at : root.first());
-        }
+        // a game is over, or the app went back to its beginning; or a game has just come to the front, and this is what stands behind it
+        if (Here.begun && (Nav.action == "root" || (Nav.action == "none" && Nav.previous-route == "splash" && root.plays))) { root.land(); }
         // the page that was in front had chosen a game of its own (the library, another game's page): its pictures and its actions are not
         // those of the game that stands here
         else if (Here.begun && root.key != "" && Library.selected.game.key != root.key) { Channels.front(root.here.at); }
-        root.follow();
         root.begin();
     }
 
@@ -134,7 +130,7 @@ export component Screen inherits Page {
     function side(d: int) {
         if (Here.place == "top") {
             let t = Here.top + d;
-            if (t < 0 || t > 4) { if (!root.repeating) { Lco.sound("bump"); } } else { Here.top = t; Lco.sound("move"); }
+            if (t < 0 || t > 5) { if (!root.repeating) { Lco.sound("bump"); } } else { Here.top = t; Lco.sound("move"); }
         }
         else if (Here.place == "row") { root.step(d); }
         else if (!(root.what == "game" ? hub.side(d) : root.what == "welcome" ? board.move(d, 0) : root.what == "shelf" ? shelf.move(d, 0) : root.what == "door" ? door.move(d, 0) : false) && !root.repeating) { Lco.sound("bump"); }
@@ -147,14 +143,14 @@ export component Screen inherits Page {
     trigger(d) => { if (Here.place == "row" && root.to(Math.clamp(root.here.at + d * 5, 0, root.here.count - 1))) { Lco.sound("row-step"); } else { root.miss(); } }
     wheel(d) => { if (hub.over) { hub.turn(d); return; } if (Here.place == "row") { root.step(d); } else if (d > 0) { root.down(); } else { root.up(); } }
     function press-top(t: int) {
-        if (t < 2) { root.half(t); Here.place = "row"; }
-        else if (t == 2) { Search.begin(""); }
-        else if (t == 3) { Nav.go("settings", ""); }
+        if (t < 3) { root.half(t); Here.place = "row"; }
+        else if (t == 3) { Search.begin(""); }
+        else if (t == 4) { Nav.go("settings", ""); }
         else { Nav.open-page("profile"); }
     }
     function press-tile() {
         if (root.what == "game") {
-            if (Params.text("tile-press") == "page") { Here.place = "hub"; Lco.sound("accept"); } else { Here.send(root.key); Session.play(root.key); }
+            if (Params.text("tile-press") == "page") { Here.place = "hub"; Lco.sound("accept"); } else { Session.play(root.key); }
         }
         else if (root.what == "welcome") { Here.place = "hub"; Lco.sound("accept"); }
         else if (root.what != "") { Channels.activate(root.front.id); }

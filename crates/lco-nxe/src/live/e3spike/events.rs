@@ -48,6 +48,10 @@ pub(super) const ANSWERED: &[(&str, &str)] = &[
     ("Gallery", "next-game"),
     ("Gallery", "nudge"),
     ("Gallery", "act"),
+    ("Backups", "refresh"),
+    ("Backups", "set-tab"),
+    ("Backups", "select"),
+    ("Backups", "act"),
     ("Channels", "activate"),
     ("Channels", "front"),
     ("Channels", "leave-out"),
@@ -432,15 +436,7 @@ pub(super) fn answer(h: &Rc<Live>, ev: E) -> Value {
         E::SessionFocusRunning { key } => h.return_to_game(Some(&key)),
         // A on a game of Home or Collections: go back to it when it runs, else start it
         E::SessionPlay { key } => h.launch(&key),
-        E::SessionCancelLaunch {} => {
-            *h.launching.borrow_mut() = None;
-            h.put("Session", "splash", h.made("splash", &[]));
-            h.film_look();
-            // B on the splash: the page goes too (only when it is the one on top, so a back is not done twice)
-            if h.top().route == "splash" {
-                h.back_pressed();
-            }
-        }
+        E::SessionCancelLaunch {} => h.call_off(),
         // ---- the profile
         E::ProfileFactNext {} => h.fact_turn(),
         E::ProfileActivate { id } => {
@@ -684,6 +680,11 @@ pub(super) fn answer(h: &Rc<Live>, ev: E) -> Value {
         E::GalleryNextGame {} => h.gallery_next_game(),
         E::GalleryNudge { by } => h.gallery_nudge(by),
         E::GalleryAct { what } => h.gallery_act(&what),
+        // the page of the save backups (1.54)
+        E::BackupsRefresh {} => h.backups_refresh(),
+        E::BackupsSetTab { index } => h.backups_tab(index),
+        E::BackupsSelect { index } => h.backups_select(index),
+        E::BackupsAct { what } => h.backups_act(&what),
         E::CapturesAct { what } => h.captures_act(&what),
         E::GuideMenuShareDrop { what } => h.captures_drop(&what),
         E::DialogRespond { index } => h.answered(i64::from(index)),
@@ -1106,7 +1107,7 @@ mod tests {
         let cb = all_callbacks();
         assert!(reg.is_disjoint(&cb), "{:?}", reg.intersection(&cb));
         assert!(table.is_subset(&cb));
-        assert_eq!((table.len(), reg.len()), (231, 20));
+        assert_eq!((table.len(), reg.len()), (235, 20));
         let not_yet = not_yet_variants();
         for (g, n) in cb.difference(&table) {
             let v = variant(g, n).unwrap_or_else(|| panic!("{g}.{n} does not decode"));
@@ -1131,13 +1132,13 @@ mod tests {
         assert_eq!(rest.len(), 67);
         let variants: BTreeSet<_> = rest.iter().map(|(g, n)| variant(g, n).unwrap()).collect();
         assert_eq!(variants, not_yet);
-        // 231 answered events (GamePage.look and the two of Video, 1.49, with the two of the library's tabs, the three of the list of notices and the three that arrange a channel; the three of the captures, 1.34, GuideMenu.nudge, 1.35, the three of ModList, 1.38, and
+        // 235 answered events (the four of Backups, 1.54, GamePage.look and the two of Video, 1.49, with the two of the library's tabs, the three of the list of notices and the three that arrange a channel; the three of the captures, 1.34, GuideMenu.nudge, 1.35, the three of ModList, 1.38, and
         // GuideMenu.menu-close, 1.39, the seven of ModsMenu, 1.40, and the seven of Gallery, 1.42, are the last), one arm each (more than one pair is never the same variant)
         let ans: BTreeSet<_> = ANSWERED
             .iter()
             .map(|(g, n)| variant(g, n).unwrap())
             .collect();
-        assert_eq!(ans.len(), 231);
+        assert_eq!(ans.len(), 235);
     }
 
     /// The decoded numbers are what the closures made of the same Slint numbers: the clamps and casts (`ix`, `i64::from`,

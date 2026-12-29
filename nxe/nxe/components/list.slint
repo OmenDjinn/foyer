@@ -127,8 +127,12 @@ export component RowList inherits Rectangle {
     in property <length> switch-right: 0px;
     /// a value may take all the room its name leaves, not only half of the row
     in property <bool> roomy: false;
+    /// a value that is only a little too long for its row is drawn a little smaller; a longer one ends in dots, and `cut` says so of the row with the bar
+    in property <bool> squeezes: false;
     /// a name that is too long is drawn a little smaller, and in two lines when that is not enough
     in property <bool> shrinks: false;
+    /// how much lower the second line stands under a name that took two lines (0 = where it always stands)
+    in property <length> folded-drop: 0px;
     /// the value text's own cap-height; 0 = the same as the names
     in property <length> value-cap: 0px;
     /// baseline of the (first) line and of the second one under the top of the bar
@@ -174,6 +178,15 @@ export component RowList inherits Rectangle {
     property <float> light: Math.clamp((1 - bar.shown) / 0.744, 0, 1);
     out property <length> bar-y: root.first-y + (root.current - root.top) * root.pitch;
     out property <int> slots: Math.max(0, Math.min(root.fit, root.count));
+    // ---- the room of a value beside a name, and how much smaller it is drawn to have room there (1 = as it is)
+    property <length> values-end: root.value-right > 0px ? root.value-right : root.bar-x + root.bar-w - 14 * Lco.px;
+    pure function value-room(name: length) -> length { return root.roomy ? Math.max(root.bar-w * 0.42, root.values-end - root.ink-x - 24 * Lco.px - name) : root.bar-w * 0.5; }
+    pure function squeeze(value: length, room: length) -> float { return root.squeezes && value > room && value * 0.86 <= room ? (room - 1px) / value : 1; }
+    /// the value of the row with the bar ends in dots (only of a list that `squeezes`)
+    out property <bool> cut: root.squeezes && here-v.text-width * 0.86 > root.value-room(here-n.text-width);
+    property <ListRow> here: root.squeezes && root.count > 0 ? root.row-of(root.current) : { };
+    here-n := TextRow { visible: false; cap: root.cap; spacing: root.spacing; text: root.here.text; }
+    here-v := TextRow { visible: false; cap: root.value-cap > 0px ? root.value-cap : root.cap; spacing: 0; text: root.here.value; }
     // the row that the last step has left: its text goes from that of a chosen row to its grey in four frames. By its number, so a slot that takes another row
     // does not flash; a jump moves nothing. Read frame by frame in a list page, the library, the filter list and the pages of settings (A 25714, 24366, D 45843, A 31949)
     property <int> from-row: -1;
@@ -257,7 +270,7 @@ export component RowList inherits Rectangle {
         property <color> rest-v: root.overlay ? root.ink : root.rests && !root.active && self.i == root.current ? Look.name-left : Look.value;
         // where what stands at the right end of the row begins: the name ends before it
         property <length> switch-x: (root.switch-right > 0px ? root.switch-right : root.icon-x - 8 * Lco.px) - 42 * Lco.px;
-        property <length> right-end: root.value-right > 0px ? root.value-right : root.bar-x + root.bar-w - 14 * Lco.px;
+        property <length> right-end: root.values-end;
         property <bool> metered: self.d.meter && !self.d.heading;
         property <bool> going: self.i == root.from-row && !root.overlay && turn.running;
         property <bool> coming: self.on && root.soft && turn.running;
@@ -288,14 +301,16 @@ export component RowList inherits Rectangle {
         // the name as it is at its size, for a list that shrinks
         as-is := TextRow { visible: false; cap: root.cap; spacing: root.spacing; text: root.shrinks ? it.d.text : ""; }
         property <length> name-room: root.bar-x + root.bar-w - 14 * Lco.px - root.ink-x;
-        property <float> fits: root.shrinks ? Math.min(1, (self.name-room - 2 * Lco.px) / Math.max(1px, as-is.text-width)) : 1;
-        property <bool> folds: self.fits < 0.87;
+        // (a row with a second line keeps two lines: its name gets smaller down to a point and then ends in dots)
+        property <float> fits: root.shrinks ? Math.clamp((self.name-room - 2 * Lco.px) / Math.max(1px, as-is.text-width), root.two ? 0.82 : 0.1, 1) : 1;
+        property <bool> folds: !root.two && self.fits < 0.87;
         name := TextRow {
             visible: !it.d.heading;
             x: root.ink-x; baseline: root.base - (it.folds ? 9 * Lco.px : 0px); cap: it.folds ? root.cap * 0.8 : root.cap * it.fits; pitch: it.folds ? 18 * Lco.px : 0px; wrap: it.folds ? word-wrap : no-wrap; spacing: root.spacing; text: it.d.text; color: it.c; shadow: it.shade;
             width: it.folds ? it.name-room : Math.min(self.text-width, Math.max(1px, Math.min(it.metered ? it.right-end - 212 * Lco.px : value.text != "" ? value.x - 12 * Lco.px : root.bar-x + root.bar-w - 14 * Lco.px, it.d.switch > 0 && it.switch-x > root.ink-x ? it.switch-x - 10 * Lco.px : root.icon-x > root.ink-x && Icons.has-row(it.d.icon) ? root.icon-x - 10 * Lco.px : 1280 * Lco.px) - self.x));
         }
         if !it.d.heading && (it.d.second != "" || it.d.second-value != "") : Rectangle {
+            y: it.folds ? root.folded-drop : 0px; height: parent.height;
             amount := TextSecond {
                 x: root.bar-x + root.bar-w - 37.3 * Lco.px - self.width; baseline: root.base-2; cap: root.cap-2; text: it.d.second-value; color: it.c2; shadow: it.shade;
                 width: Math.min(self.text-width, root.bar-w * 0.4);
@@ -310,11 +325,13 @@ export component RowList inherits Rectangle {
                 source: root.sign; colorize: it.on ? #d8f1b6 : #c8d2da;
             }
         }
+        // (the value as it is at its size, for a list that squeezes)
+        value-as-is := TextRow { visible: false; cap: root.value-cap > 0px ? root.value-cap : root.cap; spacing: 0; text: root.squeezes ? it.d.value : ""; }
         value := TextRow {
             visible: !it.d.heading && !it.metered;
-            x: it.right-end - self.width; baseline: root.base; cap: root.value-cap > 0px ? root.value-cap : root.cap; spacing: 0;
+            x: it.right-end - self.width; baseline: root.base; cap: (root.value-cap > 0px ? root.value-cap : root.cap) * root.squeeze(value-as-is.text-width, root.value-room(name.text-width)); spacing: 0;
             text: it.d.value; color: it.cv; shadow: it.shade;
-            width: Math.min(self.text-width, !root.roomy ? root.bar-w * 0.5 : Math.max(root.bar-w * 0.42, it.right-end - root.ink-x - 24 * Lco.px - name.text-width));
+            width: Math.min(self.text-width, root.value-room(name.text-width));
         }
         if it.metered : ValueBar { x: it.right-end - self.width; y: (root.bar-h - self.height) / 2; width: 200 * Lco.px; height: 22 * Lco.px; value: it.d.level; text: it.d.value; opacity: it.d.off ? 0.4 : 1; }
         ta := TouchArea {

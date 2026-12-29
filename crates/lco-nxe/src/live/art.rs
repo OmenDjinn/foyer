@@ -364,7 +364,10 @@ impl Live {
         };
         if same {
             self.sound("accept");
-            self.toast(&format!("This {} is in use.", words(kind)));
+            self.toast(&format!(
+                "This {} is in use.",
+                words(kind, self.square_covers())
+            ));
         } else if self.art_change(&key, Want::Use { kind, pick }) {
             self.sound("accept");
         }
@@ -461,17 +464,17 @@ impl Live {
         self.reread();
         self.hero_look();
         self.sound("accept");
-        let name = &c.name;
+        let (name, square) = (&c.name, self.square_covers());
         self.toast(&match &c.want {
-            Want::Use { kind, .. } => format!("{} changed", label(kind)),
-            Want::Reset(Some(kind)) => format!("{} is back to default", label(kind)),
+            Want::Use { kind, .. } => format!("{} changed", label(kind, square)),
+            Want::Reset(Some(kind)) => format!("{} is back to default", label(kind, square)),
             Want::Reset(None) => format!("{name} has its default pictures again"),
             Want::Auto if none.len() == self.art_kinds().count() => {
                 format!("SteamGridDB has no pictures for {name}")
             }
             Want::Auto if none.is_empty() => format!("Pictures of {name} replaced"),
             Want::Auto => {
-                let l: Vec<String> = none.iter().map(|k| words(k)).collect();
+                let l: Vec<String> = none.iter().map(|k| words(k, square)).collect();
                 format!(
                     "Pictures of {name} replaced; SteamGridDB has no {}",
                     l.join(" and no ")
@@ -582,7 +585,8 @@ impl Live {
                     }
                     Live::art_mark(sec);
                     if sec.items.is_empty() {
-                        format!("SteamGridDB has no {} for this game.", words(KINDS[i].0))
+                        let what = words(KINDS[i].0, self.square_covers());
+                        format!("SteamGridDB has no {what} for this game.")
                     } else {
                         String::new()
                     }
@@ -619,6 +623,6 @@ fn art_note_state(note: &str) -> &'static str {
 }
 
 /// its name within a sentence
-fn words(kind: &str) -> String {
-    label(kind).to_lowercase()
+fn words(kind: &str, square: bool) -> String {
+    label(kind, square).to_lowercase()
 }

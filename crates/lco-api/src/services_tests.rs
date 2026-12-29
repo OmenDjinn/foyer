@@ -116,7 +116,7 @@ fn every_member_of_the_four_groups_is_set_by_the_mock() {
     assert_eq!(FRAMES_MEMBERS.len(), 52);
     assert_eq!(
         sink.set_count(),
-        total + 52 + 57 + 45 + 20 + 25 + 39 + 16 + 29 + 35, // 35 = Gallery (1.42, 1.46, 1.49), 16 = ModList (1.38), 29 = ModsMenu (1.40), 57 = the members of Shaders (1.23), 45 = its game page (1.28), 20 = Downloads (1.30), 25 = Captures (1.34, 1.46, 1.49), 39 = Nexus (1.31, 1.32), set by the mock too
+        total + 52 + 57 + 45 + 20 + 25 + 39 + 16 + 29 + 35 + 45, // 45 = Backups (1.54), 35 = Gallery (1.42, 1.46, 1.49), 16 = ModList (1.38), 29 = ModsMenu (1.40), 57 = the members of Shaders (1.23), 45 = its game page (1.28), 20 = Downloads (1.30), 25 = Captures (1.34, 1.46, 1.49), 39 = Nexus (1.31, 1.32), set by the mock too
         "no member is set twice or extra"
     );
 }
@@ -901,13 +901,14 @@ fn the_mock_sets_every_member_of_nav_and_lco() {
     assert_eq!(text(get(&s, "Nav", "layer-params")), "lay");
     push_lco_words(&mut h, &m.lco_words());
     all_set(&s, "Lco", LCO_MEMBERS);
-    assert_eq!(LCO_MEMBERS.len(), 11);
+    assert_eq!(LCO_MEMBERS.len(), 12);
     assert_eq!(num(get(&s, "Lco", "screen-w")), 1920.0);
     assert_eq!(num(get(&s, "Lco", "design-width")), 1920.0);
     assert_eq!(text(get(&s, "Lco", "app-version")), "1.2.3");
     assert_eq!(rows(get(&s, "Lco", "features")).len(), 2);
     assert!(flag(get(&s, "Lco", "starting")) && flag(get(&s, "Lco", "returning")));
     assert_eq!(text(get(&s, "Lco", "arriving")), "in");
+    assert!(flag(get(&s, "Lco", "entering")));
 }
 
 #[test]

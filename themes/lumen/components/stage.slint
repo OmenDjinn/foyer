@@ -68,7 +68,7 @@ export component Stage inherits Rectangle {
     in property <string> key;
     /// true: the picture is the one of the page of a game (its own route), not the one Home has
     in property <bool> page: false;
-    /// which of the look's own pictures: "home" | "media" | "welcome" | "page"
+    /// which of the look's own pictures: "home" | "media" (Media and Tools) | "welcome" | "page"
     in property <string> floor: "home";
     in property <bool> film: false;
     /// a game starts: all of this stays as it was. The page of the start comes over it with the same picture, so nothing may move behind it
@@ -107,7 +107,7 @@ export component Stage inherits Rectangle {
     property <string> now: root.floor;
     changed now => { if (!root.plain && !root.hold) { root.under = root.now; } }
 
-    // Welcome has the one the user chose there, a tile of Media the one of what it opens
+    // Welcome has the one the user chose there, a tile of Media or Tools the one of what it opens
     property <string> own: root.away || root.hold ? root.under : root.floor;
     floor := Dissolve {
         width: 100%; height: 100%;

@@ -230,12 +230,13 @@ export component Keyboard inherits BigOverlay {
         return false;
     }
 
-    head: TextEntry.title;
+    // the title stands on the panel, not beside it: above it is the dimmed page with its own title, and two titles at one height read as one broken line
     slab-h: 525 * Lco.px;
-    TextDialog { x: 250.8 * Lco.px; baseline: 133.8 * Lco.px; cap: 15.5 * Lco.px; spacing: 0.0385; embolden: Type.own ? 0 : 0.014; pitch: 28 * Lco.px; color: #eef2fc; wrap: word-wrap; text: TextEntry.hint; width: 786 * Lco.px; }
+    TextDialog { x: 250.8 * Lco.px; baseline: 130 * Lco.px; cap: 19 * Lco.px; spacing: 0.037; color: #ffffff; text: TextEntry.title; width: Math.min(self.text-width, 786 * Lco.px); }
+    TextDialog { x: 250.8 * Lco.px; baseline: 163 * Lco.px; cap: 14 * Lco.px; spacing: 0.0385; embolden: Type.own ? 0 : 0.014; pitch: 28 * Lco.px; color: #eef2fc; wrap: word-wrap; text: TextEntry.hint; width: 786 * Lco.px; }
     if TextEntry.error != "" : TextDialog { x: 250.8 * Lco.px; baseline: 239 * Lco.px; cap: 15.5 * Lco.px; spacing: 0.0385; color: #ffbfae; text: TextEntry.error; width: Math.min(self.text-width, 780 * Lco.px); }
     Field {
-        x: 245.2 * Lco.px; width: 791.4 * Lco.px; y: (root.many ? 181 : 253.4) * Lco.px; height: (root.many ? 120.4 : 48) * Lco.px;
+        x: 245.2 * Lco.px; width: 791.4 * Lco.px; y: (root.many ? 198 : 253.4) * Lco.px; height: (root.many ? 103.4 : 48) * Lco.px;
         shown: root.open; lines: root.many;
     }
     property <bool> many: TextEntry.multiline;

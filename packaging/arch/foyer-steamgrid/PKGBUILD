@@ -5,8 +5,8 @@
 # home folder, so each user turns that part on: /usr/lib/lutris-steamgrid/install.sh (and uninstall.sh)
 pkgname=foyer-steamgrid
 pkgver=0.3.0
-pkgrel=4
-_commit=fbc0ed9
+pkgrel=5
+_commit=77f86dc
 pkgdesc='Wide art, logos, large covers and the picture chooser of Foyer (lutris-steamgrid)'
 arch=(any)
 url='https://github.com/OmenDjinn/foyer' # its source is in the release of Foyer

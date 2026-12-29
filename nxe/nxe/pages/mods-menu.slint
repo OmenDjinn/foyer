@@ -3,7 +3,8 @@
 // Every word, which tab is in front and which mod is in the hand come from the host; this file only lays them out. Sizes are px of a
 // 1280 x 720 frame.
 import { Lco, Input, Motion, ModsMenu, ModsRow } from "@lco/api.slint";
-import { TextSecond, TextRow, TextBody, TextTitle } from "../components/text.slint";
+import { PageHeader, TextSecond, TextRow, TextBody, TextTitle, TextCounter } from "../components/text.slint";
+import { Empty } from "../components/empty.slint";
 import { RowList, Triangle } from "../components/list.slint";
 import { Look } from "../components/look.slint";
 import { PromptIcons } from "../components/icons.slint";
@@ -43,7 +44,7 @@ export component MenuHead inherits Rectangle {
     callback woken();
     x: 0px; y: 0px; width: Look.w; height: 0px;
     HorizontalLayout {
-        x: Look.ox + 96 * Lco.px; y: 58 * Lco.px; height: 36 * Lco.px; alignment: start; spacing: 30 * Lco.px;
+        x: Look.ox + 96 * Lco.px; y: 52 * Lco.px; height: 36 * Lco.px; alignment: start; spacing: 26 * Lco.px;
         opacity: ModsMenu.locked ? 0.38 : 1;
         animate opacity { duration: 120ms * Motion.scale; }
         Image { width: 40 * Lco.px; height: 32 * Lco.px; source: PromptIcons.source("lb"); image-fit: contain; }
@@ -52,15 +53,12 @@ export component MenuHead inherits Rectangle {
             width: word.text-width; height: 36 * Lco.px;
             accessible-role: tab; accessible-label: t; accessible-item-selected: self.lit;
             clicked => { root.woken(); ModsMenu.set-tab(i); }
-            word := TextRow { baseline: 25 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.02; cast: true; text: t; color: parent.lit ? #ffffff : #c3ced5; shadow: #00000099; width: self.text-width; }
-            if lit : Rectangle { y: 34 * Lco.px; height: 3 * Lco.px; background: #9be04a; }
+            word := TextTitle { baseline: 27.3 * Lco.px; text: t; color: #ffffff; opacity: parent.lit ? 0.95 : 0.55; width: self.text-width; }
+            if lit : Rectangle { y: 37 * Lco.px; height: 3 * Lco.px; background: #9be04a; }
         }
         Image { width: 40 * Lco.px; height: 32 * Lco.px; source: PromptIcons.source("rb"); image-fit: contain; }
     }
-    TextRow {
-        x: Look.w - 96 * Lco.px - self.width; baseline: 81.5 * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; cast: true; text: ModsMenu.title; color: #eef3f5;
-        width: Math.min(self.text-width, 560 * Lco.px); overflow: elide;
-    }
+    PageHeader { text: ModsMenu.title; width: Math.min(self.text-width, 560 * Lco.px); }
 }
 
 /// in the panel: the sub tabs of the tab in front, with an arrow at both ends
@@ -104,24 +102,27 @@ export component Manage inherits Rectangle {
 
     // ---- nothing to list: the dots while it is read, else the host's words
     if !root.has && (ModsMenu.state == "" || ModsMenu.state == "starting") : Working { x: 595 * Lco.px; y: 330 * Lco.px; }
-    if !root.has && ModsMenu.state-text != "" : TextBody {
-        x: 270 * Lco.px; y: 340 * Lco.px; baseline: 372 * Lco.px; width: 740 * Lco.px; horizontal-alignment: center; text: ModsMenu.state-text;
-        color: ModsMenu.state == "failed" ? #ffc87a : #dde3e8;
+    if !root.has && ModsMenu.state-text != "" : Empty {
+        x: 0px; y: 0px;
+        sign: ModsMenu.state == "failed" ? "warning" : ModsMenu.state == "none" ? "info" : "extensions";
+        mid-y: 372 * Lco.px;
+        title: ModsMenu.state == "failed" ? Lco.tr("Could not read the mods") : ModsMenu.state == "none" ? Lco.tr("No mod manager") : ModsMenu.state == "starting" ? "" : Lco.tr("Nothing here yet");
+        text: ModsMenu.state-text;
     }
-    TextSecond { x: 112 * Lco.px; baseline: 167 * Lco.px; cap: 8.4 * Lco.px; spacing: 0.04; text: ModsMenu.count-text; color: #a9b5bc; width: Math.min(self.text-width, 600 * Lco.px); }
+    TextSecond { x: 112 * Lco.px; baseline: 167 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.04; text: ModsMenu.count-text; color: #c0cbd2; width: Math.min(self.text-width, 600 * Lco.px); }
 
     list := RowList {
         // its places are the page's: without these a 1px parent would centre it
         x: 0px; y: 0px;
         visible: root.has;
-        active: root.live; count: ModsMenu.items.length; fit: 9;
+        active: root.live; count: ModsMenu.items.length; fit: 8;
         row-of(i) => {
             let it = ModsMenu.items[i];
             return { text: it.name, value: it.value, switch: it.switched };
         }
         bar-x: 112 * Lco.px; bar-w: 628 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 176 * Lco.px; line-y: 0px;
         ink-x: (root.numbered ? 156 : 124) * Lco.px; icon-x: 736 * Lco.px; icon-size: 1px; value-right: (root.switches ? 670 : 732) * Lco.px;
-        base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 9.8 * Lco.px; spacing: 0.02;
+        base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 10.5 * Lco.px; spacing: 0.02;
         bar-strength: root.bar-strength; down: Input.down == "a";
         moved(i) => { if (ModsMenu.locked) { list.jump(ModsMenu.cursor); } else { Lco.sound("list-click"); ModsMenu.select(i); } }
         chosen(i) => { root.pressed(); }
@@ -135,7 +136,7 @@ export component Manage inherits Rectangle {
         visible: self.at >= 0 && self.at < list.slots;
         x: 112 * Lco.px; y: list.first-y + self.at * list.pitch; width: 628 * Lco.px; height: list.pitch;
         if it.number != "" : TextSecond {
-            x: 32 * Lco.px - self.width; baseline: 29.3 * Lco.px; cap: 9.8 * Lco.px; spacing: 0; text: it.number; color: front ? #e9f6d4 : #a6d867; width: Math.min(self.text-width, 26 * Lco.px);
+            x: 32 * Lco.px - self.width; baseline: 29.3 * Lco.px; cap: 10.5 * Lco.px; spacing: 0; text: it.number; color: front ? #e9f6d4 : #a6d867; width: Math.min(self.text-width, 26 * Lco.px);
         }
         // a download on its way: how far it is, along the foot of its row
         if it.progress >= 0 : Rectangle {
@@ -149,10 +150,10 @@ export component Manage inherits Rectangle {
             Triangle { x: (parent.width - self.width) / 2; y: parent.height - self.height - 5 * Lco.px; }
         }
     }
-    // where the list stands, under the panel
-    TextRow {
+    // where the list stands, at its foot
+    TextCounter {
         visible: root.has;
-        x: 466 * Lco.px - self.width; baseline: 615.6 * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; cast: true; text: ModsMenu.position-text; color: #dde3e8; width: Math.min(self.text-width, 300 * Lco.px);
+        x: 732 * Lco.px - self.width; baseline: 574 * Lco.px; cap: 11.2 * Lco.px; text: ModsMenu.position-text; color: Look.counter-in; width: Math.min(self.text-width, 300 * Lco.px);
     }
     Rectangle { visible: root.has; x: 748 * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
 
@@ -168,14 +169,14 @@ export component Manage inherits Rectangle {
         name := TextTitle { baseline: 149 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.01; pitch: 28 * Lco.px; wrap: word-wrap; height: 60 * Lco.px; text: ModsMenu.head; width: parent.width; color: #ffffff; overflow: elide; }
         for f[i] in ModsMenu.facts : Rectangle {
             y: 176 * Lco.px + side.shift + i * 36 * Lco.px; height: 34 * Lco.px;
-            TextSecond { x: 0px; baseline: 22 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: f.label; color: #a9b5bc; width: Math.min(self.text-width, 190 * Lco.px); overflow: elide; }
+            TextSecond { x: 0px; baseline: 22 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: f.label; color: #c0cbd2; width: Math.min(self.text-width, 190 * Lco.px); overflow: elide; }
             TextSecond { x: parent.width - self.width; baseline: 22 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: f.value; color: #ffffff; width: Math.min(self.text-width, 210 * Lco.px); overflow: elide; }
             Rectangle { y: 33 * Lco.px; height: 1 * Lco.px; background: #ffffff1f; }
         }
         if side.meter : TextTitle { baseline: 205 * Lco.px + side.shift; cap: 23 * Lco.px; spacing: 0; text: ModsMenu.percent-text; color: #ffffff; width: parent.width; }
         if side.meter : Bar { y: 222 * Lco.px + side.shift; height: 20 * Lco.px; width: parent.width; progress: ModsMenu.progress; }
         TextSecond { baseline: side.line; cap: 10.5 * Lco.px; spacing: 0.02; text: ModsMenu.left-text; color: #ffffff; width: Math.min(self.text-width, 260 * Lco.px); overflow: elide; }
-        TextSecond { x: parent.width - self.width; baseline: side.line; cap: 10.5 * Lco.px; spacing: 0.02; text: ModsMenu.right-text; color: #a9b5bc; width: Math.min(self.text-width, 180 * Lco.px); overflow: elide; }
+        TextSecond { x: parent.width - self.width; baseline: side.line; cap: 10.5 * Lco.px; spacing: 0.02; text: ModsMenu.right-text; color: #c0cbd2; width: Math.min(self.text-width, 180 * Lco.px); overflow: elide; }
         if ModsMenu.note != "" : TextBody {
             y: side.under; baseline: 30 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; pitch: 20 * Lco.px; wrap: word-wrap; height: 100 * Lco.px; width: parent.width; text: ModsMenu.note; color: #c3ced5; shadow: transparent; overflow: elide;
         }
@@ -183,7 +184,7 @@ export component Manage inherits Rectangle {
             y: 440 * Lco.px; baseline: 16 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; pitch: 20 * Lco.px; wrap: word-wrap; height: 84 * Lco.px; width: parent.width; text: ModsMenu.notice; color: #ffc87a; shadow: transparent; overflow: elide;
         }
         // at the foot: what is being done to the mods, else a word about the list
-        if ModsMenu.foot != "" && !ModsMenu.busy : TextSecond { baseline: 565 * Lco.px; cap: 9.8 * Lco.px; spacing: 0.02; text: ModsMenu.foot; color: #c3ced5; width: parent.width; overflow: elide; }
+        if ModsMenu.foot != "" && !ModsMenu.busy : TextSecond { baseline: 574 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: ModsMenu.foot; color: #c3ced5; width: parent.width; overflow: elide; }
     }
     if ModsMenu.busy : Rectangle {
         x: 764 * Lco.px; y: 536 * Lco.px; width: 404 * Lco.px; height: 48 * Lco.px;

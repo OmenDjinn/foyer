@@ -178,19 +178,6 @@ impl ExtHost {
             })
     }
 
-    /// An installed extension is made for the mods of `game`, switched on or not. Asked as often as `mods_manager`.
-    pub fn mods_managed(&self, game: &GameRef) -> bool {
-        let Some(appid) = (game.ids.get("steam_appid")).and_then(|a| a.parse::<u32>().ok()) else {
-            return false;
-        };
-        let ids: Vec<String> = self.inner.exts.read().unwrap().keys().cloned().collect();
-        ids.iter().any(|id| {
-            self.manages(id, appid)
-                .and_then(|e| e.manifest())
-                .is_some_and(|m| m.has_kind("mods"))
-        })
-    }
-
     /// The name of an extension that would look after the mods of `game` but is switched off.
     pub fn mods_manager_off(&self, game: &GameRef) -> Option<String> {
         let appid: u32 = game.ids.get("steam_appid")?.parse().ok()?;

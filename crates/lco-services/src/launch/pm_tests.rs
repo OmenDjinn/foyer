@@ -79,8 +79,10 @@ fn every_row_writes_its_variable() {
     assert_eq!(var_on(&l, FG), Some("3"));
     fg_layer_set(&mut l, 1);
     assert_eq!(var_on(&l, FG_LAYER), Some("above"));
-    overlay_set(&mut l, false);
-    assert_eq!(var_on(&l, OVERLAY), Some("0"));
+    assert!(!overlay(&l), "hidden until it is asked for");
+    overlay_set(&mut l, true);
+    assert_eq!(var_on(&l, OVERLAY), Some("1"));
+    assert!(overlay(&l));
     corner_set(&mut l, 3);
     assert_eq!(var_on(&l, CORNER), Some("bottom-right"));
     scale_set(&mut l, Some(1.5));
@@ -92,7 +94,7 @@ fn every_row_writes_its_variable() {
     gap_set(&mut l, None);
     fg_set(&mut l, 0);
     fg_layer_set(&mut l, 0);
-    overlay_set(&mut l, true);
+    overlay_set(&mut l, false);
     corner_set(&mut l, 0);
     scale_set(&mut l, None);
     record_set(&mut l, true);
@@ -273,8 +275,9 @@ fn spellings_the_layer_does_not_know_are_not_shown_as_set() {
         let (l, _) = list(&[("PRESENTMON_FPS_CAP", t)], &[]);
         assert_eq!((cap(&l), fps(&l)), (c, f), "{t:?}");
     }
-    // initialOverlayControl hides the overlay for "0", "off", "OFF" only; the Reflex switch for "0", "off"
+    // initialOverlayControl hides the overlay for "0", "off", "OFF" and for nothing at all; the Reflex switch for "0", "off"
     for (t, shown, reflex_on) in [
+        ("", false, true),
         ("0", false, false),
         ("off", false, false),
         ("OFF", false, true),

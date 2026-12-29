@@ -6,11 +6,11 @@ mod end;
 mod first;
 mod rest;
 
-use crate::facts::Facts;
+use crate::facts::{Facts, Lock, Updates};
 use crate::model::*;
 use crate::settings::Notes;
 use lco_core::config::Config;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// Where our package is copied to before its command names it. No `$HOME` in any command.
 pub(crate) const CACHE: &str = "~/.cache/foyer-setup";
@@ -65,6 +65,10 @@ pub(crate) struct Step {
     /// The word while it is not ready, instead of the state's own.
     pub word: Option<String>,
     pub one_line: bool,
+    /// Its command is the user's to copy: the window never runs it.
+    pub copy_only: bool,
+    /// Its command cannot be copied: it only works while the window is open.
+    pub no_copy: bool,
     /// Cannot be had here: the word that says why.
     pub unavailable: Option<String>,
     pub skipped: Option<String>,
@@ -104,6 +108,11 @@ impl Step {
         if unmet && self.wait.is_none() {
             self.wait = Some(what.into());
         }
+        self
+    }
+    pub fn copy_only(mut self) -> Self {
+        self.copy_only = true;
+        self.all = false;
         self
     }
     pub fn hand(mut self) -> Self {
@@ -244,7 +253,11 @@ pub(crate) struct Ctx<'a> {
     pub pad_running: Option<bool>,
     pub pad_heard: &'a str,
     /// Pages whose choices are waiting for Foyer to be closed.
-    pub unsaved: &'a BTreeSet<PageId>,
+    pub unsaved: &'a BTreeMap<PageId, String>,
+    /// sudo turned a command away since the window opened.
+    pub sudo_refused: bool,
+    /// Seconds since 1970.
+    pub now: u64,
 }
 
 /// The next command of "Install all missing": the first kind that has something, all of that kind in one.
@@ -297,7 +310,7 @@ pub(crate) fn batch(page: &Page) -> Option<(Cmd, Vec<&'static str>)> {
     line.first().map(|(id, c)| ((*c).clone(), vec![*id]))
 }
 
-pub(crate) use end::nothing_required_missing;
+pub(crate) use end::{how_many_missing, nothing_required_missing};
 pub(crate) use rest::{away_value, theme_music};
 
 /// Quotes a path for the shell. `None` when it holds something no quoting makes safe to feed to a terminal.
@@ -334,6 +347,14 @@ pub(crate) fn page(ctx: &Ctx, id: PageId) -> Page {
 }
 
 impl Ctx<'_> {
+    /// Is the system to be updated before anything is installed? Also when nobody can say: an old system gets packages
+    /// that need newer libraries than it has, and downloads that are gone.
+    pub fn update_first(&self) -> bool {
+        self.facts.system.arch
+            && self.facts.system.updates != Updates::None
+            && !self.notes.updated_lately(self.now)
+    }
+
     /// Packages from the lists, or what stands in the way on this system.
     pub fn repo(&self, step: Step, packages: &[&str]) -> Step {
         let missing: Vec<String> = packages
@@ -346,7 +367,7 @@ impl Ctx<'_> {
         } else {
             missing
         };
-        self.on_arch(step.cmd(Cmd::Repo(all)))
+        self.after_the_basics(self.on_arch(step.cmd(Cmd::Repo(all))))
     }
 
     /// One of our packages.
@@ -355,10 +376,22 @@ impl Ctx<'_> {
             _ if step.ready => step,
             Some(p) => {
                 let older = self.facts.has(name);
-                let step = self.on_arch(step.cmd(Cmd::Ours(vec![p.file.clone()])));
+                let step = step.cmd(Cmd::Ours(vec![p.file.clone()]));
+                let step = self.after_the_basics(self.on_arch(step));
                 if older { step.word("Update") } else { step }
             }
             None => step.unavailable("Not in this version"),
+        }
+    }
+
+    /// Community packages: from the system's own lists where it has them all, else through the AUR helper.
+    pub fn extra(&self, step: Step, packages: &[&str]) -> Step {
+        let lists = self.facts.system.distro.lists;
+        // headers are in every system's lists
+        if (packages.iter()).all(|p| lists.contains(p) || p.ends_with("-headers")) {
+            self.repo(step, packages)
+        } else {
+            self.aur(step, packages)
         }
     }
 
@@ -367,16 +400,22 @@ impl Ctx<'_> {
         let helper = self.facts.system.aur;
         let step = step
             .cmd(Cmd::Aur(
-                helper.unwrap_or("paru"),
+                self.facts.system.helper(),
                 packages.iter().map(|p| (*p).to_owned()).collect(),
             ))
             .after(helper.is_none(), "the AUR helper");
-        self.on_arch(step)
+        self.after_the_basics(self.on_arch(step))
+    }
+
+    /// Nothing is installed over an old lock or on an out of date system.
+    fn after_the_basics(&self, step: Step) -> Step {
+        step.after(self.facts.system.lock == Lock::Left, "the old lock")
+            .after(self.update_first(), "System updates")
     }
 
     fn on_arch(&self, step: Step) -> Step {
         if !step.ready && !self.facts.system.arch {
-            step.unavailable("Only on Arch and CachyOS so far")
+            step.unavailable("Not on this system yet")
         } else {
             step
         }

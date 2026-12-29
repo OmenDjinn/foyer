@@ -33,7 +33,8 @@ fn start(d: &Path, text: &str) -> (Chooser, mpsc::Receiver<(u64, String)>) {
         thumbs: d.join("small"),
         heroes: d.join("heroes"),
         logos: d.join("logos"),
-        squares: None,
+        squares: d.join("squares"),
+        square: false,
         originals: d.join("originals"),
     };
     let c = Chooser::new(
@@ -106,24 +107,57 @@ read line
     assert!(args.starts_with("--kind choose --out "), "{args}");
     assert!(args.contains("--width 2560 --heroes ") && args.contains("--logo-width 1280"));
 }
-/// A theme with square covers has those to choose from and no cover it does not show. The program learns where they are; one that does
-/// not know them gets no word of it.
+/// A theme that shows the games as squares has those to choose from and no cover it does not show; any other one has both covers, and
+/// says which is which.
 #[test]
 fn a_theme_has_the_kinds_it_shows() {
-    let of = |squares| kinds(squares).map(|(i, k)| (i, k.0)).collect::<Vec<_>>();
-    assert_eq!(
-        of(false),
-        [(0, "hero"), (1, "wide"), (2, "logo"), (3, "cover")]
-    );
-    assert_eq!(of(true), [(0, "hero"), (2, "logo"), (4, "square")]);
-    let want = Want::Use {
-        kind: "square",
-        pick: 5,
+    let of = |square| {
+        kinds(square)
+            .map(|(i, k)| (i, k.0, k.1))
+            .collect::<Vec<_>>()
     };
-    let v = line(3, &game(), &want, Some(Path::new("/squares")));
-    assert_eq!(v["squares"], "/squares");
+    let all = [
+        (0, "hero", "Hero"),
+        (1, "wide", "Wide cover"),
+        (2, "logo", "Icon"),
+        (3, "cover", "Cover"),
+        (4, "square", "Square cover"),
+    ];
+    assert_eq!(of(false), all);
+    assert_eq!(of(true), [all[0], all[2], (4, "square", "Cover")]);
+}
+/// The program learns where the square covers are when it needs them. It takes "squares" for the word of a theme that shows no other
+/// covers, and an older one refuses the others then: where all kinds are meant it is another word.
+#[test]
+fn the_program_learns_where_the_squares_are() {
+    let dirs = |square| Dirs {
+        thumbs: "/small".into(),
+        heroes: "/heroes".into(),
+        logos: "/logos".into(),
+        squares: "/squares".into(),
+        square,
+        originals: "/originals".into(),
+    };
+    let told = |want: &Want, square| {
+        let v = line(3, &game(), want, &dirs(square));
+        ["squares", "also_squares"].map(|k| v.get(k).is_some_and(|d| d == "/squares"))
+    };
+    let list = |kind| Want::List { kind, page: 0 };
+    let pick = |kind| Want::Use { kind, pick: 5 };
+    for want in [list("square"), pick("square"), Want::Reset(Some("square"))] {
+        assert_eq!(told(&want, false), [true, false], "{want:?}");
+    }
+    for want in [list("cover"), pick("hero"), Want::Reset(Some("wide"))] {
+        assert_eq!(told(&want, false), [false, false], "{want:?}");
+    }
+    for want in [Want::Auto, Want::Reset(None)] {
+        assert_eq!(told(&want, false), [false, true], "{want:?}");
+    }
+    for want in [list("hero"), pick("square"), Want::Auto, Want::Reset(None)] {
+        assert_eq!(told(&want, true), [true, false], "{want:?}");
+    }
+    let v = line(3, &game(), &pick("square"), &dirs(false));
     assert_eq!((&v["kind"], &v["pick"]), (&"square".into(), &5.into()));
-    assert!(line(3, &game(), &Want::Auto, None).get("squares").is_none());
 }
 #[test]
 fn a_change_is_told_and_goes_on_without_us() {
@@ -181,7 +215,11 @@ fn one_that_is_not_there() {
 }
 #[test]
 fn every_section_has_its_name() {
-    assert_eq!(label("logo"), "Icon");
+    assert_eq!(label("logo", false), "Icon");
+    assert_eq!(
+        [true, false].map(|own| label("square", own)),
+        ["Cover", "Square cover"]
+    );
     assert_eq!(
         KINDS.map(|k| k.0),
         ["hero", "wide", "logo", "cover", "square"]

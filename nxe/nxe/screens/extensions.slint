@@ -2,7 +2,8 @@
 import { Extensions, ExtensionInfo, Lco } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { BigPanel } from "../components/big.slint";
-import { PageHeader, TextPage } from "../components/text.slint";
+import { PageHeader } from "../components/text.slint";
+import { Empty } from "../components/empty.slint";
 import { Doors } from "../components/doors.slint";
 import { PageName } from "library.slint";
 import { PanelRows, SideText } from "categories.slint";
@@ -23,7 +24,7 @@ export component Screen inherits Page {
         list := PanelRows {
             two: true; count: Extensions.installed.length;
             row-of(i) => { let x = Extensions.installed[i]; return { text: x.title-text, second: x.second-line, icon: x.enabled ? "check" : "" }; }
-            first-y: 124.8 * Lco.px; pitch: 72 * Lco.px; bar-h: 73.7 * Lco.px; ink-x: 226 * Lco.px; icon-x: 720 * Lco.px; fit: 6; cap: 16.6 * Lco.px; spacing: 0.032; bar-strength: doors.bar;
+            first-y: 121 * Lco.px; pitch: 72 * Lco.px; bar-h: 73.7 * Lco.px; ink-x: 124 * Lco.px; icon-x: 720 * Lco.px; fit: 6; cap: 16.6 * Lco.px; spacing: 0.032; bar-strength: doors.bar;
             moved => { Lco.sound("list-click"); }
             chosen => { root.act(); }
         }
@@ -31,8 +32,10 @@ export component Screen inherits Page {
             visible: Extensions.installed.length > 0;
             title: root.now.name; text: root.now.details; error: root.now.error;
         }
-        if Extensions.installed.length == 0 : TextPage {
+        if Extensions.installed.length == 0 : Empty {
+            sign: "extensions"; title: Lco.tr("No extensions yet");
             text: Extensions.empty-text;
+            broad: 860 * Lco.px;
         }
     }
     PageHeader { opacity: doors.fade; text: Extensions.installed.length > 0 ? Extensions.host-note : ""; width: Math.min(self.text-width, 620 * Lco.px); }

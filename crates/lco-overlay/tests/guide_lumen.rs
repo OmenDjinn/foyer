@@ -9,7 +9,7 @@ use lco_core::guide::{
 };
 use lco_core::guide_cards::{self, Card, CardRow, SongFact, SongTime};
 use lco_core::guide_pictures::{Shape, draw};
-use lco_core::hot::{GameSound, Level, State};
+use lco_core::hot::{GameSound, Hud, Level, State, Why};
 use lco_core::notices::{Book, Told};
 use lco_core::share::{Facts, Recorder, Status};
 use lco_overlay::preview::{OwnPage, Preview, PreviewData};
@@ -50,6 +50,7 @@ fn game(id: &str, name: &str, art: Option<&Path>) -> SnapGame {
         uuid: format!("uuid-{id}"),
         name: name.into(),
         thumbnail: art.map(Path::to_path_buf),
+        cover: None,
     }
 }
 
@@ -94,6 +95,8 @@ fn data(name: &str, art: Option<&Path>, share: bool, motion: GuideMotion) -> Pre
         context: GuideContext::InGame,
         portrait: None,
         running_thumbnail: art.map(Path::to_path_buf),
+        running_wide: None,
+        power_rows: None,
         motion,
         page: String::new(),
         share,
@@ -393,6 +396,8 @@ fn every_row_of_the_host_can_be_reached() {
         }),
         brightness: Some(80),
         game: GameSound::Level(100),
+        mangohud: Hud::Shown(true),
+        presentmon: Hud::Shown(false),
     };
     p.levels(state, false);
     p.settle();
@@ -458,6 +463,8 @@ fn every_row_of_the_host_can_be_reached() {
         "hot.volume",
         "hot.brightness",
         "hot.game-volume",
+        "hot.mangohud",
+        "hot.presentmon",
         "nav.settings",
         "power.restart",
         "power.shutdown",
@@ -750,6 +757,7 @@ fn what_was_open_is_as_it_was_after_share() {
         }),
         brightness: Some(70),
         game: GameSound::NoGame,
+        ..State::default()
     };
     p.levels(sound, false);
     let bell = "down right right right right";
@@ -864,6 +872,7 @@ fn the_volume_comes_with_one_sound() {
         }),
         brightness: Some(70),
         game: GameSound::NoGame,
+        ..State::default()
     };
     p.levels(sound, false);
     p.settle();
@@ -898,6 +907,7 @@ fn a_click_on_the_open_control_closes_its_panel() {
         }),
         brightness: Some(70),
         game: GameSound::NoGame,
+        ..State::default()
     };
     p.levels(sound, false);
     p.settle();
@@ -1614,6 +1624,52 @@ fn motion_can_be_off() {
     }
 }
 
+/// 1.53: every row of the guide over a game says what it stands for, and keeps the icon it had.
+#[test]
+fn every_row_over_a_game_has_a_sign() {
+    let mut p = guide(
+        1920,
+        1080,
+        data("Halo Infinite", None, true, GuideMotion::default()),
+    );
+    let state = State {
+        volume: Some(Level {
+            pct: 65,
+            muted: false,
+        }),
+        brightness: Some(80),
+        game: GameSound::Level(100),
+        mangohud: Hud::Shown(true),
+        presentmon: Hud::Shown(false),
+    };
+    p.levels(state, false);
+    p.settle();
+    let mut signs = std::collections::BTreeMap::new();
+    for member in ["player", "controllers", "system", "share"] {
+        let Some(Value::Model(m)) = p.global_value("GuideMenu", member) else {
+            panic!("no GuideMenu.{member}");
+        };
+        for v in m.iter() {
+            let Value::Struct(row) = v else { continue };
+            let (id, sign) = (word(&row, "id"), word(&row, "sign"));
+            assert_eq!(sign, lco_core::guide_menu::sign(&id), "{id}");
+            assert!(!sign.is_empty(), "{member}: {id} has no sign");
+            signs.insert(id, (sign, word(&row, "icon")));
+        }
+    }
+    for (id, want) in [
+        ("nav.resume", "play"),
+        ("nav.home", "home"),
+        ("share.shot", "screenshot"),
+        ("hot.levels", "sound"),
+        ("power.shutdown", "off"),
+    ] {
+        assert_eq!(signs.get(id).map(|s| s.0.as_str()), Some(want), "{id}");
+    }
+    // the icon Lumen reads is not the sign
+    assert_eq!(signs["nav.quit-game"].1, "");
+}
+
 fn list(p: &Preview, member: &str) -> Vec<slint_interpreter::Struct> {
     let Some(Value::Model(m)) = p.global_value("Toasts", member) else {
         return vec![];
@@ -1692,4 +1748,101 @@ fn the_notices_are_in_the_guide_over_a_game() {
     assert_eq!(word(&l[0], "head"), "Blue Harbor");
     p.notice(None);
     assert!(list(&p, "items").is_empty());
+}
+
+/// 1.52: MangoHud and PresentMon in the game that runs stand in the bar with their word, and A switches them where they are.
+#[test]
+fn the_overlays_of_the_game_are_switched_in_the_bar() {
+    let mut p = guide(
+        1920,
+        1080,
+        data("Halo Infinite", None, true, GuideMotion::default()),
+    );
+    let with = |mangohud, presentmon| State {
+        volume: Some(Level {
+            pct: 65,
+            muted: false,
+        }),
+        game: GameSound::Level(100),
+        mangohud,
+        presentmon,
+        ..State::default()
+    };
+    p.levels(with(Hud::Shown(true), Hud::Fixed(Why::NoFile)), false);
+    p.settle();
+    for _ in 0..12 {
+        if at(&p) == "hot.mangohud" {
+            break;
+        }
+        press(&mut p, "right");
+    }
+    assert_eq!(at(&p), "hot.mangohud");
+    p.take_events();
+    press(&mut p, "activate");
+    assert_eq!(p.take_events(), [r#"Invoke("hot.mangohud")"#]);
+    assert!(!own_back(&p), "no panel opens for it");
+    // the host writes the row again: the cursor stays on it
+    p.hot_values(with(Hud::Shown(false), Hud::Fixed(Why::NoFile)));
+    p.settle();
+    assert_eq!(at(&p), "hot.mangohud");
+    // one that cannot be switched is there, and A is nothing on it
+    press(&mut p, "right");
+    assert_eq!(at(&p), "hot.presentmon");
+    press(&mut p, "activate");
+    assert!(p.take_events().is_empty());
+    // the game lost it: the bar closes up and the cursor stays in the bar
+    p.hot_values(with(Hud::Shown(false), Hud::Absent));
+    p.settle();
+    assert_ne!(at(&p), "hot.presentmon");
+}
+
+/// `GuideMenu.foot` of `style`'s guide over a game whose console told these pictures.
+fn foot_of(style: &str, wide: bool) -> slint_interpreter::Struct {
+    let dir = tempfile::tempdir().unwrap();
+    let art = picture(dir.path(), "art.png", 600, 600);
+    let mut d = data("Halo Infinite", Some(&art), false, GuideMotion::default());
+    d.snapshot.as_mut().unwrap().running_wide =
+        wide.then(|| picture(dir.path(), "wide.png", 960, 310));
+    let lib = repo().join("themes/lco");
+    let p = Preview::with_lib(&repo().join(style), Some(&lib), 1920, 1080, d).unwrap();
+    match p.global_value("GuideMenu", "foot") {
+        Some(Value::Struct(s)) => s,
+        v => panic!("no GuideMenu.foot: {v:?}"),
+    }
+}
+
+fn size(card: &slint_interpreter::Struct, member: &str) -> (u32, u32) {
+    match card.get_field(member) {
+        Some(Value::Image(i)) => (i.size().width, i.size().height),
+        v => panic!("no picture {member}: {v:?}"),
+    }
+}
+
+const NXE_GUIDE: &str = "nxe/nxe/overlay/overlay.slint";
+
+#[test]
+fn a_theme_that_names_no_size_gets_no_card_at_the_foot() {
+    let f = foot_of("themes/lumen/overlay/overlay.slint", true);
+    assert_eq!(word(&f, "id"), "");
+}
+
+#[test]
+fn the_card_at_the_foot_names_the_game_with_its_wide_picture() {
+    let f = foot_of(NXE_GUIDE, true);
+    assert_eq!(
+        ["id", "head", "title", "text"].map(|k| word(&f, k)),
+        ["playing", "Playing now", "Halo Infinite", ""]
+    );
+    // [205, 96] of the theme, on a screen of 1080
+    let (w, h) = size(&f, "wide");
+    assert!(w > h * 2, "{w}x{h}");
+    assert_eq!(f.get_field("has-picture"), Some(&Value::Bool(false)));
+}
+
+#[test]
+fn without_a_wide_picture_the_card_at_the_foot_has_a_square_one() {
+    let f = foot_of(NXE_GUIDE, false);
+    let (w, h) = size(&f, "picture");
+    assert_eq!(w, h);
+    assert_eq!(f.get_field("has-wide"), Some(&Value::Bool(false)));
 }

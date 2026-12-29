@@ -34,6 +34,8 @@ pub(super) struct Shared {
     steam_reclaim: Cell<bool>,
     /// a Steam the console starts is a lean one (`config.toml` `steam_lean`)
     steam_lean: Cell<bool>,
+    /// what is hidden in Steam is hidden here too (`config.toml` `steam_hidden`)
+    steam_hidden: Cell<bool>,
     /// Share's view of the settings file, read once and refreshed on each edit (`reload` drops it). A run that does not
     /// write (a hidden test run) keeps its edits only here.
     mem: RefCell<Option<Config>>,
@@ -63,6 +65,7 @@ impl Shared {
             away_for: RefCell::new(away_games(&c)),
             steam_reclaim: Cell::new(c.steam_reclaim),
             steam_lean: Cell::new(c.steam_lean),
+            steam_hidden: Cell::new(c.steam_hidden),
             overlay: RefCell::new(c.overlay_buttons),
             in_game: Cell::new(c.in_game_overlay),
             cannot: Cell::new(None),
@@ -82,6 +85,7 @@ impl Shared {
             *self.away_for.borrow_mut() = away_games(&c);
             self.steam_reclaim.set(c.steam_reclaim);
             self.steam_lean.set(c.steam_lean);
+            self.steam_hidden.set(c.steam_hidden);
             *self.overlay.borrow_mut() = c.overlay_buttons;
             self.in_game.set(c.in_game_overlay);
         }
@@ -156,6 +160,29 @@ impl Shared {
             }
         }
         self.steam_lean.set(on);
+        true
+    }
+    /// What is hidden in Steam is hidden here too.
+    pub(super) fn steam_hidden(&self) -> bool {
+        self.steam_hidden.get()
+    }
+    /// Change it. False: it could not be saved.
+    pub(super) fn set_steam_hidden(&self, on: bool) -> bool {
+        if self.write {
+            let mut c = match Config::load_from(&self.path) {
+                Ok(c) => c,
+                Err(e) => {
+                    tracing::warn!("the console's settings are not read: {e}");
+                    return false;
+                }
+            };
+            c.steam_hidden = on;
+            if let Err(e) = c.save_to(&self.path) {
+                tracing::warn!("the console's settings are not saved: {e}");
+                return false;
+            }
+        }
+        self.steam_hidden.set(on);
         true
     }
     /// Is the overlay on: the setting, and a desktop that can draw it. The one question everywhere.
@@ -536,6 +563,23 @@ mod tests {
         assert!(!Config::load_from(&p).expect("read").steam_lean);
         s.reload();
         assert!(!s.steam_lean());
+    }
+
+    #[test]
+    fn following_steams_hidden_games_is_kept_in_the_consoles_config() {
+        let d = tempfile::tempdir().expect("a folder");
+        let p = d.path().join("config.toml");
+        let s = Shared::new(&p, true);
+        assert!(s.steam_hidden(), "on until turned off");
+        assert!(s.set_steam_hidden(false) && !s.steam_hidden());
+        let c = Config::load_from(&p).expect("read");
+        assert!(!c.steam_hidden && c.steam_lean, "only this one");
+        assert!(!Shared::new(&p, true).steam_hidden());
+        // a try writes nothing, and a reload reads the file again
+        let s = Shared::new(&p, false);
+        assert!(s.set_steam_hidden(true) && s.steam_hidden());
+        s.reload();
+        assert!(!s.steam_hidden());
     }
 
     #[test]

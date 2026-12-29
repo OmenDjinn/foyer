@@ -109,7 +109,7 @@ pub fn put(l: &mut Vec<Var>, name: &str, value: &str) {
 pub fn off_text(t: Option<&str>) -> bool {
     matches!(t, Some("0" | "off"))
 }
-/// The overlay's switch also takes "OFF" (initialOverlayControl).
+/// The overlay's switch also takes "OFF" (initialOverlayControl). Not set it is off as well, unlike the other switches.
 pub fn overlay_off_text(t: Option<&str>) -> bool {
     off_text(t) || t == Some("OFF")
 }
@@ -254,13 +254,16 @@ pub fn fg_layer_set(l: &mut Vec<Var>, i: usize) {
         None => put_default(l, FG_LAYER, "auto"),
     }
 }
+/// The overlay is drawn from the start of the game. Without the variable the layer starts with it hidden (since the layer of
+/// 2026-12-29); the guide shows and hides it while the game runs either way.
 pub fn overlay(l: &[Var]) -> bool {
-    !overlay_off_text(var_on(l, OVERLAY))
+    let t = var_on(l, OVERLAY);
+    t.is_some() && !overlay_off_text(t)
 }
 pub fn overlay_set(l: &mut Vec<Var>, on: bool) {
     match on {
-        true => put_default(l, OVERLAY, "1"),
-        false => put(l, OVERLAY, "0"),
+        true => put(l, OVERLAY, "1"),
+        false => put_default(l, OVERLAY, "0"),
     }
 }
 pub fn corner(l: &[Var]) -> usize {

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
@@ -19,6 +19,10 @@ pub trait Host: Send + Sync {
     /// A variable of the user's own session: the AppImage's are never seen here.
     fn env(&self, key: &str) -> Option<String>;
     fn read(&self, path: &Path) -> Option<String>;
+    /// The end of a file that only grows, such as a log.
+    fn read_end(&self, path: &Path) -> Option<String> {
+        self.read(path)
+    }
     fn exists(&self, path: &Path) -> bool;
     /// The names in a folder (empty when there is none).
     fn list(&self, dir: &Path) -> Vec<String>;
@@ -47,6 +51,14 @@ pub trait Host: Send + Sync {
     fn copy(&self, from: &Path, to: &Path) -> io::Result<()>;
     /// Removes one file of the wizard's own.
     fn remove(&self, path: &Path) -> io::Result<()>;
+    /// How many games are installed in Lutris's library; `None`: it is not there or cannot be read.
+    fn games(&self) -> Option<usize>;
+    /// Seconds since 1970.
+    fn now(&self) -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs())
+    }
 }
 
 /// The real PC.
@@ -77,6 +89,23 @@ impl Pc {
     fn var(&self, key: &str) -> Option<&OsString> {
         self.env.get(&OsString::from(key)).filter(|v| !v.is_empty())
     }
+}
+
+/// The text of a file, [`MOST`] of it at most, starting where `from` says for its length.
+fn some_of(path: &Path, from: impl FnOnce(u64) -> u64) -> Option<String> {
+    // only plain files and /proc: a pipe or a device would never end
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mut file = std::fs::File::open(path).ok()?;
+    let start = from(meta.len());
+    if start > 0 {
+        file.seek(io::SeekFrom::Start(start)).ok()?;
+    }
+    let mut bytes = Vec::new();
+    file.take(MOST).read_to_end(&mut bytes).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn beside(path: &Path) -> PathBuf {
@@ -145,18 +174,11 @@ impl Host for Pc {
     }
 
     fn read(&self, path: &Path) -> Option<String> {
-        // only plain files and /proc: a pipe or a device would never end
-        let meta = std::fs::metadata(path).ok()?;
-        if !meta.is_file() {
-            return None;
-        }
-        let mut bytes = Vec::new();
-        std::fs::File::open(path)
-            .ok()?
-            .take(MOST)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        Some(String::from_utf8_lossy(&bytes).into_owned())
+        some_of(path, |_| 0)
+    }
+
+    fn read_end(&self, path: &Path) -> Option<String> {
+        some_of(path, |len| len.saturating_sub(MOST))
     }
 
     fn exists(&self, path: &Path) -> bool {
@@ -312,6 +334,11 @@ impl Host for Pc {
         }
     }
 
+    fn games(&self) -> Option<usize> {
+        let paths = lco_core::paths::LutrisPaths::discover_with(&|k| self.var(k).cloned());
+        let library = lco_core::library::Library::load(&paths).ok()?;
+        Some(library.games().len())
+    }
     fn remove(&self, path: &Path) -> io::Result<()> {
         std::fs::remove_file(path)
     }

@@ -27,7 +27,7 @@ component TabLine inherits Rectangle {
                 accessible-role: tab;
                 accessible-label: n;
                 accessible-action-default => { root.pressed(i); }
-                t := TextGuide { baseline: 26.6 * Lco.px; cap: 15 * Lco.px; spacing: 0.04; embolden: Type.own ? 0 : 0.006; text: n; color: i == root.front ? #e0f2cd : #8c96a3; width: Math.min(self.text-width, 150 * Lco.px); }
+                t := TextGuide { baseline: 26.6 * Lco.px; cap: 15 * Lco.px; spacing: 0.04; embolden: Type.own ? 0 : 0.006; text: n; color: i == root.front ? #ffffff : #8c96a3; width: Math.min(self.text-width, 150 * Lco.px); }
                 Rectangle { y: 33 * Lco.px; height: 2.4 * Lco.px; border-radius: 1.2 * Lco.px; background: #8fc645; visible: i == root.front; }
                 TouchArea { clicked => { root.pressed(i); } }
             }
@@ -36,7 +36,7 @@ component TabLine inherits Rectangle {
             spacing: 18 * Lco.px;
             Rectangle {
                 width: Math.min(h.text-width, 300 * Lco.px);
-                h := TextGuide { baseline: 26.6 * Lco.px; cap: 15 * Lco.px; spacing: 0.04; embolden: Type.own ? 0 : 0.006; text: root.heading; color: #e0f2cd; width: Math.min(self.text-width, 300 * Lco.px); }
+                h := TextGuide { baseline: 26.6 * Lco.px; cap: 15 * Lco.px; spacing: 0.04; embolden: Type.own ? 0 : 0.006; text: root.heading; color: #ffffff; width: Math.min(self.text-width, 300 * Lco.px); }
                 Rectangle { y: 33 * Lco.px; height: 2.4 * Lco.px; border-radius: 1.2 * Lco.px; background: #8fc645; }
             }
             Rectangle {
@@ -129,7 +129,12 @@ export component Guide inherits Overlay {
 
 /// The rows of a tab: the text at the left, a sign, a small picture or a number at the right.
 export component GuideRows inherits OverRows {
-    bar-x: 424 * Lco.px; bar-w: 474.5 * Lco.px; bar-h: 43.9 * Lco.px; first-y: 212.3 * Lco.px; pitch: 40.65 * Lco.px; base: 31.4 * Lco.px; ink-x: 431.2 * Lco.px; spacing: 0.0506; fit: 7;
-    side-x: 873.3 * Lco.px; icon: 43 * Lco.px; value-right: 846.5 * Lco.px; ink: #e7eaf4;
+    bar-x: 424 * Lco.px; bar-w: 474.5 * Lco.px; bar-h: 43.9 * Lco.px; first-y: 212.3 * Lco.px; pitch: 40.65 * Lco.px; base: 31.4 * Lco.px; ink-x: (root.lead ? 468 : 431.2) * Lco.px; spacing: root.lead ? 0.012 : 0.0506; cap: (root.lead ? 17 : 17.9) * Lco.px; fit: 7;
+    side-x: (root.lead ? 443 : 873.3) * Lco.px; icon: (root.lead ? 27 : 43) * Lco.px; value-right: (root.lead ? 880 : 846.5) * Lco.px; ink: #e7eaf4;
+    // over a game exactly as large as it is made ([overlay.pictures] tile): nothing is scaled there
+    // with `lead` every row begins with its sign or its game's picture; signs are a little smaller than pictures
+    in property <bool> lead: false;
+    in property <bool> signs: false;
+    picture: Math.round((root.signs ? 27 : 34) * Lco.px / 1phx) * 1phx;
     arrow-x: 865 * Lco.px; arrow-y: 504 * Lco.px;
 }

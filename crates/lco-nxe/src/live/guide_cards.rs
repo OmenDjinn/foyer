@@ -4,6 +4,7 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 use super::*;
 use lco_core::guide_cards::{self as gc, Card, CardsFile, Files, NewsFact};
+use lco_core::guide_menu::{self as menu, CardRow};
 use lco_core::guide_pictures::{Shape, Sizes, Store};
 use lco_core::ui_words;
 use lco_ext::registry::GameRef;
@@ -16,6 +17,8 @@ pub(super) struct GuideCards {
     news: RefCell<(String, Vec<NewsFact>)>,
     /// the made pictures, as both guides find them
     pub(super) store: OnceCell<Store>,
+    /// `GuideMenu.foot` as the theme has it, and which of its two pictures
+    foot: RefCell<Option<(Card, bool, bool)>>,
     /// the pictures that are being made, and the ones that cannot be made of what the source is now
     asked: RefCell<HashSet<PathBuf>>,
 }
@@ -58,19 +61,21 @@ impl Live {
         };
         let own = self.own_cover(r.id);
         let there = |d: &Path| crate::heroes::cover_file(d, r.id, &r.slug, &own.mark);
-        let square = || crate::heroes::square_file(self.squares_dir.as_deref()?, r.id, &r.slug);
+        let square = || {
+            let dir = self.square_covers().then_some(&self.squares_dir)?;
+            crate::heroes::square_file(dir, r.id, &r.slug)
+        };
         let large = there(&self.covers_dir).or_else(square);
         let wide = self.heroes.get().and_then(|h| h.kept(r.id, &r.slug));
         (large.or(own.file), wide)
     }
 
-    /// The file for a small square place, as a notice has it: the square cover, for a theme that shows those.
+    /// The file for a small square place, as a notice has it: the square cover, if there is one.
     fn game_small(&self, key: &str) -> Option<PathBuf> {
         let square = || {
-            let dir = self.squares_dir.as_deref()?;
             let l = self.rows.borrow();
             let r = l.iter().find(|r| r.key == key)?;
-            crate::heroes::square_file(dir, r.id, &r.slug)
+            crate::heroes::square_file(&self.squares_dir, r.id, &r.slug)
         };
         square().or_else(|| self.game_files(key).0)
     }
@@ -107,7 +112,7 @@ impl Live {
     }
 
     /// A worker makes what is not there yet of these.
-    fn cards_make(&self, mut l: Vec<(PathBuf, Shape)>) {
+    pub(super) fn cards_make(&self, mut l: Vec<(PathBuf, Shape)>) {
         let store = self.card_store().clone();
         let mut asked = self.guide_cards.asked.borrow_mut();
         l.retain(|w| {
@@ -140,7 +145,85 @@ impl Live {
         let asked = &self.guide_cards.asked;
         asked.borrow_mut().retain(|p| !made.contains(p));
         self.cards_put();
+        self.foot_put();
         self.notices_put();
+    }
+
+    /// `GuideMenu.foot` (1.53) while the console's guide is up, in a theme that names a size for its picture: the game that
+    /// runs, else the one played last.
+    pub(super) fn foot_put(&self) {
+        let Some(size) = self.guide_sizes().foot else {
+            return;
+        };
+        if !self.layers.borrow().iter().any(|l| l.0 == "main-menu") {
+            return;
+        }
+        let card = self.wishes.foot(self.foot_card(), &self.hot_state());
+        let made = |p: &Option<PathBuf>, s| self.made_picture(p.as_deref()?, Shape::of(Some(s)));
+        let wide = made(&card.wide, size);
+        // a game without a wide picture has a square one
+        let picture = match card.wide {
+            Some(_) => None,
+            None => made(&card.picture, (size.1, size.1)),
+        };
+        let now = (card, picture.is_some(), wide.is_some());
+        let before = self.guide_cards.foot.borrow().clone();
+        if before.as_ref() == Some(&now) {
+            return;
+        }
+        self.put("GuideMenu", "foot", self.card_struct(&now.0, picture, wide));
+        let whose = |c: &Card| (c.kind.clone(), c.key.clone());
+        let other = before.is_some_and(|b| whose(&b.0) != whose(&now.0));
+        *self.guide_cards.foot.borrow_mut() = Some(now);
+        if other {
+            self.foot_other();
+        }
+    }
+
+    /// The rows of the menu of the foot card (1.53), in a theme that asks for it.
+    pub(super) fn foot_rows(&self) -> Vec<CardRow> {
+        match &*self.guide_cards.foot.borrow() {
+            Some((c, ..)) if self.wishes.card_menu => menu::card_menu(c, &self.hot_state()),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The game of the foot card.
+    pub(super) fn foot_key(&self) -> Option<String> {
+        let foot = self.guide_cards.foot.borrow();
+        foot.as_ref().map(|(c, ..)| c.key.clone())
+    }
+
+    /// The words of the foot card, with the files of its pictures; an empty card when there is no game to name.
+    fn foot_card(&self) -> Card {
+        let with_files = |c: Card, (small, wide): Files| Card {
+            picture: small,
+            wide,
+            ..c
+        };
+        if let Some(r) = self.guide_facts().running {
+            let c = gc::foot_playing(&r, self.running_for(&r.id));
+            return with_files(c, (self.game_small(&r.id), self.game_files(&r.id).1));
+        }
+        let last = {
+            let l = self.rows.borrow();
+            let played = l.iter().filter(|r| !r.hidden && r.last.is_some());
+            played.max_by_key(|r| r.last).map(|r| {
+                let when = crate::data::played_text(r.last);
+                gc::foot_last(&r.key, &r.name, &when, r.seconds)
+            })
+        };
+        // (the rows are given back first: the files are looked up in them)
+        last.map_or_else(Card::default, |c| {
+            let files = (self.game_small(&c.key), self.game_files(&c.key).1);
+            with_files(c, files)
+        })
+    }
+
+    /// The guide opens: the foot card is written again whatever stands there.
+    pub(super) fn foot_open(&self) {
+        self.guide_cards.foot.take();
+        self.foot_put();
     }
 
     /// How long the game `key` has been running.
@@ -165,7 +248,7 @@ impl Live {
 
     /// What only the console knows: the song that is loaded, the downloads that move, the news of the game `key`, and the games played
     /// before.
-    fn cards_told(&self, key: &str) -> Vec<Card> {
+    pub(super) fn cards_told(&self, key: &str) -> Vec<Card> {
         let mut l: Vec<Card> = self.song_card().into_iter().collect();
         l.extend(gc::downloads(&self.downloads_records(), |a| {
             self.files_of(a)
@@ -269,6 +352,11 @@ impl Live {
             .wide
             .filter(|_| c.has_wide())
             .and_then(|s| self.made_picture(c.wide.as_deref().or(file)?, Shape::of(Some(s))));
+        self.card_struct(c, art, wide)
+    }
+
+    /// A card as the theme has it.
+    fn card_struct(&self, c: &Card, art: Option<Image>, wide: Option<Image>) -> Value {
         let row = |r: &gc::CardRow| {
             self.made(
                 "action",
@@ -314,9 +402,7 @@ impl Live {
         let key = self.guide_facts().running?.id;
         let l = self.rows.borrow();
         let r = l.iter().find(|r| r.key == key)?;
-        let game =
-            lco_media::facts::game(&r.key, &r.name, &r.slug, &r.runner, &r.service, &r.appid);
-        Some((self.page.facts.get()?.kept(), game))
+        Some((self.page.facts.get()?.kept(), super::page::game_of(r)))
     }
 
     /// The news a worker found ([`kept_news`]).

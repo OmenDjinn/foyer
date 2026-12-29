@@ -31,7 +31,8 @@ export component AskLayout inherits Rectangle {
 
     // ---- what the panel is made of, in px of the 1280 x 720 page
     property <length> px: Lco.px;
-    property <length> picture-side: 96 * root.px;
+    // over a game exactly as large as the picture is made ([overlay.pictures] ask): nothing is scaled there
+    property <length> picture-side: Lco.overlay ? Math.round(96 * root.px / 1phx) * 1phx : 96 * root.px;
     property <length> name-pitch: 34 * root.px;
     property <length> warn-pitch: 28 * root.px;
     property <length> name-x: 401.3 * root.px + root.picture-side + 20 * root.px;

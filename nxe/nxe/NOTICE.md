@@ -109,8 +109,10 @@ Entertainment; the licence above does not cover them, and neither company has to
   recording, sample or existing melody). GPL-3.0-only.
 
 ## Pictures (assets/ and icons/)
-Made for this theme by the project's own scripts (`scripts/nxe/` has those that are still used): sky and floor from a model of lights, the backdrops in `assets/skies/` by `scripts/nxe/make-skies.py` (soft lights, bokeh, rings, ribbons, stars; original, fixed seeds), pictograms, prompts, the orb (`scripts/nxe/make-orb.py`: a ball with a green F of light), rings and
+Made for this theme by the project's own scripts (`scripts/nxe/` has those that are still used): sky and floor from a model of lights, the backdrops in `assets/skies/` by `scripts/nxe/make-skies.py` (soft lights, bokeh, rings, ribbons, stars; original, fixed seeds), pictograms, prompts, the orb (`scripts/nxe/make-orb.py`: a ball with a green F of light; large, and with a light behind it, for the entrance by `scripts/make-entrance.py`), rings and
 parts from shapes written in code, the people in `assets/figures/` from pictures of our own figure, which is made by scripts too (the part pictures for hat, scarf, bag, costume, the held item, the shoes and their colour, second colours, patterns and prints, and the card `card-extras`, by `scripts/nxe/make-part-icons.py`). GPL-3.0-only.
+* `assets/entrance/ball.png`
+* `assets/entrance/glow.png`
 * `assets/figures/beam-0.png`
 * `assets/figures/beam-1.png`
 * `assets/figures/card-0-grey.png`
@@ -235,6 +237,7 @@ parts from shapes written in code, the people in `assets/figures/` from pictures
 * `assets/icons/cloud.svg`
 * `assets/icons/corner-mark.svg`
 * `assets/icons/discovery.svg`
+* `assets/icons/download.svg`
 * `assets/icons/error.svg`
 * `assets/icons/exit.svg`
 * `assets/icons/extensions.svg`
@@ -261,6 +264,7 @@ parts from shapes written in code, the people in `assets/figures/` from pictures
 * `assets/icons/flat/clock.svg`
 * `assets/icons/flat/cloud.svg`
 * `assets/icons/flat/discovery.svg`
+* `assets/icons/flat/download.svg`
 * `assets/icons/flat/error.svg`
 * `assets/icons/flat/exit.svg`
 * `assets/icons/flat/extensions.svg`
@@ -295,6 +299,7 @@ parts from shapes written in code, the people in `assets/figures/` from pictures
 * `assets/icons/flat/reader.svg`
 * `assets/icons/flat/recent.svg`
 * `assets/icons/flat/restart.svg`
+* `assets/icons/flat/saves.svg`
 * `assets/icons/flat/screenshot.svg`
 * `assets/icons/flat/search.svg`
 * `assets/icons/flat/settings.svg`
@@ -344,6 +349,7 @@ parts from shapes written in code, the people in `assets/figures/` from pictures
 * `assets/icons/reader.svg`
 * `assets/icons/recent.svg`
 * `assets/icons/restart.svg`
+* `assets/icons/saves.svg`
 * `assets/icons/screenshot.svg`
 * `assets/icons/search.svg`
 * `assets/icons/settings.svg`
@@ -387,6 +393,7 @@ parts from shapes written in code, the people in `assets/figures/` from pictures
 * `assets/icons/under/clock.png`
 * `assets/icons/under/cloud.png`
 * `assets/icons/under/discovery.png`
+* `assets/icons/under/download.png`
 * `assets/icons/under/error.png`
 * `assets/icons/under/exit.png`
 * `assets/icons/under/extensions.png`
@@ -416,6 +423,7 @@ parts from shapes written in code, the people in `assets/figures/` from pictures
 * `assets/icons/under/reader.png`
 * `assets/icons/under/recent.png`
 * `assets/icons/under/restart.png`
+* `assets/icons/under/saves.png`
 * `assets/icons/under/screenshot.png`
 * `assets/icons/under/search.png`
 * `assets/icons/under/settings.png`

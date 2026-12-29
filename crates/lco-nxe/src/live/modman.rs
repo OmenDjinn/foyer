@@ -984,7 +984,7 @@ impl Live {
     /// A file waits: look again in a while. A game that runs tells when it ends, no need to look then.
     fn modman_again(self: &Rc<Live>, key: &str) {
         let mm = &self.modman;
-        if mm.again.get() || self.running_keys().iter().any(|k| k == key) {
+        if mm.again.get() || self.keys_there().iter().any(|k| k == key) {
             return;
         }
         let Some(wait) = look_again(mm.agains.get()) else {

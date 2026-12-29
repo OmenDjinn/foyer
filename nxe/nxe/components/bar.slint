@@ -63,13 +63,13 @@ export component Bar inherits Rectangle {
         border-radius: (root.overlay ? 3 : 3.7) * Lco.px;
         clip: true;
         background: root.off ? Faces.bar-off : root.overlay ? Faces.overlay-bar : Faces.bar;
-        // the glow at the bottom is the upper half of an ellipse that fades out evenly (fitted to two bars of one line and one of two lines)
+        // the glow at the bottom is the upper half of an ellipse that fades out evenly. It stays under the words, also under the second line
         if !root.overlay && !root.off : Rectangle {
             property <length> cx: root.width / 2;
             property <length> cy: root.height;
             property <length> rx: root.width * (root.tall ? 0.47 : 0.5125);
-            property <length> ry: (root.tall ? 25 : 17.5) * Lco.px;
-            background: @radial-gradient(ellipse self.rx self.ry at self.cx self.cy, #b0e26a 0%, #aade61 20%, #a8d95e 30%, #9ccf54 40%, #94c94d 50%, #8bc343 60%, #82bd38 70%, #77b82a 80%, #6bb118 90%, #60ab0b00 100%);
+            property <length> ry: (root.tall ? 15 : 17.5) * Lco.px;
+            background: @radial-gradient(ellipse self.rx self.ry at self.cx self.cy, #b0e26a 0%, #aade61 20%, #a8d95e 30%, #9ccf54 40%, #94c94df2 50%, #8bc343d8 60%, #82bd38ae 70%, #77b82a78 80%, #6bb1183c 90%, #60ab0b00 100%);
         }
         // the first 3 px come out of the dark, the sides have a light rim, the last line is darker than the glow
         if !root.overlay && !root.off : Rectangle { x: 0px; y: 0px; width: 100%; height: 3 * Lco.px; background: @linear-gradient(180deg, #6f9445 0%, #8fb564 35%, #a3cb78 60%, #bbd598 100%); }

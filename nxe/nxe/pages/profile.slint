@@ -48,12 +48,16 @@ component TwoBars inherits Rectangle {
     in property <string> label-b; in property <float> value-b; in property <string> text-b;
     /// its slate stands in front: its words are brighter than further back
     in property <bool> front;
+    /// short bars, in one column with those of the games under them
+    in property <bool> short: false;
+    property <length> bar-x: (root.short ? 427.4 : 351.6) * Lco.px;
+    property <length> bar-w: (root.short ? 110 : 185.8) * Lco.px;
     property <color> ink: root.front ? #eaf2f7 : #d6e0e6;
     x: 0px; y: 0px; width: 1280 * Lco.px; height: 260 * Lco.px;
     TextBarLabel { x: 206.4 * Lco.px; baseline: 190.2 * Lco.px; cap: 13.2 * Lco.px; spacing: 0.014; color: root.ink; text: root.label-a; width: Math.min(self.text-width, 140 * Lco.px); }
-    ValueBar { x: 351.6 * Lco.px; y: 172.6 * Lco.px; width: 185.8 * Lco.px; height: 22.4 * Lco.px; value: root.value-a; text: root.text-a; }
+    ValueBar { at-right: root.short; x: root.bar-x; y: 172.6 * Lco.px; width: root.bar-w; height: 22.4 * Lco.px; value: root.value-a; text: root.text-a; }
     TextBarLabel { x: 206.4 * Lco.px; baseline: 221.2 * Lco.px; cap: 13.2 * Lco.px; spacing: 0.014; color: root.ink; text: root.label-b; width: Math.min(self.text-width, 140 * Lco.px); }
-    ValueBar { x: 351.6 * Lco.px; y: 203.7 * Lco.px; width: 185.8 * Lco.px; height: 22.4 * Lco.px; value: root.value-b; text: root.text-b; }
+    ValueBar { at-right: root.short; x: root.bar-x; y: 203.7 * Lco.px; width: root.bar-w; height: 22.4 * Lco.px; value: root.value-b; text: root.text-b; }
 }
 
 /// A game on a slate: its tile and two bars.
@@ -79,6 +83,7 @@ component Recent inherits Rectangle {
     Image { x: 125.5 * Lco.px; y: 174.5 * Lco.px; width: 68 * Lco.px; height: 68 * Lco.px; image-fit: fill; source: @image-url("../assets/icons/flat/recent.svg"); colorize: #0c1216; opacity: 0.55; }
     Image { x: 127 * Lco.px; y: 173 * Lco.px; width: 68 * Lco.px; height: 68 * Lco.px; image-fit: fill; source: @image-url("../assets/icons/flat/recent.svg"); colorize: #d3d9dd; }
     TwoBars {
+        short: true;
         front: root.front;
         label-a: Lco.tr("Installed"); value-a: Profile.bars[0].progress; text-a: Profile.bars[0].text;
         label-b: Lco.tr("This week"); value-b: Profile.bars[1].progress; text-b: Profile.bars[1].text;
@@ -88,8 +93,8 @@ component Recent inherits Rectangle {
         if k < 5 : Rectangle {
             Rectangle { x: 131.5 * Lco.px; y: 267 * Lco.px; width: 45.3 * Lco.px; height: 45.3 * Lco.px; background: #1b262e; clip: true; Image { width: 100%; height: 100%; image-fit: cover; source: g.tile; } }
             TextBarLabel { x: 206.4 * Lco.px; baseline: 281.6 * Lco.px; cap: 13.2 * Lco.px; spacing: 0.014; color: root.front ? #eaf2f7 : #d6e0e6; text: g.name; width: Math.min(self.text-width, 331 * Lco.px); }
-            TextBarLabel { x: 206.4 * Lco.px; baseline: 307 * Lco.px; cap: 12 * Lco.px; color: Look.value; text: g.last-played-text; width: Math.min(self.text-width, 138 * Lco.px); }
-            ValueBar { x: 351.6 * Lco.px; y: 289.6 * Lco.px; width: 185.8 * Lco.px; height: 22.4 * Lco.px; value: g.playtime-part; text: g.playtime-s > 0 ? g.playtime-text : "\u{2014}"; }
+            TextBarLabel { x: 206.4 * Lco.px; baseline: 307 * Lco.px; cap: 12 * Lco.px; color: Look.value; text: g.last-played-text; width: Math.min(self.text-width, 214 * Lco.px); }
+            ValueBar { at-right: true; x: 427.4 * Lco.px; y: 289.6 * Lco.px; width: 110 * Lco.px; height: 22.4 * Lco.px; value: g.playtime-part; text: g.playtime-s > 0 ? g.playtime-text : "\u{2014}"; }
         }
     }
     if Library.recent.length == 0 : TextSlateBody { x: 127 * Lco.px; baseline: 341.2 * Lco.px; cap: 13.5 * Lco.px; pitch: 24 * Lco.px; text: Lco.tr("The games you play appear here, with the time you spent in them."); width: 390 * Lco.px; }
@@ -159,17 +164,18 @@ export component Screen inherits Page {
     /// one slate for each game that was played last, eight at most
     property <int> games: Math.min(8, Library.recent.length);
     property <bool> placed: false;
+    pure function behind(n: float) -> float { return Look.figures ? 1 - Math.clamp(n - 1, 0, 1) : 1; }
     doors := Doors { leaving: root.leaving; }
     slates := PageSlates { count: 3 + root.games; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; leaving: root.leaving; turned(i) => { Nav.remember("profile/slate", i); } }
     for g in root.games : Slate {
         property <int> i: root.games - 1 - g;
-        index: 3 + self.i; n: slates.n-of(self.index); strength: slates.strength-of(self.index); dim: slates.dim-of(slates.n-of(self.index)); shown: slates.shown(self.index) && slates.n-of(self.index) < 4.5;
+        index: 3 + self.i; n: slates.n-of(self.index); strength: slates.strength-of(self.index) * root.behind(slates.n-of(self.index)); dim: slates.dim-of(slates.n-of(self.index)); shown: slates.shown(self.index) && slates.n-of(self.index) < 4.5;
         door: slates.current == self.index ? doors.door : 0deg;
         wanted => { slates.go(self.index); }
         if self.shown : OneGame { game: Library.recent[parent.i]; front: slates.current == parent.index; }
     }
     Slate {
-        index: 2; n: slates.n-of(2); strength: slates.strength-of(2); dim: slates.dim-of(slates.n-of(2)); shown: slates.shown(2); door: slates.current == 2 ? doors.door : 0deg;
+        index: 2; n: slates.n-of(2); strength: slates.strength-of(2) * root.behind(slates.n-of(2)); dim: slates.dim-of(slates.n-of(2)); shown: slates.shown(2); door: slates.current == 2 ? doors.door : 0deg;
         wanted => { slates.go(2); }
         favourites := Favourites { active: slates.current == 2; bar-strength: doors.bar; chosen => { root.act(); } }
     }
@@ -183,9 +189,9 @@ export component Screen inherits Page {
         wanted => { slates.go(0); }
         Header { }
         rows := RowList {
-            active: slates.current == 0; count: 3; bar-strength: doors.bar; down: Input.down == "a";
+            active: slates.current == 0; count: 3; bar-strength: doors.bar; down: Input.down == "a"; roomy: true;
             row-of(i) => { return { text: Profile.rows[i].label, value: Profile.rows[i].hint, off: !Profile.rows[i].enabled }; }
-            bar-x: 120.3 * Lco.px; bar-w: 412.8 * Lco.px; first-y: 262.2 * Lco.px; ink-x: 135.5 * Lco.px; ink: #a1acb3; ink-top: #a1acb3;
+            bar-x: 120.3 * Lco.px; bar-w: 412.8 * Lco.px; first-y: 262.2 * Lco.px; ink-x: 135.5 * Lco.px; ink: Look.name; ink-top: Look.name-top;
             moved(i) => { Lco.sound("list-click"); Nav.remember("profile/row", i); }
             chosen => { root.act(); }
         }
@@ -196,20 +202,20 @@ export component Screen inherits Page {
     // and looks toward what the cursor is on: the row of the first slate, or the slate itself, which stands to its left. x and y are in
     // figure heights from its soles; only on a change, the host does the rest
     property <bool> aims: root.placed && !root.leaving && Look.figures && !Test.faces;
-    property <float> aim-x: ((slates.current == 0 ? 330 : 400) - 979.5) / 401;
+    property <float> aim-x: ((slates.current == 0 ? 330 : 400) - 1092) / 401;
     property <float> aim-y: (612 - (slates.current == 0 ? 262.2 + rows.current * 45 : 330)) / 401;
     changed aims => { Avatar.gaze("profile", self.aim-x, self.aim-y, self.aims); }
     changed aim-x => { if (self.aims) { Avatar.gaze("profile", self.aim-x, self.aim-y, true); } }
     changed aim-y => { if (self.aims) { Avatar.gaze("profile", self.aim-x, self.aim-y, true); } }
     // the figure stands on the stage, in front of the slates, while they move behind it
     if Look.figures && !Test.faces : Figure {
-        place: "profile"; center-x: 979.5 * Lco.px; feet-y: Footing.feet(612 * Lco.px, 401 * Lco.px); body: Footing.body(401 * Lco.px); outline: #061a22;
+        place: "profile"; center-x: 1092 * Lco.px; feet-y: Footing.feet(612 * Lco.px, 401 * Lco.px); body: Footing.body(401 * Lco.px); outline: #061a22;
         opacity: root.leaving ? 1 - doors.out-at(3, 24) : doors.how == "none" ? 1 : Math.max(doors.still(3, 24), doors.in-at(55, 74));
         visible: self.opacity > 0;
     }
     // what it says comes with it, as large as it is (it does not grow here), and is gone as soon as the page goes
-    if Look.figures && !Test.faces && !root.leaving : Bubble { text: Profile.says; tail-x: 906.5 * Lco.px; tail-y: 293 * Lco.px; strength: doors.how == "none" ? 1 : Math.max(doors.still(3, 24), doors.in-at(55, 74)); }
-    Counter { at: Math.round(slates.position); count: slates.count; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : Math.max(doors.still(0, 1), doors.in-at(68, 70)); }
+    if Look.figures && !Test.faces && !root.leaving : Bubble { text: Profile.says; tail-x: 1034 * Lco.px; tail-y: 206 * Lco.px; strength: doors.how == "none" ? 1 : Math.max(doors.still(3, 24), doors.in-at(55, 74)); }
+    Counter { at: Math.round(slates.position); count: slates.count; on-floor: true; baseline: 625 * Lco.px; strength: root.leaving ? 1 - doors.out-at(0, 1) : Math.max(doors.still(0, 1), doors.in-at(68, 70)); }
     focused => {
         Avatar.notice("profile", "arrive");
         slates.begin();

@@ -26,7 +26,7 @@ pub fn roots(home: &Path) -> Vec<PathBuf> {
 }
 
 /// The quoted values of the lines `"key" "value"` of a Valve text file (the key without case).
-fn values<'a>(text: &'a str, key: &'a str) -> impl Iterator<Item = String> + 'a {
+pub(crate) fn values<'a>(text: &'a str, key: &'a str) -> impl Iterator<Item = String> + 'a {
     text.lines().filter_map(move |l| {
         let mut p = l.split('"');
         p.next()?;
@@ -39,7 +39,7 @@ fn values<'a>(text: &'a str, key: &'a str) -> impl Iterator<Item = String> + 'a 
 
 /// Every library folder of the Steam folders `roots`: the folders themselves and the `path`
 /// entries of their `steamapps/libraryfolders.vdf`.
-fn libraries(roots: &[PathBuf]) -> Vec<PathBuf> {
+pub(crate) fn libraries(roots: &[PathBuf]) -> Vec<PathBuf> {
     let mut libs = Vec::new();
     for base in roots {
         let t = std::fs::read_to_string(base.join("steamapps/libraryfolders.vdf"));
@@ -60,10 +60,16 @@ pub fn app_name_in(roots: &[PathBuf], appid: u32) -> Option<String> {
     })
 }
 
+/// The Steam folders of `$HOME`.
+pub fn home_roots() -> Vec<PathBuf> {
+    std::env::var_os("HOME")
+        .map(|h| roots(Path::new(&h)))
+        .unwrap_or_default()
+}
+
 /// [`app_name_in`] for the Steam folders of `$HOME`.
 pub fn app_name(appid: u32) -> Option<String> {
-    let home = std::env::var_os("HOME").map(PathBuf::from)?;
-    app_name_in(&roots(&home), appid)
+    app_name_in(&home_roots(), appid)
 }
 
 /// The pictures Steam keeps for a game, best first for a square picture box (the quit confirm
@@ -81,6 +87,14 @@ const COVER_FILES: [&str; 4] = [
 pub fn cover_in(roots: &[PathBuf], appid: u32) -> Option<PathBuf> {
     cached(roots, appid, &COVER_FILES)
 }
+
+/// The upright picture of a game that Steam cached, for a cover: never a wide one.
+pub fn upright_in(roots: &[PathBuf], appid: u32) -> Option<PathBuf> {
+    cached(roots, appid, &UPRIGHT_FILES)
+}
+
+/// The upright ones, the larger one first.
+const UPRIGHT_FILES: [&str; 2] = ["library_600x900.jpg", "library_capsule.jpg"];
 
 /// The first of these pictures that Steam has of the game.
 fn cached(roots: &[PathBuf], appid: u32, files: &[&str]) -> Option<PathBuf> {
@@ -117,23 +131,18 @@ pub fn appid_of_uuid(uuid: &str) -> Option<u32> {
 
 /// [`cover_in`] for the Steam folders of `$HOME`.
 pub fn cover(appid: u32) -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from)?;
-    cover_in(&roots(&home), appid)
+    cover_in(&home_roots(), appid)
 }
 
 /// The pictures a card of the guide is made of, from the Steam folders of `$HOME`: a tall one, and the wide one of the game's page.
 pub fn card_pictures(appid: u32) -> (Option<PathBuf>, Option<PathBuf>) {
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
-        return (None, None);
-    };
-    card_pictures_in(&roots(&home), appid)
+    card_pictures_in(&home_roots(), appid)
 }
 
 fn card_pictures_in(roots: &[PathBuf], appid: u32) -> (Option<PathBuf>, Option<PathBuf>) {
-    let tall = ["library_600x900.jpg", "library_capsule.jpg"];
     let wide = ["library_hero.jpg", "library_header.jpg", "header.jpg"];
     (
-        cached(roots, appid, &tall).or_else(|| cover_in(roots, appid)),
+        upright_in(roots, appid).or_else(|| cover_in(roots, appid)),
         cached(roots, appid, &wide),
     )
 }

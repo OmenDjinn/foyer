@@ -101,7 +101,7 @@ impl Live {
     }
 
     /// The screen the console's window is on, else the one it is set to.
-    fn own_screen(&self) -> String {
+    pub(super) fn own_screen(&self) -> String {
         use slint::winit_030::WinitWindowAccessor;
         self.c()
             .and_then(|c| {
@@ -172,7 +172,7 @@ impl Live {
         self.arrival_over();
     }
 
-    fn draw_once(&self) {
+    pub(super) fn draw_once(&self) {
         if let Some(c) = self.c() {
             c.window().request_redraw();
         }
@@ -231,6 +231,13 @@ impl Live {
             c.lift(LIGHT.mul_f64(self.motion()));
         }
         self.put("Lco", "arriving", s(""));
+        // back in the game, or the console did not come: a game that was quit is ended all the same, and Home is there
+        self.quit_due();
+        self.home_comes_late();
+    }
+
+    pub(super) fn is_on_its_way(&self) -> bool {
+        self.arrival.on.get()
     }
 }
 

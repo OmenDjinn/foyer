@@ -126,7 +126,8 @@ fn song_word(id: &str) -> Option<&'static str> {
 impl Live {
     pub(super) fn spotify_set(&self, dir: PathBuf) {
         let _ = self.spotify.dir.set(dir);
-        let p = lco_desktop::music::start(|news| post(move |h| h.spotify_news(news)));
+        let env = lco_desktop::env_for(self.trial);
+        let p = lco_desktop::music::start(&env, |news| post(move |h| h.spotify_news(news)));
         let _ = self.spotify.player.set(p);
     }
     fn spotify_want(&self, url: &str, side: u32) {

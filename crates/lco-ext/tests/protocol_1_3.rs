@@ -92,10 +92,10 @@ fn with_steam(b: Arc<Bridge>) -> (Env, PathBuf, tempfile::TempDir) {
     (e, root.join("steamapps"), t)
 }
 
-/// A switched-off manager looks after no game, but the game still has one: the console keeps the way to the game's mods,
-/// where the manager can be switched on. A game no extension is made for has none.
+/// A switched-off manager looks after no game: the console takes the game's Mods button and row away. A Mods menu that is
+/// still open can say which one it was.
 #[test]
-fn a_manager_that_is_switched_off_is_still_the_games_manager() {
+fn a_manager_that_is_switched_off_is_no_games_manager() {
     let (e, _apps, _t) = with_steam(Default::default());
     fake("t.mm").kinds(&["mods"]).tail(TAIL).activate(&e);
     let g = managed("__modlist__");
@@ -103,8 +103,9 @@ fn a_manager_that_is_switched_off_is_still_the_games_manager() {
     e.host.disable("t.mm").unwrap();
     assert_eq!(e.host.mods_manager(&g), None);
     assert!(e.host.mods_manager_off(&g).is_some());
-    assert!(e.host.mods_managed(&g));
-    assert!(!e.host.mods_managed(&game("Tetris")));
+    assert_eq!(e.host.mods_manager_off(&game("Tetris")), None);
+    e.host.enable("t.mm").unwrap();
+    assert_eq!(e.host.mods_manager(&g).as_deref(), Some("t.mm"));
 }
 
 #[test]

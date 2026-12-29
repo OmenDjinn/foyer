@@ -1,12 +1,15 @@
-//! The oracle of the guide's three menu lists: what the guide drew for a set of main rows and power rows, recorded
-//! once from the theme's own sort and kept in `tests/data/guide_menu_oracle.json`. The pure sort of
-//! `lco_core::guide_menu` is held to the same file. Set `LCO_BLESS_MENU_ORACLE=1` to write it again (only for
-//! a change of the rules on purpose); otherwise the test compares.
+//! The oracle of the guide's three menu lists: the rows of the guide for a set of main rows and power rows, recorded
+//! once and kept in `tests/data/guide_menu_oracle.json`. `lco_core::guide_menu` is held to the same file. A theme that says
+//! nothing in `[guide]` (Lumen) has exactly these; NXE has them with what it says there. Set `LCO_BLESS_MENU_ORACLE=1` to write
+//! the file again (only for a change of the rules on purpose); otherwise the test compares.
 
 use lco_core::guide::{GuideContext, GuideSnapshot};
 use lco_overlay::preview::{Preview, PreviewData};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+mod common;
+use common::ids;
 
 /// (case name, overlay, main ids, power rows (id, quit))
 fn cases() -> Vec<(&'static str, bool, Vec<String>, Vec<(String, bool)>)> {
@@ -137,6 +140,8 @@ fn data() -> PreviewData {
         context: GuideContext::InGame,
         portrait: None,
         running_thumbnail: None,
+        running_wide: None,
+        power_rows: None,
         motion: Default::default(),
         page: String::new(),
         share: None,
@@ -170,35 +175,46 @@ fn walk(p: &mut Preview, tab: i32) -> Vec<String> {
     ids
 }
 
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn oracle() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/guide_menu_oracle.json")
+}
+
+/// The rows of a case, as the console and the overlay give them.
+fn give(p: &Preview, overlay: bool, main: &[String], power: &[(String, bool)]) {
+    p.set_overlay(overlay);
+    let m: Vec<(&str, &str)> = main.iter().map(|i| (i.as_str(), i.as_str())).collect();
+    let w: Vec<(&str, &str, bool)> = power
+        .iter()
+        .map(|(i, q)| (i.as_str(), i.as_str(), *q))
+        .collect();
+    p.set_main(&m);
+    p.set_power(&w);
+}
+
 #[test]
-fn the_guide_lists_are_what_the_oracle_recorded() {
-    let style = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nxe/nxe/overlay/overlay.slint");
-    let mut p = Preview::new(&style, 1920, 1080, data()).expect("the guide compiles");
-    p.settle();
+fn a_theme_that_says_nothing_has_the_lists_the_oracle_recorded() {
+    let style = repo().join("themes/lumen/overlay/overlay.slint");
+    let lib = repo().join("themes/lco");
+    let p = Preview::with_lib(&style, Some(&lib), 1920, 1080, data()).expect("the guide compiles");
     let mut out = serde_json::Map::new();
     for (name, overlay, main, power) in cases() {
-        p.set_overlay(overlay);
-        let m: Vec<(&str, &str)> = main.iter().map(|i| (i.as_str(), i.as_str())).collect();
-        let w: Vec<(&str, &str, bool)> = power
-            .iter()
-            .map(|(i, q)| (i.as_str(), i.as_str(), *q))
-            .collect();
-        p.set_main(&m);
-        p.set_power(&w);
-        p.settle();
-        let tabs: Vec<Vec<String>> = (2..4).map(|t| walk(&mut p, t)).collect();
+        give(&p, overlay, &main, &power);
         out.insert(
             name.to_string(),
             json!({
                 "overlay": overlay,
                 "main": main,
                 "power": power.iter().map(|(i, q)| json!([i, q])).collect::<Vec<_>>(),
-                "player": tabs[0], "controllers": Vec::<String>::new(), "system": tabs[1],
+                "player": ids(&p, "player"), "controllers": Vec::<String>::new(), "system": ids(&p, "system"),
             }),
         );
     }
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/guide_menu_oracle.json");
     let now = serde_json::to_string_pretty(&Value::Object(out)).unwrap() + "\n";
+    let file = oracle();
     if std::env::var_os("LCO_BLESS_MENU_ORACLE").is_some() || !file.exists() {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, &now).unwrap();
@@ -209,54 +225,44 @@ fn the_guide_lists_are_what_the_oracle_recorded() {
     }
 }
 
-fn ids_of(v: Option<slint_interpreter::Value>) -> Vec<String> {
-    use slint::Model;
-    let Some(slint_interpreter::Value::Model(m)) = v else {
-        panic!("not a list")
-    };
-    m.iter()
-        .map(|r| match r {
-            slint_interpreter::Value::Struct(s) => match s.get_field("id") {
-                Some(slint_interpreter::Value::String(i)) => i.to_string(),
-                _ => String::new(),
-            },
-            _ => String::new(),
-        })
-        .collect()
-}
-
-/// The host's `GuideMenu` lists are the lists the oracle recorded, for every case and each time the rows change.
+/// NXE leaves the profile out and has one row "Power", the last one, for what is done to the computer and, at the very end of its
+/// menu, for Quit. Its guide goes over every row of the lists it is given, each time they change.
 #[test]
-fn the_hosts_lists_are_what_the_oracle_recorded() {
-    let style = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nxe/nxe/overlay/overlay.slint");
+fn nxe_has_them_with_what_it_says_and_walks_every_row() {
+    let style = repo().join("nxe/nxe/overlay/overlay.slint");
     let mut p = Preview::new(&style, 1920, 1080, data()).expect("the guide compiles");
     p.settle();
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/guide_menu_oracle.json");
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-    for (name, c) in v.as_object().unwrap() {
-        let overlay = c["overlay"].as_bool().unwrap();
-        let main: Vec<String> = serde_json::from_value(c["main"].clone()).unwrap();
-        let power: Vec<(String, bool)> = c["power"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|x| (x[0].as_str().unwrap().into(), x[1].as_bool().unwrap()))
-            .collect();
-        p.set_overlay(overlay);
-        let m: Vec<(&str, &str)> = main.iter().map(|i| (i.as_str(), i.as_str())).collect();
-        let w: Vec<(&str, &str, bool)> = power
-            .iter()
-            .map(|(i, q)| (i.as_str(), i.as_str(), *q))
-            .collect();
-        p.set_main(&m);
-        p.set_power(&w);
-        for (prop, key) in [("player", "player"), ("system", "system")] {
-            let want: Vec<String> = serde_json::from_value(c[key].clone()).unwrap();
-            assert_eq!(
-                ids_of(p.global_value("GuideMenu", prop)),
-                want,
-                "{name}: {prop}"
-            );
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(oracle()).unwrap()).unwrap();
+    for (name, overlay, main, power) in cases() {
+        give(&p, overlay, &main, &power);
+        p.settle();
+        let was = |tab: &str| -> Vec<String> {
+            serde_json::from_value(v[name][tab].clone()).expect("the oracle has the case")
+        };
+        let mut player = was("player");
+        player.retain(|id| id != "nav.profile");
+        let (in_power, mut system): (Vec<_>, Vec<_>) = was("system")
+            .into_iter()
+            .partition(|id| power.iter().any(|(i, _)| i == id));
+        if !in_power.is_empty() {
+            system.push("power.menu".into());
+        }
+        // Quit is the last row of that menu, wherever the host has it; over a game it is not there
+        let (quit, mut menu): (Vec<_>, Vec<_>) = in_power
+            .into_iter()
+            .partition(|id| power.iter().any(|(i, quit)| i == id && *quit));
+        if !overlay {
+            menu.extend(quit);
+        }
+        for (tab, prop, want) in [(2, "player", player), (3, "system", system)] {
+            assert_eq!(ids(&p, prop), want, "{name}: {prop}");
+            assert_eq!(walk(&mut p, tab), want, "{name}: the bar in {prop}");
+        }
+        // and nothing of it is lost: it stands in the menu of that row
+        if !menu.is_empty() {
+            assert!(p.small_menu("power.menu"));
+            assert_eq!(ids(&p, "menu-items"), menu, "{name}: the menu of Power");
+            p.small_menu("power.menu");
         }
     }
 }

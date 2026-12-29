@@ -20,11 +20,11 @@ use lco_api::mirror::{
     ShaderChip, ShaderJob, ShaderMark, ShaderRow, ShaderSegment, ShaderSwitch,
 };
 use lco_api::services::{
-    AttractPart, AvatarPagesState, CalibrationState, CapturesState, ChannelGroupState,
-    CreationsState, DownloadsState, FRAMES_MEMBERS, FormsFactsState, FramesPart, FramesState,
-    GalleryState, GuidePagesState, IntroState, IntrosState, MUSIC_MEMBERS, ModListState,
-    ModesState, ModsMenuState, MusicPart, NexusState, PADTEST_MEMBERS, PadTestPart, PadTestState,
-    PadsState, ProfileState, Services, ShadersState,
+    AttractPart, AvatarPagesState, BackupsState, CalibrationState, CapturesState,
+    ChannelGroupState, CreationsState, DownloadsState, FRAMES_MEMBERS, FormsFactsState, FramesPart,
+    FramesState, GalleryState, GuidePagesState, IntroState, IntrosState, MUSIC_MEMBERS,
+    ModListState, ModesState, ModsMenuState, MusicPart, NexusState, PADTEST_MEMBERS, PadTestPart,
+    PadTestState, PadsState, ProfileState, Services, ShadersState,
 };
 use lco_media::page::PageView;
 use slint::{Brush, Color, Image};
@@ -52,6 +52,8 @@ struct Held {
     /// 1.34: the captures strip of the guide's Share tab and its preview
     captures: CapturesState,
     gallery: GalleryState,
+    /// 1.54: the page of the save backups
+    backups: BackupsState,
     /// 1.49: `Gallery.latest`, which stays when the page is left
     gallery_latest: Vec<CaptureItem>,
     intros: IntrosState,
@@ -173,6 +175,7 @@ enum Work {
     /// only `Captures.preview-image`: a new video frame
     CapturesFrame(Image),
     Gallery(Box<GalleryState>),
+    Backups(Box<BackupsState>),
     GalleryFrame(Image),
     /// 1.49: `Gallery.latest`
     GalleryLatest(Vec<CaptureItem>),
@@ -717,6 +720,7 @@ fn frame_sessions(v: &Value) -> Vec<FrameSession> {
             game: int_of(r, "game"),
             second: tx(r, "second"),
             fps_text: tx(r, "fps-text"),
+            tile: img(field(r, "tile")),
         })
         .collect()
 }
@@ -740,6 +744,7 @@ fn frame_games(v: &Value) -> Vec<FrameGame> {
             second: tx(r, "second"),
             fps_text: tx(r, "fps-text"),
             header: tx(r, "header"),
+            tile: img(field(r, "tile")),
         })
         .collect()
 }
@@ -949,6 +954,13 @@ fn channel_item(r: &Value) -> ChannelItem {
         figure_id: tx(r, "figure-id"),
         sign: tx(r, "sign"),
         actions: action_items(&field(r, "actions")),
+        logo: img(field(r, "logo")),
+        has_logo: fl(r, "has-logo"),
+        line: tx(r, "line"),
+        covers: super::forms::items_of(&field(r, "covers"))
+            .into_iter()
+            .map(img)
+            .collect(),
     }
 }
 fn channel_of(r: &Value) -> Channel {
@@ -1150,6 +1162,7 @@ fn action_items(v: &Value) -> Vec<ActionItem> {
             quit: fl(r, "quit"),
             // 1.35: the meter of a hot row of the guide
             level: num(&field(r, "level")) as f32,
+            sign: tx(r, "sign"),
         })
         .collect()
 }
@@ -2140,6 +2153,12 @@ impl Spike {
         self.submit(Work::Gallery(Box::new(s)));
     }
 
+    /// All of `Backups` (1.54) as the page of the save backups has it now.
+    pub(super) fn backups_state(&self, s: BackupsState) {
+        self.held.borrow_mut().backups = s.clone();
+        self.submit(Work::Backups(Box::new(s)));
+    }
+
     /// 1.49: `Gallery.latest`, the newest captures of all.
     pub(super) fn gallery_latest(&self, l: Vec<CaptureItem>) {
         self.held.borrow_mut().gallery_latest = l.clone();
@@ -2180,6 +2199,7 @@ impl Spike {
                 Work::Captures(s) => lco_api::services::push_captures(&mut h, &s),
                 Work::CapturesFrame(i) => h.set("Captures", "preview-image", &i),
                 Work::Gallery(s) => lco_api::services::push_gallery(&mut h, &s),
+                Work::Backups(s) => lco_api::services::push_backups(&mut h, &s),
                 Work::GalleryFrame(i) => h.set("Gallery", "preview-image", &i),
                 Work::GalleryLatest(l) => lco_api::services::push_gallery_latest(&mut h, &l),
                 Work::PanelsPage(p) => {
@@ -2652,6 +2672,7 @@ mod tests {
                 ("game", n(0.0)),
                 ("second", s("Today, 4:51")),
                 ("fps-text", s("141 fps")),
+                ("tile", Value::Image(pic.clone())),
             ])]),
         ));
         v.push((
@@ -2660,6 +2681,7 @@ mod tests {
             rows(vec![st(&[
                 ("title", s("Game")),
                 ("key", s("g1")),
+                ("tile", Value::Image(pic.clone())),
                 ("art", Value::Image(pic)),
                 ("has-art", b(true)),
                 ("initial", s("G")),
@@ -2745,6 +2767,7 @@ mod tests {
             ("Lco", "returning", b(true)),
             ("Lco", "starting", b(true)),
             ("Lco", "arriving", s("in")),
+            ("Lco", "entering", b(true)),
         ]
     }
 
@@ -2817,6 +2840,17 @@ mod tests {
                 rows(vec![made_full(
                     lco_api::mirror::GuideCard::default().to_value(),
                 )]),
+            ),
+            // 1.53
+            (
+                "GuideMenu",
+                "foot",
+                made_full(lco_api::mirror::GuideCard::default().to_value()),
+            ),
+            (
+                "Library",
+                "side",
+                made_full(lco_api::mirror::SideGame::default().to_value()),
             ),
             ("Themes", "font-scale", n(1.1)),
             ("Params", "font-scale", n(1.25)),
@@ -4087,10 +4121,10 @@ mod tests {
         }
         assert_eq!(
             got.len(),
-            455,
-            "the groups have 23 members, Frames 52, E3-4c 40, E3-5a 67, E3-5b.1 77 more, E3-5b.2 16 Library leftovers, E3-5b.2b part 1 23 (Nav 13, Lco 10), part 2 25 (Motion 13, System 5, Session 4, Dialog 2, Toasts 1), part 3 22 (Input 9, Themes 8, five tokens) and the guide's tabs from `push_profile`, E3-5b.2c part 1 39 more (Actions 9, GuideMenu 7, TextEntry 16, seven leftovers), part 2 Avatar 12 more, 1.25 Share 3 more (GuideMenu share, share-name, all-tabs), 2c.2b Forms.current 1 more, 2c.2c Channels list, current and start 3 more, E3-5f.5 Extensions installed, host-state and host-note 3 more, E3-5f.6 last-error 1 more, 1.26 PadTest.highlight 1 and Calibration 18 more, 1.27 GuideMenu tab-list, tab-kinds and tab-empty 3 more, 1.29 GuideMenu tab-start 1 more, 1.33 GamePage mods-state, mods-text, mods-detail and mods-id 4 more, 1.37 Calibration.written and written-text 2 more, 1.40 GamePage.mods-button 1 more, 1.41 Profile fact-line and card 2 more, 1.43 Input pad-battery-bars, pad-battery-text and pad-charging 3 more, 1.49 Library tabs and active-tab, GuideMenu.cards, Toasts history, unseen and quiet, Themes and Params font-scale, GamePage.play-label and TextEntry.type-grid 10 more, 1.51 Lco.arriving 1 more"
+            458,
+            "the groups have 23 members, Frames 52, E3-4c 40, E3-5a 67, E3-5b.1 77 more, E3-5b.2 16 Library leftovers, E3-5b.2b part 1 23 (Nav 13, Lco 10), part 2 25 (Motion 13, System 5, Session 4, Dialog 2, Toasts 1), part 3 22 (Input 9, Themes 8, five tokens) and the guide's tabs from `push_profile`, E3-5b.2c part 1 39 more (Actions 9, GuideMenu 7, TextEntry 16, seven leftovers), part 2 Avatar 12 more, 1.25 Share 3 more (GuideMenu share, share-name, all-tabs), 2c.2b Forms.current 1 more, 2c.2c Channels list, current and start 3 more, E3-5f.5 Extensions installed, host-state and host-note 3 more, E3-5f.6 last-error 1 more, 1.26 PadTest.highlight 1 and Calibration 18 more, 1.27 GuideMenu tab-list, tab-kinds and tab-empty 3 more, 1.29 GuideMenu tab-start 1 more, 1.33 GamePage mods-state, mods-text, mods-detail and mods-id 4 more, 1.37 Calibration.written and written-text 2 more, 1.40 GamePage.mods-button 1 more, 1.41 Profile fact-line and card 2 more, 1.43 Input pad-battery-bars, pad-battery-text and pad-charging 3 more, 1.49 Library tabs and active-tab, GuideMenu.cards, Toasts history, unseen and quiet, Themes and Params font-scale, GamePage.play-label and TextEntry.type-grid 10 more, 1.51 Lco.arriving 1 more, 1.53 GuideMenu.foot and Library.side 2 more, 1.54 Lco.entering 1 more"
         );
-        assert_eq!(puts.len(), 455);
+        assert_eq!(puts.len(), 458);
         assert!(sp.pending.borrow().is_empty());
         // what `Services` hands over is what Live put
         assert_eq!(sp.pads().items[1].battery, 40);
@@ -4511,7 +4545,9 @@ mod tests {
             samples.iter().map(|(g, p, _)| format!("{g}.{p}")).collect();
         let mut scanned = live_literal_keys();
         // the members Live puts through a variable (`put("Frames", k, ..)`): lco-api's `DYNAMIC` list, in the same checks
-        for (g, ms) in lco_api::dynamic_members::DYNAMIC {
+        // (all of `Backups`, 1.54, is given over at once, typed: `backups_state`. No put by name is left there to have a route)
+        let by_name = lco_api::dynamic_members::DYNAMIC.iter();
+        for (g, ms) in by_name.filter(|(g, _)| *g != "Backups") {
             scanned.extend(ms.iter().map(|m| format!("{g}.{m}")));
         }
         assert!(scanned.len() > 200, "the scan found {}", scanned.len());
@@ -5100,8 +5136,8 @@ mod tests {
             put += 1;
         }
         assert_eq!(
-            put, 79,
-            "48 members of part 1-2, 22 of part 3, 3 of Input in 1.43, 1 in 1.44, 3 of Toasts and 1 of Themes in 1.49, 1 of Lco in 1.51"
+            put, 80,
+            "48 members of part 1-2, 22 of part 3, 3 of Input in 1.43, 1 in 1.44, 3 of Toasts and 1 of Themes in 1.49, 1 of Lco in 1.51, 1 in 1.54"
         );
     }
 
@@ -5139,7 +5175,8 @@ mod tests {
         // 1.25 added GuideMenu.share, share-name and all-tabs
         // 1.29 added GuideMenu.tab-start (1)
         // 1.49 added GuideMenu.cards and TextEntry.type-grid (2)
-        assert_eq!(put, 9 + 8 + 16 + 2 + 1 + 4 + 15 + 4 + 3 + 3 + 1 + 2);
+        // 1.53 added GuideMenu.foot (1)
+        assert_eq!(put, 9 + 8 + 16 + 2 + 1 + 4 + 15 + 4 + 3 + 3 + 1 + 2 + 1);
     }
 
     /// E3-5b.2c.2b: with `all` every member of `Forms` and `Library` that Live puts is taken.

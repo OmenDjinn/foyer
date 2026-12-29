@@ -49,6 +49,8 @@ fn snap() -> GuideSnapshot {
         context: GuideContext::InGame,
         portrait: None,
         running_thumbnail: None,
+        running_wide: None,
+        power_rows: None,
         motion: Default::default(),
         page: String::new(),
         share: None,
@@ -277,6 +279,49 @@ fn a_picture_comes_as_large_as_the_theme_draws_it() {
     assert_eq!(of(2560, 1440).card, None);
 }
 
+/// 1.52: the small picture is a square one, and the cover stays the upright one for a theme that draws that over a game, too.
+#[test]
+fn a_game_has_a_small_square_and_its_own_cover() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str, w, h| {
+        let p = dir.path().join(name);
+        image::RgbaImage::new(w, h).save(&p).unwrap();
+        p
+    };
+    let (small, cover) = (file("7.png", 20, 20), file("7-own.png", 20, 30));
+    let of = |cover: Option<&PathBuf>, large: Option<Size>| {
+        let g = SnapGame {
+            id: "7".into(),
+            uuid: "7".into(),
+            name: "Seven".into(),
+            thumbnail: Some(small.clone()),
+            cover: cover.cloned(),
+        };
+        let pics = Pictures {
+            sizes: Sizes {
+                tile: Some((10, 10)),
+                cover: large,
+                ..Sizes::default()
+            },
+            store: None,
+        };
+        let l = games_cached(&[g], &pics, &mut Default::default());
+        let Value::Struct(v) = game_value(&l[0]) else {
+            panic!("no game")
+        };
+        ["tile", "cover"].map(|k| match v.get_field(k) {
+            Some(Value::Image(i)) => (i.size().width, i.size().height),
+            _ => panic!("no {k}"),
+        })
+    };
+    // the upright one, as large as the theme draws it, or as it is
+    assert_eq!(of(Some(&cover), Some((8, 12))), [(10, 10), (8, 12)]);
+    assert_eq!(of(Some(&cover), None), [(10, 10), (20, 30)]);
+    // a theme that asked for a square, and one with nothing but the small one
+    assert_eq!(of(None, Some((12, 12))), [(10, 10), (12, 12)]);
+    assert_eq!(of(None, None), [(10, 10), (10, 10)]);
+}
+
 #[test]
 fn the_running_picture_is_the_one_in_the_snapshot() {
     let dir = std::env::temp_dir().join(format!("lco-run-art-{}", std::process::id()));
@@ -328,6 +373,7 @@ fn an_app_that_runs_has_its_programs_icon() {
     let of = |f: &std::path::Path| {
         let sn = GuideSnapshot {
             running_thumbnail: Some(f.to_path_buf()),
+            running_wide: None,
             ..sn.clone()
         };
         let tile = Data::new(Some(app.clone()), 0, Some(&sn), &sizes, true).running_tile;

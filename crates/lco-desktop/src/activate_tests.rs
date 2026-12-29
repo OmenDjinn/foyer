@@ -88,6 +88,73 @@ fn the_look_scripts_report_target_is_checked_too() {
 }
 
 #[test]
+fn the_shows_script_says_how_much_of_the_screen_a_game_has() {
+    use crate::steam_hide::testkit::{node_available, run, syntax_ok};
+    use serde_json::{Value, json};
+    if !node_available() {
+        eprintln!("node not installed: skipped");
+        return;
+    }
+    let s = kwin_script_shows_report(&[100, 200], Some(42), ":1.7");
+    assert!(syntax_ok(&s), "{s}");
+    assert!(!s.contains("activeWindow"), "it must not touch anything");
+    // a window of the game on a screen of 2560x1440, and what is special about it
+    let win = |w: u32, h: u32, more: Value| {
+        let mut v = json!({"resourceClass": "steam_app_42", "pid": 7, "fullScreen": false,
+            "frameGeometry": {"x": 0, "y": 0, "width": w, "height": h},
+            "output": {"geometry": {"x": 0, "y": 0, "width": 2560, "height": 1440}}});
+        let more = more.as_object().unwrap().clone();
+        v.as_object_mut().unwrap().extend(more);
+        v
+    };
+    let shows = |wins: Value| {
+        let r = run(&s, wins, "");
+        assert_eq!(r["activations"], json!([]));
+        assert_eq!(r["dbus"].as_array().unwrap().len(), 1);
+        r["dbus"][0][4].as_i64().unwrap()
+    };
+    let (nothing, part, full) = (0, 1, 2);
+    assert_eq!(shows(json!([])), nothing);
+    // it fills its screen: as KWin sees it, without borders, or with a panel beside it
+    assert_eq!(
+        shows(json!([win(1280, 720, json!({"fullScreen": true}))])),
+        full
+    );
+    assert_eq!(shows(json!([win(2560, 1440, json!({}))])), full);
+    assert_eq!(shows(json!([win(2560, 1396, json!({}))])), full);
+    // a picture while the game loads, a launcher, a wide strip
+    assert_eq!(shows(json!([win(800, 450, json!({}))])), part);
+    assert_eq!(shows(json!([win(2560, 700, json!({}))])), part);
+    // the small ones of Wine's own, and what nobody can see
+    assert_eq!(shows(json!([win(1, 1, json!({}))])), nothing);
+    assert_eq!(shows(json!([win(300, 40, json!({}))])), nothing);
+    for hidden in ["minimized", "hidden", "deleted"] {
+        let w = win(2560, 1440, json!({hidden: true, "fullScreen": true}));
+        assert_eq!(shows(json!([w])), nothing, "{hidden}");
+    }
+    // the game behind its launcher counts, in either order
+    let (big, small) = (win(2560, 1440, json!({})), win(800, 450, json!({})));
+    assert_eq!(shows(json!([big, small])), full);
+    assert_eq!(shows(json!([small, big])), full);
+    // other programs and Steam, also under one of the game's pids
+    let other = json!({"resourceClass": "firefox", "fullScreen": true});
+    assert_eq!(shows(json!([win(2560, 1440, other)])), nothing);
+    let steam = json!({"resourceClass": "steam", "pid": 100, "fullScreen": true});
+    assert_eq!(shows(json!([win(2560, 1440, steam)])), nothing);
+    let by_pid = json!({"resourceClass": "game", "pid": 200});
+    assert_eq!(shows(json!([win(2560, 1440, by_pid)])), full);
+    // a window on no screen yet
+    let nowhere = json!({"output": null});
+    assert_eq!(shows(json!([win(2560, 1440, nowhere)])), part);
+}
+
+#[test]
+#[should_panic(expected = "unsafe service name")]
+fn the_shows_scripts_report_target_is_checked_too() {
+    kwin_script_shows_report(&[1], None, ":1.1\"); evil(\"");
+}
+
+#[test]
 fn the_game_script_names_the_app_class() {
     let t = kwin_script_game_report(&[1], Some(42), ":1.1");
     assert!(t.contains("const appClass = \"steam_app_42\";"));
@@ -233,4 +300,31 @@ fn the_report_target_is_never_interpolated_unchecked() {
 fn script_matches_pid_only() {
     let s = kwin_script_source(4242);
     assert!(s.contains("w.pid == 4242") && s.contains("activeWindow = w"));
+}
+
+#[test]
+fn one_script_at_a_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lock");
+    let on = |limit| {
+        let path = path.clone();
+        move || Turn::on(Ok(path), Duration::from_millis(limit))
+    };
+    let first = on(5000)();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let next = on(5000);
+    let second = std::thread::spawn(move || {
+        let _turn = next();
+        tx.send(()).unwrap();
+    });
+    let ms = Duration::from_millis;
+    assert!(rx.recv_timeout(ms(100)).is_err(), "it waits for the first");
+    drop(first);
+    rx.recv_timeout(ms(3000)).expect("its turn");
+    second.join().unwrap();
+    // one that hangs does not hold the others up for ever
+    let _hangs = on(5000)();
+    let t = Instant::now();
+    let _turn = on(50)();
+    assert!(t.elapsed() >= ms(50) && t.elapsed() < ms(3000));
 }

@@ -256,8 +256,8 @@ fn whatever_the_game_is_told_the_recorder_hears_that_it_is_away() {
     let body = halt_sync_text();
     // the plain word, not the gate's, and also when the game keeps playing or nothing about it changes: no way out of
     // the sync before it
-    assert_eq!(body.matches("self.share_sync(").count(), 3);
-    assert_eq!(body.matches("self.share_sync(away)").count(), 3);
+    assert_eq!(body.matches("self.share_sync(").count(), 4);
+    assert_eq!(body.matches("self.share_sync(away)").count(), 4);
     let last = body.rfind("self.share_sync(away)").unwrap();
     for (at, _) in body[..last].match_indices("return ") {
         let line = &body[at..at + body[at..].find('\n').unwrap()];

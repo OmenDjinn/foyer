@@ -1,0 +1,41 @@
+# The picture net's third walk (run.sh --saves): the page "saves" (Theme API 1.54), against tests/nxe-net/fake-ludusavi and the backups of
+# seed_saves.py. The first walk has no Ludusavi, so no tile of it.
+12000 Up
+800 Up
+800 Up
+800 Up
+800 Right
+2000 shot v00-tools
+1000 A
+4000 shot v01-overview
+500 Down
+400 Down
+400 Down
+400 Down
+1500 shot v02-needs-a-backup
+500 RB
+1500 shot v03-games
+400 Down
+400 Down
+400 Down
+1500 shot v04-games-down
+500 A
+2000 shot v05-game
+400 Down
+1500 shot v06-game-second
+# X keeps a backup for good; Y writes a note, B leaves the keyboard
+500 X
+2500 shot v07-game-kept
+# the way back: a backup is put back, after a question; the saves of now are kept as a copy of their own
+500 A
+1500 shot v08-restore-ask
+400 Up
+400 A
+4000 shot v09-restored
+600 B
+1500 shot v10-games-again
+# the settings of the save backups
+600 B
+1500 go settings saves
+2500 shot v11-settings-saves
+1500 quit

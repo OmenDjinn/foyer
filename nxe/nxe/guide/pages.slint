@@ -80,7 +80,7 @@ component PadRow inherits Rectangle {
     property <string> aside: root.it.slot > 0 ? root.it.profile : root.it.detail;
     if root.it.slot > 0 : TextGuide {
         x: 7.2 * Lco.px; baseline: root.mid + 9.4 * Lco.px; cap: 19 * Lco.px; spacing: 0; embolden: Type.own ? 0 : 0.004;
-        text: root.it.slot; color: root.lit ? #e0f2cd : #cccfd7; width: 18 * Lco.px;
+        text: root.it.slot; color: root.lit ? #ffffff : #cccfd7; width: 18 * Lco.px;
     }
     PadPic { x: 26 * Lco.px; y: root.mid - self.height / 2; width: 64 * Lco.px; height: 40 * Lco.px; model: root.it.model; opacity: root.it.off ? 0.45 : 1; }
     TextGuide {
@@ -179,7 +179,7 @@ export component GuidePage inherits Rectangle {
         // the battery of the pad stands right after its name
         property <length> bolt: it.battery-text != "" && it.charging && it.battery-bars >= 0 ? 12 * Lco.px : 0px;
         property <length> charge: it.battery-text != "" ? charge-t.text-width + self.bolt + 10 * Lco.px : 0px;
-        property <color> ink: !it.enabled ? #545965 : it.off ? (self.row-focus ? #c9d9bd : #6e7480) : self.row-focus ? #e0f2cd : Look.over-row;
+        property <color> ink: !it.enabled ? #545965 : it.off ? (self.row-focus ? #c9d9bd : #6e7480) : self.row-focus ? #ffffff : Look.over-row;
         TouchArea {
             enabled: it.enabled;
             pointer-event(e) => { if (e.kind == PointerEventKind.move && Mouse.moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) { root.pointed(i); } }
@@ -188,7 +188,7 @@ export component GuidePage inherits Rectangle {
         if parent-row.two : PadRow { width: parent.width; height: parent.height; it: it; lit: parent-row.row-focus; }
         if it.slot > 0 && !parent-row.two : TextGuide {
             x: 7.2 * Lco.px; baseline: parent-row.base; cap: 19 * Lco.px; spacing: 0; embolden: Type.own ? 0 : 0.004;
-            text: it.slot; color: parent.row-focus ? #e0f2cd : it.pad ? #cccfd7 : #6e7480;
+            text: it.slot; color: parent.row-focus ? #ffffff : it.pad ? #cccfd7 : #6e7480;
             width: 18 * Lco.px;
         }
         // a slot with nobody in it has a faint one
@@ -208,25 +208,25 @@ export component GuidePage inherits Rectangle {
         charge-t := TextGuide {
             visible: it.battery-text != "" && !parent.two;
             x: name.x + name.width + 10 * Lco.px + parent.bolt; baseline: parent-row.base; cap: 15 * Lco.px; spacing: 0.0506;
-            text: it.battery-text; color: parent.row-focus ? (it.off ? #c9d9bd : #e0f2cd) : it.off ? #6e7480 : #9aa0ad;
+            text: it.battery-text; color: parent.row-focus ? (it.off ? #c9d9bd : #ffffff) : it.off ? #6e7480 : #9aa0ad;
             width: self.text-width;
         }
         det := TextGuide {
             visible: !parent.slotted && !parent.two;
             x: parent.width - parent.chips - parent.tick - self.width - 7.2 * Lco.px; baseline: parent-row.base; cap: 15 * Lco.px; spacing: 0.0506;
-            text: it.detail; color: parent.row-focus ? (it.off ? #c9d9bd : #e0f2cd) : it.off ? #6e7480 : #cccfd7;
+            text: it.detail; color: parent.row-focus ? (it.off ? #c9d9bd : #ffffff) : it.off ? #6e7480 : #cccfd7;
             width: Math.min(self.text-width, parent.width * 0.45);
         }
         // the layout profile of a player slot, right-aligned where the detail sits on other rows (at most 40 % of the row)
         prof := TextGuide {
             visible: parent.slotted && it.profile != "" && !parent.two;
             x: parent.width - parent.chips - parent.tick - self.width - 7.2 * Lco.px; baseline: parent-row.base; cap: 15 * Lco.px; spacing: 0.0506;
-            text: it.profile; color: parent.row-focus ? #e0f2cd : #9aa0ad;
+            text: it.profile; color: parent.row-focus ? #ffffff : #9aa0ad;
             width: Math.min(self.text-width, parent.width * 0.4);
         }
         if it.checked : Rectangle {
             x: parent.width - 7.2 * Lco.px - 9 * Lco.px; y: (parent.height - self.height) / 2; width: 9 * Lco.px; height: 9 * Lco.px;
-            border-radius: 4.5 * Lco.px; background: parent.row-focus ? #e0f2cd : #8fd14f;
+            border-radius: 4.5 * Lco.px; background: parent.row-focus ? #ffffff : #8fd14f;
         }
         if it.pad && it.slot > 0 : Chip {
             x: parent.width - (7.2 + 3 * 30 + 2 * 4) * Lco.px; y: (parent.height + 3.25 * Lco.px - self.height) / 2;

@@ -1,5 +1,9 @@
 // The skies that ship with the theme (theme.toml `backdrop`): the stage draws one behind everything, the settings page a cut-out of it.
 export global Skies {
+    /// it is light at the foot, where the counters stand under the slates of a page: dark words there
+    public pure function light(d: string) -> bool {
+        return d != "blades" && d != "spectrum" && d != "night" && d != "violet" && d != "carbon" && d != "aurora";
+    }
     /// the sky of a design; a word that is not one of them is the classic green
     public pure function of(d: string) -> image {
         return d == "blades" ? @image-url("../assets/skies/sky-blades.png") : d == "spectrum" ? @image-url("../assets/skies/sky-spectrum.png")

@@ -316,6 +316,7 @@ impl Live {
         }
         self.page_art(id);
         self.start_art(id);
+        self.home_came(id);
         self.attract_art(id, "logo", false);
         // on its own picture, never on that of another game
         if self.hero_seen(id) {

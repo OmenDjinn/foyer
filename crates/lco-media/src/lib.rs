@@ -14,4 +14,5 @@ pub mod nexus;
 pub mod organize;
 pub mod page;
 pub mod presentmon;
+pub mod save_shelf;
 pub mod saves;

@@ -3,10 +3,12 @@
 import { Lco, Input, Motion, Intros, IntroItem } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { BigPanel } from "../components/big.slint";
-import { PageHeader, TextPage, TextTitle, TextSecond, TextCounter } from "../components/text.slint";
+import { PageHeader, TextTitle, TextSecond, TextCounter } from "../components/text.slint";
 import { Triangle } from "../components/list.slint";
+import { Empty } from "../components/empty.slint";
 import { Look, Faces } from "../components/look.slint";
 import { Doors } from "../components/doors.slint";
+import { Turned } from "../components/turned.slint";
 import { PageName, Working } from "../screens/library.slint";
 
 component Cell inherits Rectangle {
@@ -44,15 +46,16 @@ component Cell inherits Rectangle {
 component Tab inherits TouchArea {
     in property <string> name;
     in property <bool> front;
-    y: 121 * Lco.px; height: 42 * Lco.px;
+    y: 114 * Lco.px; height: 42 * Lco.px;
     width: word.text-width;
     accessible-role: tab;
     accessible-label: root.name;
     accessible-item-selected: root.front;
     word := TextTitle {
-        cap: 18.6 * Lco.px; baseline: 31 * Lco.px; text: root.name; width: self.text-width;
-        color: root.front ? #ffffff : Look.name; shadow: root.front ? #0000004d : transparent; opacity: root.front ? 1 : 0.72;
+        cap: 16.8 * Lco.px; baseline: 28 * Lco.px; text: root.name; width: self.text-width;
+        color: root.front ? #ffffff : Look.second-top; shadow: root.front ? #0000004d : transparent;
     }
+    if root.front : Rectangle { y: 38 * Lco.px; height: 3 * Lco.px; border-radius: 1.5 * Lco.px; background: #9fd034; }
 }
 
 export component Screen inherits Page {
@@ -63,31 +66,32 @@ export component Screen inherits Page {
     own-shoulder: true;
     property <int> section: Intros.section;
     property <int> count: Intros.items.length;
-    property <int> cols: 3;
+    property <int> cols: 4;
     property <int> fit: 2;
     property <int> lines: Math.ceil(root.count / root.cols);
     property <length> gap: 16 * Lco.px;
-    property <length> cw: (837 * Lco.px - (root.cols - 1) * root.gap) / root.cols;
+    property <length> cw: (1040 * Lco.px - (root.cols - 1) * root.gap) / root.cols;
     // the proportions of the intros themselves (8:5), so that a tile shows the whole picture
     property <length> ch: root.cw * 5 / 8;
-    property <length> pitch: root.ch + 30 * Lco.px;
+    property <length> pitch: root.ch + 34 * Lco.px;
     property <int> current;
     property <int> top;
     property <bool> still: true;
     doors := Doors { leaving: root.leaving; fades: true; }
     PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: Lco.tr("Intros"); }
     header := PageHeader { opacity: doors.fade; text: Lco.tr("Startup intro"); width: Math.min(self.text-width, 500 * Lco.px); }
+    turned := Turned { at: root.section; }
     BigPanel {
         strength: doors.fade;
-        popular := Tab { x: 221 * Lco.px; name: Lco.tr("Popular"); front: root.section == 0; clicked => { root.turn(0); } }
+        popular := Tab { x: 120 * Lco.px; name: Lco.tr("Popular"); front: root.section == 0; clicked => { root.turn(0); } }
         newest := Tab { x: popular.x + popular.width + 42 * Lco.px; name: Lco.tr("Newest"); front: root.section == 1; clicked => { root.turn(1); } }
         liked := Tab { x: newest.x + newest.width + 42 * Lco.px; name: Lco.tr("Most liked"); front: root.section == 2; clicked => { root.turn(2); } }
         mine := Tab { x: liked.x + liked.width + 42 * Lco.px; name: Lco.tr("Mine"); front: root.section == 3; clicked => { root.turn(3); } }
-        Rectangle { x: 213 * Lco.px; y: 165.5 * Lco.px; width: 853 * Lco.px; height: 1.3 * Lco.px; background: #1f283540; }
+        Rectangle { x: 112 * Lco.px; y: 154.5 * Lco.px; width: 1056 * Lco.px; height: 1.3 * Lco.px; background: #ffffff22; }
         Rectangle {
-            x: 209 * Lco.px; y: 168 * Lco.px; width: 861 * Lco.px; height: 390 * Lco.px; clip: true;
+            x: 108 * Lco.px; y: 157 * Lco.px; width: 1064 * Lco.px; height: 398 * Lco.px; clip: true;
             Rectangle {
-                x: 12 * Lco.px; width: 837 * Lco.px; height: 0px;
+                x: 12 * Lco.px + turned.dx; width: 1040 * Lco.px; height: 0px; opacity: turned.part;
                 y: 13 * Lco.px - root.top * root.pitch;
                 animate y { duration: root.still ? 0ms : 130ms * Motion.scale; easing: ease-out; }
                 for p[i] in Intros.items : Cell {
@@ -98,19 +102,19 @@ export component Screen inherits Page {
                 }
             }
         }
-        if root.count == 0 && !Intros.loading : TextPage { x: 221 * Lco.px; baseline: 206 * Lco.px; width: 826 * Lco.px; text: Intros.note; }
-        if Intros.busy || Intros.loading : Working { x: 962 * Lco.px; y: 126 * Lco.px; }
+        if root.count == 0 && !Intros.loading : Empty { sign: "tv"; mid-y: 356 * Lco.px; title: root.section == 3 ? Lco.tr("Your intros") : Lco.tr("No intros to show"); text: Intros.note != "" ? Intros.note : Lco.tr("Press LB or RB for another section."); broad: 760 * Lco.px; }
+        if Intros.busy || Intros.loading : Working { x: 1098 * Lco.px; y: 118 * Lco.px; }
         if root.count > 0 && root.current < root.count : TextSecond {
             property <IntroItem> it: Intros.items[root.current];
-            x: 221 * Lco.px; baseline: 581 * Lco.px; color: Look.counter-in; width: Math.min(self.text-width, 700 * Lco.px);
+            x: 120 * Lco.px; baseline: 577 * Lco.px; color: Look.counter-in; width: Math.min(self.text-width, 700 * Lco.px);
             text: it.line;
         }
         if root.count > 0 : TextCounter {
-            x: 1000 * Lco.px - self.width; baseline: 580.5 * Lco.px; cap: 14.4 * Lco.px; spacing: 0.015; color: Look.counter-in; shadow: #00000059; width: self.text-width;
+            x: 1104 * Lco.px - self.width; baseline: 577 * Lco.px; cap: 14.4 * Lco.px; spacing: 0.015; color: Look.counter-in; shadow: #00000059; width: self.text-width;
             text: (root.current + 1) + " " + Lco.tr("of") + " " + root.count;
         }
-        if root.top + root.fit < root.lines : Triangle { x: 1038 * Lco.px; y: 570 * Lco.px; }
-        if root.top > 0 : Triangle { up: true; x: 1011 * Lco.px; y: 570 * Lco.px; }
+        if root.top + root.fit < root.lines : Triangle { x: 1142 * Lco.px; y: 566.5 * Lco.px; }
+        if root.top > 0 : Triangle { up: true; x: 1115 * Lco.px; y: 566.5 * Lco.px; }
     }
     changed section => { root.still = true; root.current = 0; root.top = 0; }
     // one went away: the one in front stays in the list

@@ -29,6 +29,8 @@ fn data() -> PreviewData {
         context: GuideContext::InGame,
         portrait: None,
         running_thumbnail: None,
+        running_wide: None,
+        power_rows: None,
         motion: Default::default(),
         page: lco_core::guide::PAGE_BROWSER.into(),
         share: None,

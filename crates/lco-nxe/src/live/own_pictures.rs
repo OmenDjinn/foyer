@@ -2,8 +2,8 @@
 //!
 //! NXE's are the ones there have always been: its covers are Lutris' own, and what else is chosen the SteamGrid mod keeps without
 //! a name. Another theme has folders of its own, and the mod keeps what is chosen in it under the theme's id ([`Program::look`]).
-//! The first time a theme is shown it has the wide pictures and logos that NXE has at that moment. After that neither follows
-//! the other. A theme that draws Lutris' covers (`[covers] shape` is not "square") shares these with NXE and with Lutris.
+//! The first time a theme is shown it has the wide pictures, logos and square covers that NXE has at that moment. After that neither
+//! follows the other. A theme that draws Lutris' covers (`[covers] shape` is not "square") shares these with NXE and with Lutris.
 //! SPDX-License-Identifier: GPL-3.0-only
 use super::Start;
 use crate::heroes::Program;
@@ -14,8 +14,8 @@ pub(super) struct Folders {
     pub logos: PathBuf,
     /// the large upright covers
     pub covers: PathBuf,
-    /// the square ones, for a theme that shows those
-    pub squares: Option<PathBuf>,
+    /// the square ones: every theme has its small pictures of them, some have no other covers
+    pub squares: PathBuf,
     /// under which name the mod keeps what is chosen
     pub look: Option<String>,
     /// they were made just now
@@ -23,31 +23,36 @@ pub(super) struct Folders {
 }
 
 impl Folders {
-    pub fn of(at: &Start, squares: bool) -> Folders {
+    /// `square`: the theme shows the games as squares.
+    pub fn of(at: &Start, square: bool) -> Folders {
         let beside = |n: &str| at.heroes.with_file_name(n);
         let Some(id) = at.theme_id.clone() else {
             return Folders {
                 heroes: at.heroes.clone(),
                 logos: at.logos.clone(),
                 covers: at.covers.clone(),
-                squares: squares.then(|| beside("squares")),
+                squares: beside("squares"),
                 look: None,
                 new: false,
             };
         };
         let own = |n: &str| beside("themes").join(&id).join(n);
-        let new = [(&at.heroes, "heroes"), (&at.logos, "logos")]
-            .map(|(from, n)| begin(from, &own(n)))
-            .contains(&true);
+        let new = [
+            (&at.heroes, "heroes"),
+            (&at.logos, "logos"),
+            (&beside("squares"), "squares"),
+        ]
+        .map(|(from, n)| begin(from, &own(n)))
+        .contains(&true);
         Folders {
             heroes: own("heroes"),
             logos: own("logos"),
-            covers: if squares {
+            covers: if square {
                 own("covers")
             } else {
                 at.covers.clone()
             },
-            squares: squares.then(|| own("squares")),
+            squares: own("squares"),
             look: Some(id),
             new,
         }

@@ -283,6 +283,7 @@ impl Live {
         if let Some(l) = self.launching.borrow_mut().as_mut() {
             l.since = Instant::now();
             l.steam_wait = false;
+            l.asked = true;
         }
         let sp = self.get("Session", "splash");
         if field(&sp, "failed") != b(true) && text(&field(&sp, "message")) == STARTING_STEAM {
@@ -291,7 +292,7 @@ impl Live {
     }
 
     /// The splash says why Lutris was not asked for the game.
-    fn launch_fails(self: &Rc<Live>, key: &str, why: &str) {
+    pub(super) fn launch_fails(self: &Rc<Live>, key: &str, why: &str) {
         tracing::warn!("the launch of {key} stops: {why}");
         // the failed launch's usual end (the pads go back), then what went wrong
         self.lutris_ended(key, Some(1));
@@ -525,7 +526,9 @@ impl Live {
                     }
                 }
                 Fx::CancelLaunch => {
-                    self.launch_ends();
+                    if let Some(l) = self.launching.take() {
+                        self.call_off_launch(&l);
+                    }
                     self.put("Session", "splash", self.made("splash", &[]));
                     self.leave_splash("none");
                 }

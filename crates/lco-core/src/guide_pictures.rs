@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use image::imageops::{self, FilterType};
-use image::{DynamicImage, RgbImage};
+use image::{DynamicImage, RgbImage, RgbaImage};
 
 use crate::{captures, guide};
 
@@ -29,7 +29,8 @@ pub struct Sizes {
     pub wide: Option<Size>,
     /// `tile`: the games of the lists and the one that runs (`Game.tile`, `RunningInfo.tile`).
     pub tile: Option<Size>,
-    /// `cover`: the games of the lists once more, for large tiles (`Game.cover`). Without it that is the small one.
+    /// `cover`: the games of the lists once more, for large tiles (`Game.cover`). Without it that is the small one, or the upright cover
+    /// as it is: see [`Sizes::upright`].
     pub cover: Option<Size>,
     /// `capture`: `CaptureItem.thumb`.
     pub capture: Option<Size>,
@@ -37,6 +38,8 @@ pub struct Sizes {
     pub ask: Option<Size>,
     /// `notice`: `ToastItem.picture`.
     pub notice: Option<Size>,
+    /// 1.53, `foot`: `GuideMenu.foot`: its wide picture; the square one is as high.
+    pub foot: Option<Size>,
     /// 1.50: the covers of the games are squares in this theme (`[covers] shape`), here as on its pages: see [`Sizes::game`].
     pub squares: bool,
 }
@@ -60,6 +63,7 @@ impl Sizes {
             capture: size("capture"),
             ask: size("ask"),
             notice: size("notice"),
+            foot: size("foot"),
             squares: false,
         }
     }
@@ -83,6 +87,15 @@ impl Sizes {
         }
     }
 
+    /// `Game.cover` is the upright cover over a game as it is on the theme's pages: it shows no squares there, and does not ask for one
+    /// here (a `cover` that is hardly higher than wide is made of the square cover).
+    pub fn upright(&self) -> bool {
+        !self.squares
+            && self
+                .cover
+                .is_none_or(|(w, h)| f64::from(w) < TALLER * f64::from(h))
+    }
+
     /// In pixels of a window where one pixel of the design is `px` large.
     pub fn at(self, px: f32) -> Sizes {
         let size = |s: Option<Size>| s.map(|s| size_at(s, px));
@@ -94,6 +107,7 @@ impl Sizes {
             capture: size(self.capture),
             ask: size(self.ask),
             notice: size(self.notice),
+            foot: size(self.foot),
             squares: self.squares,
         }
     }
@@ -202,6 +216,41 @@ impl Store {
         Some(out)
     }
 
+    /// Where the small copy of a logo is, or will be: a png, a jpeg has no holes.
+    pub fn logo_place(&self, src: &Path, (w, h): Size) -> Option<PathBuf> {
+        let p = self.place(src, Shape::Fit(w, h))?;
+        Some(p.with_extension("png"))
+    }
+
+    /// The small copy of a logo, made when it is not there. `draw` gives the logo of `src` with its colours weighed by
+    /// their opacity. For a worker.
+    pub fn make_logo(
+        &self,
+        src: &Path,
+        size: Size,
+        draw: impl FnOnce() -> Result<RgbaImage, String>,
+    ) -> Option<PathBuf> {
+        let out = self.logo_place(src, size)?;
+        if out.is_file() {
+            return Some(out);
+        }
+        std::fs::create_dir_all(&self.0).ok()?;
+        let part = self.0.join(format!("{}-logo.part", std::process::id()));
+        let made = draw().and_then(|img| {
+            small_logo(img, size)
+                .save_with_format(&part, image::ImageFormat::Png)
+                .map_err(|e| e.to_string())?;
+            std::fs::rename(&part, &out).map_err(|e| e.to_string())
+        });
+        if let Err(e) = made {
+            tracing::debug!("no logo of {}: {e}", src.display());
+            let _ = std::fs::remove_file(&part);
+            return None;
+        }
+        self.tidy();
+        Some(out)
+    }
+
     /// The oldest go when they take too much room. They are made again when somebody wants them.
     pub fn tidy(&self) {
         self.tidy_to(ROOM);
@@ -232,6 +281,33 @@ impl Store {
             }
         }
     }
+}
+
+/// A logo at most so large, never larger than it is. It comes with its colours weighed by their opacity (so that the
+/// unseen ones do not come in when it is made smaller) and leaves as a picture file wants it, not weighed.
+pub fn small_logo(img: RgbaImage, (most_w, most_h): Size) -> RgbaImage {
+    let (w, h) = img.dimensions();
+    let k = (f64::from(most_w) / f64::from(w)).min(f64::from(most_h) / f64::from(h));
+    let mut out = if k < 1.0 {
+        let part = |a: u32, most: u32| ((f64::from(a) * k).round() as u32).clamp(1, most);
+        imageops::resize(
+            &img,
+            part(w, most_w),
+            part(h, most_h),
+            FilterType::CatmullRom,
+        )
+    } else {
+        img
+    };
+    for p in out.pixels_mut() {
+        let a = u32::from(p.0[3]);
+        for c in &mut p.0[..3] {
+            *c = (u32::from(*c) * 255 + a / 2)
+                .checked_div(a)
+                .map_or(0, |v| v.min(255) as u8);
+        }
+    }
+    out
 }
 
 /// The picture itself, nothing kept (a preview). Not for clips.

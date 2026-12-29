@@ -17,6 +17,8 @@
 //!   turns into a refusal ([`Refusal::Changed`]), never into a silent overwrite; then a read-back in a
 //!   fresh connection.
 //! * every write takes the [`crate::policy::WritePolicy`] (spec 4.9).
+//! * one write is of a game and not of a category: [`Writer::add_steam_game`], for a game that is hidden in Steam and
+//!   that Lutris did not add itself ([`crate::steam_hidden`]).
 //!
 //! Tests run on fixture DBs only (tests/fixture/build_fixture.py or a database the test builds), never
 //! the real one.
@@ -34,6 +36,7 @@ mod backup;
 mod flags;
 mod names;
 mod outcome;
+mod steam_game;
 mod writer;
 pub use backup::*;
 pub use flags::*;
@@ -51,6 +54,10 @@ pub use restore::{
     CatsRestored, IdentityRow, RestoreCategory, RestoreLink, RestoreOpts, RestorePlan, SkipReason,
     SkippedGame, open_read_only_quiet, restore_plan,
 };
+
+/// The made-up library that the tests of [`crate::steam_hidden`] use too.
+#[cfg(test)]
+pub(crate) use steam_game::tests as steam_world;
 
 #[cfg(test)]
 mod tests;

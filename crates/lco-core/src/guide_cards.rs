@@ -210,6 +210,40 @@ pub fn playing(g: &RunningFacts, for_s: Option<i64>, played_s: Option<i64>) -> C
     }
 }
 
+/// `GuideMenu.foot` (1.53) for the game that runs: the words of its card, with nothing to read and nothing to press.
+pub fn foot_playing(g: &RunningFacts, for_s: Option<i64>) -> Card {
+    Card {
+        text: String::new(),
+        rows: Vec::new(),
+        ..playing(g, for_s, None)
+    }
+}
+
+/// `GuideMenu.foot` when nothing runs: the game played last. `played` is when, in the words of the game lists ("Played
+/// yesterday"); `seconds` is how long it has been played in all.
+pub fn foot_last(key: &str, name: &str, played: &str, seconds: i64) -> Card {
+    // the small line already says "Last played"
+    let mut when = played.strip_prefix("Played ").unwrap_or(played).chars();
+    let mut line: String = when
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(when).collect());
+    if seconds >= 60 {
+        if !line.is_empty() {
+            line.push_str(", ");
+        }
+        line += &format!("{} {}", ui_words::hours_text(seconds), tr("played"));
+    }
+    Card {
+        id: GAME.into(),
+        kind: GAME.into(),
+        head: tr("Last played"),
+        title: name.into(),
+        line,
+        key: key.into(),
+        ..Card::default()
+    }
+}
+
 /// How far a song was when the host heard of it: from this a guide works out where it is now, without hearing more.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

@@ -27,6 +27,7 @@ fn the_system_tab_has_what_is_known_volume_first() {
         volume: vol(65, false),
         brightness: Some(80),
         game: GameSound::NoGame,
+        ..State::default()
     };
     let r = system_rows(&s);
     assert_eq!(r.len(), 2);
@@ -94,6 +95,7 @@ fn a_nudge_changes_one_setting_and_says_what_to_tell_the_system() {
         volume: vol(60, false),
         brightness: Some(50),
         game: GameSound::Level(100),
+        ..State::default()
     };
     let (n, c) = nudge(&s, VOLUME, 1).unwrap();
     assert_eq!(n.volume, vol(65, false));
@@ -179,6 +181,7 @@ fn a_press_mutes_the_volume_and_nothing_else() {
         volume: vol(60, false),
         brightness: Some(50),
         game: GameSound::Level(70),
+        ..State::default()
     };
     let (n, c) = press(&s, VOLUME).unwrap();
     assert_eq!((n.volume, c), (vol(60, true), Change::Mute(true)));
@@ -230,10 +233,15 @@ fn the_games_streams_are_found_with_their_volumes() {
     assert_eq!(
         s,
         [
-            GameStream { index: 31, pct: 60 },
+            GameStream {
+                index: 31,
+                pct: 60,
+                native: Some(4242)
+            },
             GameStream {
                 index: 33,
-                pct: 100
+                pct: 100,
+                native: Some(4243)
             }
         ]
     );
@@ -308,9 +316,11 @@ fn one_row_opens_the_menu_with_the_volume_and_the_brightness() {
     assert_eq!(r.group(), MENU_GROUP);
     // a theme that cannot draw the menu keeps the two rows in the tab
     assert_eq!(system_top(&s, false), system_rows(&s));
-    assert!(system_rows(&s)
-        .iter()
-        .all(|r| !r.opens() && r.group() == GROUP));
+    assert!(
+        system_rows(&s)
+            .iter()
+            .all(|r| !r.opens() && r.group() == GROUP)
+    );
     // a press on it changes nothing by itself, and there is no step
     assert_eq!(press(&s, LEVELS), None);
     assert_eq!(nudge(&s, LEVELS, 1), None);
@@ -335,8 +345,14 @@ fn the_menu_row_is_named_after_what_it_has() {
 fn the_menu_has_prompts_without_the_tabs() {
     let a = |label| ("a", label);
     let rest = [("dpad-h", "Adjust"), ("b", "Back")];
-    assert_eq!(menu_prompts(&both(false), VOLUME), [a("Mute"), rest[0], rest[1]]);
-    assert_eq!(menu_prompts(&both(true), VOLUME), [a("Unmute"), rest[0], rest[1]]);
+    assert_eq!(
+        menu_prompts(&both(false), VOLUME),
+        [a("Mute"), rest[0], rest[1]]
+    );
+    assert_eq!(
+        menu_prompts(&both(true), VOLUME),
+        [a("Unmute"), rest[0], rest[1]]
+    );
     assert_eq!(menu_prompts(&both(true), BRIGHTNESS), rest);
     // a menu of plain rows (the lengths of Save gameplay)
     assert_eq!(
@@ -346,4 +362,120 @@ fn the_menu_has_prompts_without_the_tabs() {
     // only the volume says that it is off
     let off: Vec<bool> = system_rows(&both(true)).iter().map(|r| r.off).collect();
     assert_eq!(off, [true, false]);
+}
+
+#[test]
+fn an_overlay_has_a_row_while_it_is_in_the_running_game() {
+    let with = |mangohud, presentmon| State {
+        game: GameSound::Level(40),
+        mangohud,
+        presentmon,
+        ..State::default()
+    };
+    // no game, no rows, whatever else is known
+    assert!(
+        player_rows(&State {
+            game: GameSound::NoGame,
+            ..with(Hud::Shown(true), Hud::Shown(true))
+        })
+        .is_empty()
+    );
+    let ids = |s: &State| player_rows(s).iter().map(|r| r.id).collect::<Vec<_>>();
+    assert_eq!(ids(&with(Hud::Absent, Hud::Absent)), [GAME_VOLUME]);
+    assert_eq!(
+        ids(&with(Hud::Absent, Hud::Shown(false))),
+        [GAME_VOLUME, PRESENTMON]
+    );
+    let r = player_rows(&with(Hud::Shown(true), Hud::Shown(false)));
+    let seen: Vec<_> = r[1..]
+        .iter()
+        .map(|r| {
+            (
+                (r.id, r.label.as_str(), r.hint.as_str(), r.group()),
+                (r.enabled, r.checked(false), r.switch, r.level),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (
+                (MANGOHUD, "MangoHud", "Shown", TOGGLE_GROUP),
+                (true, true, false, 0.0)
+            ),
+            (
+                (PRESENTMON, "PresentMon", "Hidden", TOGGLE_GROUP),
+                (true, false, false, 0.0)
+            ),
+        ]
+    );
+    // the check mark of a hot row is said in the small menu only, as before
+    assert!(!r[0].checked(false) && !r[0].checked(true));
+    for (why, hint) in [
+        (Why::AtLaunch, "Fixed at launch"),
+        (Why::NoFile, "No settings file"),
+        (Why::Locked, "Settings locked"),
+        (Why::Unsafe, "Needs an update"),
+    ] {
+        let r = &player_rows(&with(Hud::Fixed(why), Hud::Absent))[1];
+        assert_eq!((r.hint.as_str(), r.enabled), (hint, false));
+    }
+}
+
+#[test]
+fn a_switches_an_overlay_and_nothing_else_does() {
+    let s = State {
+        game: GameSound::Level(40),
+        mangohud: Hud::Shown(true),
+        presentmon: Hud::Shown(false),
+        ..State::default()
+    };
+    let (n, c) = press(&s, MANGOHUD).unwrap();
+    assert_eq!(c, Change::Overlay(Overlay::MangoHud, false));
+    assert_eq!(
+        n,
+        State {
+            mangohud: Hud::Shown(false),
+            ..s
+        }
+    );
+    let (n, c) = press(&s, PRESENTMON).unwrap();
+    assert_eq!(c, Change::Overlay(Overlay::PresentMon, true));
+    assert_eq!(n.presentmon, Hud::Shown(true));
+    // left and right change the tab there, and the prompts are the guide's usual ones
+    assert_eq!(nudge(&s, MANGOHUD, 1), None);
+    assert_eq!(prompts(MANGOHUD), None);
+    assert_eq!(prompts(PRESENTMON), None);
+    assert!(is_hot(MANGOHUD) && is_hot(PRESENTMON));
+    for h in [Hud::Absent, Hud::Fixed(Why::NoFile)] {
+        assert_eq!(press(&State { mangohud: h, ..s }, MANGOHUD), None);
+    }
+}
+
+#[test]
+fn what_presentmon_says_of_its_overlay() {
+    for (out, is) in [
+        (
+            "game.exe[123]: overlay visible, top-left, scale auto, available\n",
+            Hud::Shown(true),
+        ),
+        (
+            "a, b [x]: y.exe[9]: overlay hidden, bottom-right, scale 1.50, available\n",
+            Hud::Shown(false),
+        ),
+        (
+            "vkcube[969171]: overlay hidden, top-left, scale auto, not available (PRESENTMON_OVERLAY=off or not loaded)\n",
+            Hud::Absent,
+        ),
+        ("no process with the PresentMon layer\n", Hud::Absent),
+        ("", Hud::Absent),
+    ] {
+        assert_eq!(parse_presentmon(out), is, "{out}");
+    }
+    assert_eq!(
+        presentmon_args(7, Some(true)),
+        ["overlay", "show", "--process_id", "7"]
+    );
+    assert_eq!(presentmon_args(7, Some(false))[1], "hide");
+    assert_eq!(presentmon_args(7, None)[1], "status");
 }

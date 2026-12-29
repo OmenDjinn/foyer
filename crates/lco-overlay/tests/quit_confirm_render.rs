@@ -29,6 +29,7 @@ fn data(name: &str, art: Option<&Path>) -> PreviewData {
         uuid: "uuid-1".into(),
         name: name.into(),
         thumbnail: art.map(|a| a.to_path_buf()),
+        cover: None,
     };
     let snap = GuideSnapshot {
         version: lco_core::guide::FORMAT_VERSION,
@@ -46,6 +47,8 @@ fn data(name: &str, art: Option<&Path>) -> PreviewData {
         context: GuideContext::InGame,
         portrait: None,
         running_thumbnail: None,
+        running_wide: None,
+        power_rows: None,
         motion: Default::default(),
         page: String::new(),
         share: None,

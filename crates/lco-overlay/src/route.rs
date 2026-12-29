@@ -3,7 +3,7 @@
 
 use crate::globals::Ev;
 use lco_core::guide::{self, GuideRequest, GuideRequestFile, PowerAction};
-use lco_core::guide_cards;
+use lco_core::{guide_cards, guide_menu};
 use std::path::Path;
 
 /// Exit code: raise the console, and act on the request when there is one.
@@ -31,7 +31,7 @@ pub enum Route {
     ShareTab,
     /// a row of the Share tab: done in this process, the guide stays
     Share(String),
-    /// a row the console carries out while the guide stays (1.49, the card of the song)
+    /// a row the console carries out while the guide stays (1.49, the card of the song; 1.53, Sleep)
     Press(&'static str),
 }
 
@@ -39,9 +39,13 @@ pub enum Route {
 /// layer too); several picks: the first.
 pub fn route(evs: &[Ev]) -> Route {
     for e in evs {
-        if let Ev::OpenGame(key) = e {
-            return Route::Request(GuideRequest::OpenGame { uuid: key.clone() }, EXIT_RAISE);
-        }
+        let (key, menu) = match e {
+            Ev::OpenGame(key) => (key, false),
+            Ev::GameMenu(key) => (key, true),
+            _ => continue,
+        };
+        let uuid = key.clone();
+        return Route::Request(GuideRequest::OpenGame { uuid, menu }, EXIT_RAISE);
     }
     for e in evs {
         if let Ev::Invoke(id) = e {
@@ -75,6 +79,7 @@ fn invoke(id: &str) -> Route {
         other if guide_cards::music_id(other).is_some() => {
             guide_cards::music_id(other).map_or(Route::Stay, Route::Press)
         }
+        guide_menu::SLEEP => Route::Press(guide_menu::SLEEP),
         "power.restart" => Route::ConfirmPower(PowerAction::Restart),
         "power.shutdown" => Route::ConfirmPower(PowerAction::Shutdown),
         other if other.starts_with("nav.") => Route::Request(
@@ -105,6 +110,11 @@ pub fn write_request(path: &Path, request: GuideRequest) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    fn open_game(uuid: &str, menu: bool) -> GuideRequest {
+        let uuid = uuid.into();
+        GuideRequest::OpenGame { uuid, menu }
+    }
+
     fn inv(s: &str) -> Vec<Ev> {
         vec![Ev::Invoke(s.into())]
     }
@@ -113,7 +123,12 @@ mod tests {
     fn a_game_opens_in_the_console() {
         assert_eq!(
             route(&[Ev::CloseLayer, Ev::OpenGame("u1".into())]),
-            Route::Request(GuideRequest::OpenGame { uuid: "u1".into() }, 10)
+            Route::Request(open_game("u1", false), 10)
+        );
+        // 1.53: "Game options" of the card's menu
+        assert_eq!(
+            route(&[Ev::GameMenu("u1".into())]),
+            Route::Request(open_game("u1", true), 10)
         );
     }
 
@@ -203,6 +218,16 @@ mod tests {
     }
 
     #[test]
+    fn the_computer_sleeps_under_the_guide() {
+        // not asked, and no way out of the guide: the game goes on standing still
+        assert_eq!(route(&inv("power.sleep")), Route::Press("power.sleep"));
+        // what opens a small menu is the overlay's own
+        for id in ["power.menu", "hot.card", "hot.levels", "game.menu"] {
+            assert_eq!(route(&inv(id)), Route::Stay, "{id}");
+        }
+    }
+
+    #[test]
     fn power_asks_first() {
         assert_eq!(
             route(&inv("power.shutdown")),
@@ -220,7 +245,7 @@ mod tests {
         // Nav.go("game", key) from a Games row or the playing block
         assert_eq!(
             route(&[go_event("game", "42")]),
-            Route::Request(GuideRequest::OpenGame { uuid: "42".into() }, 10)
+            Route::Request(open_game("42", false), 10)
         );
         // no key: nothing to open
         assert_eq!(route(&[go_event("game", "")]), Route::Stay);

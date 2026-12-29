@@ -512,8 +512,8 @@ A mod manager that changes the game's own files. The manifest names the games:
 `game_files = ["steam:1091500"]` under `[permissions]` (at most 8, Steam games only, needs the kind `mods`). The first
 enabled mods extension that names a game manages it. The console then draws the list itself (Theme API 1.38 `ModList`)
 when `mods.open` answers `{"list": true}`; from an extension that does not manage the game that answer is dropped.
-The game's page and its Options show Mods as soon as such an extension is installed. While it is switched off, the menu
-says so and leads to its switch; a game that no installed extension names shows neither.
+The game's page and its Options show Mods while such an extension is switched on. A game that no extension names shows
+neither, nor does one whose extension is off (it is switched on the Extensions page).
 
 Each of the three calls carries `game` (a GameRef) and `files`:
 

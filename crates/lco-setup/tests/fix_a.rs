@@ -1,0 +1,422 @@
+//! Part A of the fixes: the PC, Lutris, Steam and controllers, on made-up PCs.
+//!
+//! SPDX-License-Identifier: GPL-3.0-only
+
+use lco_setup::demo::{self, Fake};
+use lco_setup::facts::Facts;
+use lco_setup::model::*;
+use lco_setup::wizard::Wizard;
+use std::sync::Arc;
+
+const APP_LOCK: &str = ".local/share/lutris-console/app.lock";
+const CONFIG: &str = ".config/lutris-console/config.toml";
+const DONE_MARK: &str = ".local/share/lutris-console/setup-done";
+
+struct Walk {
+    pc: Arc<Fake>,
+    w: Wizard,
+}
+
+impl Walk {
+    fn new(pc: Fake) -> Walk {
+        let pc = Arc::new(pc);
+        let w = Wizard::new(pc.clone());
+        let mut walk = Walk { pc, w };
+        walk.look();
+        walk
+    }
+    fn look(&mut self) -> Vec<Effect> {
+        let facts = Facts::gather(self.pc.as_ref());
+        self.w.facts(facts)
+    }
+    fn page(&mut self, id: PageId) -> PageView {
+        self.w.act(Action::Go(id));
+        self.w.view()
+    }
+    fn find(&mut self, page: PageId, id: &str) -> Option<RowView> {
+        rows(&self.page(page)).into_iter().find(|r| r.id == id)
+    }
+    fn row(&mut self, page: PageId, id: &str) -> RowView {
+        self.find(page, id)
+            .unwrap_or_else(|| panic!("no row {id} on {page:?}"))
+    }
+    fn line(&mut self, page: PageId, id: &str) -> String {
+        self.row(page, id).command.unwrap_or_default()
+    }
+}
+
+fn items(view: &PageView) -> Vec<Item> {
+    fn walk(list: &[Item], out: &mut Vec<Item>) {
+        for item in list {
+            out.push(item.clone());
+            if let Item::Fold(f) = item {
+                walk(&f.items, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for b in &view.blocks {
+        walk(&b.items, &mut out);
+    }
+    out
+}
+
+fn rows(view: &PageView) -> Vec<RowView> {
+    items(view)
+        .into_iter()
+        .filter_map(|i| match i {
+            Item::Row(r) => Some(r),
+            _ => None,
+        })
+        .collect()
+}
+
+fn note(view: &PageView, head: &str) -> String {
+    view.notes
+        .iter()
+        .find(|n| n.0 == head)
+        .map(|n| n.1.clone())
+        .unwrap_or_default()
+}
+
+fn text(view: &PageView) -> String {
+    format!("{view:?}")
+}
+
+fn words(view: &PageView) -> String {
+    let mut out = format!("{} {} {:?}", view.title, view.lead, view.notes);
+    for i in items(view) {
+        match i {
+            Item::Row(r) => {
+                out += &format!("\n{} | {} | {} {:?}", r.name, r.why, r.word, r.command)
+            }
+            Item::Text(t) => out += &format!("\n{t}"),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Ubuntu with a Lutris on PATH that says this version.
+fn ubuntu_with(version: &str) -> Fake {
+    let pc = demo::ubuntu();
+    pc.program(&["lutris"]);
+    pc.answer("lutris --version", 0, &format!("lutris-{version}\n"));
+    pc
+}
+
+// 1
+#[test]
+fn off_arch_lutris_page_says_what_to_install_without_commands() {
+    let mut w = Walk::new(demo::ubuntu());
+    let row = w.row(PageId::Lutris, "lutris.system");
+    assert_eq!(row.word, "Missing");
+    assert!(
+        row.why.contains("0.5.17") && row.why.contains("software app"),
+        "{}",
+        row.why
+    );
+    let page = w.page(PageId::Lutris);
+    let said = words(&page);
+    for bad in ["Our ", "Why ours", "pacman", "umu", "sudo", "Only on Arch"] {
+        assert!(!said.contains(bad), "{bad}: {said}");
+    }
+    assert!(rows(&page).iter().all(|r| r.command.is_none()));
+    let uses = w.row(PageId::Lutris, "lutris.uses");
+    for name in ["ffmpeg", "mpv", "yt-dlp", "bubblewrap"] {
+        assert!(uses.why.contains(name), "{}", uses.why);
+    }
+}
+
+#[test]
+fn off_arch_a_good_lutris_is_ready_and_nothing_required_is_missing() {
+    let pc = ubuntu_with("0.5.19");
+    pc.file(".local/share/lutris/pga.db", "x");
+    pc.games_in_lutris(2);
+    pc.program(&["ffmpeg", "mpv", "yt-dlp"]);
+    pc.file("/usr/bin/bwrap", "");
+    let mut w = Walk::new(pc);
+    for id in ["lutris.system", "lutris.open", "lutris.uses"] {
+        assert_eq!(w.row(PageId::Lutris, id).word, "Ready", "{id}");
+    }
+    assert!(w.find(PageId::Lutris, "lutris.games").is_none());
+    assert!(!text(&w.page(PageId::Finish)).contains("Missing: "));
+}
+
+#[test]
+fn off_arch_old_or_flatpak_lutris_is_not_enough() {
+    let mut w = Walk::new(ubuntu_with("0.5.14"));
+    let row = w.row(PageId::Lutris, "lutris.system");
+    assert_eq!(row.word, "Too old");
+    assert!(
+        row.why.contains("0.5.14") && row.why.contains("0.5.17"),
+        "{}",
+        row.why
+    );
+    assert!(w.row(PageId::Lutris, "lutris.open").buttons.is_empty());
+
+    let pc = demo::ubuntu();
+    pc.file(".var/app/net.lutris.Lutris/data/x", "");
+    let row = Walk::new(pc).row(PageId::Lutris, "lutris.system");
+    assert_eq!(row.word, "Missing");
+    assert!(row.why.contains("Flatpak"), "{}", row.why);
+}
+
+#[test]
+fn off_arch_page_one_says_what_the_wizard_does_there() {
+    let row = Walk::new(demo::ubuntu()).row(PageId::YourPc, "pc.system");
+    assert_ne!(row.word, "Not supported yet");
+    assert!(row.why.contains("tells you what to install"), "{}", row.why);
+}
+
+#[test]
+fn off_arch_bluetooth_controllers_and_steam_have_a_next_step() {
+    let pc = demo::ubuntu();
+    pc.no_program(&["steam"]);
+    let mut w = Walk::new(pc);
+    let steam = w.row(PageId::Steam, "steam.steam");
+    assert!(steam.why.contains("software app"), "{}", steam.why);
+    assert!(!words(&w.page(PageId::Controllers)).contains("Only on Arch"));
+}
+
+// 2
+#[test]
+fn programs_and_millennium_are_seen_without_the_package_database() {
+    let pc = demo::ubuntu();
+    pc.program(&["yt-dlp", "wpctl", "spectacle"]);
+    pc.file("/usr/lib/millennium/libmillennium_x86.so", "");
+    let f = Facts::gather(&pc);
+    assert!(f.programs.yt_dlp && f.programs.wpctl && f.programs.spectacle);
+    assert!(f.addon.millennium);
+
+    let mut w = Walk::new(pc);
+    for id in ["x.ytdlp", "x.sound"] {
+        let row = w.row(PageId::Extras, id);
+        assert!(row.state == State::Ready, "{row:?}");
+    }
+}
+
+#[test]
+fn on_arch_a_yt_dlp_of_your_own_is_not_installed_again() {
+    let pc = demo::fresh();
+    pc.up_to_date();
+    pc.answer("pacman -T", 127, "yt-dlp\nmpv\n");
+    pc.program(&["yt-dlp"]);
+    let line = Walk::new(pc).line(PageId::Lutris, "lutris.uses");
+    assert!(line.contains("mpv") && !line.contains("yt-dlp"), "{line}");
+}
+
+// 3 and 4
+fn card(device: &str) -> Fake {
+    let pc = demo::fresh();
+    pc.up_to_date();
+    pc.delete("/usr/lib/libGLX_nvidia.so.0");
+    pc.file("/sys/class/drm/card1/device/device", device);
+    pc.file("/usr/lib/modules/6.0.0/pkgbase", "linux\n");
+    pc.file("/etc/os-release", "NAME=\"Arch Linux\"\nID=arch\n");
+    pc
+}
+
+#[test]
+fn a_missing_nvidia_driver_names_the_packages() {
+    let row = Walk::new(card("0x2484\n")).row(PageId::YourPc, "pc.nvidia");
+    for word in ["nvidia-open,", "nvidia-utils", "lib32-nvidia-utils"] {
+        assert!(row.why.contains(word), "{}", row.why);
+    }
+    assert!(row.command.is_none());
+    assert!(
+        row.buttons
+            .iter()
+            .any(|b| b.action == Action::OpenUrl("https://wiki.archlinux.org/title/NVIDIA".into()))
+    );
+
+    let pc = card("0x2484\n");
+    pc.file("/usr/lib/modules/6.0.0/pkgbase", "linux-zen\n");
+    let why = Walk::new(pc).row(PageId::YourPc, "pc.nvidia").why;
+    assert!(
+        why.contains("nvidia-open-dkms") && why.contains("linux-zen-headers"),
+        "{why}"
+    );
+
+    let why = Walk::new(card("0x1b80\n"))
+        .row(PageId::YourPc, "pc.nvidia")
+        .why;
+    assert!(
+        why.contains("older") && !why.contains("nvidia-open"),
+        "{why}"
+    );
+
+    let pc = card("0x2484\n");
+    pc.file("/etc/os-release", "NAME=\"CachyOS\"\nID=cachyos\n");
+    let why = Walk::new(pc).row(PageId::YourPc, "pc.nvidia").why;
+    assert!(why.contains("chwd"), "{why}");
+}
+
+#[test]
+fn a_second_complete_graphics_chip_makes_the_nvidia_driver_optional() {
+    let pc = card("0x2484\n");
+    let mut w = Walk::new(pc);
+    assert_eq!(w.row(PageId::YourPc, "pc.nvidia").word, "By hand");
+    assert_eq!(
+        w.row(PageId::Steam, "steam.steam").word,
+        "Waiting for the graphics driver"
+    );
+
+    let pc = card("0x2484\n");
+    pc.file("/sys/class/drm/card0/device/vendor", "0x8086\n");
+    pc.file("/usr/lib/libvulkan_intel.so", "");
+    pc.file("/usr/lib32/libvulkan_intel.so", "");
+    let mut w = Walk::new(pc);
+    assert_eq!(w.row(PageId::YourPc, "pc.nvidia").word, "Optional");
+    assert!(w.line(PageId::Steam, "steam.steam").contains("steam"));
+}
+
+// 5
+#[test]
+fn the_aur_helper_says_what_needs_it_and_can_be_built() {
+    let pc = demo::gnome();
+    pc.up_to_date();
+    pc.no_program(&["paru"]);
+    let mut w = Walk::new(pc);
+    let row = w.row(PageId::YourPc, "pc.aur");
+    for word in ["Steam add-on", "Brave", "controller", "NVIDIA"] {
+        assert!(row.why.contains(word), "{}", row.why);
+    }
+    let line = row.command.unwrap();
+    let base = line.find("base-devel git").expect("base-devel first");
+    let build = line.find("makepkg -si").expect("makepkg");
+    assert!(base < build);
+    assert!(line.contains("mktemp -d") && line.contains("paru-bin"));
+    assert!(line.contains("(d=") && line.ends_with(')'), "{line}");
+    assert!(!line.contains("--noconfirm") && !line.contains("-Sy"));
+    assert!(
+        row.buttons
+            .iter()
+            .any(|b| matches!(b.action, Action::OpenUrl(_)))
+    );
+}
+
+// 6
+#[test]
+fn steam_is_optional_and_can_be_skipped() {
+    let mut w = Walk::new(demo::fresh());
+    let page = w.page(PageId::Steam);
+    assert!(page.kicker.ends_with(", optional"), "{}", page.kicker);
+    assert!(page.footer.skip);
+    w.w.act(Action::Skip);
+    let page = w.w.view();
+    assert_eq!(
+        page.skipped.as_deref(),
+        Some("Steam games cannot be played in Foyer.")
+    );
+}
+
+// 7
+#[test]
+fn no_word_of_replacing_a_lutris_that_is_not_there() {
+    let mut w = Walk::new(demo::fresh());
+    let page = w.page(PageId::Lutris);
+    assert!(!note(&page, "What changes").contains("replaces"));
+    assert!(note(&page, "What changes").contains("Lutris keeps your games."));
+    assert!(note(&page, "To undo").is_empty());
+    let text = format!("{page:?}");
+    assert!(!text.contains("So it can be replaced"), "{text}");
+
+    let pc = demo::fresh();
+    pc.file(".local/share/lutris/pga.db", "x");
+    let page = Walk::new(pc).page(PageId::Lutris);
+    let changes = note(&page, "What changes");
+    assert!(
+        changes.contains("copy of the library") && !changes.contains("replaces"),
+        "{changes}"
+    );
+}
+
+#[test]
+fn lutris_git_is_treated_like_lutris() {
+    let pc = demo::fresh();
+    pc.up_to_date();
+    pc.package(&["lutris-git 0.5.19.r1-1"]);
+    let mut w = Walk::new(pc);
+    let page = w.page(PageId::Lutris);
+    let changes = note(&page, "What changes");
+    assert!(
+        changes.contains("replaces") && changes.contains("remove lutris-git"),
+        "{changes}"
+    );
+    assert!(!note(&page, "To undo").is_empty());
+    w.w.act(Action::Run("lutris.ours".into()));
+    let asked = format!("{:?}", w.w.terminal());
+    assert!(asked.contains("remove lutris-git"), "{asked}");
+}
+
+// 8
+#[test]
+fn the_home_button_tip_is_a_text_not_a_row() {
+    let mut w = Walk::new(demo::done());
+    assert!(w.find(PageId::Steam, "steam.home").is_none());
+    let page = w.page(PageId::Steam);
+    assert!(
+        items(&page)
+            .iter()
+            .any(|i| matches!(i, Item::Text(t) if t.contains("Home button")))
+    );
+}
+
+// 9
+#[test]
+fn an_empty_library_says_how_games_get_in() {
+    let pc = demo::done();
+    pc.games_in_lutris(0);
+    let mut w = Walk::new(pc);
+    let row = w.row(PageId::Lutris, "lutris.games");
+    assert_eq!(row.word, "Optional");
+    assert!(
+        row.why.contains('+') && row.why.contains("Reload"),
+        "{}",
+        row.why
+    );
+    assert!(row.buttons.iter().any(|b| b.label == "Open Lutris"));
+    assert!(
+        Walk::new(demo::half())
+            .find(PageId::Lutris, "lutris.games")
+            .is_none()
+    );
+}
+
+// 10
+#[test]
+fn every_package_row_of_mine_waits_for_the_lock_and_updates() {
+    let pc = demo::fresh();
+    pc.answer("pacman -T", 127, "mpv\n");
+    let mut w = Walk::new(pc);
+    assert_eq!(
+        w.row(PageId::Lutris, "lutris.uses").word,
+        "Waiting for System updates"
+    );
+    let pc = demo::gnome();
+    pc.no_program(&["paru"]);
+    pc.file("/var/lib/pacman/db.lck", "");
+    // a lock is only called old where all processes can be seen
+    pc.file("/proc/1/cmdline", "/sbin/init\0");
+    let mut w = Walk::new(pc);
+    for (page, id) in [(PageId::YourPc, "pc.multilib"), (PageId::YourPc, "pc.aur")] {
+        assert_eq!(w.row(page, id).word, "Waiting for the old lock", "{id}");
+    }
+}
+
+// 11
+#[test]
+fn a_newer_inputplumber_is_left_alone() {
+    let pc = demo::fresh();
+    pc.package(&["inputplumber 0.99.0-1"]);
+    let mut w = Walk::new(pc);
+    let row = w.row(PageId::Controllers, "pads.inputplumber");
+    assert!(row.command.is_none() && row.buttons.is_empty(), "{row:?}");
+    assert_eq!(row.word, "Newer one here");
+    assert!(
+        row.why.contains("left alone") && !row.why.contains("answer y"),
+        "{}",
+        row.why
+    );
+}

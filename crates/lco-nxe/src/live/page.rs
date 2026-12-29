@@ -49,6 +49,13 @@ struct Now {
     video: Option<PathBuf>,
 }
 
+/// A game as it is said to those who are asked about it.
+pub(super) fn game_of(r: &Row) -> lco_ext::registry::GameRef {
+    lco_ext::registry::GameRef {
+        year: r.year,
+        ..facts::game(&r.key, &r.name, &r.slug, &r.runner, &r.service, &r.appid)
+    }
+}
 /// Where a game lies, for those who look at the disk.
 pub(super) fn place(r: &Row) -> disk::Place {
     disk::Place {
@@ -268,12 +275,13 @@ impl Live {
     }
     fn page_open(self: &Rc<Live>, key: &str) {
         let places: Vec<disk::Place> = self.rows.borrow().iter().map(place).collect();
-        let Some((id, game)) = self.rows.borrow().iter().find(|r| r.key == key).map(|r| {
-            (
-                r.id,
-                facts::game(&r.key, &r.name, &r.slug, &r.runner, &r.service, &r.appid),
-            )
-        }) else {
+        let Some((id, game)) = self
+            .rows
+            .borrow()
+            .iter()
+            .find(|r| r.key == key)
+            .map(|r| (r.id, game_of(r)))
+        else {
             return;
         };
         let Some(place) = places.iter().find(|p| p.key == key).cloned() else {
@@ -306,9 +314,7 @@ impl Live {
         if own.is_none()
             && let Some(f) = self.page.facts.get()
         {
-            f.look(facts::game(
-                &r.key, &r.name, &r.slug, &r.runner, &r.service, &r.appid,
-            ));
+            f.look(game_of(r));
         }
         own
     }

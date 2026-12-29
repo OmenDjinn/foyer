@@ -4,18 +4,21 @@
 # started with PRESENTMON_LAYER=1, which Foyer does only for games that ask for it.
 pkgname=foyer-presentmon
 pkgver=0.1.0
-pkgrel=2
+pkgrel=4
 pkgdesc='Frame limits, frame time recordings and the readout over games for Foyer (presentmon-linux)'
 arch=(x86_64)
 url='https://github.com/OmenDjinn/presentmon-linux' # this version of it is in the release of Foyer
 license=(MIT)
 provides=("presentmon-linux=$pkgver")
 conflicts=(presentmon-linux)
-depends=(glibc hicolor-icon-theme kglobalaccel kirigami kirigami-addons libgcc libstdc++ qqc2-desktop-style qt6-base qt6-declarative)
+# the versions are what the built programs ask for (readelf -V): pacman then refuses a system that is too old for them
+depends=('glibc>=2.43' hicolor-icon-theme kglobalaccel kirigami kirigami-addons libgcc 'libstdc++>=12' qqc2-desktop-style
+  'qt6-base>=6.12' 'qt6-declarative>=6.12')
 makedepends=(cmake extra-cmake-modules glslang libdrm lld ninja)
 # !lto: the layer hides everything but its entry point through its own link options
 options=(!lto !debug)
-# The working tree of a clone on this PC, packed by build.sh (FOYER_PRESENTMON_CLONE): this version is commit cbc241e, not public yet.
+# The working tree of a clone on this PC, packed by build.sh (FOYER_PRESENTMON_CLONE): this version is commit f5625fe, whose overlay
+# starts hidden (Foyer's page and guide count on that); not public yet.
 # A release names its tag here.
 # Cousine-OFL.txt: the licence of the font Dear ImGui carries in the layer, which its source only names
 source=("$pkgname-$pkgver.tar.gz" Cousine-OFL.txt)

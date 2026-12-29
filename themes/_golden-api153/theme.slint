@@ -1,0 +1,45 @@
+// Golden theme for the members theme API 1.53 added (what the pages of NXE draw of a game: `Library.side`, `GuideMenu.foot`, the picture, logo
+// and line of a panel of a channel, the sign of a row of the guide). Like _golden-api152 it is not a design: the part below the marker is
+// generated and reads every member added after 1.52.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { ActionItem as T_ActionItem, ChannelItem as T_ChannelItem, FormFact as T_FormFact, SideGame as T_SideGame, GuideCard as T_GuideCard, Library as G_Library, GuideMenu as G_GuideMenu, Blanks as G_Blanks } from "@lco/api.slint";
+component GoldenMembers153 inherits Rectangle {
+    property <T_ActionItem> s-ActionItem;
+    property <string> f0: s-ActionItem.sign;
+    property <T_ChannelItem> s-ChannelItem;
+    property <image> f1: s-ChannelItem.logo;
+    property <bool> f2: s-ChannelItem.has-logo;
+    property <string> f3: s-ChannelItem.line;
+    property <[image]> f4: s-ChannelItem.covers;
+    property <T_SideGame> s-SideGame;
+    property <string> f5: s-SideGame.key;
+    property <string> f6: s-SideGame.name;
+    property <string> f7: s-SideGame.kind;
+    property <image> f8: s-SideGame.picture;
+    property <image> f9: s-SideGame.logo;
+    property <bool> f10: s-SideGame.has-logo;
+    property <[T_FormFact]> f11: s-SideGame.facts;
+    property <string> f12: s-SideGame.about;
+    property <T_SideGame> p13: G_Library.side;
+    property <T_GuideCard> p14: G_GuideMenu.foot;
+    property <T_SideGame> p15: G_Blanks.side-game;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api153";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers153 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

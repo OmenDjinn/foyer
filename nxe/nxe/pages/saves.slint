@@ -1,0 +1,374 @@
+// Save backups: what Ludusavi has copied of the games' saves, and how the saves stand beside it (Theme API 1.54, the global Backups).
+// It is reached from the blade in the Tools channel. One wide panel at left 96, 1088 x 488, as the Shaders page, with two tabs above it
+// (LB and RB turn them). Overview: a ring of how many games are safe, four figures, the backups of the last thirty days and what takes the
+// space at the left; what can be done, what needs a backup and the newest backups at the right. Games: all of them by how they stand, and
+// the one in front beside them. A on a game opens its own page over that: its backups one by one, and the picture, the facts and the
+// folder of the one in front. Every word, number and order comes from the host; this file only lays them out.
+// Sizes are px of a 1280 x 720 frame.
+import { Lco, Input, Motion, Nav, Backups, BackupFact, BackupDay, BackupPart, BackupCopy } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Empty } from "../components/empty.slint";
+import { TextSecond, TextRow, TextBody, TextTitle, TextCounter } from "../components/text.slint";
+import { RowList } from "../components/list.slint";
+import { Look } from "../components/look.slint";
+import { Doors } from "../components/doors.slint";
+import { Icons, PromptIcons } from "../components/icons.slint";
+import { Working, PageName } from "../screens/library.slint";
+import { WidePanel, Tile, Head, Tone, Verdict, Ring } from "shaders-parts.slint";
+
+/// a figure: its label, a big value, a small note; amber when it asks for a look
+component Figure inherits Rectangle {
+    in property <BackupFact> f;
+    in property <length> value-cap: 18.2 * Lco.px;
+    border-radius: 3 * Lco.px; background: #121e288c;
+    TextSecond { x: 14 * Lco.px; baseline: 23 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: root.f.label; color: #b9c4cb; width: root.width - 24 * Lco.px; overflow: elide; }
+    // a value that is a little too long for its card gets a little smaller
+    probe := TextRow { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; cap: root.value-cap; spacing: 0.01; text: root.f.value; }
+    TextRow {
+        x: 14 * Lco.px; baseline: 51 * Lco.px; spacing: 0.01; text: root.f.value; color: root.f.tone == "warn" ? #ffc87a : #ffffff; width: root.width - 22 * Lco.px; overflow: elide;
+        cap: root.value-cap * Math.clamp((root.width - 24 * Lco.px) / Math.max(1px, probe.text-width), 0.7, 1);
+    }
+    TextSecond { x: 14 * Lco.px; baseline: 71 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: root.f.note; color: #9fabb3; width: root.width - 20 * Lco.px; overflow: elide; }
+}
+
+/// the last thirty days: a bar for every day with a backup, a quiet mark for the others
+component Days inherits Rectangle {
+    in property <[BackupDay]> days;
+    property <length> pitch: root.width / Math.max(1, root.days.length);
+    property <length> floor: root.height - 20 * Lco.px;
+    property <length> most: root.floor - 16 * Lco.px;
+    for d[i] in root.days : Rectangle {
+        x: i * root.pitch; y: 0px; width: root.pitch; height: root.height;
+        property <length> tall: d.count > 0 ? Math.max(5 * Lco.px, d.share * root.most) : 2 * Lco.px;
+        Rectangle {
+            x: (parent.width - self.width) / 2; width: Math.min(13 * Lco.px, parent.width - 4 * Lco.px); y: root.floor - parent.tall; height: parent.tall;
+            border-top-left-radius: d.count > 0 ? 3 * Lco.px : 0px; border-top-right-radius: self.border-top-left-radius;
+            background: d.count > 0 ? @linear-gradient(180deg, #a9d867 0%, #6eb41b 100%) : #ffffff33;
+        }
+        if d.top != "" : TextSecond {
+            x: (parent.width - self.width) / 2; baseline: root.floor - parent.tall - 5 * Lco.px; cap: 9.8 * Lco.px; spacing: 0; text: d.top; color: #dbe4ea; width: self.text-width;
+        }
+        // under its bar; the first and the last stay within the strip
+        if d.label != "" : TextSecond {
+            x: Math.clamp((parent.width - self.width) / 2, -parent.x, root.width - parent.x - self.width);
+            baseline: root.floor + 16 * Lco.px; cap: 9.8 * Lco.px; spacing: 0.01; text: d.label; color: #a5b2ba; width: self.text-width;
+        }
+    }
+    Rectangle { y: root.floor; height: 1 * Lco.px; background: #ffffff2e; }
+}
+
+/// what takes the space: a bar whose parts share the whole, and the key under it, each with its size. The colours keep their distance for
+/// every kind of colour vision in this order, and none of them is one of the tones (green is safe, amber asks for a look); the games that
+/// are not named are grey
+component Parts inherits Rectangle {
+    in property <[BackupPart]> parts;
+    pure function ink(i: int, rest: bool) -> color {
+        return rest ? #8d9aa2 : i == 0 ? #338ced : i == 1 ? #00a888 : i == 2 ? #9887ef : i == 3 ? #e24d8b : #d28e05;
+    }
+    Rectangle {
+        y: 0px; height: 14 * Lco.px; border-radius: 3 * Lco.px; clip: true;
+        HorizontalLayout {
+            alignment: start; spacing: 2 * Lco.px;
+            for p[i] in root.parts : Rectangle {
+                width: Math.max(3 * Lco.px, (root.width - 2 * Lco.px * Math.max(0, root.parts.length - 1)) * Math.clamp(p.share, 0, 1)); background: root.ink(i, p.rest);
+            }
+        }
+    }
+    property <length> third: root.width / 3;
+    for p[i] in root.parts : Rectangle {
+        x: Math.mod(i, 3) * root.third; y: (24 + Math.floor(i / 3) * 21) * Lco.px; width: root.third - 14 * Lco.px; height: 20 * Lco.px;
+        Rectangle { x: 0px; y: 5 * Lco.px; width: 10 * Lco.px; height: 10 * Lco.px; border-radius: 2 * Lco.px; background: root.ink(i, p.rest); }
+        // the size follows its name: at the far end of the column it would stand by the next one
+        n := TextSecond { x: 16 * Lco.px; baseline: 14.5 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.01; text: p.label; color: #c3ced5; width: Math.min(self.text-width, parent.width - v.width - 24 * Lco.px); overflow: elide; }
+        v := TextSecond { x: n.x + n.width + 8 * Lco.px; baseline: 14.5 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.01; text: p.value; color: #ffffff; width: self.text-width; }
+    }
+}
+
+/// how a game's saves stand, at the lower right of its picture: 9 px with a 2 px ring
+component Stand inherits Rectangle {
+    in property <string> state;
+    width: 13 * Lco.px; height: 13 * Lco.px; border-radius: 6.5 * Lco.px;
+    visible: root.state != "";
+    background: root.state == "safe" ? #8cc63a : root.state == "changed" ? #f2a33a : root.state == "never" ? #e86a5a : #6f7a82;
+    border-width: 2 * Lco.px; border-color: #24313c;
+}
+
+/// a fact: its label at the left, its value at the right, a small note between them, a rule under it
+component Fact inherits Rectangle {
+    in property <BackupFact> f;
+    height: 32 * Lco.px;
+    l := TextRow { x: 10 * Lco.px; baseline: 21 * Lco.px; cap: 12 * Lco.px; spacing: 0.02; text: root.f.label; color: #b1bbc2; shadow: transparent; width: Math.min(self.text-width, root.width * 0.5); overflow: elide; }
+    v := TextRow { x: root.width - 10 * Lco.px - self.width; baseline: 21 * Lco.px; cap: 12 * Lco.px; spacing: 0.02; text: root.f.value; color: root.f.tone == "warn" ? #ffc87a : #ffffff; shadow: transparent; width: Math.min(self.text-width, root.width - 44 * Lco.px - l.width); overflow: elide; }
+    TextSecond { x: l.x + l.width + 10 * Lco.px; baseline: 21 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: root.f.note; color: #a5b2ba; width: Math.max(0px, v.x - 10 * Lco.px - self.x); overflow: elide; }
+    Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #ffffff1a; }
+}
+
+/// one of a game's newest backups beside the list of games: when, what was other in it, how big
+component Kept inherits Rectangle {
+    in property <BackupCopy> c;
+    height: 32 * Lco.px;
+    w := TextRow { x: 10 * Lco.px; baseline: 21 * Lco.px; cap: 12 * Lco.px; spacing: 0.02; text: root.c.when-text; color: #dbe4ea; shadow: transparent; width: Math.min(self.text-width, 170 * Lco.px); overflow: elide; }
+    if root.c.locked : Image { x: 186 * Lco.px; y: 7 * Lco.px; width: 17 * Lco.px; height: 17 * Lco.px; source: Icons.flat("lock"); colorize: #a6d867; }
+    s := TextRow { x: root.width - 10 * Lco.px - self.width; baseline: 21 * Lco.px; cap: 12 * Lco.px; spacing: 0.02; text: root.c.size-text; color: #ffffff; shadow: transparent; width: self.text-width; }
+    TextSecond { x: 214 * Lco.px; baseline: 21 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: root.c.comment != "" ? root.c.comment : root.c.change-text; color: #a5b2ba; width: Math.max(1px, s.x - 226 * Lco.px); overflow: elide; }
+    Rectangle { y: parent.height - 1 * Lco.px; height: 1 * Lco.px; background: #ffffff1a; }
+}
+
+/// a thin bar over the page while saves are looked at or copied
+component Progress inherits Rectangle {
+    in property <float> share;
+    border-radius: self.height / 2; background: #00000061; clip: true;
+    Rectangle {
+        x: 0px; width: parent.width * Math.clamp(root.share, 0, 1); height: parent.height; border-radius: parent.height / 2;
+        background: @linear-gradient(180deg, #bbd598 0%, #9ec86a 25%, #6eb41b 48%, #5fab0b 100%);
+        animate width { duration: 240ms * Motion.scale; easing: ease-out; }
+    }
+}
+
+export component Screen inherits Page {
+    route: "home";
+    page: "saves";
+    /// Ludusavi was not found: the host's feature word "saves" is off, and the page says only that
+    property <bool> missing: Lco.revision >= 0 && !Lco.has("saves");
+    property <bool> read: !root.missing && Backups.state != "";
+    /// a game's own page stands over the tabs
+    property <bool> game: root.read && Backups.game-open;
+    property <bool> over: root.read && !root.game && Backups.tab == 0;
+    property <bool> games: root.read && !root.game && Backups.tab == 1;
+    zone: root.game ? "game" : Backups.tab == 0 ? "list" : "games";
+    own-search: true;
+    own-shoulder: true;
+    own-back: true;
+    property <int> cursor: Backups.cursor;
+    property <int> tab: Backups.tab;
+    property <int> copy: Backups.copy-cursor;
+    changed cursor => { root.land(); }
+    changed tab => { root.land(); }
+    changed copy => { root.land(); }
+    changed game => { root.land(); }
+    function land() {
+        if (root.game) { if (root.copy >= 0 && root.copy != copies.current) { copies.jump(root.copy); } return; }
+        if (root.cursor >= 0 && Backups.tab == 0 && root.cursor != olist.current) { olist.jump(root.cursor); }
+        if (root.cursor >= 0 && Backups.tab == 1 && root.cursor != glist.current) { glist.jump(root.cursor); }
+    }
+    doors := Doors { leaving: root.leaving; fades: true; }
+
+    // ---- above the panel: LB, the tabs, RB at the left (a game's page: its name); what there is, or what is being done, at the right
+    if root.missing : PageName { text: Lco.tr("Save backups"); how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; }
+    if root.game : TextTitle {
+        x: Look.ox + 96 * Lco.px; baseline: 83 * Lco.px; cap: 20 * Lco.px; spacing: 0.01; text: Backups.detail-name; color: #ffffff; opacity: doors.fade; width: Math.min(self.text-width, 640 * Lco.px); overflow: elide;
+    }
+    Rectangle {
+        visible: !root.missing && !root.game;
+        x: Look.ox + 96 * Lco.px; y: 58 * Lco.px; width: 640 * Lco.px; height: 36 * Lco.px; opacity: doors.fade;
+        HorizontalLayout {
+            alignment: start; spacing: 30 * Lco.px;
+            Image { width: 40 * Lco.px; height: 32 * Lco.px; y: 0px; source: PromptIcons.source("lb"); image-fit: contain; }
+            for t[i] in Backups.tabs : Rectangle {
+                property <bool> lit: i == Backups.tab;
+                width: tt.width; height: 36 * Lco.px;
+                tt := TextRow { baseline: 25 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.02; cast: true; text: t; color: parent.lit ? #ffffff : #a7b2b9; shadow: #00000099; width: self.text-width; }
+                if lit : Rectangle { y: 33 * Lco.px; height: 3 * Lco.px; background: #9be04a; }
+                TouchArea { clicked => { Backups.set-tab(i); } }
+            }
+            Image { width: 40 * Lco.px; height: 32 * Lco.px; source: PromptIcons.source("rb"); image-fit: contain; }
+        }
+    }
+    property <bool> doing: root.read && Backups.progress-text != "";
+    if root.read : TextRow {
+        x: Look.w - 96 * Lco.px - self.width; baseline: (root.doing && Backups.progress >= 0 ? 78 : 81.5) * Lco.px; cap: 12.6 * Lco.px; spacing: 0.02; cast: true; color: #eef3f5; opacity: doors.fade;
+        text: root.doing ? Backups.progress-text : Backups.line; width: Math.min(self.text-width, 440 * Lco.px); overflow: elide;
+    }
+    if root.doing && Backups.progress >= 0 : Progress { x: Look.w - 96 * Lco.px - self.width; y: 90 * Lco.px; width: 300 * Lco.px; height: 5 * Lco.px; opacity: doors.fade; share: Backups.progress; }
+
+    WidePanel {
+        strength: doors.fade;
+        if root.missing : Empty { sign: "saves"; title: Lco.tr("Ludusavi was not found"); text: Lco.tr("Foyer backs up the saves of your games with Ludusavi. Install it, for example from Flathub, and start Foyer again."); }
+        if !root.missing && !root.read : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
+
+        // ---- Overview, at the left: how things stand
+        if root.over : side := Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            property <length> lx: 122 * Lco.px;
+            property <length> lw: 618 * Lco.px;
+            property <bool> any: Backups.parts.length > 0;
+            if Backups.ring >= 0 : Ring {
+                x: parent.lx; y: 122 * Lco.px; width: 104 * Lco.px; height: 104 * Lco.px; share: Backups.ring; text: Backups.ring-text; note: Backups.ring-note;
+                ink: Backups.verdict-tone == "warn" ? #f2a33a : #9be04a;
+            }
+            if Backups.ring < 0 : Image { x: parent.lx + 2 * Lco.px; y: 124 * Lco.px; width: 100 * Lco.px; height: 100 * Lco.px; image-fit: contain; source: Icons.face("saves"); }
+            TextTitle { x: parent.lx + 126 * Lco.px; baseline: 160 * Lco.px; cap: 23 * Lco.px; spacing: 0.01; text: Backups.verdict; color: #ffffff; width: parent.lw - 126 * Lco.px; overflow: elide; }
+            for l[k] in Backups.verdict-lines : TextSecond {
+                x: parent.lx + 126 * Lco.px; baseline: (190 + k * 22) * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; text: l; color: #c3ced5; width: parent.lw - 126 * Lco.px; overflow: elide;
+            }
+            for f[k] in Backups.facts : Figure {
+                x: parent.lx + k * (parent.lw + 10 * Lco.px) / 4; y: 240 * Lco.px; width: (parent.lw - 30 * Lco.px) / 4; height: 82 * Lco.px; f: f;
+            }
+            Head { x: parent.lx; y: 330 * Lco.px; width: parent.lw; text: Backups.days-head; count: ""; }
+            TextSecond { x: parent.lx + parent.lw - 10 * Lco.px - self.width; baseline: 351 * Lco.px; cap: 10.5 * Lco.px; spacing: 0; color: #a5b2ba; text: Backups.days-side; width: self.text-width; }
+            Days { x: parent.lx; y: 362 * Lco.px; width: parent.lw; height: 78 * Lco.px; days: Backups.days; }
+            if side.any : Head { x: parent.lx; y: 444 * Lco.px; width: parent.lw; text: Backups.parts-head; count: Backups.parts-side; }
+            if side.any : Parts { x: parent.lx; y: 480 * Lco.px; width: parent.lw; height: 66 * Lco.px; parts: Backups.parts; }
+            TextBody {
+                x: parent.lx; baseline: (parent.any ? 563 : 474) * Lco.px; cap: 11.2 * Lco.px; spacing: 0.02; pitch: 19 * Lco.px; width: parent.lw; height: 40 * Lco.px; text: Backups.note; color: #dbe4ea; shadow: transparent; overflow: elide;
+            }
+        }
+        Rectangle { visible: root.over; x: 756 * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
+
+        // ---- Overview, at the right: what can be done, what needs a backup, the newest ones (heads are drawn over the slots the list keeps)
+        olist := RowList {
+            visible: root.over && Backups.rows.length > 0;
+            active: root.over && !root.leaving; count: root.over ? Backups.rows.length : 0; fit: 9;
+            row-of(i) => {
+                let r = Backups.rows[i];
+                if (r.kind == "head") { return { text: "", heading: true }; }
+                return { text: r.name, value: r.side-text, off: r.dim };
+            }
+            bar-x: 766 * Lco.px; bar-w: 408 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 116 * Lco.px; line-y: 0px;
+            ink-x: 822 * Lco.px; value-right: 1164 * Lco.px; icon-x: 0px; icon-size: 1px;
+            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 10.5 * Lco.px; spacing: 0.02; head-base: 51.6 * Lco.px;
+            bar-strength: doors.bar; down: Input.down == "a";
+            moved(i) => { Lco.sound("list-click"); Backups.select(i); }
+            chosen(i) => { root.press(); }
+        }
+        for r[i] in Backups.rows : Rectangle {
+            property <int> at: i - olist.top;
+            visible: root.over && self.at >= 0 && self.at < olist.slots;
+            x: 766 * Lco.px; y: olist.first-y + self.at * olist.pitch; width: 408 * Lco.px; height: olist.pitch;
+            if r.kind == "head" : Head { x: 6 * Lco.px; y: 18 * Lco.px; width: parent.width - 12 * Lco.px; text: r.name; count: r.side-text; }
+            if r.kind == "action" : Image {
+                x: 15 * Lco.px; y: 9 * Lco.px; width: 26 * Lco.px; height: 26 * Lco.px; source: Icons.flat(r.sign);
+                colorize: olist.active && i == olist.current ? #ffffff : #b1bbc2;
+            }
+            if r.kind == "game" : Tile { x: 10 * Lco.px; y: 5 * Lco.px; width: 36 * Lco.px; height: 36 * Lco.px; art: r.art; has-art: r.has-art; initial: r.initial; generated: r.tile-generated; dim: r.dim; }
+            if r.kind == "game" : Stand { x: 33 * Lco.px; y: 28 * Lco.px; state: r.state; }
+        }
+
+        // ---- Games: all of them by how they stand
+        glist := RowList {
+            visible: root.games && Backups.rows.length > 0;
+            active: root.games && !root.leaving; count: root.games ? Backups.rows.length : 0; fit: 9;
+            row-of(i) => {
+                let r = Backups.rows[i];
+                if (r.kind == "head") { return { text: "", heading: true }; }
+                // a game that stands back can be opened all the same: in front it looks like any other
+                return { text: r.name, value: r.side-text, off: r.dim && !(glist.active && i == glist.current) };
+            }
+            bar-x: 112 * Lco.px; bar-w: 370 * Lco.px; bar-h: 45 * Lco.px; pitch: 46 * Lco.px; first-y: 116 * Lco.px; line-y: 0px;
+            ink-x: 168 * Lco.px; value-right: 474 * Lco.px; icon-x: 0px; icon-size: 1px;
+            base: 29.3 * Lco.px; cap: 12.6 * Lco.px; value-cap: 10.5 * Lco.px; spacing: 0.02; head-base: 51.6 * Lco.px;
+            bar-strength: doors.bar; down: Input.down == "a";
+            moved(i) => { Lco.sound("list-click"); Backups.select(i); }
+            chosen(i) => { root.press(); }
+        }
+        for r[i] in Backups.rows : Rectangle {
+            property <int> at: i - glist.top;
+            visible: root.games && self.at >= 0 && self.at < glist.slots;
+            x: 112 * Lco.px; y: glist.first-y + self.at * glist.pitch; width: 370 * Lco.px; height: glist.pitch;
+            if r.kind == "head" : Head { y: 18 * Lco.px; width: parent.width; text: r.name; count: r.side-text; }
+            if r.kind == "game" : Tile { x: 8 * Lco.px; y: 5 * Lco.px; width: 36 * Lco.px; height: 36 * Lco.px; art: r.art; has-art: r.has-art; initial: r.initial; generated: r.tile-generated; dim: r.dim && !(glist.active && i == glist.current); }
+            if r.kind == "game" : Stand { x: 31 * Lco.px; y: 28 * Lco.px; state: r.state; }
+        }
+        // where the list stands, at its foot
+        TextCounter {
+            visible: (root.over || root.games) && Backups.rows.length > 0;
+            x: (root.over ? 1164 : 474) * Lco.px - self.width; baseline: 574 * Lco.px; cap: 11.2 * Lco.px; text: Backups.position-text; color: Look.counter-in; width: Math.min(self.text-width, 300 * Lco.px);
+        }
+        if root.games && Backups.rows.length == 0 : Empty { sign: "saves"; text: Backups.empty-text; }
+        Rectangle { visible: root.games && Backups.rows.length > 0; x: 496 * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
+        // the game in front
+        if root.games && Backups.has-detail : Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            property <length> px: 520 * Lco.px;
+            property <length> pw: 644 * Lco.px;
+            property <bool> figures: Backups.detail-facts.length > 0;
+            property <length> kept-y: (self.figures ? 424 : 330) * Lco.px;
+            Tile { x: parent.px; y: 122 * Lco.px; width: 132 * Lco.px; height: 132 * Lco.px; border-radius: 4 * Lco.px; art: Backups.detail-art; has-art: Backups.detail-has-art; initial: Backups.detail-initial; generated: Backups.detail-tile-generated; }
+            // a long name shrinks to fit its line (down to 15 px cap), then elides; the hidden copy measures it at full size
+            name-probe := TextTitle { visible: false; x: 0px; y: 0px; width: 0px; height: 0px; cap: 21.7 * Lco.px; spacing: 0.01; text: Backups.detail-name; }
+            TextTitle { x: parent.px + 150 * Lco.px; baseline: 166 * Lco.px; cap: Math.max(15 * Lco.px, Math.min(21.7 * Lco.px, 21.7 * Lco.px * (parent.pw - 150 * Lco.px) / Math.max(1px, name-probe.text-width))); spacing: 0.01; text: Backups.detail-name; width: parent.pw - 150 * Lco.px; overflow: elide; color: #ffffff; }
+            for l[k] in Backups.detail-lines : TextSecond {
+                x: parent.px + 150 * Lco.px; baseline: (196 + k * 23) * Lco.px; cap: 11.9 * Lco.px; spacing: 0.02; text: l; color: #c3ced5; width: parent.pw - 150 * Lco.px; overflow: elide;
+            }
+            Verdict { x: parent.px; y: 268 * Lco.px; width: parent.pw; height: 46 * Lco.px; text: Backups.detail-verdict; tone: Backups.detail-tone; }
+            for f[k] in Backups.detail-facts : Figure {
+                x: parent.px + k * (parent.pw + 10 * Lco.px) / 4; y: 330 * Lco.px; width: (parent.pw - 30 * Lco.px) / 4; height: 82 * Lco.px; f: f;
+            }
+            if Backups.detail-copies.length > 0 : Head { x: parent.px; y: parent.kept-y; width: parent.pw; text: Lco.tr("Newest backups"); count: ""; }
+            for c[k] in Backups.detail-copies : Kept { x: parent.px; y: parent.kept-y + 30 * Lco.px + k * 32 * Lco.px; width: parent.pw; c: c; }
+            TextBody {
+                x: parent.px; baseline: parent.kept-y + (Backups.detail-copies.length > 0 ? 30 + Backups.detail-copies.length * 32 + 20 : 18) * Lco.px; cap: 10.8 * Lco.px; spacing: 0.02; pitch: 18 * Lco.px; width: parent.pw; height: 38 * Lco.px;
+                text: Backups.detail-text; color: #a5b2ba; shadow: transparent; overflow: elide;
+            }
+        }
+
+        // ---- a game's own page: its backups at the left
+        copies := RowList {
+            visible: root.game && Backups.copies.length > 0;
+            active: root.game && !root.leaving; count: root.game ? Backups.copies.length : 0; fit: 8; two: true;
+            row-of(i) => {
+                let c = Backups.copies[i];
+                if (c.kind == "head") { return { text: "", heading: true }; }
+                return { text: c.when-text, second: c.comment != "" ? c.change-text + "  \u{00b7}  " + c.comment : c.change-text, value: c.size-text, glyph: c.locked ? "lock" : c.kind == "safety" ? "restart" : "saves" };
+            }
+            bar-x: 112 * Lco.px; bar-w: 556 * Lco.px; bar-h: 56 * Lco.px; pitch: 57 * Lco.px; first-y: 116 * Lco.px; line-y: 0px;
+            ink-x: 170 * Lco.px; glyph-x: 126 * Lco.px; glyph-size: 28 * Lco.px; value-right: 654 * Lco.px; icon-x: 0px; icon-size: 1px;
+            base: 25 * Lco.px; base-2: 45 * Lco.px; cap: 13.3 * Lco.px; cap-2: 10.8 * Lco.px; value-cap: 11.9 * Lco.px; spacing: 0.02; head-base: 62 * Lco.px;
+            bar-strength: doors.bar; down: Input.down == "a";
+            moved(i) => { Lco.sound("list-click"); Backups.select(i); }
+            chosen(i) => { root.press(); }
+        }
+        for c[i] in Backups.copies : Rectangle {
+            property <int> at: i - copies.top;
+            visible: root.game && c.kind == "head" && self.at >= 0 && self.at < copies.slots;
+            x: 112 * Lco.px; y: copies.first-y + self.at * copies.pitch; width: 556 * Lco.px; height: copies.pitch;
+            Head { y: 29 * Lco.px; width: parent.width; text: c.when-text; count: c.size-text; }
+        }
+        if root.game && Backups.copies.length == 0 : Empty { sign: "saves"; mid-x: 390 * Lco.px; broad: 440 * Lco.px; text: Backups.copies-empty-text; }
+        Rectangle { visible: root.game; x: 684 * Lco.px; y: 116 * Lco.px; width: 1 * Lco.px; height: 476 * Lco.px; background: #ffffff1f; }
+        // ---- and at the right how the game stands, the picture of the backup in front and what is known of it
+        if root.game : Rectangle {
+            x: 0px; y: 0px; width: 1px; height: 1px;
+            property <length> rx: 706 * Lco.px;
+            property <length> rw: 462 * Lco.px;
+            Verdict { x: parent.rx; y: 118 * Lco.px; width: parent.rw; height: 46 * Lco.px; text: Backups.detail-verdict; tone: Backups.detail-tone; }
+            Rectangle {
+                x: parent.rx; y: 174 * Lco.px; width: parent.rw; height: 244 * Lco.px; border-radius: 4 * Lco.px; clip: true; background: @linear-gradient(135deg, #3a515d 0%, #1b252c 100%);
+                if Backups.has-shot : Image { width: 100%; height: 100%; source: Backups.shot; image-fit: cover; }
+                if !Backups.has-shot : Tile { width: 120 * Lco.px; height: 120 * Lco.px; border-radius: 4 * Lco.px; art: Backups.detail-art; has-art: Backups.detail-has-art; initial: Backups.detail-initial; generated: Backups.detail-tile-generated; }
+                if Backups.has-shot && Backups.shot-text != "" : Rectangle {
+                    y: parent.height - self.height; height: 34 * Lco.px; background: @linear-gradient(180deg, #00000000 0%, #000000b3 100%);
+                    TextSecond { x: 12 * Lco.px; baseline: 24 * Lco.px; cap: 10.5 * Lco.px; spacing: 0.02; text: Backups.shot-text; color: #ffffff; width: parent.width - 24 * Lco.px; overflow: elide; }
+                }
+            }
+            for f[k] in Backups.copy-facts : Fact { x: parent.rx; y: (424 + k * 32) * Lco.px; width: parent.rw; f: f; }
+            TextBody {
+                x: parent.rx; baseline: (424 + Backups.copy-facts.length * 32 + 20) * Lco.px; cap: 10.8 * Lco.px; spacing: 0.02; pitch: 18 * Lco.px; width: parent.rw; height: 38 * Lco.px;
+                text: Backups.detail-text; color: #a5b2ba; shadow: transparent; overflow: elide;
+            }
+        }
+    }
+    function wake() { if (doors.t-in < 9999) { doors.finish(); } }
+    function out() { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+    function press() {
+        if (doors.deaf || !root.read) { return; }
+        root.wake();
+        Backups.act("open");
+    }
+    function step(d: int, repeating: bool) { if (root.game) { copies.step(d, repeating); } else if (root.over) { olist.step(d, repeating); } else if (root.games) { glist.step(d, repeating); } }
+    focused => { Backups.refresh(); root.land(); }
+    back => { if (root.game) { Lco.sound("back-layer"); Backups.act("close"); } else { root.out(); } }
+    up => { root.wake(); root.step(-1, root.repeating); }
+    down => { root.wake(); root.step(1, root.repeating); }
+    wheel(d) => { root.wake(); root.step(d, true); }
+    shoulder(d) => {
+        root.wake();
+        if (root.read && !root.game && Backups.tab + d >= 0 && Backups.tab + d < Backups.tabs.length) { Lco.sound("list-click"); Backups.set-tab(Backups.tab + d); }
+    }
+    trigger(d) => { root.wake(); if (root.game) { copies.end(d > 0); } else if (root.over) { olist.end(d > 0); } else if (root.games) { glist.end(d > 0); } }
+    activate => { root.press(); }
+    // Y backs the game in front up, on every tab and on its page; X keeps the backup in front for good or lets it go; Start types a note for it
+    tertiary => { if (!doors.deaf && root.read) { root.wake(); Backups.act("back-up"); } }
+    secondary => { if (!doors.deaf && root.game) { root.wake(); Backups.act("lock"); } }
+    options => { if (!doors.deaf && root.game) { root.wake(); Backups.act("note"); } }
+}

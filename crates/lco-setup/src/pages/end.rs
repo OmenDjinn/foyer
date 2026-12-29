@@ -2,7 +2,8 @@
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Ctx, Entry, Page, Step, page, rest};
+use super::{Cmd, Ctx, Entry, Page, Step, page, quote, rest};
+use crate::facts::Updates;
 use crate::model::*;
 
 /// The optional parts and what is lost without each.
@@ -46,25 +47,95 @@ fn complete(ctx: &Ctx, id: PageId) -> bool {
 const NEEDED: [PageId; 2] = [PageId::YourPc, PageId::Lutris];
 
 pub(crate) fn nothing_required_missing(ctx: &Ctx) -> bool {
-    NEEDED.into_iter().all(|id| complete(ctx, id))
+    missing(ctx).is_empty()
+}
+
+pub(crate) fn how_many_missing(ctx: &Ctx) -> usize {
+    missing(ctx).iter().map(|(_, left)| left.len()).sum()
+}
+
+/// Waiting updates, an old lock and a missing sudo are only in the way of installing.
+const BEFORE_INSTALLING: [&str; 3] = ["pc.updates", "pc.lock", "pc.sudo"];
+
+/// What is needed and installs nothing.
+const NO_PACKAGE: [&str; 3] = ["pc.desktop", "lutris.open", "lutris.hidden"];
+
+/// The required rows that hold Foyer up, by page.
+fn missing(ctx: &Ctx) -> Vec<(PageId, Vec<Step>)> {
+    let mut rows: Vec<(PageId, Vec<Step>)> = Vec::new();
+    for id in NEEDED {
+        let page = page(ctx, id);
+        let left = page.steps().into_iter().filter(|s| s.required && !s.ready);
+        rows.push((id, left.cloned().collect()));
+    }
+    if !to_install(&rows) {
+        for (_, left) in &mut rows {
+            left.retain(|s| !BEFORE_INSTALLING.contains(&s.id));
+        }
+    }
+    rows.retain(|(_, left)| !left.is_empty());
+    rows
+}
+
+/// Is one of these rows a package that is still to come?
+fn to_install(rows: &[(PageId, Vec<Step>)]) -> bool {
+    let mut steps = rows.iter().flat_map(|(_, left)| left);
+    steps.any(|s| !BEFORE_INSTALLING.contains(&s.id) && !NO_PACKAGE.contains(&s.id))
+}
+
+/// The one line about what only installing would have to wait for.
+fn waiting_line(ctx: &Ctx) -> Option<&'static str> {
+    let page = page(ctx, PageId::YourPc);
+    let left = |id: &str| page.steps().iter().any(|s| s.id == id && !s.ready);
+    if left("pc.updates") {
+        Some(match ctx.facts.system.updates {
+            Updates::Waiting(_) => "System updates are waiting.",
+            _ => "System updates may be waiting.",
+        })
+    } else if left("pc.lock") {
+        Some("An old package lock is left over. Page 1 shows how to remove it.")
+    } else {
+        None
+    }
 }
 
 /// The rows of a page Foyer needs that are not ready, by name.
-fn lacking(ctx: &Ctx, id: PageId) -> String {
-    let page = page(ctx, id);
-    let names: Vec<&str> = page
-        .steps()
-        .iter()
-        .filter(|s| s.required && !s.ready)
-        .map(|s| s.name.as_str())
-        .collect();
+fn lacking(rows: &[Step]) -> String {
+    let names: Vec<&str> = rows.iter().map(|s| s.name.as_str()).collect();
     format!("Missing: {}.", names.join(", "))
 }
 
-/// A row that leads to its page. Where nothing can be installed there is no button to set a part up.
+/// Not there yet, and the user can see to it on its page.
+fn can_be_done(s: &Step) -> bool {
+    !s.ready
+        && s.unavailable.is_none()
+        && s.wait.is_none()
+        && (s.hand || s.cmd.is_some() || !s.buttons.is_empty() || !s.fields.is_empty())
+}
+
+/// The required rows that are missing, when every one of them can be done by hand.
+fn by_hand(missing: &[(PageId, Vec<Step>)]) -> Option<String> {
+    let mut names = Vec::new();
+    for s in missing.iter().flat_map(|(_, rows)| rows) {
+        // a waiting row follows from one that is looked at here
+        if s.wait.is_none() && !BEFORE_INSTALLING.contains(&s.id) {
+            if !can_be_done(s) {
+                return None;
+            }
+            names.push(s.name.clone());
+        }
+    }
+    (!names.is_empty()).then(|| names.join(", "))
+}
+
+/// A row that leads to its page. Where nothing can be installed there is a button only if something can be done
+/// there by hand.
 fn set_up(ctx: &Ctx, step: Step, page: PageId) -> Step {
     let step = step.not_in_all();
-    if ctx.facts.system.arch || page == PageId::Overlay {
+    if ctx.facts.system.arch
+        || page == PageId::Overlay
+        || super::page(ctx, page).steps().into_iter().any(can_be_done)
+    {
         step.button("Set up", Action::Go(page))
     } else {
         step
@@ -75,24 +146,23 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
     let f = ctx.facts;
     let restart = f.system.restart
         || (!ctx.notes.restart_boot.is_empty() && ctx.notes.restart_boot == f.system.boot_id);
-    let missing: Vec<PageId> = NEEDED
-        .into_iter()
-        .filter(|id| !complete(ctx, *id))
-        .collect();
+    let missing = missing(ctx);
+    let no_lutris = missing.iter().any(|(id, _)| *id == PageId::Lutris);
 
     let mut needs: Vec<Entry> = Vec::new();
-    for id in &missing {
-        let s = Step::new("end.missing", id.name(), &lacking(ctx, *id), false).required();
+    for (id, rows) in &missing {
+        let s = Step::new("end.missing", id.name(), &lacking(rows), false).required();
         needs.push(set_up(ctx, s, *id).into());
     }
     if !ctx.unsaved.is_empty() {
         let pages: Vec<&str> = PAGES
             .iter()
-            .filter(|p| ctx.unsaved.contains(p))
+            .filter(|p| ctx.unsaved.contains_key(p))
             .map(|p| p.name())
             .collect();
         let why = format!(
-            "Foyer is running. Close it before you press Open Foyer. Waiting: {}.",
+            "{} Waiting: {}.",
+            crate::wizard::waiting(ctx.unsaved),
             pages.join(", ")
         );
         needs.push(
@@ -100,6 +170,7 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
                 .hand()
                 .word("To do")
                 .not_in_all()
+                .button("Leave them out", Action::LeaveOut)
                 .into(),
         );
     }
@@ -128,24 +199,39 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
         );
         needs.push(set_up(ctx, s.hand().word("To do"), PageId::Controllers).into());
     }
-    if !f.steamgrid_key {
+    let no_games = f.lutris.games == Some(0) && !no_lutris;
+    if no_games {
         needs.push(
             Step::new(
-                "end.key",
-                "Artwork key",
-                "Covers stay plain until you add a free SteamGridDB key.",
+                "end.games",
+                "Your games",
+                "Add games in Lutris. For Steam's, open Steam there and press Reload; your profile and game details must be public.",
                 false,
             )
             .hand()
+            .word("To do")
             .not_in_all()
-            .button("Add it", Action::Go(PageId::Extras))
+            .button("Open Lutris", Action::Start("lutris.games".into()))
             .into(),
         );
     }
 
     let mut off: Vec<Entry> = Vec::new();
+    if !f.steamgrid_key {
+        // optional: nothing that needs doing
+        let mut s = Step::new(
+            "end.key",
+            "Artwork key",
+            "Games without art from Lutris stay plain without a free SteamGridDB key.",
+            false,
+        )
+        .not_in_all()
+        .button("Add it", Action::Go(PageId::Extras));
+        s.skipped = Some("No key".into());
+        off.push(s.into());
+    }
     let mut ready: Vec<String> = Vec::new();
-    if !missing.contains(&PageId::Lutris) {
+    if !no_lutris {
         ready.push(PageId::Lutris.name().into());
     }
     if complete(ctx, PageId::Steam) {
@@ -199,8 +285,8 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
     ready.sort_by_key(|n| PAGES.iter().position(|p| p.name() == n));
 
     let mut keep: Vec<Entry> = Vec::new();
-    if f.appimage.is_some()
-        && let Some(cmd) = f.image.as_deref().and_then(rest::keep_command)
+    if f.image.is_some()
+        && let Some(cmd) = f.appimage.as_deref().and_then(rest::keep_command)
     {
         let mut s = Step::new(
             "end.keep",
@@ -215,10 +301,14 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
         keep.push(s.into());
     }
 
-    let (title, lead) = if !missing.is_empty() && !f.system.arch {
+    let todo = (!f.system.arch).then(|| by_hand(&missing)).flatten();
+    let todo_lead = todo.as_ref().map(|t| format!("Still to do by hand: {t}."));
+    let (title, lead) = if let Some(lead) = &todo_lead {
+        ("Not ready yet", lead.as_str())
+    } else if !missing.is_empty() && !f.system.arch {
         (
             "Not supported here yet",
-            "Foyer Setup can install its parts only on Arch and CachyOS so far. You can open Foyer, but some things will not work.",
+            "Foyer Setup cannot install its parts on this system yet. You can open Foyer, but some things will not work.",
         )
     } else if !missing.is_empty() {
         (
@@ -235,6 +325,16 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
             "Almost ready to play",
             "Foyer is set up, but it cannot read your controller yet.",
         )
+    } else if !f.system.tested_desktop() {
+        (
+            "Foyer is set up",
+            "Foyer was only tried on KDE Plasma 6 with Wayland.",
+        )
+    } else if no_games {
+        (
+            "Ready, but no games yet",
+            "Foyer is set up. Add a game before you play.",
+        )
     } else {
         ("Ready to play", "Foyer is set up.")
     };
@@ -242,18 +342,48 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
     if !ready.is_empty() {
         names.push(Item::Names(ready).into());
     }
+    // starting the file opens Foyer once the setup is done, so the way back is named in full
+    let file = f
+        .appimage
+        .as_ref()
+        .filter(|_| !f.kept)
+        .and_then(|a| quote(a.to_str()?));
+    if let Some(file) = &file {
+        keep.push(
+            Step::new(
+                "end.again",
+                "To open this again",
+                "Run this line. Keeping Foyer also adds Foyer Setup to the menu.",
+                false,
+            )
+            .hand()
+            .word("For later")
+            .not_in_all()
+            .cmd(Cmd::Line {
+                line: format!("{file} --setup"),
+                stop: true,
+            })
+            .into(),
+        );
+    }
     let again = match (&f.appimage, f.kept) {
-        (Some(_), false) => {
-            "To open this again, start the Foyer file. Keeping Foyer also adds Foyer Setup to the menu."
-        }
+        (Some(_), false) => "To open this again, start the Foyer file with --setup after it.",
         (Some(_), true) => {
             "To open this again, use Foyer Setup in the menu. Removing Foyer leaves Lutris, the Steam add-on and the other packages in place.\nTo remove it, run: ~/Applications/Foyer.AppImage --uninstall"
         }
         (None, _) => "To open this again, use Foyer Setup in the menu.",
     };
-    keep.push(Item::Text(again.into()).into());
+    if file.is_none() {
+        keep.push(Item::Text(again.into()).into());
+    }
+    let quiet: Vec<Entry> = waiting_line(ctx)
+        .filter(|_| !to_install(&missing))
+        .map(|l| Item::Text(l.into()).into())
+        .into_iter()
+        .collect();
     Page::titled(title, lead)
         .block(Some("Needs you"), needs)
+        .block(None, quiet)
         .block(Some("Skipped or off"), off)
         .block(Some("Set up"), names)
         .block(f.appimage.is_some().then_some("This file"), keep)

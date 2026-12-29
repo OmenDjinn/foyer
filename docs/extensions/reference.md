@@ -1,6 +1,6 @@
 # Extension host reference
 
-Facts as implemented in `crates/lco-ext` (host version 0.2.0, protocol 1.3). When this page and
+Facts as implemented in `crates/lco-ext` (host version 0.2.1, protocol 1.3). When this page and
 [protocol.md](protocol.md) disagree about a number, the code and its test win and the difference
 is listed in section 9.
 
@@ -233,7 +233,7 @@ the keyring), `shutdown` and `ExtHost::new`. `info`, `list`, `is_running`, `cons
 ## 12. Protocol 1.1 (phase 4): status of each part
 
 Facts about the **code after phase 4, M1** (branch `phase4-ext`). The text is [protocol.md](protocol.md) sections
-2.1 to 2.4, 9.1 and 13. The table tells what the host reads, checks and hands on. The console of 0.2.0 does not show fields, groups and badges
+2.1 to 2.4, 9.1 and 13. The table tells what the host reads, checks and hands on. The console of 0.2.1 does not show fields, groups and badges
 of extensions yet ([README.md](README.md) lists what it uses).
 
 | Part | Host (phase 4, M1) |

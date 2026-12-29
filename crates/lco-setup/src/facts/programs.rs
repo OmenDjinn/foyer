@@ -13,11 +13,15 @@ type Installed = BTreeMap<String, String>;
 pub struct Lutris {
     /// What `lutris` starts.
     pub program: Option<PathBuf>,
+    /// What `lutris --version` says. Only asked where there is no package database.
+    pub version: Option<String>,
     /// An own copy in ~/.local/bin that hides the packaged one.
     pub hiding: Option<PathBuf>,
     pub flatpak: bool,
     /// The library file is there, so it has been opened.
     pub library: bool,
+    /// How many games stand in it; `None`: it could not be read.
+    pub games: Option<usize>,
     pub running: bool,
     /// The copy of the library the wizard makes is there.
     pub backup: bool,
@@ -87,6 +91,17 @@ pub struct Programs {
     /// Files of the last tests, when they hold something.
     pub recorded: bool,
     pub measured: bool,
+    /// There, but does not start.
+    pub recorder_broken: bool,
+    pub aria2_broken: bool,
+    pub presentmon_broken: bool,
+    /// Intel's video driver for VA-API, either of the two.
+    pub intel_video: bool,
+    /// Seen as programs, so that it counts where there is no package database. Filled in by `Facts::gather`.
+    pub yt_dlp: bool,
+    pub wpctl: bool,
+    pub spectacle: bool,
+    pub bwrap: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -122,7 +137,7 @@ fn base(arg: &str) -> &str {
 }
 
 /// Is a program of this name among the processes, run directly or by an interpreter?
-fn runs(procs: &[Vec<String>], name: &str) -> bool {
+pub(super) fn runs(procs: &[Vec<String>], name: &str) -> bool {
     procs.iter().any(|c| {
         base(&c[0]) == name
             || (base(&c[0]).starts_with("python") && c.get(1).is_some_and(|a| base(a) == name))
@@ -142,20 +157,35 @@ pub(super) fn lutris(host: &dyn Host, installed: &Installed, procs: &[Vec<String
     let home = host.home();
     let own = home.join(".local/bin/lutris");
     let data = data_home(host);
-    let packaged = installed.contains_key("lutris") || installed.contains_key("foyer-lutris");
+    let packaged = ["lutris", "lutris-git", "foyer-lutris"]
+        .iter()
+        .any(|p| installed.contains_key(*p));
     // The artwork add-on's own starter (WRAPPER_TAG in its integration.py): it hides nothing. What its uninstaller leaves
     // there for Steam shortcuts only passes on to the installed Lutris.
     let starter = host.read(&own).unwrap_or_default();
     let steamgrid = starter.contains("# lutris-steamgrid wrapper");
     Lutris {
         program: host.which("lutris"),
+        version: None,
         hiding: (packaged && !steamgrid && host.exists(&own)).then_some(own),
         steamgrid_on: steamgrid && !starter.contains("(pass-through"),
         backup: host.exists(&data.join("lutris-console/backups/pga.db.before-setup")),
         flatpak: host.exists(&home.join(".var/app/net.lutris.Lutris")),
         library: host.exists(&data.join("lutris/pga.db")),
+        games: host.games(),
         running: runs(procs, "lutris"),
     }
+}
+
+pub(super) fn lutris_version(host: &dyn Host) -> Option<String> {
+    host.which("lutris")?;
+    let (code, out) = host.run("lutris", &["--version"], Duration::from_secs(8))?;
+    // it may print warnings around the line
+    (code == 0).then(|| {
+        out.lines()
+            .find_map(|l| l.trim().strip_prefix("lutris-"))
+            .map(str::to_owned)
+    })?
 }
 
 fn data_home(host: &dyn Host) -> PathBuf {
@@ -253,7 +283,11 @@ pub(super) fn addon(host: &dyn Host, installed: &Installed) -> Addon {
         .and_then(|t| serde_json::from_str::<lco_core::steam_bridge::BridgeState>(&t).ok())
         .is_some_and(|s| lco_core::steam_bridge::alive(&s, lco_core::steam_bridge::now_ms()));
     Addon {
-        millennium: installed.keys().any(|k| k.starts_with("millennium")),
+        millennium: installed.keys().any(|k| k.starts_with("millennium"))
+            || host
+                .list(Path::new("/usr/lib/millennium"))
+                .iter()
+                .any(|f| f.starts_with("libmillennium")),
         jq: host.which("jq").is_some(),
         settings: host.exists(&config),
         files: host.exists(&data.join("millennium/plugins/lutris-console/plugin.json")),
@@ -378,9 +412,21 @@ fn flatpak_app(host: &dyn Host, id: &str) -> bool {
 }
 
 /// Where Foyer looks for a tool of ours, before the PATH.
-fn foyer_tool(host: &dyn Host, under: &str) -> bool {
-    host.exists(&Path::new("/usr/lib/lutris-console").join(under))
-        || host.exists(&host.home().join(".local/lib/lutris-console").join(under))
+fn foyer_tool(host: &dyn Host, under: &str) -> Option<String> {
+    [
+        Path::new("/usr/lib/lutris-console").join(under),
+        host.home().join(".local/lib/lutris-console").join(under),
+    ]
+    .iter()
+    .find(|p| host.exists(p))
+    .map(|p| p.display().to_string())
+}
+
+/// Whether the program that is there really starts: a file built for another system's libraries does not.
+/// `None`: it is not there.
+fn starts(host: &dyn Host, program: Option<&str>) -> Option<bool> {
+    let answer = host.run(program?, &["--version"], Duration::from_secs(3));
+    Some(answer.is_some_and(|(code, _)| code == 0))
 }
 
 pub(super) fn others(host: &dyn Host, installed: &Installed) -> Programs {
@@ -395,13 +441,39 @@ pub(super) fn others(host: &dyn Host, installed: &Installed) -> Programs {
     ]
     .iter()
     .any(|d| host.exists(&d.join("VkLayer_presentmon.json")));
+    let recorder = foyer_tool(host, "gsr/gpu-screen-recorder");
+    let aria2 = foyer_tool(host, "aria2c/aria2c").or(has("aria2c").then(|| "aria2c".into()));
+    let ours = home.join(".local/bin/presentmon");
+    let presentmon = if has("presentmon") {
+        Some("presentmon".into())
+    } else {
+        host.exists(&ours).then(|| ours.display().to_string())
+    };
+    // side by side, so that the look at the PC is no slower for it
+    let [recorder, aria2, presentmon] = std::thread::scope(|s| {
+        [recorder, aria2, presentmon]
+            .map(|p| s.spawn(move || starts(host, p.as_deref())))
+            .map(|t| t.join().unwrap_or(None))
+    });
+    let dri = |name: &str| {
+        [
+            "/usr/lib/dri",
+            "/usr/lib64/dri",
+            "/usr/lib/x86_64-linux-gnu/dri",
+        ]
+        .iter()
+        .any(|d| host.exists(&Path::new(d).join(name)))
+    };
     Programs {
         wine: has("wine"),
-        recorder: foyer_tool(host, "gsr/gpu-screen-recorder"),
+        recorder: recorder == Some(true),
+        recorder_broken: recorder == Some(false),
+        intel_video: dri("iHD_drv_video.so") || dri("i965_drv_video.so"),
         recorder_local: !host.exists(Path::new("/usr/lib/lutris-console/gsr/gpu-screen-recorder")),
         ffmpeg: has("ffmpeg"),
         mpv: has("mpv"),
-        presentmon: has("presentmon") || host.exists(&home.join(".local/bin/presentmon")),
+        presentmon: presentmon == Some(true),
+        presentmon_broken: presentmon == Some(false),
         presentmon_layer: layer,
         vkcube: has("vkcube"),
         spotify: has("spotify")
@@ -416,7 +488,8 @@ pub(super) fn others(host: &dyn Host, installed: &Installed) -> Programs {
             || ["/opt/brave-bin/brave", "/opt/brave.com/brave/brave"]
                 .iter()
                 .any(|p| host.exists(Path::new(p))),
-        aria2: foyer_tool(host, "aria2c/aria2c") || has("aria2c"),
+        aria2: aria2 == Some(true),
+        aria2_broken: aria2 == Some(false),
         steamgrid: installed.contains_key("foyer-steamgrid") || has("lutris-steamgrid-heroes"),
         recorded: host
             .size(&cache.join("test.mp4"))
@@ -424,6 +497,7 @@ pub(super) fn others(host: &dyn Host, installed: &Installed) -> Programs {
         measured: host
             .read(&cache.join("presentmon.csv"))
             .is_some_and(|t| t.lines().count() > 1),
+        ..Programs::default()
     }
 }
 

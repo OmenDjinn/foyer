@@ -2,16 +2,22 @@
 
 One file that runs Foyer without installing it: `Foyer-<version>-x86_64.AppImage`. Make it executable and start it. The
 first start opens **Foyer Setup**, the wizard that puts the other parts on the PC; after that the file starts Foyer.
-The wizard installs those parts on Arch Linux and CachyOS only. Elsewhere Foyer runs, without the parts that come as Arch
-packages. To take it all away again: [remove.md](../../docs/remove.md).
+The wizard installs those parts on Arch Linux and CachyOS, and on EndeavourOS, Garuda and Manjaro, which nobody has tried
+it on with a real PC yet. Elsewhere Foyer runs, without the parts that come as Arch packages. To take it all away again:
+[remove.md](../../docs/remove.md).
 
 | Start it with | What happens |
 |---|---|
-| nothing | the wizard, while there is neither `~/.config/lutris-console/config.toml` nor `~/.local/share/lutris-console/setup-done`; else Foyer |
+| nothing | the wizard, while there is neither `~/.config/lutris-console/config.toml` nor `~/.local/share/lutris-console/setup-done`, and again after it was closed before the end; else Foyer |
 | `--setup` | the wizard |
 | `--foyer` | Foyer, without that question |
 | `--install` | a copy in `~/Applications/Foyer.AppImage`, and "Foyer" and "Foyer Setup" in the app menu |
 | `--uninstall` | that copy, its menu entries, its login entry and what its updates kept go away again |
+
+A wizard that opened by itself notes its page in `~/.local/share/lutris-console/setup-open`. While that file is there and
+`setup-done` is not, the next start opens the wizard on that page again, with a "Welcome back" box. It ends for good with
+**Open Foyer** on the last page, with **Open Foyer anyway** in the box, or by reaching the last page with nothing needed
+missing. `--foyer` and "Foyer" in the app menu always start Foyer. A wizard you open yourself writes no such note.
 
 `--install` marks each file it writes (`X-Foyer-AppImage=true`) and never replaces or removes a menu entry or icon without
 the mark: a Foyer installed another way keeps its own. A home folder with `%` in its path gets an entry that desktops
@@ -40,12 +46,12 @@ After an update, whichever way:
 
 ## What it needs from the system
 
-- glibc 2.39 or newer: Ubuntu 24.04, Debian 13, Fedora 40 or a newer one of them, or a rolling distribution. glibc, the graphics
+- glibc 2.38 or newer: Kubuntu 24.10, Debian 13, Fedora 40 or a newer one of them, or a rolling distribution. glibc, the graphics
   driver, PipeWire, ALSA, fontconfig and FreeType are the system's own. SDL 3 is in the image for Foyer, and GTK 4 and VTE
   for the wizard.
 - An x86-64 PC with **KDE Plasma 6 on Wayland** and a graphics card with Vulkan. Plasma 5 (Kubuntu 24.04) is not supported.
 - **Lutris** installed as a normal package (not the Flatpak): Foyer reads its library and starts games through it. The wizard
-  installs it on Arch Linux and CachyOS.
+  installs it on Arch Linux, CachyOS, EndeavourOS, Garuda and Manjaro.
 - For some pages, when they are there: `bubblewrap` (extensions), `ffmpeg`, `mpv` and `yt-dlp` (trailers and clips), `aria2`
   (downloads), and the programs the main README names (InputPlumber, Ludusavi, PresentMon, SCSKiller).
 
@@ -109,4 +115,4 @@ The build also stops when a file inside that image names somebody's home folder.
 container does not know them.
 
 The script fetches SDL and the AppImage tools at fixed versions and checks their checksums, builds, and refuses to pack a program
-that needs a newer glibc than 2.39.
+that needs a newer glibc than 2.38.

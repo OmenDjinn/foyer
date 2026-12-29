@@ -15,10 +15,12 @@ pub(super) const MENU: &str = "saves:";
 
 #[derive(Default)]
 pub(super) struct Saves {
-    cfg: OnceCell<Cfg>,
+    pub(super) cfg: OnceCell<Cfg>,
     asker: OnceCell<Asker>,
     /// how many backups are still to be made or put back
-    left: Cell<usize>,
+    pub(super) left: Cell<usize>,
+    /// the game whose saves are being put back; "": none
+    back: RefCell<String>,
     /// of which game, and what there is of it
     key: RefCell<String>,
     found: RefCell<Option<Result<Found, String>>>,
@@ -41,6 +43,27 @@ pub(super) struct Saves {
     gui: RefCell<Option<std::process::Child>>,
     /// its titles were asked for since the console started (`saves_own_titles`)
     titled: Cell<bool>,
+    /// what the worker was asked for
+    #[cfg(test)]
+    pub(super) jobs: RefCell<Vec<Job>>,
+}
+
+/// A game of the library as the saves worker takes it.
+pub(super) fn game_of(r: &Row) -> Game {
+    Game {
+        key: r.key.clone(),
+        slug: r.slug.clone(),
+        name: r.name.clone(),
+        hidden: r.hidden,
+        place: disk::Place {
+            key: r.key.clone(),
+            runner: r.runner.clone(),
+            service: r.service.clone(),
+            appid: r.appid.clone(),
+            dir: r.dir.clone(),
+            config: r.config.clone(),
+        },
+    }
 }
 
 impl Live {
@@ -82,46 +105,67 @@ impl Live {
     pub(super) fn saves_there(&self) -> bool {
         self.saves.cfg.get().is_some()
     }
-    fn saves_settings(&self) -> Settings {
+    pub(super) fn saves_cfg(&self) -> Option<&Cfg> {
+        self.saves.cfg.get()
+    }
+    pub(super) fn saves_settings(&self) -> Settings {
         self.saves
             .cfg
             .get()
             .map(|c| Settings::read(&c.settings))
             .unwrap_or_default()
     }
-    fn saves_ask(&self, j: Job) {
+    pub(super) fn saves_ask(&self, j: Job) {
         let Some(cfg) = self.saves.cfg.get() else {
             return;
         };
-        if !matches!(j, Job::Look(_) | Job::Titles(..)) {
+        if !j.asks() {
             self.saves.left.set(self.saves.left.get() + 1);
         }
+        if let Job::Restore(g, _) | Job::Undo(g, _) = &j {
+            *self.saves.back.borrow_mut() = g.key.clone();
+        }
+        #[cfg(test)]
+        self.saves.jobs.borrow_mut().push(j.clone());
         self.saves
             .asker
             .get_or_init(|| Asker::new(cfg.clone(), |s| post(move |h| h.saves_said(s))))
             .ask(j);
         self.saves_fill();
     }
+    /// Of several games that are backed up no other one is begun.
+    pub(super) fn saves_stop(&self) {
+        if let Some(a) = self.saves.asker.get() {
+            a.stop();
+        }
+    }
+    /// Why a backup of this game cannot be put back now. Nothing else may be waiting: the game could be started before its turn
+    /// comes, or a new backup push the chosen one out.
+    pub(super) fn saves_hold(&self, key: &str) -> Option<&'static str> {
+        if self.keys_there().iter().any(|k| k == key) {
+            return Some("Close the game first.");
+        }
+        (self.saves.left.get() > 0)
+            .then_some("The save backups are being worked on. Try again when that is done.")
+    }
+    /// The saves of this game are being put back: it must not run now.
+    pub(super) fn saves_back(&self, key: &str) -> bool {
+        !key.is_empty() && *self.saves.back.borrow() == key
+    }
+    /// Is this one of the games the user hid?
+    pub(super) fn is_hidden(&self, key: &str) -> bool {
+        let all = self.rows.borrow();
+        all.iter().any(|r| r.key == key && r.hidden)
+    }
     pub(super) fn saves_game(&self, key: &str) -> Option<Game> {
         let all = self.rows.borrow();
-        let r = all.iter().find(|r| r.key == key)?;
-        Some(Game {
-            key: r.key.clone(),
-            slug: r.slug.clone(),
-            name: r.name.clone(),
-            place: disk::Place {
-                key: r.key.clone(),
-                runner: r.runner.clone(),
-                service: r.service.clone(),
-                appid: r.appid.clone(),
-                dir: r.dir.clone(),
-                config: r.config.clone(),
-            },
-        })
+        all.iter().find(|r| r.key == key).map(game_of)
     }
-    fn saves_said(self: &Rc<Live>, x: Said) {
+    pub(super) fn saves_said(self: &Rc<Live>, x: Said) {
+        self.backups_said(&x);
         match x {
-            Said::Began(_) => return,
+            // the page of the backups alone goes by these
+            Said::Began(_) | Said::Names(_) | Said::Checked(..) | Said::Step(..) => return,
             Said::Found(key, f) => {
                 if *self.saves.key.borrow() != key {
                     return;
@@ -135,6 +179,9 @@ impl Live {
             Said::Done(j, out) => {
                 let left = self.saves.left.get();
                 self.saves.left.set(left.saturating_sub(1));
+                if matches!(j, Job::Restore(..) | Job::Undo(..)) {
+                    self.saves.back.borrow_mut().clear();
+                }
                 // after a game nothing is said of one that has no saves
                 let quiet = matches!(j, Job::BackUp(_, true));
                 let (Ok(t) | Err(t)) = &out;
@@ -145,8 +192,12 @@ impl Live {
                     *self.saves.last.borrow_mut() = t.clone();
                 }
                 let who = match &j {
+                    // (the settings show who that was)
+                    Job::BackUp(g, _) if self.is_hidden(&g.key) => {
+                        Some("A hidden game".to_string())
+                    }
                     Job::BackUp(g, _) => Some(g.name.clone()),
-                    Job::All => Some("All games".to_string()),
+                    Job::All | Job::Several(_) => Some("All games".to_string()),
                     _ => None,
                 };
                 if let (Some(w), Ok(_)) = (who, &out) {
@@ -155,9 +206,7 @@ impl Live {
                         .map_or(0, |d| d.as_secs() as i64);
                     *self.saves.lately.borrow_mut() = (w, now);
                 }
-                if !matches!(j, Job::Look(_)) {
-                    self.saves_recount();
-                }
+                self.saves_recount();
             }
         }
         self.saves_fill();
@@ -251,7 +300,7 @@ impl Live {
         true
     }
     /// Whether the switch of the settings lets backups be made now.
-    fn saves_on(&self) -> bool {
+    pub(super) fn saves_on(&self) -> bool {
         let set = self.saves_settings();
         self.saves_there() && set.on && !(set.place == "own" && set.folder.is_empty())
     }
@@ -359,7 +408,7 @@ impl Live {
                 let Some(x) = id.strip_prefix("saves.back:") else {
                     return false;
                 };
-                if self.running_keys().iter().any(|k| k == key) {
+                if self.keys_there().iter().any(|k| k == key) {
                     self.refuse("Close the game first.");
                     return true;
                 }
@@ -386,8 +435,8 @@ impl Live {
     /// The question was answered with yes.
     pub(super) fn saves_restore(self: &Rc<Live>) {
         let (key, id) = std::mem::take(&mut *self.saves.asked.borrow_mut());
-        if self.running_keys().contains(&key) {
-            self.refuse("Close the game first.");
+        if let Some(why) = self.saves_hold(&key) {
+            self.refuse(why);
             return;
         }
         if let Some(g) = self.saves_game(&key) {
@@ -416,6 +465,11 @@ impl Live {
                 }
             }
         }
+    }
+
+    /// This game was called off before anybody could play it: there is nothing to back up at its end.
+    pub(super) fn saves_leave_out(&self, key: &str) {
+        self.saves.ran.borrow_mut().retain(|k| k != key);
     }
 
     // ---- its pages of the settings
@@ -490,12 +544,8 @@ impl Live {
         }
     }
     /// The folder the backups are in, when there is one.
-    fn saves_dir(&self, set: &Settings) -> Option<PathBuf> {
-        let c = self.saves.cfg.get()?;
-        set.path(&c.data, &c.roots.home).or_else(|| {
-            let p = self.ludu().ok()?.backup_path();
-            folder_of(&p, &c.roots.home)
-        })
+    pub(super) fn saves_dir(&self, set: &Settings) -> Option<PathBuf> {
+        self.saves.cfg.get()?.shelf(set)
     }
     /// The folder is another now, or holds other things: it is counted again when the page is drawn, and a count
     /// under way is dropped.
@@ -1525,6 +1575,7 @@ impl Live {
         // the place or the folder may be another now
         self.saves_recount();
         self.saves_fill();
+        self.backups_changed();
     }
     /// A switch of the page. False: it is none of them.
     pub(super) fn saves_flag(self: &Rc<Live>, id: &str, on: bool) -> bool {

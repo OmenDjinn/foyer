@@ -45,6 +45,8 @@ pub struct Game {
     pub service_slug: String,
     /// `games.installed_at`: when Lutris put it in (Unix seconds).
     pub installed_at: Option<i64>,
+    /// `games.year`: when it came out, `None` when Lutris does not know.
+    pub year: Option<i32>,
 }
 
 /// So long after it was installed a game that was never played is new.
@@ -370,6 +372,8 @@ fn read_games(db: &Path) -> Result<(Vec<Game>, Vec<Game>)> {
     let cfg_col = if has_cfg { "g.configpath" } else { "NULL" };
     let has_at = tx.prepare("SELECT installed_at FROM games LIMIT 0").is_ok();
     let at_col = if has_at { "g.installed_at" } else { "NULL" };
+    let has_year = tx.prepare("SELECT year FROM games LIMIT 0").is_ok();
+    let year_col = if has_year { "g.year" } else { "NULL" };
     let slug_col = if has_table(&tx, "service_games").map_err(wrap)? {
         "(SELECT sg.slug FROM service_games sg \
             WHERE sg.service = g.service AND sg.appid = g.service_id LIMIT 1)"
@@ -378,7 +382,8 @@ fn read_games(db: &Path) -> Result<(Vec<Game>, Vec<Game>)> {
     };
     let sql = &format!(
         "SELECT g.id, g.name, g.slug, g.runner, g.platform, g.service, g.service_id, \
-                g.lastplayed, g.playtime, g.directory, {slug_col}, {cfg_col}, COALESCE(g.installed, 0), {at_col} \
+                g.lastplayed, g.playtime, g.directory, {slug_col}, {cfg_col}, COALESCE(g.installed, 0), {at_col}, \
+                {year_col} \
          FROM games g ORDER BY g.id"
     );
     let mut st = tx.prepare(sql).map_err(wrap)?;
@@ -408,6 +413,7 @@ fn read_games(db: &Path) -> Result<(Vec<Game>, Vec<Game>)> {
                 configpath: text(r, 11)?,
                 installed: r.get::<_, i64>(12)? == 1,
                 installed_at: r.get::<_, Option<i64>>(13)?.filter(|t| *t > 0),
+                year: year(r.get_ref(14)?),
                 ..Game::default()
             })
         })
@@ -433,6 +439,16 @@ fn read_games(db: &Path) -> Result<(Vec<Game>, Vec<Game>)> {
     drop(st);
     tx.finish().map_err(wrap)?;
     Ok((games, uninstalled))
+}
+
+/// A year that can be one, as a number or as text.
+fn year(v: rusqlite::types::ValueRef) -> Option<i32> {
+    let y = match v {
+        rusqlite::types::ValueRef::Integer(i) => i32::try_from(i).ok(),
+        rusqlite::types::ValueRef::Text(t) => std::str::from_utf8(t).ok()?.trim().parse().ok(),
+        _ => None,
+    };
+    y.filter(|y| (1950..2100).contains(y))
 }
 
 /// Newest mtime of pga.db and `pga.db-wal`.

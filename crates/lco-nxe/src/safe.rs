@@ -362,6 +362,9 @@ fn lines_value(l: &[String]) -> Value {
     )))
 }
 
+/// How long the window may take to be drawn, and to grow or fade in as the desktop lets a new one.
+const STANDS: Duration = Duration::from_millis(450);
+
 /// Show the screen and wait for a choice other than "Show the log". The backend is chosen here when nobody did (the console
 /// may not have got as far as selecting one).
 pub fn show(s: &Safe) -> Result<SafeAct, String> {
@@ -504,6 +507,8 @@ pub fn show(s: &Safe) -> Result<SafeAct, String> {
         }
     }
     c.show().map_err(|e| e.to_string())?;
+    // the console before this one may have covered the screen for a look that did not come: that goes once this stands behind it
+    slint::Timer::single_shot(STANDS, lco_desktop::entrance::lift);
     slint::run_event_loop().map_err(|e| e.to_string())?;
     let _ = c.hide();
     // the window closed without a choice: the safest thing is to leave

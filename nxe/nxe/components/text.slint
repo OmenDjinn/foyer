@@ -57,7 +57,7 @@ export component TextNumber inherits Txt { cap: 18.5 * Lco.px; spacing: 0.022; }
 export component TextCornerName inherits Strong { shadow: #0000004d; spacing: 0.01; }
 export component TextCornerLine inherits Txt { shadow: #0000004d; spacing: 0.012; color: #ffffffdb; }
 export component TextCornerValue inherits Strong { shadow: transparent; spacing: 0.01; }
-export component TextCounter inherits Txt { cap: 13.4 * Lco.px; spacing: 0.023; color: Look.counter; shadow: #ffffff40; }
+export component TextCounter inherits Txt { cap: 13.4 * Lco.px; spacing: 0.023; color: Look.counter; shadow: #00000099; }
 export component TextPrompt inherits Txt { cap: 12.6 * Lco.px; spacing: 0.042; shadow: #00000050; embolden: Type.own ? 0 : 0.012; }
 // ---- slates, big panels
 export component TextRow inherits Txt { cap: 16.4 * Lco.px; spacing: 0.035; color: Look.name; cast: false; }
@@ -81,7 +81,7 @@ export component TextClock inherits Txt { cap: 13.8 * Lco.px; spacing: 0.04; col
 export component TextOverPrompt inherits Txt { cap: 14.65 * Lco.px; spacing: 0.056; color: #f0f0f2; cast: false; embolden: Type.own ? 0 : 0.016; }
 
 /// the page's title over a slate row or a big panel, and the text at the right of the same line; where there are both, the title ends before the text (`room`)
-export component PageTitle inherits TextTitle { in property <float> strength: 1; in property <length> room: 900 * Lco.px; x: 96.2 * Lco.px; baseline: 79.3 * Lco.px; opacity: 0.69 * root.strength; width: Math.min(self.text-width, root.room); }
+export component PageTitle inherits TextTitle { in property <float> strength: 1; in property <length> room: 900 * Lco.px; x: 96.2 * Lco.px; baseline: 79.3 * Lco.px; opacity: 0.9 * root.strength; width: Math.min(self.text-width, root.room); }
 export component PageHeader inherits Txt { cap: 17.3 * Lco.px; baseline: 78.9 * Lco.px; embolden: Type.own ? 0 : 0.017; color: #f4faf2; shadow: #00000059; x: Look.w - 95 * Lco.px - self.width; width: Math.min(self.text-width, 560 * Lco.px);
     out property <length> room: root.text == "" ? 900 * Lco.px : Math.min(900 * Lco.px, root.x - 124 * Lco.px);
 }

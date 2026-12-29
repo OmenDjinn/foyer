@@ -331,32 +331,7 @@ pub fn analyse_cached_in_for(
 
 // ---------------------------------------------------------------- the tool and the folder
 
-fn is_executable_file(p: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(p)
-        .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
-}
-
-/// `~/.local/bin/presentmon`, else the first `presentmon` on PATH.
-pub fn presentmon_bin() -> Option<PathBuf> {
-    presentmon_bin_in(
-        &home().join(".local/bin"),
-        std::env::var_os("PATH").as_deref(),
-    )
-}
-
-/// The first executable file called `presentmon` in `home_bin`, else in the `path` folders.
-/// A file without the execute bit is skipped.
-pub fn presentmon_bin_in(home_bin: &Path, path: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
-    let own = home_bin.join("presentmon");
-    if is_executable_file(&own) {
-        return Some(own);
-    }
-    std::env::split_paths(path?)
-        .map(|d| d.join("presentmon"))
-        .find(|p| is_executable_file(p))
-}
+pub use lco_core::programs::{presentmon_bin, presentmon_bin_in};
 
 /// Does one of `dirs` hold the Vulkan layer's manifest?
 pub fn layer_installed_in(dirs: &[PathBuf]) -> bool {

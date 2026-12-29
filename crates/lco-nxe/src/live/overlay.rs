@@ -5,7 +5,7 @@
 use super::*;
 use lco_core::guide::{self, GuideRequest, GuideRequestFile, GuideSnapshot, SnapGame, SnapRow};
 use lco_core::guide_params;
-use lco_core::guide_pictures::Store;
+use lco_core::guide_pictures::{Shape, Store};
 use lco_core::guide_sound;
 use lco_core::own_memory::Word;
 use lco_core::pad_combo::{self, PadButton};
@@ -405,12 +405,18 @@ impl Life {
 pub(super) enum Do {
     /// the page of a row id (`nav.library`, ...)
     Page(String),
-    /// the page of a game (library id or uuid); never starts it
-    Game(String),
+    /// the page of a game; never starts it
+    Game {
+        /// its library id or uuid
+        key: String,
+        /// with the menu of the game open on it
+        menu: bool,
+    },
     Home,
     Power(guide::PowerAction),
     /// stop the running game, no question
-    QuitGame,
+    /// The game (its uuid) that the guide was over; empty: the newest one
+    QuitGame(String),
     /// the layout editor, bound to one profile the overlay's profile page chose
     EditProfile {
         /// the game's stable id (a game scope needs it)
@@ -437,6 +443,15 @@ pub(super) struct Outcome {
 fn page_ok(id: &str) -> bool {
     id.starts_with("nav.")
         && ![guide::RESUME, guide::QUIT_GAME, guide::CONTROLLER_ORDER].contains(&id)
+}
+
+/// What is done when the game that is to come forward has no window
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NoWindow {
+    /// The user asked for the game: they are told.
+    Say,
+    /// The guide was closed, and the game is closing too: the console is there for it, without a word.
+    Console,
 }
 
 /// Exit code 0: back to the game, no request counts. 10: raise the console, and do what
@@ -469,10 +484,10 @@ pub(super) fn dispatch(code: Option<i32>, request: Option<GuideRequest>) -> Outc
             tracing::info!("overlay: no page for {page:?}");
             None
         }
-        GuideRequest::OpenGame { uuid } => Some(Do::Game(uuid)),
+        GuideRequest::OpenGame { uuid, menu } => Some(Do::Game { key: uuid, menu }),
         GuideRequest::Home => Some(Do::Home),
         GuideRequest::Power { action } => Some(Do::Power(action)),
-        GuideRequest::QuitGame => Some(Do::QuitGame),
+        GuideRequest::QuitGame { uuid } => Some(Do::QuitGame(uuid)),
         GuideRequest::EditProfile {
             game, scope, id, ..
         } => match (scope.as_str(), &game) {
@@ -486,6 +501,8 @@ pub(super) fn dispatch(code: Option<i32>, request: Option<GuideRequest>) -> Outc
         },
         GuideRequest::OpenFolder { path } => Some(Do::Folder(path)),
     });
+    // the game goes, so the console comes
+    let raise = raise || matches!(act, Some(Do::QuitGame(_)));
     if code == Some(EXIT_ACT) && act.is_none() {
         tracing::warn!(
             "overlay: exit 12 without a usable request; treated as a return to the game"
@@ -525,9 +542,10 @@ pub(super) fn snap_picks(l: &[GameRef]) -> (Vec<usize>, Vec<usize>) {
 }
 
 /// For a theme of its own: the game that runs is the first of the recent ones, however long ago it was played before (Lutris writes
-/// that down when a game ends): one changes from it to another.
+/// that down when a game ends): one changes from it to another. Not a hidden one: it is in no list, only what the guide says of the
+/// running game names it.
 pub(super) fn running_first(recent: &mut Vec<usize>, l: &[GameRef], running: &str) {
-    if let Some(i) = l.iter().position(|g| g.key == running) {
+    if let Some(i) = l.iter().position(|g| g.key == running && !g.hidden) {
         recent.retain(|j| *j != i);
         recent.insert(0, i);
         recent.truncate(SNAP_RECENT);
@@ -584,20 +602,18 @@ pub(super) fn thumb_file(dir: &Path, key: &str) -> PathBuf {
     dir.join(format!("{safe}.png"))
 }
 
-/// The file the small picture of a game is made of: Lutris' own cover; for a theme with square covers the square one, else the large
-/// upright one, which is shown as a whole then. `folders`: of the square ones, and of the large ones.
+/// The file the small picture of a game is made of: its square cover, else Lutris' own. `large`: the folder of the large upright ones,
+/// for a theme that shows the games as squares: without a square one it shows all of the upright one, and that is to be the large one.
 fn thumb_source(
     own: Option<PathBuf>,
     g: &lco_core::library::Game,
-    folders: Option<&(PathBuf, PathBuf)>,
+    squares: &Path,
+    large: Option<&Path>,
 ) -> Option<PathBuf> {
-    let Some((squares, large)) = folders else {
-        return own;
-    };
     crate::heroes::square_file(squares, g.id, &g.slug)
         .or_else(|| {
             let mark = data::mark(own.as_deref());
-            crate::heroes::cover_file(large, g.id, &g.slug, &mark)
+            crate::heroes::cover_file(large?, g.id, &g.slug, &mark)
         })
         .or(own)
 }
@@ -919,6 +935,9 @@ impl Live {
             return;
         }
         self.memory_back();
+        if !self.focused.get() {
+            self.start_page_goes();
+        }
         // leaving the game for the console: the game is halted from now on, not only once the
         // focus has come. The word first: noting the front syncs the halt as well, and one that still says
         // "in the game" throws away what KWin was asked ahead
@@ -952,7 +971,7 @@ impl Live {
         slint::Timer::single_shot(BACK_RETRY, move || {
             if let Some(h) = me.upgrade() {
                 h.focus_resync();
-                if !h.focused.get() && !h.overlay.child.get() && !h.running.borrow().is_empty() {
+                if !h.focused.get() && !h.overlay.child.get() {
                     bring();
                     let me = Rc::downgrade(&h);
                     slint::Timer::single_shot(BACK_RETRY, move || {
@@ -994,7 +1013,8 @@ impl Live {
     /// its music waits for the focus. One retry, as a closing game may still hold the focus. Not
     /// when the user turned `take_focus` off.
     pub(super) fn back_after_game(self: &Rc<Live>, ended: Vec<u32>) {
-        if self.focused.get() || !self.shared.take_focus() {
+        // (it is asked for already when the game was quit from the guide)
+        if self.focused.get() || self.halt.asked.get() || !self.shared.take_focus() {
             return;
         }
         if self.trial {
@@ -1072,6 +1092,10 @@ impl Live {
         self.overlay.page.set(page);
         // back over the game after all
         self.arrival_over();
+        if self.running.borrow().is_empty() {
+            // it was being quit
+            return;
+        }
         // said when the button went down; here for the ways without one
         self.overlay_word(Word::Wake);
         let args = self.overlay_args();
@@ -1129,9 +1153,11 @@ impl Live {
                         // 1.49: the list of what came by itself, in the guide over a game
                         post(move |h| h.notices_ask(ask));
                     } else if let Some(id) = guide_sound::parse_press(&buf[..n]) {
-                        // 1.49: the card of the song in the guide over a game (its sound comes by itself)
+                        // 1.49: the card of the song in the guide over a game (its sound comes by itself); 1.53: Sleep
                         post(move |h| {
-                            h.song_press(id);
+                            if !h.song_press(id) {
+                                h.power_under_guide(id);
+                            }
                         });
                     } else if guide_sound::is_console_next(&buf[..n]) {
                         // 1.51: the game goes dark behind the guide, which goes in a moment
@@ -1425,6 +1451,10 @@ impl Live {
         });
         self.layout_reload();
         let acted = out.act.is_some();
+        if out.raise {
+            // before a page is opened over it
+            self.start_page_goes();
+        }
         if let Some(act) = out.act {
             self.overlay_act(act, out.raise);
         }
@@ -1465,11 +1495,16 @@ impl Live {
                 self.close_layers();
                 self.invoke("nav.home", "");
             }
-            Do::Game(key) => {
+            Do::Game { key, menu } => {
                 self.close_layers();
                 match self.game_key(&key) {
                     // the page only: the game is not started
-                    Some(k) => self.go("game", &k, ""),
+                    Some(k) => {
+                        self.go("game", &k, "");
+                        if menu {
+                            self.open_layer("context-menu", &k);
+                        }
+                    }
                     None => {
                         tracing::warn!("overlay: no game {key:?}");
                         if raised {
@@ -1510,14 +1545,8 @@ impl Live {
                     }
                 }
             }
-            Do::QuitGame => match quit_target(&self.guide_facts()) {
-                // the overlay asked already
-                Some((key, _)) => self.stop_game(&key),
-                None => {
-                    tracing::warn!("overlay: no game to stop here");
-                    self.toast("The game could not be stopped.");
-                }
-            },
+            // the overlay asked already
+            Do::QuitGame(uuid) => self.quit_game(&uuid),
         }
     }
 
@@ -1541,6 +1570,10 @@ impl Live {
     /// The library was read: the covers of the snapshot come from these games.
     pub(super) fn overlay_library(&self, games: &[lco_core::library::Game]) {
         *self.overlay.games.borrow_mut() = games.to_vec();
+        self.overlay_covers();
+    }
+    /// The covers are other ones than a moment ago: the guide over a game that runs gets them, too.
+    pub(super) fn overlay_covers(&self) {
         if !self.trial && !self.running.borrow().is_empty() {
             self.guide_prepare();
         }
@@ -1557,14 +1590,10 @@ impl Live {
         }
     }
 
-    /// The folder of the games' small pictures: those of a theme with square covers are other ones.
+    /// The folder of the games' small pictures. Every theme has square covers of its own, so it has a folder of its own for these, too.
     fn thumbs_dir(&self) -> PathBuf {
-        let d = guide::thumbs_dir();
-        if self.square_covers() {
-            d.join("squares")
-        } else {
-            d
-        }
+        let id = self.theme_id.as_deref().unwrap_or("nxe");
+        guide::thumbs_dir().join("themes").join(id)
     }
 
     /// The pictures of a game were changed: its small one is made anew, whatever its cover is now.
@@ -1575,7 +1604,7 @@ impl Live {
     }
 
     /// The snapshot as the guide of the overlay needs it now.
-    fn guide_snapshot(&self) -> GuideSnapshot {
+    pub(super) fn guide_snapshot(&self) -> GuideSnapshot {
         let facts = self.guide_facts();
         let (user_rows, settings_rows) = snap_rows(&main_row_specs(&facts));
         let rows = self.rows.borrow();
@@ -1594,10 +1623,12 @@ impl Live {
             running_first(&mut recent, &refs, &r.id);
         }
         let dir = self.thumbs_dir();
+        let upright = self.guide_sizes().upright();
         let game = |i: usize| {
             let g = &refs[i];
             let t = thumb_file(&dir, &g.key);
             SnapGame {
+                cover: upright.then(|| self.own_cover(rows[i].id).file).flatten(),
                 id: g.key.clone(),
                 // the library has no Lutris uuid for a game that does not run: the key stands in,
                 // and the console reads either
@@ -1619,6 +1650,12 @@ impl Live {
             })
             // 1.49: an app has its program's icon, in a theme of its own
             .or_else(|| media_icons::own_file(&facts.running.as_ref()?.id));
+        // 1.53: the guide's foot card has the running game's wide picture; made now, so that the overlay finds it made
+        let running_wide = self.guide_sizes().foot.and_then(|size| {
+            let wide = self.game_files(&facts.running.as_ref()?.id).1?;
+            self.cards_make(vec![(wide.clone(), Shape::of(Some(size)))]);
+            Some(wide)
+        });
         GuideSnapshot {
             version: guide::FORMAT_VERSION,
             profile_name: text(&self.get("Profile", "name")),
@@ -1632,6 +1669,8 @@ impl Live {
             motion: self.guide_motion(),
             page: self.overlay.page.get().to_string(),
             running_thumbnail,
+            running_wide,
+            power_rows: Some(self.power_told()),
             share: self.share_facts(),
         }
     }
@@ -1773,10 +1812,8 @@ impl Live {
         // and the pictures as large as the theme's guide draws them
         let sizes = self.guide_sizes();
         let dir = self.thumbs_dir();
-        let squares = self
-            .squares_dir
-            .clone()
-            .map(|d| (d, self.covers_dir.clone()));
+        let squares = self.squares_dir.clone();
+        let large = self.square_covers().then(|| self.covers_dir.clone());
         let spawned = std::thread::Builder::new()
             .name("lco-guide-thumbs".into())
             .spawn(move || {
@@ -1806,12 +1843,19 @@ impl Live {
                     }
                 }
                 for (key, g) in jobs {
-                    if let Some(src) = thumb_source(media.cover(&g), &g, squares.as_ref()) {
+                    let own = media.cover(&g);
+                    let mut size = sizes.cover;
+                    if sizes.upright()
+                        && let (Some(size), Some(own)) = (size.take(), &own)
+                    {
+                        let _ = store.make(own, sizes.game(size));
+                    }
+                    if let Some(src) = thumb_source(own, &g, &squares, large.as_deref()) {
                         let file = thumb_file(&dir, &key);
                         made += usize::from(make_thumb(&src, &file));
                         fit(&file, running_id == Some(g.id));
                         // the large one is made of the cover itself: the small copy may be smaller than it
-                        if let Some(size) = sizes.cover {
+                        if let Some(size) = size {
                             let _ = store.make_from(&file, &src, sizes.game(size));
                         }
                     }
@@ -1844,7 +1888,7 @@ impl Live {
     pub(super) fn return_to_game(self: &Rc<Live>, key: Option<&str>) {
         self.accept();
         self.close_layers();
-        self.raise_game_for(key, None);
+        self.raise_game_for(key, None, NoWindow::Say);
     }
 
     /// The window of the newest game comes to the front: a window of the game's own processes (a
@@ -1858,11 +1902,16 @@ impl Live {
     /// window was not found or there is none to raise), so that what opens next is not put under
     /// the game by a late activation.
     pub(super) fn raise_game_then(self: &Rc<Live>, then: Option<fn(&Rc<Live>)>) {
-        self.raise_game_for(None, then);
+        self.raise_game_for(None, then, NoWindow::Console);
     }
 
     /// [`Live::raise_game_then`] for the game `key` names (see [`pick_running`]).
-    pub(super) fn raise_game_for(self: &Rc<Live>, key: Option<&str>, then: Option<fn(&Rc<Live>)>) {
+    fn raise_game_for(
+        self: &Rc<Live>,
+        key: Option<&str>,
+        then: Option<fn(&Rc<Live>)>,
+        without: NoWindow,
+    ) {
         self.halt.asked.set(false);
         self.arrival_over();
         self.halt_sync();
@@ -1896,11 +1945,18 @@ impl Live {
             return;
         }
         std::thread::spawn(move || {
-            if let Err(e) = lco_desktop::activate::KwinScript::activate_game(&pids, appid) {
+            use lco_desktop::activate::KwinScript;
+            if let Err(e) = KwinScript::activate_game(&pids, appid) {
                 tracing::warn!("the game's window was not brought forward: {e}");
-                post(|h| {
-                    h.toast("The game's window was not found.");
-                });
+                match without {
+                    NoWindow::Say => post(|h| h.toast("The game's window was not found.")),
+                    // (KWin can also have been late with its answer, and the game is there)
+                    NoWindow::Console => {
+                        if KwinScript::game_has_window(&pids, appid) == Ok(false) {
+                            post(|h| h.back_after_game(pids));
+                        }
+                    }
+                }
             }
             if let Some(f) = then {
                 post(move |h| f(h));

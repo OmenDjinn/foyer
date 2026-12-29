@@ -408,11 +408,21 @@ impl Live {
         *gp.prompts.borrow_mut() = p;
     }
 
-    /// The prompts of the page while it is open (`Live::poll` puts them in `Input.hints`); None while the list shows
+    /// The prompts of the page (`Live::poll` puts them in `Input.hints`); None where the theme's zone says them
     pub(super) fn shaders_prompts(&self) -> Option<Vec<(String, String)>> {
         let gp = &self.shaders.game;
         if !gp.open.get() {
-            return None;
+            // NXE alone: another theme has zones of its own
+            if self.theme_id.is_some() {
+                return None;
+            }
+            let p = self.shaders.list_prompts.borrow().clone();
+            if !p.is_empty() {
+                return Some(p);
+            }
+            // without SCSKiller nothing is pushed and the page only says so
+            return (!super::shaders::available())
+                .then(|| super::mods_menu::word_prompts(&[("b", "Back")]));
         }
         let p = gp.prompts.borrow().clone();
         if p.is_empty() { None } else { Some(p) }

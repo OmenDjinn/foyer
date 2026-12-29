@@ -29,6 +29,7 @@ fn games(names: &[&str], art: &[PathBuf]) -> Vec<SnapGame> {
             uuid: format!("uuid-{i}"),
             name: n.to_string(),
             thumbnail: art.get(i % art.len().max(1)).cloned(),
+            cover: None,
         })
         .collect()
 }
@@ -70,6 +71,8 @@ fn data(names: &[&str], art: &[PathBuf]) -> PreviewData {
         context: GuideContext::InGame,
         portrait: None,
         running_thumbnail: None,
+        running_wide: None,
+        power_rows: None,
         motion: Default::default(),
         page: String::new(),
         share: None,

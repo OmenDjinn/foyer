@@ -49,6 +49,22 @@ fresh; mkdir -p "$H/.local/share/lutris-console"; : >"$H/.local/share/lutris-con
 run $W --; ok "after the wizard: Foyer" '[[ $out == "lutris-console " ]]'
 fresh; mkdir -p "$T/xc/lutris-console"; : >"$T/xc/lutris-console/config.toml"
 run $W XDG_CONFIG_HOME="$T/xc" --; ok "XDG_CONFIG_HOME is followed" '[[ $out == "lutris-console " ]]'
+# a wizard that opened by itself and was closed before the end
+fresh; mkdir -p "$H/.config/lutris-console" "$H/.local/share/lutris-console"; : >"$H/.config/lutris-console/config.toml"
+run $W --; ok "settings from before and no mark: Foyer" '[[ $out == "lutris-console " ]]'
+run $W -- --setup; ok "asked for: the wizard is not told it opened by itself" '[[ $out == "foyer-setup "$'"'"'\n'"'"'* ]]'
+K=$H/.local/share/lutris-console; : >"$K/setup-open"
+run $W --; ok "unfinished: the wizard comes back" '[[ $out == "foyer-setup --by-itself"* ]]'
+run $W -- --foyer; ok "unfinished: --foyer is Foyer" '[[ $out == "lutris-console " ]]'
+run $W -- --setup; ok "unfinished: --setup as ever" '[[ $out == "foyer-setup "$'"'"'\n'"'"'* ]]'
+run $W -- --version; ok "unfinished: options go to Foyer" '[[ $out == "lutris-console --version" ]]'
+run --; ok "unfinished without a desktop: Foyer" '[[ $rc == 0 && $out == "lutris-console " ]]'
+: >"$K/setup-done"
+run $W --; ok "done, the mark left behind: Foyer" '[[ $out == "lutris-console " ]]'
+fresh
+run $W --; ok "the first start says it opened by itself" '[[ $out == "foyer-setup --by-itself"* ]]'
+mkdir -p "$T/xd/lutris-console"; : >"$T/xd/lutris-console/setup-open"; mkdir -p "$H/.config/lutris-console"; : >"$H/.config/lutris-console/config.toml"
+run $W XDG_DATA_HOME="$T/xd" --; ok "XDG_DATA_HOME is followed for the mark" '[[ $out == "foyer-setup --by-itself"* ]]'
 run -- --setup; ok "no display: a sentence and no wizard" '[[ $rc == 1 && $out == "Foyer Setup needs a desktop"* && $out != *foyer-setup* ]]'
 run DISPLAY=:9 -- --setup; ok "an X display is enough" '[[ $out == "foyer-setup "* ]]'
 
@@ -162,6 +178,28 @@ run "${AI[@]}" -- --install; ok "a login entry that is a link is left alone" '[[
 login $'X-Foyer-AppImage=true\n'
 run "${AI[@]}" XDG_CONFIG_HOME="$H/cfg" -- --install
 ok "XDG_CONFIG_HOME is followed for the login entry" '[[ $(cat "$L") == *Foyer-new* ]]'
+
+# --- a system that is too old: a stand-in says so, and stand-ins catch every window ---
+old=$T/oldsys; mkdir "$old"
+printf '#!/bin/sh\necho "glibc 2.36"\n' >"$old/getconf"
+for p in kdialog zenity notify-send; do
+  printf '#!/bin/sh\necho "$*" >>"%s/said.%s"\n' "$T" "$p" >"$old/$p"
+done
+chmod +x "$old"/*
+O=(PATH="$old:$PATH")
+fresh
+run $W "${O[@]}" --; ok "too old: nothing of the image is started" '[[ $rc == 1 && $out != *foyer-setup* && $out != *lutris-console\ * ]]'
+ok "too old: said on stderr, with both numbers" '[[ $out == *"KDE Plasma 6 and glibc 2.38 or newer"*"has glibc 2.36"*"Kubuntu 24.10"* ]]'
+ok "too old: said in a window" 'grep -q "glibc 2.38" "$T/said.kdialog"'
+ok "one window is enough" '[[ ! -e $T/said.zenity && ! -e $T/said.notify-send ]]'
+printf '#!/bin/sh\nexit 1\n' >"$old/kdialog"
+run $W "${O[@]}" -- --foyer; ok "without kdialog: zenity" 'grep -q "glibc 2.38" "$T/said.zenity"'
+printf '#!/bin/sh\nexit 1\n' >"$old/zenity"
+run $W "${O[@]}" -- --setup; ok "without both: a notice" 'grep -q "glibc 2.38" "$T/said.notify-send"'
+run "${O[@]}" -- --install; ok "too old: nothing is kept" '[[ $rc == 1 && ! -e $H/Applications ]]'
+run "${O[@]}" -- --uninstall; ok "too old: --uninstall still works" '[[ $rc == 0 ]]'
+printf '#!/bin/sh\necho "glibc 2.38"\n' >"$old/getconf"
+run $W "${O[@]}" -- --foyer; ok "just new enough" '[[ $out == "lutris-console "* ]]'
 
 echo "$((n - fails)) of $n passed"
 (( fails == 0 ))

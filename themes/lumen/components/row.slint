@@ -138,7 +138,7 @@ export component Row inherits Rectangle {
     callback pressed(int);
     out property <int> at: root.channel.at;
     out property <ChannelItem> front: root.channel.items[root.at];
-    // the other row (LB, RB) stands where it was left from its first moment and comes in from its side; only a step within a row slides it
+    // another row (LB, RB) stands where it was left from its first moment and comes in from its side; only a step within a row slides it
     property <string> half: root.channel.id;
     property <string> half-of;
     property <float> p: root.at;
@@ -172,21 +172,22 @@ export component Row inherits Rectangle {
     property <string> of-a;
     property <string> of-b;
     property <bool> second: false;
-    property <string> now: root.front.id + "|" + root.front.label;
+    property <string> label: root.front.label;
+    property <string> now: root.front.id + "|" + root.label;
     property <bool> now-runs: root.front.has-game ? root.front.game.running : root.front.state == "running";
     // the row has run: by the time it rests a part of the wait is over
     property <bool> ran: false;
     function put() {
         if (!Here.rest) { root.ran = true; return; }
         if ((root.second ? root.of-b : root.of-a) != root.front.id) { root.second = !root.second; }
-        if (root.second) { root.of-b = root.front.id; root.name-b = root.front.label; root.runs-b = root.now-runs; }
-        else { root.of-a = root.front.id; root.name-a = root.front.label; root.runs-a = root.now-runs; }
+        if (root.second) { root.of-b = root.front.id; root.name-b = root.label; root.runs-b = root.now-runs; }
+        else { root.of-a = root.front.id; root.name-a = root.label; root.runs-a = root.now-runs; }
     }
     changed now => { root.ran = false; root.put(); }
     changed now-runs => { root.put(); }
     property <bool> rest: Here.rest;
     changed rest => { root.put(); }
-    init => { root.half-of = root.half; root.of-a = root.front.id; root.name-a = root.front.label; root.runs-a = root.now-runs; }
+    init => { root.half-of = root.half; root.of-a = root.front.id; root.name-a = root.label; root.runs-a = root.now-runs; }
     Name { name: root.name-a; runs: root.runs-a; shown: !root.second && Here.rest; wait: Motion.dur(root.ran ? 60 : 150); sunk: root.sunk; }
     Name { name: root.name-b; runs: root.runs-b; shown: root.second && Here.rest; wait: Motion.dur(root.ran ? 60 : 150); sunk: root.sunk; }
 }

@@ -1,0 +1,117 @@
+// Golden theme for the members theme API 1.54 added (the page "saves": the global `Backups` and its structs, and `Lco.entering`). Like
+// _golden-api153 it is not a design: the part below the marker is generated and reads every member added after 1.53.
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { BackupRow as T_BackupRow, BackupFact as T_BackupFact, BackupDay as T_BackupDay, BackupPart as T_BackupPart, BackupCopy as T_BackupCopy, Lco as G_Lco, Backups as G_Backups, Blanks as G_Blanks } from "@lco/api.slint";
+component GoldenMembers154 inherits Rectangle {
+    property <T_BackupRow> s-BackupRow;
+    property <string> f0: s-BackupRow.kind;
+    property <string> f1: s-BackupRow.id;
+    property <string> f2: s-BackupRow.name;
+    property <string> f3: s-BackupRow.side-text;
+    property <string> f4: s-BackupRow.note;
+    property <string> f5: s-BackupRow.state;
+    property <string> f6: s-BackupRow.sign;
+    property <image> f7: s-BackupRow.art;
+    property <bool> f8: s-BackupRow.has-art;
+    property <string> f9: s-BackupRow.initial;
+    property <bool> f10: s-BackupRow.tile-generated;
+    property <bool> f11: s-BackupRow.dim;
+    property <T_BackupFact> s-BackupFact;
+    property <string> f12: s-BackupFact.label;
+    property <string> f13: s-BackupFact.value;
+    property <string> f14: s-BackupFact.note;
+    property <string> f15: s-BackupFact.tone;
+    property <T_BackupDay> s-BackupDay;
+    property <float> f16: s-BackupDay.share;
+    property <int> f17: s-BackupDay.count;
+    property <string> f18: s-BackupDay.label;
+    property <string> f19: s-BackupDay.top;
+    property <T_BackupPart> s-BackupPart;
+    property <float> f20: s-BackupPart.share;
+    property <string> f21: s-BackupPart.label;
+    property <string> f22: s-BackupPart.value;
+    property <bool> f23: s-BackupPart.rest;
+    property <T_BackupCopy> s-BackupCopy;
+    property <string> f24: s-BackupCopy.kind;
+    property <string> f25: s-BackupCopy.id;
+    property <string> f26: s-BackupCopy.when-text;
+    property <string> f27: s-BackupCopy.size-text;
+    property <string> f28: s-BackupCopy.change-text;
+    property <string> f29: s-BackupCopy.comment;
+    property <bool> f30: s-BackupCopy.locked;
+    property <bool> f31: s-BackupCopy.newest;
+    property <bool> p32: G_Lco.entering;
+    property <bool> p33: G_Backups.available;
+    property <string> p34: G_Backups.state;
+    property <string> p35: G_Backups.line;
+    property <int> p36: G_Backups.tab;
+    property <[string]> p37: G_Backups.tabs;
+    property <float> p38: G_Backups.ring;
+    property <string> p39: G_Backups.ring-text;
+    property <string> p40: G_Backups.ring-note;
+    property <string> p41: G_Backups.verdict;
+    property <string> p42: G_Backups.verdict-tone;
+    property <[string]> p43: G_Backups.verdict-lines;
+    property <[T_BackupFact]> p44: G_Backups.facts;
+    property <[T_BackupDay]> p45: G_Backups.days;
+    property <string> p46: G_Backups.days-head;
+    property <string> p47: G_Backups.days-side;
+    property <[T_BackupPart]> p48: G_Backups.parts;
+    property <string> p49: G_Backups.parts-head;
+    property <string> p50: G_Backups.parts-side;
+    property <string> p51: G_Backups.note;
+    property <[T_BackupRow]> p52: G_Backups.rows;
+    property <int> p53: G_Backups.cursor;
+    property <string> p54: G_Backups.position-text;
+    property <string> p55: G_Backups.empty-text;
+    property <float> p56: G_Backups.progress;
+    property <string> p57: G_Backups.progress-text;
+    property <bool> p58: G_Backups.has-detail;
+    property <string> p59: G_Backups.detail-name;
+    property <image> p60: G_Backups.detail-art;
+    property <bool> p61: G_Backups.detail-has-art;
+    property <string> p62: G_Backups.detail-initial;
+    property <bool> p63: G_Backups.detail-tile-generated;
+    property <[string]> p64: G_Backups.detail-lines;
+    property <string> p65: G_Backups.detail-verdict;
+    property <string> p66: G_Backups.detail-tone;
+    property <[T_BackupFact]> p67: G_Backups.detail-facts;
+    property <[T_BackupCopy]> p68: G_Backups.detail-copies;
+    property <string> p69: G_Backups.detail-text;
+    property <bool> p70: G_Backups.game-open;
+    property <[T_BackupCopy]> p71: G_Backups.copies;
+    property <int> p72: G_Backups.copy-cursor;
+    property <string> p73: G_Backups.copies-empty-text;
+    property <[T_BackupFact]> p74: G_Backups.copy-facts;
+    property <image> p75: G_Backups.shot;
+    property <bool> p76: G_Backups.has-shot;
+    property <string> p77: G_Backups.shot-text;
+    property <T_BackupRow> p82: G_Blanks.backup-row;
+    property <T_BackupFact> p83: G_Blanks.backup-fact;
+    property <T_BackupDay> p84: G_Blanks.backup-day;
+    property <T_BackupPart> p85: G_Blanks.backup-part;
+    property <T_BackupCopy> p86: G_Blanks.backup-copy;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Backups.refresh();
+        G_Backups.set-tab(0);
+        G_Backups.select(0);
+        G_Backups.act("");
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api154";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers154 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

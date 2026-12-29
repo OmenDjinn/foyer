@@ -1,10 +1,11 @@
-// The small menu of a row (1.39, `GuideMenu.menu-items`): the volume and the brightness, the lengths of "Save gameplay" in the guide, "More
-// options" of a game's menu. A box that hangs under its row, at the right end of it, over the rows after it; where they leave it no room it
-// stands over the rows before it (`ceiling`). The host has its rows and says when it is open; the view gives it the keys. It is made of the rows every overlay has (`OverRows`), so it scrolls, with their arrows, when the panel has no room for them all.
+// The small menu of a row (1.39, `GuideMenu.menu-items`): the volume and the brightness, the lengths of "Save gameplay", what is done to the
+// computer with Quit at the end, and (1.53) what is for the game of the card at the foot of the guide; "More options" of a game's menu. A box that hangs under
+// its row, at the right end of it, over the rows after it; where they leave it no room it stands over the rows before it (`ceiling`). The host has its rows and says when it is open; the view gives it the keys. It is made of the rows every overlay has (`OverRows`), so it scrolls, with their arrows, when the panel has no room for them all.
 import { ActionItem, Lco } from "@lco/api.slint";
 import { OverRows } from "../components/overlay.slint";
 import { Look } from "../components/look.slint";
 import { Calm } from "../components/calm.slint";
+import { Signs } from "signs.slint";
 
 export component SmallMenu inherits Rectangle {
     in property <bool> open;
@@ -17,6 +18,8 @@ export component SmallMenu inherits Rectangle {
     in property <length> floor: 514 * Lco.px;
     /// how far up it may reach when it does not fit under its row: the row itself = it always hangs down
     in property <length> ceiling: root.row-y;
+    /// it stands over what it belongs to, never under it (the card at the foot)
+    in property <bool> above: false;
     /// the row with the bar
     out property <int> at: l.current;
     callback moved();
@@ -27,13 +30,15 @@ export component SmallMenu inherits Rectangle {
     /// one row up or down; it stops at both ends
     public function step(d: int) { if (l.current + d >= 0 && l.current + d < root.items.length) { l.go(l.current + d); } }
 
-    // a value has a short name and a meter, a length is words
+    // a value has a short name and a meter, a length is words. The box with meters begins between the signs and the words of the rows under it
+    // (`GuideRows.lead`): no word is cut by its edge. Rows of the guide begin with their signs, as those under them do
+    property <bool> lead: root.items.length > 0 && root.items[0].sign != "";
     property <bool> meters: root.items.length > 0 && root.items[0].group == "hot";
-    property <length> box-w: (root.meters ? 358.5 : 398.5) * Lco.px;
+    property <length> box-w: (root.meters ? 438.5 : 398.5) * Lco.px;
     property <length> box-x: root.right - root.box-w;
     property <length> under: root.floor - root.row-y - 54.2 * Lco.px;
     property <length> over: root.row-y - root.ceiling - 11.2 * Lco.px;
-    property <bool> up: root.under < 37 * Lco.px * root.items.length && root.over > root.under;
+    property <bool> up: root.above || (root.under < 37 * Lco.px * root.items.length && root.over > root.under);
     // it stays inside the panel: a long list stands a little closer, a longer one scrolls
     property <length> free: root.up ? root.over : root.under;
     property <length> pitch: Math.clamp(root.free / Math.max(1, root.items.length), 29.4 * Lco.px, 37 * Lco.px);
@@ -64,12 +69,15 @@ export component SmallMenu inherits Rectangle {
             active: root.open;
             count: root.items.length;
             row-of(i) => {
-                return { text: root.items[i].label, value: root.items[i].hint, off: !root.items[i].enabled, meter: root.items[i].group == "hot", level: root.items[i].level };
+                let row = root.items[i];
+                return { text: row.label, value: row.hint, icon: Signs.name(row.sign), has-picture: Signs.drawn(row.sign), picture: Signs.drawing(row.sign), off: !row.enabled,
+                    meter: row.group == "hot", level: row.level, switch: row.group != "toggle" ? 0 : row.checked ? 2 : 1 };
             }
             fit: root.fit;
             bar-x: root.box-x + 5 * Lco.px; bar-w: root.box-w - 10 * Lco.px; bar-h: root.pitch; first-y: root.box-y + 5 * Lco.px; pitch: root.pitch;
-            ink-x: root.box-x + 16 * Lco.px; base: root.pitch / 2 + 7.5 * Lco.px; cap: 15 * Lco.px; spacing: 0.04;
-            value-right: root.right - 14 * Lco.px; meter-gap: 78.5 * Lco.px;
+            side-x: root.box-x + 26 * Lco.px; icon: 23 * Lco.px; picture: Math.round(23 * Lco.px / 1phx) * 1phx;
+            ink-x: root.box-x + (root.lead ? 46 : 16) * Lco.px; base: root.pitch / 2 + 7.5 * Lco.px; cap: 15 * Lco.px; spacing: 0.04;
+            value-right: root.right - 14 * Lco.px; meter-gap: 78.5 * Lco.px; meter-w: (root.lead ? 128 : 190) * Lco.px;
             ink: Look.over-guide; ink-on: #f4faec;
             arrow-x: root.right - 24.5 * Lco.px; arrow-y: root.box-y + root.box-h - 14 * Lco.px;
             moved => { root.moved(); }

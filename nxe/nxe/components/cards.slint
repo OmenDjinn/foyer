@@ -8,11 +8,8 @@ import { Faces, Test } from "look.slint";
 /// Nothing here depends on where the card stands, so it is drawn once.
 export component CardFace inherits Rectangle {
     in property <string> kind: "file";    // "me" | "file" | "new" | "past" | "own"
-    in property <string> label;
-    /// a number under the name with its sign (a Field's key), and the line at the bottom
+    /// how many there are of "past" ("" = none yet): then there is no outline of somebody in it
     in property <string> number;
-    in property <string> number-key;
-    in property <string> line;
     property <bool> blue: root.kind == "new" || root.kind == "past" || root.kind == "own";
     width: 420 * Lco.px;
     height: 320 * Lco.px;
@@ -36,12 +33,6 @@ export component CardFace inherits Rectangle {
         opacity-mask: @linear-gradient(90deg, #00000000 3.6%, #00000009 14.3%, #00000012 28.6%, #00000020 42.9%, #00000026 57.1%, #00000026 71.4%, #00000026 78.6%, #0000001c 85.7%, #0000000d 91.1%, #00000000 95.7%, #00000000 100%);
     }
     if !Test.faces && !root.blue : Image { width: 100%; height: 100%; image-fit: fill; source: @image-url("../assets/ornaments/card-grey.png"); }
-    if !Test.faces && !root.blue : TextPlayer { x: 19.3 * Lco.px; baseline: 50.6 * Lco.px; spacing: 0.004; color: #eaeff6; text: root.label; width: Math.min(self.text-width, 290 * Lco.px); }
-    if !Test.faces && !root.blue && root.number != "" : Rectangle {
-        num := TextNumber { x: 19.65 * Lco.px; baseline: 84.9 * Lco.px; color: #e5eaf1; text: root.number; width: Math.min(self.text-width, 220 * Lco.px); }
-        FactSign { key: root.number-key; x: num.x + num.width + 6.2 * Lco.px; y: 60.9 * Lco.px; }
-    }
-    if !Test.faces && !root.blue : TextPlayer { x: 20.35 * Lco.px; baseline: 306.8 * Lco.px; cap: 18.2 * Lco.px; color: #e5eaf1; text: root.line; width: Math.min(self.text-width, 240 * Lco.px); }
     // ---- blue: a row of people behind; "new" has a light from above and the outline of somebody in it
     if !Test.faces && root.blue : Image { x: 0px; y: 62 * Lco.px; width: 420 * Lco.px; height: 112 * Lco.px; image-fit: fill; source: @image-url("../assets/figures/crowd.png"); }
     if !Test.faces && (root.kind == "new" || root.kind == "past") : Rectangle {
@@ -53,6 +44,25 @@ export component CardFace inherits Rectangle {
     // "past" without any creation yet: the outline of somebody, as "new" has
     if !Test.faces && (root.kind == "new" || (root.kind == "past" && root.number == "")) : Image { x: 249.5 * Lco.px; y: 20.1 * Lco.px; width: 137.9 * Lco.px; height: 292 * Lco.px; image-fit: fill; source: @image-url("../assets/figures/new.png"); }
     if !Test.faces && root.kind == "own" : Image { x: 242.2 * Lco.px; y: 11.6 * Lco.px; width: 143 * Lco.px; height: 302.8 * Lco.px; image-fit: fill; source: @image-url("../assets/figures/file.png"); }
+}
+
+/// What is written on it: in a part of its own, because the floor mirrors only the picture (the counter stands on it).
+export component CardWords inherits Rectangle {
+    in property <string> kind: "file";
+    in property <string> label;
+    /// a number under the name with its sign (a Field's key), and the line at the bottom
+    in property <string> number;
+    in property <string> number-key;
+    in property <string> line;
+    property <bool> blue: root.kind == "new" || root.kind == "past" || root.kind == "own";
+    width: 420 * Lco.px;
+    height: 320 * Lco.px;
+    if !Test.faces && !root.blue : TextPlayer { x: 19.3 * Lco.px; baseline: 50.6 * Lco.px; spacing: 0.004; color: #eaeff6; text: root.label; width: Math.min(self.text-width, 290 * Lco.px); }
+    if !Test.faces && !root.blue && root.number != "" : Rectangle {
+        num := TextNumber { x: 19.65 * Lco.px; baseline: 84.9 * Lco.px; color: #e5eaf1; text: root.number; width: Math.min(self.text-width, 220 * Lco.px); }
+        FactSign { key: root.number-key; x: num.x + num.width + 6.2 * Lco.px; y: 60.9 * Lco.px; }
+    }
+    if !Test.faces && !root.blue : TextPlayer { x: 20.35 * Lco.px; baseline: 306.8 * Lco.px; cap: 18.2 * Lco.px; color: #e5eaf1; text: root.line; width: Math.min(self.text-width, 240 * Lco.px); }
     if !Test.faces && root.blue : TextLabel { x: 19.65 * Lco.px; baseline: root.kind == "past" && root.number != "" ? 268 * Lco.px : 276.9 * Lco.px; opacity: 0.9; text: root.label; width: Math.min(self.text-width, root.kind == "past" ? 200 * Lco.px : 380 * Lco.px); }
     // how many there are, under the name
     if !Test.faces && root.kind == "past" && root.number != "" : TextSub { x: 19.65 * Lco.px; baseline: 300 * Lco.px; opacity: 0.75; text: root.number; width: Math.min(self.text-width, 200 * Lco.px); }

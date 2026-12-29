@@ -5,7 +5,7 @@ import { Page } from "@lco/page.slint";
 import { DepthRow, RowSlot } from "@lco/shelf.slint";
 import { Timeline } from "@lco/motion.slint";
 import { Figure } from "@lco/figure.slint";
-import { CardFace, PanelShadow } from "../components/cards.slint";
+import { CardFace, CardWords, PanelShadow } from "../components/cards.slint";
 import { TextName } from "../components/text.slint";
 import { Counter } from "../components/counter.slint";
 import { Doors } from "../components/doors.slint";
@@ -96,10 +96,7 @@ export component Screen inherits Page {
                     Rectangle {
                         x: 0px; y: 0px;
                         cache-rendering-hint: true;
-                        CardFace {
-                            kind: s.card.kind; label: s.card.label; line: Lco.tr(s.card.line);
-                            number: s.card.number; number-key: s.card.number-key;
-                        }
+                        CardFace { kind: s.card.kind; number: s.card.number; }
                     }
                     // its portrait moves, so it stands beside the cached face
                     if !Test.faces && s.shows : Rectangle {
@@ -108,6 +105,15 @@ export component Screen inherits Page {
                         Image { width: 100%; height: 100%; image-fit: cover; source: s.card.kind == "me" && Profile.has-picture ? Profile.picture : Avatar.frame("portrait " + s.i, s.card.figure, "head", 64 * Lco.px); }
                     }
                     if s.light < 1 && !Test.faces : Rectangle { x: 0px; y: 0px; border-radius: 6 * Lco.px; background: black.with-alpha(1 - s.light); }
+                }
+                // its words are not in the mirror image; they come while the card moves up to the second place, as on Home: further back they would be cut
+                Rectangle {
+                    x: 0px; y: 0px; visible: s.n < 2; opacity: s.light * Math.clamp(2 - s.n, 0, 1);
+                    Rectangle {
+                        x: 0px; y: 0px;
+                        cache-rendering-hint: true;
+                        CardWords { kind: s.card.kind; label: s.card.label; line: Lco.tr(s.card.line); number: s.card.number; number-key: s.card.number-key; }
+                    }
                 }
             }
             // the figure, 49.5 px in front of its panel, as in the dashboard's row; when a panel leaves, its figure fades slower and does not darken
@@ -143,7 +149,7 @@ export component Screen inherits Page {
             }
         }
     }
-    Counter { at: Math.round(row.position); count: row.count; strength: root.leaving ? 1 - doors.out-at(3, 11) : doors.how == "none" ? 1 : Math.max(doors.still(3, 11), doors.in-at(69, 75)); }
+    Counter { on-floor: true; at: Math.round(row.position); count: row.count; strength: root.leaving ? 1 - doors.out-at(3, 11) : doors.how == "none" ? 1 : Math.max(doors.still(3, 11), doors.in-at(69, 75)); }
     function step(d: int) { root.wake(); if (!row.step(d) && !root.repeating) { Lco.sound("row-step"); } }
     left => { root.step(-1); }
     right => { root.step(1); }

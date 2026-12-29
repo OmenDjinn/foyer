@@ -7,6 +7,7 @@ export component Screen inherits MenuLayer {
     title: Lco.tr("Power");
     body: Lco.tr("What would you like to do?");
     question: true;
+    signs: true;
     items: Actions.power;
     invoked(id) => { Actions.invoke(id, ""); }
 }

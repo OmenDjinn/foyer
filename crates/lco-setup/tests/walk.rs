@@ -331,7 +331,9 @@ fn one_command_for_all_then_ours_and_a_failure_stops() {
 
 #[test]
 fn what_runs_well_but_tests_badly_is_not_ready() {
-    let mut walk = Walk::new(demo::half());
+    let pc = demo::half();
+    pc.up_to_date();
+    let mut walk = Walk::new(pc);
     walk.page(PageId::Lutris);
     let line = fed(&walk.w.act(Action::Run("lutris.umu".into()))).unwrap();
     // exit code 0, and nothing changed
@@ -518,6 +520,8 @@ fn an_odd_image_path_never_reaches_the_shell_raw() {
     ] {
         let mut pc = demo::fresh();
         pc.image = Some(PathBuf::from(folder));
+        // "Keep Foyer" names the file, which may sit in an odd folder too
+        pc.appimage = Some(PathBuf::from(format!("{folder}/Foyer.AppImage")));
         pc.file(
             &format!("{folder}/usr/share/foyer-setup/SCSKiller-x86_64.AppImage"),
             "scskiller",

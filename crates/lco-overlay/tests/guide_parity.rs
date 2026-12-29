@@ -38,6 +38,7 @@ fn the_guide_in_the_overlay_for_the_parity_shots() {
             uuid: format!("uuid-{i}"),
             name: n.to_string(),
             thumbnail: art.as_ref().map(|d| d.join(format!("{s}.jpg"))),
+            cover: None,
         })
         .collect();
     let snap = GuideSnapshot {
@@ -56,6 +57,8 @@ fn the_guide_in_the_overlay_for_the_parity_shots() {
         context: GuideContext::InGame,
         portrait: std::env::var_os("LCO_PARITY_PORTRAIT").map(Into::into),
         running_thumbnail: None,
+        running_wide: None,
+        power_rows: None,
         motion: Default::default(),
         page: String::new(),
         share: None,

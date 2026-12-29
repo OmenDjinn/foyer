@@ -40,6 +40,26 @@ fn the_sizes_of_a_theme_are_read_and_go_with_the_window() {
 }
 
 #[test]
+fn a_cover_over_a_game_is_upright_unless_a_square_is_asked_for() {
+    let t = |s: &str| Sizes::of_theme(&s.parse::<toml::Table>().unwrap());
+    for upright in [
+        "",
+        "[overlay.pictures]\ntile = [29, 29]",
+        "[overlay.pictures]\ncover = [100, 150]",
+    ] {
+        assert!(t(upright).upright(), "{upright}");
+    }
+    for square in [
+        "[overlay.pictures]\ncover = [34, 34]",
+        "[overlay.pictures]\ncover = [300, 150]",
+        "[covers]\nshape = \"square\"",
+    ] {
+        assert!(!t(square).upright(), "{square}");
+        assert!(!t(square).at(1.5).upright(), "{square}");
+    }
+}
+
+#[test]
 fn a_theme_with_square_covers_shows_all_of_an_upright_one() {
     let t = |s: &str| Sizes::of_theme(&s.parse::<toml::Table>().unwrap());
     let s = t("[covers]\nshape = \"square\"\n[overlay.pictures]\ntile = [64, 64]\n");
@@ -213,4 +233,35 @@ fn a_very_wide_source_has_a_picture() {
     RgbImage::new(11520, 40).save(&src).unwrap();
     let i = read(&s.make(&src, Shape::Fill(64, 64)).unwrap());
     assert_eq!(i.dimensions(), (64, 64));
+}
+
+/// 1.53: the logo of the first tile. It keeps its holes, is never made larger, and no colour of what is unseen comes in.
+#[test]
+fn a_small_logo_keeps_its_transparency() {
+    let (d, s) = store();
+    let src = d.path().join("logo.png");
+    std::fs::write(&src, b"a logo").unwrap();
+    // left half white and half through, right half not there at all (colours weighed by opacity)
+    let weighed = || {
+        Ok(RgbaImage::from_fn(400, 100, |x, _| {
+            Rgba(if x < 200 {
+                [128, 128, 128, 128]
+            } else {
+                [0; 4]
+            })
+        }))
+    };
+    let place = s.logo_place(&src, (200, 106)).unwrap();
+    assert_eq!(place.extension().unwrap(), "png");
+    assert_eq!(s.make_logo(&src, (200, 106), weighed), Some(place.clone()));
+    let i = image::open(&place).unwrap().into_rgba8();
+    assert_eq!(i.dimensions(), (200, 50));
+    assert_eq!(i.get_pixel(20, 25).0, [255, 255, 255, 128]);
+    assert_eq!(i.get_pixel(180, 25).0[3], 0);
+    // made: it is not drawn again
+    let again = s.make_logo(&src, (200, 106), || Err("twice".into()));
+    assert_eq!(again, Some(place));
+    let small = small_logo(RgbaImage::new(30, 10), (200, 106));
+    assert_eq!(small.dimensions(), (30, 10));
+    assert_eq!(s.make_logo(&src, (20, 20), || Err("broken".into())), None);
 }

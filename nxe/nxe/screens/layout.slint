@@ -57,13 +57,13 @@ export component LayoutPage inherits Page {
     // ---- measures, in page units (times Lco.px)
     property <int> fit: 10;
     property <length> pitch: 41 * Lco.px;
-    property <length> y0: 132 * Lco.px;
-    property <length> px0: 445 * Lco.px;
-    property <length> pw: 623 * Lco.px;
+    property <length> y0: 121 * Lco.px;
+    property <length> px0: 436 * Lco.px;
+    property <length> pw: 736 * Lco.px;
     property <length> row-h: 38 * Lco.px;
-    property <length> btn-x: 668 * Lco.px;
-    property <length> btn-w: 340 * Lco.px;
-    property <length> gear-x: 1020 * Lco.px;
+    property <length> btn-x: 700 * Lco.px;
+    property <length> btn-w: 428 * Lco.px;
+    property <length> gear-x: 1136 * Lco.px;
     property <FormRow> now: root.rows[root.cur];
     // the list of choices: it opens where there is more room, and shows as many as fit (at most 8)
     property <length> row-y: root.y0 + (root.cur - root.top) * root.pitch;
@@ -112,17 +112,17 @@ export component LayoutPage inherits Page {
         list := RowList {
             count: root.pages.length;
             row-of(i) => { return root.side-row(i); }
-            bar-x: 209.3 * Lco.px; bar-w: 216 * Lco.px; first-y: 130 * Lco.px; fit: 10;
-            ink-x: 262 * Lco.px; glyph-x: 221.5 * Lco.px; glyph-size: 28 * Lco.px; line-w: 208 * Lco.px; line-y: 3 * Lco.px;
+            bar-x: 108 * Lco.px; bar-w: 308 * Lco.px; first-y: 118 * Lco.px; fit: 10;
+            ink-x: 161 * Lco.px; glyph-x: 120 * Lco.px; glyph-size: 28 * Lco.px; line-w: 300 * Lco.px; line-y: 3 * Lco.px;
             bar-strength: doors.bar * (root.side ? 1 : 0.45); down: Input.down == "a" && root.side; soft: true;
             moved(i) => { if (root.side && !root.pick && !root.gear) { Lco.sound("list-click"); root.to(i); } }
             chosen(i) => { root.close(); root.side = true; root.to(i); }
         }
-        Rectangle { x: 435 * Lco.px; y: 130 * Lco.px; width: 1.3 * Lco.px; height: 440 * Lco.px; background: #ffffff22; }
+        Rectangle { x: 426 * Lco.px; y: 120 * Lco.px; width: 1.3 * Lco.px; height: 460 * Lco.px; background: #ffffff22; }
         // the controller it is for, under the categories: the part that the row under the bar is about is lit (1.44)
         if Forms.current.pad-model != "" && root.pages.length <= 7 : PadArt {
             property <int> lit: !root.side && root.now-ok ? root.now.pad-lit : 0;
-            x: 215 * Lco.px; y: 453 * Lco.px; k: 0.495;
+            x: 159 * Lco.px; y: 453 * Lco.px; k: 0.495;
             model: Forms.current.pad-model; buttons: self.lit;
             lt: Bits.on(self.lit, 15) ? 1 : 0; rt: Bits.on(self.lit, 16) ? 1 : 0;
         }
@@ -188,19 +188,19 @@ export component LayoutPage inherits Page {
             }
         }
         // more rows above and below
-        if root.top > 0 : Triangle { up: true; x: 1020 * Lco.px; y: 550 * Lco.px; }
-        if root.top + root.fit < root.rows.length : Triangle { x: 1049 * Lco.px; y: 550 * Lco.px; }
+        if root.top > 0 : Triangle { up: true; x: 1122 * Lco.px; y: 550 * Lco.px; }
+        if root.top + root.fit < root.rows.length : Triangle { x: 1151 * Lco.px; y: 550 * Lco.px; }
         // what the row is for
         if !root.note-on && !root.side && root.now-ok && root.now.help != "" : TextCounter {
-            x: root.px0 + 12 * Lco.px; baseline: 574 * Lco.px; cap: 11.8 * Lco.px; color: Look.counter-in; shadow: #00000059; text: root.now.help; width: Math.min(self.text-width, 600 * Lco.px);
+            x: root.px0 + 12 * Lco.px; baseline: 574 * Lco.px; cap: 11.8 * Lco.px; color: Look.counter-in; shadow: #00000059; text: root.now.help; width: Math.min(self.text-width, 724 * Lco.px);
         }
         // a page that is the shared layout's: said once here, not on every row
         if root.note-on : TextCounter {
-            x: root.px0 + 12 * Lco.px; baseline: 574 * Lco.px; cap: 11.8 * Lco.px; color: Look.counter-in; shadow: #00000059; text: root.note; width: Math.min(self.text-width, 600 * Lco.px);
+            x: root.px0 + 12 * Lco.px; baseline: 574 * Lco.px; cap: 11.8 * Lco.px; color: Look.counter-in; shadow: #00000059; text: root.note; width: Math.min(self.text-width, 724 * Lco.px);
         }
         // the reason a row is off, when it fits nowhere else
         if !root.note-on && !root.side && root.now-ok && root.now.help == "" && root.now.badge != "" : TextCounter {
-            x: root.px0 + 12 * Lco.px; baseline: 574 * Lco.px; cap: 11.8 * Lco.px; color: Look.counter-in; shadow: #00000059; text: root.now.badge; width: Math.min(self.text-width, 600 * Lco.px);
+            x: root.px0 + 12 * Lco.px; baseline: 574 * Lco.px; cap: 11.8 * Lco.px; color: Look.counter-in; shadow: #00000059; text: root.now.badge; width: Math.min(self.text-width, 724 * Lco.px);
         }
         // ---- the preview of a virtual menu
         if root.preview : Rectangle {
@@ -237,7 +237,7 @@ export component LayoutPage inherits Page {
         }
         tp := TargetPicker {
             visible: root.picker-on; shown: root.picker-on;
-            x: (1280 * Lco.px - self.width) / 2; y: (720 * Lco.px - self.height) / 2;
+            x: 96 * Lco.px; y: 106 * Lco.px;
             choices: root.now.choices; own: root.now.own; plain-count: root.now.plain-count; pad-mask: root.now.pad-mask; chosen-at: root.now.plain-at; can-together: root.now.together;
             selected: root.now.selected >= 0 && root.now.selected < root.now.choices.length ? root.now.choices[root.now.selected].id : "";
             selected-slot: root.now.selected >= 0 && root.now.selected < root.now.choices.length && root.now.choices[root.now.selected].group == "pad" ? root.now.choices[root.now.selected].slot : -1;

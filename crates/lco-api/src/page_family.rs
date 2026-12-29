@@ -96,6 +96,8 @@ pub struct LibraryPageState {
     pub facets: Vec<Facet>,
     /// `Library.filters` (E3-5e.3: the chips of the active filter)
     pub filters: Vec<FilterChip>,
+    /// `Library.side` (1.53)
+    pub side: SideGame,
 }
 
 impl Default for LibraryPageState {
@@ -139,6 +141,7 @@ impl Default for LibraryPageState {
             sort_label: String::new(),
             facets: vec![],
             filters: vec![],
+            side: SideGame::default(),
         }
     }
 }
@@ -182,6 +185,7 @@ family!(LibraryPageState, LibraryPart, push_library_part, push_library_page, LIB
     SortLabel(String) set sort_label "sort-label",
     Facets(Vec<Facet>) list facets "facets",
     Filters(Vec<FilterChip>) list filters "filters",
+    Side(SideGame) set side "side",
 );
 
 // ---- Presets (E3-5e.3: the saved filters, for a host that does not run the Hub's fill)

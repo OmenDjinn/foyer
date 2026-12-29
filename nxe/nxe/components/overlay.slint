@@ -3,15 +3,17 @@
 import { Nav, Lco, Motion, Hint, Input, Profile, System, ActionItem } from "@lco/api.slint";
 import { Page, Ambient } from "@lco/page.slint";
 import { Timeline, Ease, Table } from "@lco/motion.slint";
+import { Steady } from "steady.slint";
 import { Look, Mouse, Faces, Test } from "look.slint";
 import { Slab, SlabTexts } from "slab.slint";
-import { ListRow, SectionHead } from "list.slint";
+import { ListRow, SectionHead, Switch } from "list.slint";
 import { Icons } from "icons.slint";
 import { Disc } from "prompts.slint";
 import { TextGuide, TextDialog, TextClock, TextOverPrompt, Type } from "text.slint";
 import { Tabs, Halo } from "tabs.slint";
 import { Calm } from "calm.slint";
 import { PadMark } from "pad-pic.slint";
+import { Signs } from "../guide/signs.slint";
 
 /// A layer that opens over another one (a menu of a menu, a question of a menu) stands at once, and the one under it goes at once: only the
 /// first one grows, only the last one shrinks.
@@ -53,14 +55,14 @@ export component Overlay inherits Rectangle {
     changed top => { if (Nav.layer == "none") { root.known = false; } }
     property <bool> chosen;
     /// the slab stands: content may be drawn
-    out property <bool> standing: root.open ? !grow.running || root.t >= 19.8 : root.there && root.said > 0;
+    out property <bool> standing: root.open ? !grow.running || root.p >= 40 : root.there && root.said > 0;
     /// how strong the content is: all of it while it is open; it fades where it is, in 110 ms, while the slab begins to shrink under it
-    out property <float> said: root.open ? 1 : root.from-said * (1 - Ease.smooth(Math.clamp(root.s / 110, 0, 1)));
+    out property <float> said: root.open ? (!grow.running ? 1 : Ease.out-quad(Math.clamp((root.p - 40) / 130, 0, 1))) : root.from-said * (1 - Ease.smooth(Math.clamp(root.s / 110, 0, 1)));
     /// what the guide (`gradual`) has beside its rows comes in 14 frames, a straight line that began one frame before them: the name in its strip and the sign over it; the
     /// names on the tabs have the last quarter of it (D 52272 to 52286). The rows are there at once
     in property <bool> gradual: false;
-    out property <float> coming: come.running ? Math.min(1, (come.t / 1s * 60 + 2) / 14) : 1;
-    come := Timeline { length: 217ms; scale: Calm.scale; }
+    out property <float> coming: come.running ? Math.min(1, come.t / 120ms) : 1;
+    come := Timeline { length: 120ms; scale: Calm.scale; }
     changed standing => { if (root.gradual && root.standing && root.open) { come.play(); } else { come.finish(); } }
     /// anything is drawn (it stays a little longer than `open`)
     out property <bool> there: root.open || root.leaves || shrink.running;
@@ -72,12 +74,12 @@ export component Overlay inherits Rectangle {
     out property <float> bar-strength: root.open || !root.chosen ? 1 : Math.clamp(1 - root.going / 200ms, 0, 1);
     // ---- it comes: frames since it opened
     // over a game the first frame already has a little of the slab (the first frames of the grow are nothing at all)
-    property <float> t: grow.t / 1000ms * 60 + (Lco.overlay && grow.running ? 2 : 0);
-    property <float> settle: Math.max(1, 1.05 - 0.0125 * (root.t - 14.85));
-    property <float> grown-dim: !grow.running ? 0.12 : root.game ? Math.clamp(0.3108 - 0.0108 * root.t, 0.12, 0.30) : Math.clamp(0.3897 - 0.01492 * root.t - 0.00005 * root.t * root.t, 0.12, 0.371);
-    property <float> grown-w: !grow.running ? 1 : root.t < 15 ? 0.489 + 0.561 * Ease.out-sine(Math.clamp((root.t - 0.63) / 14.99, 0, 1)) : root.settle;
-    property <float> grown-h: !grow.running ? 1 : root.t < 15 ? 1.05 * Ease.out-sine(Math.clamp((root.t - 1.05) / 14.08, 0, 1)) : root.settle;
-    property <float> grown-a: !grow.running ? 1 : Math.clamp(root.t / 14.85, 0, 1);
+    property <float> p: grow.t / 1ms;
+    property <float> out: Ease.out-quad(Math.clamp(root.p / 170, 0, 1));
+    property <float> grown-dim: !grow.running ? 0.12 : 1 - 0.88 * Ease.out-quad(Math.clamp(root.p / 170, 0, 1));
+    property <float> grown-w: !grow.running ? 1 : 0.86 + 0.14 * root.out;
+    property <float> grown-h: !grow.running ? 1 : 0.72 + 0.28 * root.out;
+    property <float> grown-a: !grow.running ? 1 : Math.clamp(root.p / 90, 0, 1);
     // ---- it goes (the user's choice of 2026-12-25; the original swelled to 105 %, snapped shut, and its last 63 % of the light came in one frame): the
     // content fades, the slab shrinks away in 280 ms without swelling, and the light comes back over the whole 400 ms, slowly at both ends.
     // From where it stood when it was closed: it may not have been all the way open
@@ -116,7 +118,7 @@ export component Overlay inherits Rectangle {
         } else {
             root.met = false;
             root.from-dim = root.grown-dim; root.from-w = root.grown-w; root.from-h = root.grown-h; root.from-a = root.grown-a;
-            root.from-said = !grow.running || root.t >= 19.8 ? 1 : 0;
+            root.from-said = root.said-now();
             grow.finish();
             // over a game nothing else stands under it: it always shrinks
             Stand.any = Nav.layer != "none" && !Lco.overlay;
@@ -124,8 +126,9 @@ export component Overlay inherits Rectangle {
             root.leaves = false;
         }
     }
+    pure function said-now() -> float { return !grow.running ? 1 : Ease.out-quad(Math.clamp((root.p - 40) / 130, 0, 1)); }
     init => { if (root.open) { Stand.any = true; root.leaves = true; } }
-    grow := Timeline { length: 340ms; scale: Calm.scale; }
+    grow := Steady { length: 180ms; scale: Calm.scale; }
     // 400 ms is also in the overlay over a game, which shuts its window then (`GUIDE_CLOSE_MS`, crates/lco-overlay/src/style.rs)
     shrink := Timeline { length: root.chosen ? 517ms : 400ms; scale: Calm.scale; }
     callback pressed-outside();
@@ -170,9 +173,10 @@ export component Bolt inherits Path {
 
 /// The line above a panel: the user's picture on its top edge, the clock at the right; the guide has signs of the pad and its battery too.
 export component TopLine inherits Rectangle {
-    in property <length> picture-y: 147.3 * Lco.px;
-    in property <length> clock-right: 909.4 * Lco.px;
-    in property <length> clock-base: 193.2 * Lco.px;
+    // the picture's frame, the clock and the signs stand on one line, 12 above the panel's edge
+    in property <length> picture-y: 138.5 * Lco.px;
+    in property <length> clock-right: 915.2 * Lco.px;
+    in property <length> clock-base: 190.5 * Lco.px;
     in property <bool> signs: false;
     /// how far the signs have come
     in property <float> coming: 1;
@@ -183,11 +187,11 @@ export component TopLine inherits Rectangle {
     // the battery in words after the pad's sign. Its own sign stands before both, but not over a game: the name of the game needs the room
     property <bool> charge: Input.pad-connected && Input.pad-battery-text != "";
     property <int> bars: Input.pad-connected && root.game == "" ? Input.pad-battery-bars : -1;
-    property <length> pad-x: (root.bars >= 0 ? 417.5 : 374) * Lco.px;
+    property <length> pad-x: (root.bars >= 0 ? 409.5 : 366) * Lco.px;
     property <length> charge-x: root.pad-x + 47 * Lco.px;
     property <length> bolt: root.charge && Input.pad-charging && Input.pad-battery-bars >= 0 && root.bars < 0 ? 12 * Lco.px : 0px;
     if root.signs && root.bars >= 0 : Rectangle {
-        x: 374 * Lco.px; y: 172.2 * Lco.px; width: 34.8 * Lco.px; height: 22.8 * Lco.px; opacity: root.coming;
+        x: 366 * Lco.px; y: root.clock-base - 21 * Lco.px; width: 34.8 * Lco.px; height: 22.8 * Lco.px; opacity: root.coming;
         Rectangle { x: 0px; width: 31 * Lco.px; border-width: 2.5 * Lco.px; border-radius: 3.2 * Lco.px; border-color: @linear-gradient(180deg, #8f9389 0%, #8f9389 60%, #7d8076 100%); }
         Rectangle { x: 31.2 * Lco.px; y: 6.8 * Lco.px; width: 3.4 * Lco.px; height: 8.8 * Lco.px; border-radius: 1 * Lco.px; background: #94988e; }
         if !Input.pad-charging : Rectangle {
@@ -197,25 +201,29 @@ export component TopLine inherits Rectangle {
     }
     // the controller in use, as it looks
     if root.signs && Input.pad-connected : PadMark {
-        x: root.pad-x - 3 * Lco.px; y: 170.4 * Lco.px; width: 44 * Lco.px; height: 25.6 * Lco.px; opacity: root.coming; model: Input.pad-model;
+        x: root.pad-x - 3 * Lco.px; y: root.clock-base - 22.8 * Lco.px; width: 44 * Lco.px; height: 25.6 * Lco.px; opacity: root.coming; model: Input.pad-model;
     }
-    if root.signs && root.bolt > 0 : Bolt { x: root.charge-x; y: 184.2 * Lco.px - self.height / 2; height: 13 * Lco.px; opacity: root.coming; }
+    if root.signs && root.bolt > 0 : Bolt { x: root.charge-x; y: root.clock-base - 9 * Lco.px - self.height / 2; height: 13 * Lco.px; opacity: root.coming; }
     words := TextClock {
         visible: root.signs && root.charge; opacity: root.coming;
         x: root.charge-x + root.bolt; baseline: root.clock-base; cap: 14.1 * Lco.px; spacing: 0.02; embolden: Type.own ? 0 : 0.022;
         text: root.charge ? Input.pad-battery-text : ""; width: self.text-width;
         accessible-role: text; accessible-label: self.text;
     }
-    property <length> game-x: !Input.pad-connected ? 374 * Lco.px : !root.charge ? root.pad-x + 51 * Lco.px : root.charge-x + root.bolt + words.text-width + 14 * Lco.px;
+    property <length> game-x: !Input.pad-connected ? 366 * Lco.px : !root.charge ? root.pad-x + 51 * Lco.px : root.charge-x + root.bolt + words.text-width + 14 * Lco.px;
     if root.signs && root.game != "" : TextClock {
         x: root.game-x; baseline: root.clock-base; cap: 14.1 * Lco.px; spacing: 0.02; embolden: Type.own ? 0 : 0.022; opacity: root.coming;
         text: root.game; width: Math.min(self.text-width, 604 * Lco.px - root.game-x);
         accessible-role: text; accessible-label: root.game;
     }
+    // the player's picture in a thin light frame
     if Profile.name != "" : Rectangle {
-        x: 616 * Lco.px; y: root.picture-y; width: 48 * Lco.px; height: 48 * Lco.px; clip: true; background: #2b3642;
-        if Profile.has-picture : Image { width: 100%; height: 100%; image-fit: cover; source: Profile.picture; }
-        if !Profile.has-picture : TextGuide { x: (parent.width - self.width) / 2; baseline: 33 * Lco.px; text: Profile.initial; }
+        x: 613.5 * Lco.px; y: root.picture-y; width: 52 * Lco.px; height: 52 * Lco.px; background: #d5dce4;
+        Rectangle {
+            x: 2 * Lco.px; y: 2 * Lco.px; width: 48 * Lco.px; height: 48 * Lco.px; clip: true; background: #2b3642;
+            if Profile.has-picture : Image { width: 100%; height: 100%; image-fit: cover; source: Profile.picture; }
+            if !Profile.has-picture : TextGuide { x: (parent.width - self.width) / 2; baseline: 33 * Lco.px; text: Profile.initial; }
+        }
     }
     TextClock { x: root.clock-right - self.width; baseline: root.clock-base; cap: 14.1 * Lco.px; spacing: 0.02; embolden: Type.own ? 0 : 0.022; text: System.time-text; width: self.text-width; }
 }
@@ -236,7 +244,7 @@ export component OverPrompts inherits Rectangle {
     in property <bool> big: false;
     in property <length> r: (root.big ? 9.7 : 9.3) * Lco.px;
     in property <float> heavier: root.big ? 0.016 : 0.006;
-    property <length> word: (root.big ? 14.2 : 13.4) * Lco.px;
+    property <length> word: (root.big ? 19.7 : 19.3) * Lco.px;
     width: 1280 * Lco.px;
     height: 720 * Lco.px;
     HorizontalLayout {
@@ -296,7 +304,7 @@ export component OverBar inherits Rectangle {
 }
 
 /// The sign of a row that opens a small menu: the shape of `Arrow`, flat, in the row's own colour.
-component OpenSign inherits Path {
+export component OpenSign inherits Path {
     in property <bool> up;
     width: 20.1 * Lco.px; height: 13 * Lco.px; viewbox-width: 201; viewbox-height: 130;
     commands: root.up ? "M94 22 Q100 16 106 22 L177 97 Q184 106 179 112 Q175 116 169 113 Q100 83 32 113 Q26 116 22 112 Q17 106 24 97 Z"
@@ -328,7 +336,7 @@ export component OverRows inherits Rectangle {
     in property <float> heavier: Type.own ? 0 : 0.004;
     in property <int> fit: 11;
     in property <color> ink: Look.over-row;
-    in property <color> ink-on: #e0f2cd;
+    in property <color> ink-on: #ffffff;
     /// lines between the rows, from x to x + w, so far under the top of a row
     in property <bool> lines: false;
     in property <length> line-x: root.bar-x + 6.7 * Lco.px;
@@ -425,10 +433,13 @@ export component OverRows inherits Rectangle {
         property <length> meter-x: root.value-right - root.meter-gap - root.meter-w;
         // the sign of a list stands at the right end, before an icon that is there already
         property <length> sign-x: !self.right ? root.bar-x + root.bar-w - 30 * Lco.px : self.signed ? root.side-x - root.icon / 2 - 28 * Lco.px : root.side-x - 10 * Lco.px;
-        property <length> value-end: self.d.opens > 0 ? Math.min(root.value-right, self.sign-x - 10 * Lco.px) : root.value-right;
+        // a switch stands at the right end, after what it says
+        property <bool> switched: self.d.switch > 0 && !self.d.heading;
+        property <length> value-end: self.d.opens > 0 ? Math.min(root.value-right, self.sign-x - 10 * Lco.px) : self.switched ? root.value-right - 54 * Lco.px : root.value-right;
         // where the text has to end
-        property <length> end: self.metered ? self.meter-x - 12 * Lco.px : value.text != "" ? value.x - 12 * Lco.px : self.d.opens > 0 ? self.sign-x - 12 * Lco.px : self.right && self.signed ? root.side-x - root.icon / 2 - 12 * Lco.px : root.bar-x + root.bar-w - 12 * Lco.px;
-        property <color> c: self.d.off ? #596673 : self.on ? root.ink-on : root.ink;
+        property <length> end: self.metered ? self.meter-x - 12 * Lco.px : value.text != "" ? value.x - 12 * Lco.px : self.switched ? self.value-end : self.d.opens > 0 ? self.sign-x - 12 * Lco.px : self.right && self.signed ? root.side-x - root.icon / 2 - 12 * Lco.px : root.bar-x + root.bar-w - 12 * Lco.px;
+        // a row that cannot be used is dull, but its words can be read: 3.5 : 1 on a panel, 4.9 : 1 on the dull bar
+        property <color> c: self.d.off ? (self.on ? #c3cfc9 : #8a97a3) : self.on ? root.ink-on : root.ink;
         x: 0px;
         y: root.row-y(self.i);
         opacity: self.i == root.current ? 1 : root.others;
@@ -474,6 +485,7 @@ export component OverRows inherits Rectangle {
                 visible: it.d.level > 0;
             }
         }
+        if it.switched : Switch { x: root.value-right - self.width; y: (root.bar-h - self.height) / 2; on: it.d.switch == 2; lit: it.on; dim: it.d.off; }
         if it.d.opens > 0 : OpenSign { x: it.sign-x; y: (root.bar-h - self.height) / 2; up: it.d.opens == 2; fill: it.c; }
         ta := TouchArea {
             x: root.bar-x; width: root.bar-w;
@@ -529,7 +541,7 @@ export component BigOverlay inherits Overlay {
     in property <string> head;
     slab-x: 208.2 * Lco.px; slab-y: 91.6 * Lco.px; slab-w: 860.8 * Lco.px; slab-h: 525 * Lco.px;
     TextDialog { x: 234.3 * Lco.px; baseline: 78.8 * Lco.px; spacing: 0.037; text: root.head; color: #eaeae7; width: Math.min(self.text-width, 370 * Lco.px); }
-    TopLine { picture-y: 36.4 * Lco.px; clock-right: 1047.3 * Lco.px; clock-base: 80.4 * Lco.px; }
+    TopLine { picture-y: 27.6 * Lco.px; clock-right: 1069 * Lco.px; clock-base: 79.6 * Lco.px; }
     OverPrompts { live: root.open; first-x: 230.4 * Lco.px; center-y: 636 * Lco.px; r: 9.7 * Lco.px; heavier: 0.012; }
     @children
 }
@@ -542,6 +554,8 @@ export component MenuLayer inherits Page {
     /// the sign before the title: true = a question, else a note
     in property <bool> question: false;
     in property <[ActionItem]> items;
+    /// the rows begin with their signs (`ActionItem.sign`), as those of the guide do
+    in property <bool> signs: false;
     callback invoked(string);
     /// 1.39: the row that has its small menu open, "" = none. The screen puts that menu (`SmallMenu`) in here as a child: it lies over the rows,
     /// which are fainter meanwhile, and gets the keys. A on its row closes nothing here
@@ -588,12 +602,17 @@ export component MenuLayer inherits Page {
         l := OverRows {
             shown: over.there;
             count: root.rows.length;
-            row-of(i) => { return { text: root.rows[i].label, value: root.rows[i].hint, off: !root.rows[i].enabled, icon: root.rows[i].checked ? "check" : "",
-                opens: !root.rows[i].has-submenu ? 0 : root.rows[i].id == root.small-id ? 2 : 1 }; }
+            row-of(i) => {
+                let row = root.rows[i];
+                return { text: row.label, value: row.hint, off: !row.enabled, icon: root.signs ? Signs.name(row.sign) : row.checked ? "check" : "",
+                    has-picture: root.signs && Signs.drawn(row.sign), picture: Signs.drawing(row.sign), opens: !row.has-submenu ? 0 : row.id == root.small-id ? 2 : 1 };
+            }
             active: !root.small-open;
             others: 1 - 0.65 * root.small-part;
             first-y: (538.5 - 42 * (Math.min(self.fit, Math.max(1, root.rows.length)) - 1)) * Lco.px;
-            side-x: 862 * Lco.px; icon: 30 * Lco.px;
+            // the signs stand as far from their words as in the guide
+            side-x: (root.signs ? 423 : 862) * Lco.px; icon: (root.signs ? 27 : 30) * Lco.px; picture: Math.round(27 * Lco.px / 1phx) * 1phx;
+            ink-x: (root.signs ? 448 : 408.8) * Lco.px;
             arrow-x: 862 * Lco.px; arrow-y: 588 * Lco.px;
             bar-strength: over.bar-strength;
             moved => { Lco.sound("list-click"); }

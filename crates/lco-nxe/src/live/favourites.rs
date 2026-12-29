@@ -180,9 +180,9 @@ impl Live {
         self.put("Channels", "sub-current", n(now as f64));
         self.group_detail();
     }
-    /// A game that becomes a favourite has a sound of its own where the theme has one (NXE's is the one of A).
+    /// A game that becomes a favourite has a sound of its own where the theme has one.
     pub(super) fn flag_sound(&self, flag: Flag, on: bool) {
-        let own = self.theme_id.is_some() && self.has_sound("favourite");
+        let own = self.has_sound("favourite");
         if own && on && matches!(flag, Flag::Favorite) {
             self.sound("favourite");
         } else {
@@ -217,14 +217,9 @@ impl Live {
             },
         );
     }
-    /// What is said when a game was hidden, with the way back to it: a look of its own may have the hidden games on any row.
+    /// What is said when a game was hidden, with the way back to it: every look has the settings page of that name.
     pub(super) fn hidden_words(&self, name: &str) -> String {
-        let row = self.row_with("hidden");
-        if self.theme_id.is_none() || row.is_empty() {
-            format!("{name} hidden. It is in Hidden games now.")
-        } else {
-            format!("{name} hidden. Find it under {row}, Hidden games.")
-        }
+        format!("{name} hidden. Find it in Settings, under Hidden games.")
     }
     pub(super) fn leave_category(self: &Rc<Live>, key: &str) {
         let (Some(c), Ok(id)) = (self.category_here(), key.parse::<i64>()) else {

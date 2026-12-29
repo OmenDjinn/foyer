@@ -303,10 +303,13 @@ impl Live {
         }
         self.overlay_focus();
         self.arrival_focus(on);
+        let is_asked = self.halt.asked.get();
         if on {
             self.halt.asked.set(false);
         }
         self.halt_sync();
+        self.start_page_look();
+        self.comes_back_focus(on, is_asked);
         self.put("Motion", "idle", b(!on));
         self.gates();
         self.film_look();

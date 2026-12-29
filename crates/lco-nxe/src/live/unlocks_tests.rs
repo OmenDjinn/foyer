@@ -41,6 +41,7 @@ pub(in crate::live) fn game(id: i64, hours: i64, favourite: bool, hidden: bool) 
         source_label: "Linux".into(),
         service: String::new(),
         appid: String::new(),
+        year: None,
         dir: String::new(),
         config: String::new(),
         favourite,
@@ -51,6 +52,7 @@ pub(in crate::live) fn game(id: i64, hours: i64, favourite: bool, hidden: bool) 
         seconds: hours * 3600,
         art: None,
         no_large: None,
+        no_square: false,
         banner: lco_media::heroes::Cover {
             file: None,
             mark: String::new(),

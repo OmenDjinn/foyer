@@ -243,3 +243,72 @@ fn the_card_of_a_game_that_is_only_steams_has_a_picture() {
     wait_for(&made, &src, Shape::of(l.guide_sizes().card));
     assert_eq!(field(&l.card_value(&card), "has-picture"), b(true));
 }
+
+/// The `[overlay.pictures]` line of a theme with a card at the guide's foot.
+const FOOT: &str = "[overlay.pictures]\nfoot = [205, 96]";
+
+fn foot(r: &Rig, member: &str) -> String {
+    text(&field(&r.get("GuideMenu", "foot"), member))
+}
+
+#[test]
+fn only_a_theme_that_names_the_size_gets_a_foot_card() {
+    let r = playing(true);
+    r.live.open_layer("main-menu", "");
+    assert_eq!(foot(&r, "id"), "");
+}
+
+#[test]
+fn the_foot_card_names_the_game_that_runs_else_the_one_played_last() {
+    let r = crate::live::own_theme_tests::rig_with(true, FOOT);
+    let l = &r.live;
+    *l.rows.borrow_mut() = games();
+    l.remake();
+    let _ = l
+        .guide_cards
+        .store
+        .set(Store::new(l.squares_dir.join("made")));
+    l.open_layer("main-menu", "");
+    assert_eq!(
+        ["id", "head", "title"].map(|k| foot(&r, k)),
+        ["game", "Last played", "Delta"]
+    );
+    let since = Instant::now() - Duration::from_secs(60 * 72);
+    l.trial_games.borrow_mut().push(("2".into(), since));
+    l.foot_put();
+    assert_eq!(
+        ["id", "head", "title", "line", "text", "action"].map(|k| foot(&r, k)),
+        [
+            "playing",
+            "Playing now",
+            "Bravo",
+            "Playing for 1 h 12 min",
+            "",
+            ""
+        ]
+    );
+    assert!(list(&field(&r.get("GuideMenu", "foot"), "rows")).is_empty());
+
+    // no wide picture: a square one as high as the wide one would be, once it is made
+    let row = games().remove(1);
+    let name = format!("{}-{}.jpg", row.id, row.slug);
+    std::fs::create_dir_all(&l.squares_dir).unwrap();
+    let file = l.squares_dir.join(name);
+    image::RgbImage::new(300, 450).save(&file).unwrap();
+    let high = l.guide_sizes().foot.unwrap().1;
+    let made = l.card_store().make(&file, Shape::Fill(high, high));
+    assert!(made.is_some());
+    l.foot_put();
+    let card = r.get("GuideMenu", "foot");
+    assert_eq!(field(&card, "has-picture"), b(true));
+    assert_eq!(field(&card, "has-wide"), b(false));
+    let Value::Image(i) = field(&card, "picture") else {
+        panic!("no picture");
+    };
+    assert_eq!((i.size().width, i.size().height), (high, high));
+    // an app of the console, or nothing at all: the card goes
+    l.trial_games.borrow_mut().clear();
+    l.rows.borrow_mut().clear();
+    l.foot_put();
+    assert_eq!(foot(&r, "id"), "");
+}

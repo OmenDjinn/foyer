@@ -10,30 +10,30 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-/// The sections of the page: the program's name for one, and ours. What lies over the hero is SteamGridDB's "logo". No theme has all
-/// of them ([`kinds`]), so "Cover" is there once.
+/// The sections of the page: the program's name for one, and ours ([`label`]). What lies over the hero is SteamGridDB's "logo".
 pub const KINDS: [(&str, &str); 5] = [
     ("hero", "Hero"),
     ("wide", "Wide cover"),
     ("logo", "Icon"),
     ("cover", "Cover"),
-    ("square", "Cover"),
+    ("square", "Square cover"),
 ];
 
-/// The sections there are, each with its place in [`KINDS`]. A theme that shows square covers has those, and not the two covers of
-/// Lutris, which it does not show.
-pub fn kinds(squares: bool) -> impl Iterator<Item = (usize, (&'static str, &'static str))> {
+/// The sections there are, each with its place in [`KINDS`] and its name. A theme that shows the games as squares (`square`) does not
+/// have the two covers of Lutris, which it does not show. Any other one has all: the square ones are its small pictures.
+pub fn kinds(square: bool) -> impl Iterator<Item = (usize, (&'static str, &'static str))> {
     KINDS
         .into_iter()
         .enumerate()
-        .filter(move |(_, k)| match k.0 {
-            "wide" | "cover" => !squares,
-            "square" => squares,
-            _ => true,
-        })
+        .filter(move |(_, k)| !square || !matches!(k.0, "wide" | "cover"))
+        .map(move |(i, k)| (i, (k.0, label(k.0, square))))
 }
 
-pub fn label(kind: &str) -> &str {
+/// What a section is called in a theme that shows the games as squares (`square`), or in any other one: there it says which cover.
+pub fn label(kind: &str, square: bool) -> &str {
+    if square && kind == "square" {
+        return "Cover";
+    }
     KINDS.iter().find(|k| k.0 == kind).map_or(kind, |k| k.1)
 }
 
@@ -43,8 +43,10 @@ pub struct Dirs {
     pub thumbs: PathBuf,
     pub heroes: PathBuf,
     pub logos: PathBuf,
-    /// the square covers, for a theme that shows them
-    pub squares: Option<PathBuf>,
+    /// the square covers
+    pub squares: PathBuf,
+    /// the theme shows no other covers
+    pub square: bool,
     /// where the mod keeps what it downloads in full size
     pub originals: PathBuf,
 }
@@ -146,7 +148,7 @@ impl Chooser {
         let mut s = self.shared.lock();
         s.last += 1;
         let no = s.last;
-        let line = line(no, game, want, self.shared.dirs.squares.as_deref());
+        let line = line(no, game, want, &self.shared.dirs);
         // it may have ended since the last wish
         for _ in 0..2 {
             if s.stdin.is_none() {
@@ -171,12 +173,22 @@ impl Drop for Chooser {
     }
 }
 
-fn line(no: u64, game: &Game, want: &Want, squares: Option<&Path>) -> serde_json::Value {
+/// Where the square covers are, the program learns with every wish of a theme that shows no others. For any other theme it is told of
+/// them where the wish is about them, and with one word more where it is about all kinds there are.
+fn line(no: u64, game: &Game, want: &Want, dirs: &Dirs) -> serde_json::Value {
     let mut v = serde_json::json!({"n": no, "game": {
         "id": game.id.to_string(), "slug": game.slug, "name": game.name, "service": game.service, "appid": game.appid,
     }});
-    if let Some(d) = squares {
-        v["squares"] = d.to_string_lossy().into();
+    let word = match want {
+        _ if dirs.square => Some("squares"),
+        Want::List { kind, .. } | Want::Use { kind, .. } | Want::Reset(Some(kind)) => {
+            (*kind == "square").then_some("squares")
+        }
+        // (a program from before the word does the four others; after a list of square covers it leaves out the other two)
+        Want::Auto | Want::Reset(None) => Some("also_squares"),
+    };
+    if let Some(word) = word {
+        v[word] = dirs.squares.to_string_lossy().into();
     }
     match want {
         Want::List { kind, page } => {
@@ -225,8 +237,8 @@ impl Shared {
     }
     fn run(&self) -> Option<(Child, ChildStdin, ChildStdout)> {
         let p = &self.program;
-        let all = [&self.dirs.thumbs, &self.dirs.heroes, &self.dirs.logos];
-        for d in all.into_iter().chain(&self.dirs.squares) {
+        let d = &self.dirs;
+        for d in [&d.thumbs, &d.heroes, &d.logos, &d.squares] {
             std::fs::create_dir_all(d)
                 .map_err(|e| tracing::warn!("{}: {e}", d.display()))
                 .ok()?;

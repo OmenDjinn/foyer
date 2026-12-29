@@ -21,7 +21,7 @@ All of these are off with fresh settings.
 |---|---|---|---|
 | Online details: facts, pictures, news and trailers of your games | Steam, ProtonDB, Lutris, Wikidata, GitHub (a list of anti-cheat games), YouTube (trailers), Gematsu, Siliconera, GamingBolt. IGDB and Twitch only if you enter your own keys. | the game's name or store number | Settings › Customization › Game page › Online details |
 | Trailers from the Xbox store, for games Steam does not have (needs Online details) | Microsoft | the game's name | Settings › Customization › Game page › Trailers from the Xbox store |
-| Theme music from the internet: the music of **every game in your library** is looked for, by name (needs `yt-dlp`). The sound of a trailer can stand in. | YouTube | the names of your games, hidden games too | Settings › Sound › Game themes: "Your files and online" switches it on |
+| Theme music from the internet: the music of **every game in your library** is looked for, by name and release year (needs `yt-dlp`). The sound of a trailer can stand in. | YouTube | the names and release years of your games, hidden games too | Settings › Sound › Game themes: "Your files and online" switches it on |
 | SteamGridDB pictures, with your own key | steamgriddb.com | the game's name and your key | remove the key |
 
 ## What happens only when you use it

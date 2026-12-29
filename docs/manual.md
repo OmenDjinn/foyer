@@ -13,6 +13,13 @@ Foyer updates itself: Settings › Updates. It asks before it downloads, and the
 
 The programs the setup wizard installed are not part of an update. Start Foyer Setup again after one: it offers newer ones when there are any.
 
+If you close Foyer Setup before the end the first time, the next start of the AppImage opens it again on the page where
+you stopped. **Open Foyer anyway** in the "Welcome back" box stops that, and so does **Open Foyer** on the last page.
+
+To open Foyer Setup again: with Foyer kept on this PC, use **Foyer Setup** in the menu. Without that, start the Foyer file with `--setup`:
+
+    ~/Downloads/Foyer-0.2.1-x86_64.AppImage --setup
+
 A version that does not start at all can be taken back from a terminal. With an AppImage (name your own file, if you never
 ran `--install`):
 
@@ -45,13 +52,14 @@ Most settings are on the Settings page. The file is `~/.config/lutris-console/co
     ui_sound_volume = 85   # 0 to 100; the gain is 10^((v - 100) / 40), so 85 is 0.42 and 0 is silent
     music = true           # theme music (your files in user-assets/<theme-id>/music/ come first); pauses when the console is not in front, stops while a game runs
     music_volume = 80      # 0 to 100, the same curve (80 is 0.32)
-    game_themes = "own"    # the music of the game in front plays in place of the theme's: off, own (only your files in my-files/music/games) or online (also searches YouTube for every game, by name)
+    game_themes = "own"    # the music of the game in front plays in place of the theme's: off, own (only your files in my-files/music/games) or online (also searches YouTube for every game, by name and year)
     song_notice = "always" # when a new song of the music player is said (the console's setting, the NXE look has its own): always, free (while no game runs) or never
     overlay_buttons = "guide"  # the pad button or combo that opens the in-game overlay (tap) or raises the console (hold), "+"-separated, e.g. "back+start"
     game_while_away = "pause"  # what a running game does while the guide or the console is in front of it: pause, mute or keep
     game_while_away_for = {}   # the same for single games, by the game's name
     steam_reclaim = true   # while a game runs, Steam's idle memory is moved out of RAM into compressed swap now and then (Settings › Overlay options, "Steam's memory while you play")
     steam_lean = true      # a Steam the console starts keeps less memory for itself (measured: up to 350 MB less, hardly any less during a game, when steam_reclaim moves its idle memory away anyway); its games start without that; needs the console's Steam plugin (Settings › Overlay options, "Lighter Steam")
+    steam_hidden = true    # a game you hide in Steam's own library is hidden here too, and shown again when you show it there (Settings › Hidden games, "Hide what is hidden in Steam")
     in_game_overlay = true # the guide over a game, radial menus, notices and the web browser's bar and pad keyboard; always off where the desktop cannot draw over games (Settings › Overlay options, "In-game overlay")
     update_look = true     # once a day Foyer checks for a new version of itself; it asks before it downloads one (Settings › Updates, "Check every day")
     update_from = ""       # where it checks: "" = the releases of this project on GitHub, else an https address of a latest.json or a folder of this PC with a release that scripts/release.sh made; no Settings row
@@ -113,6 +121,27 @@ State the console keeps for itself (stable game keys, extension consent, queued 
 `~/.local/share/lutris-console/state.db`; its cache is in `~/.cache/lutris-console/`. Neither is
 Lutris's data.
 
+## Save backups
+
+Tools › Save backups shows how the saves of your games stand. It works through [Ludusavi](https://github.com/mtkennerly/ludusavi), which knows where
+thousands of games keep them. The overview says how many games are safe, how many backups there are, what they cost and when they were made; the tab
+Games lists every game by how it stands. **A** on a game opens its backups: put one back, keep one for good, write a note. Before a backup is put back,
+the saves of now are kept as a copy of their own, so there is a way back.
+
+After a game Foyer backs its saves up by itself, if you leave that on. Where the backups go, how many are kept and whether they go to a cloud is in
+Settings › Save backups. A second drive is the better place: backups on the drive the games are on do not help when it breaks.
+
+Foyer looks for saves in the folders Lutris knows and in Steam's own. It uses your Ludusavi settings and never changes them for that.
+
+## Hidden games
+
+**Hide game** in a game's menu takes it off every list. It is never shown as the game played last, or among those played lately. Settings › Hidden games
+leads to them; the options of a hidden game (**Start**) begin with **Unhide game**. While you play a hidden game it is named like any other, because you have to be able to go
+back to it. Its captures stay on the Captures page.
+
+A game you hide in Steam's own library is hidden here as well, and shown again when you show it there. Only installed games come into it. One that you show
+again here stays shown, whatever Steam says. The switch "Hide what is hidden in Steam" is on the same page.
+
 ## Search and rules
 
 Library search ignores letter case and does not handle accents. The rules of smart
@@ -129,7 +158,7 @@ Steam's own playtime yet, and say how many. Example rules: `docs/rules-examples.
 
 An extension is a folder with an `extension.toml` and, for code, a program in any language that
 talks JSON-RPC over stdin/stdout. Put it in `~/.local/share/lutris-console/extensions/<id>/` (or
-`lco-ext install` from a build tree; it is safe while the console runs, which notices the new folder within 10 s; `lco-ext` is not installed by `install.sh`), then open Extensions (in NXE the tile in the System row of Home, in Lumen the card under Welcome): A turns it on (the first time a permission screen
+`lco-ext install` from a build tree; it is safe while the console runs, which notices the new folder within 10 s; `lco-ext` is not installed by `install.sh`), then open Extensions (the tile in the row Tools): A turns it on (the first time a permission screen
 asks, Cancel is the default), X opens its settings, Start (F10 on the keyboard) removes it, Select (F4) rescans. Secret settings (API keys) go into the
 system keyring (Secret Service, KWallet); with no keyring running the extension's settings page offers
 "Store keys in a private file" (off by default), and until one of the two works an extension that needs a key stays on "needs setup". In this version
@@ -140,13 +169,13 @@ through your key and Foyer's download queue. What else the protocol has is not s
 Extensions run in a bubblewrap sandbox when `bwrap` works (`LCO_EXT_SANDBOX=off` turns it off; there is no settings switch yet). Without `bwrap` they run as normal programs and the permission screen says so. Programs an extension starts through `host.exec` are never sandboxed. `lco-ext run` starts an extension as you, not in a sandbox, and asks first (`--yes` skips). Consent is bound to the whole manifest and, for a folder in your extensions folder, to every file in it: updating an extension that changes any file asks again, and every user extension asked once more when this consent format (v3, which hashes every byte of up to 20,000 files and 512 MiB) arrived. Extensions have no network of their own: the sandbox has an empty network, and the only way out is `host.http`, limited to the names the permission screen showed. The consent, removal, command-setting, open-link and run-command questions are drawn by the console's own window, not by the theme, and only keys that window receives answer them (a theme cannot press a key); **Working:** the kind `mods`, the settings page with its buttons, the events `downloads.done`, `settings.changed` and `app.stopping`, and the folder poll (10 s). **In the protocol, but not used by the console yet:** fields, badges and achievements of a game, entries in a game's menu, library sources, panels other than the mods page, the events about games, `app.started`, `host.toast` and `host.ui.prompt`.
 
 **Themes.** NXE and Lumen come with Foyer. Change from one to the other under Settings › Customization › Theme, or on the Themes page (in
-NXE behind the Themes tile of Home, there one step to the right; in Lumen the card Themes under Welcome). Foyer starts again with the other one and keeps it. Lumen (`themes/lumen/`, Theme API 1.51) has its own sounds, its own quiet music and
+NXE behind the Themes tile of Home, there one step to the right; in Lumen the card Themes under Welcome). Foyer starts again behind a screen of the other one, which takes a second or two, and keeps it. Lumen (`themes/lumen/`, Theme API 1.54) has its own sounds, its own quiet music and
 settings of its own (Settings › Customization › Dashboard, and Settings › Accessibility); its pictures, icons, sounds and music are made by
 `scripts/make-lumen-*.py`; only the typeface, Noto Sans, comes from elsewhere (`themes/lumen/NOTICE.md`). A theme is a folder of Slint files with a `theme.toml`; your own go in
 `~/.local/share/lutris-console/themes/<id>/` and appear on the Themes page. A broken theme is refused with the reason, and the
 console falls back to NXE. Start at [docs/themes/README.md](themes/README.md). The API reference
 [docs/themes/api-reference.md](themes/api-reference.md) is generated from `themes/lco/api.slint`. The `lco-theme` tool
-checks a theme (`./Foyer-0.2.0-x86_64.AppImage --theme-tool` runs it from the AppImage).
+checks a theme (`./Foyer-0.2.1-x86_64.AppImage --theme-tool` runs it from the AppImage).
 
 ## Behaviour notes
 

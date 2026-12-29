@@ -3,6 +3,7 @@ import { Lco, Input, Motion, Music, MusicItem } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { BigPanel } from "../components/big.slint";
 import { PageHeader, TextPage, TextTitle, TextRow, TextSecond, TextCounter } from "../components/text.slint";
+import { Empty } from "../components/empty.slint";
 import { Triangle } from "../components/list.slint";
 import { Look, Faces } from "../components/look.slint";
 import { Doors } from "../components/doors.slint";
@@ -85,15 +86,15 @@ export component Screen inherits Page {
     property <int> fit: Music.opened != "" ? 6 : 7;
     property <length> list-y: Music.opened != "" ? 168 * Lco.px : 131 * Lco.px;
     property <length> pitch: 61 * Lco.px;
-    property <length> left-x: 221 * Lco.px;
-    property <length> list-x: 560 * Lco.px;
-    property <length> list-w: 506 * Lco.px;
+    property <length> left-x: 126 * Lco.px;
+    property <length> list-x: 466 * Lco.px;
+    property <length> list-w: 704 * Lco.px;
     doors := Doors { leaving: root.leaving; fades: true; }
     PageName { room: header.room; how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: "Spotify"; }
     header := PageHeader { opacity: doors.fade; text: !Music.there ? "" : Music.playing ? Lco.tr("Playing") : Music.song ? Lco.tr("Paused") : ""; width: Math.min(self.text-width, 500 * Lco.px); }
     BigPanel {
         strength: doors.fade;
-        if !Music.there : TextPage { x: root.left-x; baseline: 162 * Lco.px; width: 826 * Lco.px; text: Lco.tr("No Spotify player is running. Start Spotify or Soloist and it shows up here."); }
+        if !Music.there : Empty { sign: "music"; title: Lco.tr("Nothing is playing"); text: Lco.tr("No Spotify player is running. Start Spotify or Soloist and it shows up here."); broad: 760 * Lco.px; }
         if Music.there : Rectangle {
             x: root.left-x; y: 133 * Lco.px; width: 226 * Lco.px; height: 226 * Lco.px;
             background: @linear-gradient(180deg, #4a5866 0%, #36424e 100%);
@@ -160,7 +161,7 @@ export component Screen inherits Page {
                 }
             }
         }
-        if Music.there : Rectangle { x: 546 * Lco.px; y: 131 * Lco.px; width: 1.3 * Lco.px; height: 430 * Lco.px; background: #1f283540; }
+        if Music.there : Rectangle { x: 452 * Lco.px; y: 124 * Lco.px; width: 1.3 * Lco.px; height: 452 * Lco.px; background: #ffffff22; }
         // the open playlist's name; a click goes back
         if Music.there && Music.opened != "" : Rectangle {
             x: root.list-x + 10 * Lco.px; y: 131 * Lco.px; width: root.list-w - 20 * Lco.px; height: 30 * Lco.px;
@@ -186,11 +187,11 @@ export component Screen inherits Page {
             }
         }
         if Music.there && root.count > 0 : TextCounter {
-            x: 1000 * Lco.px - self.width; baseline: 580.5 * Lco.px; cap: 14.4 * Lco.px; spacing: 0.015; color: Look.counter-in; shadow: #00000059; width: self.text-width;
+            x: 1000 * Lco.px - self.width; baseline: 576 * Lco.px; cap: 14.4 * Lco.px; spacing: 0.015; color: Look.counter-in; shadow: #00000059; width: self.text-width;
             text: (root.current + 1) + " " + Lco.tr("of") + " " + root.count;
         }
-        if Music.there && root.top + root.fit < root.count : Triangle { x: 1038 * Lco.px; y: 570 * Lco.px; }
-        if Music.there && root.top > 0 : Triangle { up: true; x: 1011 * Lco.px; y: 570 * Lco.px; }
+        if Music.there && root.top + root.fit < root.count : Triangle { x: 1038 * Lco.px; y: 565.5 * Lco.px; }
+        if Music.there && root.top > 0 : Triangle { up: true; x: 1011 * Lco.px; y: 565.5 * Lco.px; }
         if Music.there && Music.busy : Working { x: 962 * Lco.px; y: 126 * Lco.px; }
     }
     changed opened => {

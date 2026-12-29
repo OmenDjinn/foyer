@@ -3,7 +3,7 @@
 id = "nxe"
 name = "NXE"
 version = "1.0.0"
-api = "1.51"
+api = "1.54"
 entry = "theme.slint"
 complete = true
 summary = "A console dashboard of 2008: a green stage, rows that go back into the room, slates, an avatar of your own."
@@ -22,12 +22,49 @@ aspects = ["16:9"]
 
 [screens]
 implemented = ["home", "library", "collection", "hidden", "game", "details", "search", "settings", "properties", "extensions", "theme-picker", "categories", "achievements", "attract", "splash", "credits", "panel", "pictures", "main-menu", "context-menu", "submenu", "add-to-category", "power", "dialog", "picker", "osk", "text-entry", "filter", "pause", "logo", "toast"]
-pages = ["profile", "figures", "first", "creations", "editor", "group", "spotify", "intros", "collections", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery"]
+pages = ["profile", "figures", "first", "creations", "editor", "group", "spotify", "intros", "collections", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery", "saves"]
 params = ["organizer", "rules"]
 after_game = "home"
 
 [overlay]
 file = "overlay/overlay.slint"
+# as large as the guide over a game draws them, so none is ever scaled there: a game in the rows of the guide (guide/guide-view.slint), in
+# those of the tall page, and in the question before it is stopped (components/quit-ask.slint)
+[overlay.pictures]
+tile = [29, 29]
+cover = [34, 34]
+ask = [96, 96]
+# (the card at the foot of a tab, guide/foot-card.slint)
+foot = [205, 96]
+
+# the guide: Sleep, Restart, Shut down and Quit are one row "Power" with a small menu, always the last row of its tab; the card of the game at
+# the foot opens a small menu with what can be changed in the game that runs; the profile has its tile on Home and is no row here
+[guide]
+power = "menu"
+card = "menu"
+leave_out = ["nav.profile"]
+[guide.names]
+"nav.settings" = "System settings"
+
+# what the screen shows while the console starts again with this look: our ball with a soft light behind it. It goes to where the stage has
+# the same ball (components/stage.slint: 122.7 px from the right edge and 274 below the middle, 64 px of 720) as the page swings in
+[entrance]
+color = "#04070a"
+out_ms = 650
+[[entrance.picture]]
+file = "assets/entrance/glow.png"
+size = 620
+breathe = 0.45
+[[entrance.picture]]
+file = "assets/entrance/ball.png"
+size = 240
+to = { right = 184, down = 411, size = 96 }
+
+# the pictures the pages draw of one game, each made exactly so large: the first tile of Home (components/game-tile.slint), and what stands
+# beside a list of games (GameColumn of screens/collection.slint)
+[pictures]
+last = [420, 320]
+side = [366, 171]
 
 [launch]
 page = true
@@ -98,8 +135,8 @@ font-title = "slot:title"
 focus_ms = 233
 move_ms = 367
 panel_ms = 333
-page_ms = 1500
-leave_ms = 750
+page_ms = 500
+leave_ms = 250
 stagger_ms = 100
 hero_ms = 500
 start_ms = 2100
@@ -142,7 +179,7 @@ url = "https://fonts.google.com/specimen/Titillium+Web"
 [[channel]]
 id = "welcome"
 label = "Welcome"
-# in runs of one topic, each with its own colour (components/welcome.slint, WelcomeLook.topic): the basics, apps, yours,
+# in runs of one topic, each with its own colour (components/welcome.slint, WelcomeLook.topic): the basics, media, yours,
 # controllers, performance, the system
 items = ["tip:keys", "tip:guide", "tip:search", "tip:collections", "tip:sources", "tip:filter", "tip:game-page", "tip:hidden", "tip:attract",
     "tip:browser", "tip:youtube",
@@ -154,7 +191,7 @@ items = ["tip:keys", "tip:guide", "tip:search", "tip:collections", "tip:sources"
 [[channel]]
 id = "mine"
 label = "Home"
-items = ["last", "profile", "page:library", "group:categories", "page:gallery", "spotify", "themes", "settings", "power"]
+items = ["last", "profile", "page:library", "group:categories", "themes", "settings", "power"]
 start = true
 
 [[channel]]
@@ -163,20 +200,29 @@ label = "Games"
 items = ["all"]
 limit = 500
 
+# (its id is the one it had as "Apps": a picture the user put behind it stays)
 [[channel]]
 id = "apps"
-label = "Apps"
-items = ["app:browser", "app:youtube"]
+label = "Media"
+items = ["app:browser", "app:youtube", "spotify", "page:gallery", "page:downloads"]
 
 [[channel]]
 id = "categories"
 label = "Collections"
 items = ["categories"]
 
+# (PresentMon, SCSKiller and Ludusavi have a tile only where they are found)
+[[channel]]
+id = "tools"
+label = "Tools"
+items = ["extensions", "page:presentmon", "page:shaders", "page:saves"]
+
+# (switched off: all of it is on Home and in Settings. `enabled = true` here and at the slot "background-system" brings it back)
 [[channel]]
 id = "system"
 label = "System"
-items = ["settings", "themes", "extensions", "page:hidden", "page:shaders", "page:downloads", "page:presentmon", "power"]
+items = ["settings", "themes", "page:hidden", "power"]
+enabled = false
 
 # ---- text cards. In the Welcome channel each card has a drawing of its own (components/welcome.slint);
 # a picture of the user's own in its slot takes the place of that drawing
@@ -305,7 +351,7 @@ action = "page:intros"
 
 [[tip]]
 id = "presentmon"
-label = "PresentMon"
+label = "Performance"
 text = "Frame rate and frame times of every session, by game. Launch options cap the frame rate; Y compares two. A opens them."
 action = "page:presentmon"
 
@@ -325,7 +371,7 @@ action = "filter"
 [[tip]]
 id = "hidden"
 label = "Hidden games"
-text = "Hide game, in a game's menu, takes it off every row. Hidden games, in the System channel, gives it back. A opens it."
+text = "Hide game, in a game's menu, takes it off every row. Hidden games, in Settings, gives it back. A opens them."
 action = "hidden"
 
 [[tip]]
@@ -414,7 +460,7 @@ size = "1920x1080"
 [[slot]]
 id = "background-apps"
 kind = "picture"
-label = "Sky behind \"Apps\""
+label = "Sky behind \"Media\""
 size = "1920x1080"
 
 [[slot]]
@@ -436,10 +482,17 @@ label = "Sky behind \"Avatars\""
 size = "1920x1080"
 
 [[slot]]
+id = "background-tools"
+kind = "picture"
+label = "Sky behind \"Tools\""
+size = "1920x1080"
+
+[[slot]]
 id = "background-system"
 kind = "picture"
 label = "Sky behind \"System\""
 size = "1920x1080"
+enabled = false
 
 [[slot]]
 id = "floor"
@@ -546,14 +599,32 @@ kind = "sound"
 label = "Another tab of the guide"
 fallback = "assets/sounds/tab.wav"
 
+[[slot]]
+id = "key"
+kind = "sound"
+label = "A key of the keyboard"
+fallback = "assets/sounds/key.wav"
+
+[[slot]]
+id = "capture"
+kind = "sound"
+label = "A picture or a clip is taken"
+fallback = "assets/sounds/capture.wav"
+
+[[slot]]
+id = "home"
+kind = "sound"
+label = "From a game to Home"
+fallback = "assets/sounds/home.wav"
+
 # the app's ten names; it plays them itself, but for move and scroll (toast has no line: a notification makes no sound)
 [sounds]
 accept = "assets/sounds/accept.wav"
 back = "assets/sounds/back.wav"
 open = "assets/sounds/open.wav"
 close = "assets/sounds/close.wav"
-launch = "assets/sounds/accept.wav"
-favourite = "assets/sounds/accept.wav"
+launch = "assets/sounds/launch.wav"
+favourite = "assets/sounds/favourite.wav"
 error = "assets/sounds/error.wav"
 move = "assets/sounds/list-click.wav"
 scroll = "assets/sounds/list-click.wav"
@@ -615,6 +686,19 @@ kind = "toggle"
 default = true
 section = "Dashboard"
 help = "Ripples on the floor and rings in the sky."
+
+[[param]]
+key = "page-turns"
+label = "Page turns"
+kind = "select"
+default = "quick"
+options = [
+  { id = "quick", label = "Quick" },
+  # the times of the 360: a page is there after 1.5 s and gone after 0.75 s
+  { id = "original", label = "As on the Xbox 360", motion = { page_ms = 1500, leave_ms = 750 } },
+]
+section = "Movement"
+help = "How fast pages come and go. As on the Xbox 360: the long page turns of the original."
 
 [[param]]
 key = "game-art"
@@ -998,19 +1082,7 @@ label = "Change"
 [[hints."home/shaders/settings"]]
 key = "b"
 label = "Back"
-[[hints."home/downloads/list"]]
-key = "a"
-label = "Retry a failed one"
-[[hints."home/downloads/list"]]
-key = "y"
-label = "Pause or resume"
-[[hints."home/downloads/list"]]
-key = "x"
-label = "Cancel or remove"
-[[hints."home/downloads/list"]]
-key = "start"
-label = "All: pause, resume or clear"
-[[hints."home/downloads/list"]]
+[[hints."home/downloads/empty"]]
 key = "b"
 label = "Back"
 [[hints."home/gallery/grid"]]
@@ -1517,13 +1589,24 @@ key = "b"
 label = "Close"
 
 [[hints."collection/empty"]]
+key = "b"
+label = "Back"
+
+[[hints."collection/choice"]]
 key = "a"
 label = "Select"
-[[hints."collection/empty"]]
+[[hints."collection/choice"]]
 key = "b"
 label = "Back"
 
 [[hints."hidden/empty"]]
+key = "b"
+label = "Back"
+
+[[hints."hidden/choice"]]
+key = "a"
+label = "Select"
+[[hints."hidden/choice"]]
 key = "b"
 label = "Back"
 
@@ -1899,3 +1982,13 @@ label = "Delete"
 [[hints.presets]]
 key = "lb+rb"
 label = "Tab"
+
+# pages1: nothing made yet, only Back works
+[[hints."home/creations/empty"]]
+key = "b"
+label = "Back"
+
+# pages1: no player to talk to, only Back works
+[[hints."home/spotify/note"]]
+key = "b"
+label = "Back"

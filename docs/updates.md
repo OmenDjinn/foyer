@@ -219,7 +219,7 @@ program does not start on every x86-64 processor.
 `--appimage` adds the AppImage, to the files and to `latest.json`; without it no AppImage is offered that version.
 `--sources` adds the source archives of the changed programs (`foyer-source-*.tar.gz`, made by
 `scripts/source-archives.py DIR`; its head names the variables for the clones), and `SHA256SUMS` lists every file. The
-text of the release's page is `--page` (`docs/releases/0.2.0.md`); the notes are `docs/releases/0.2.0.txt`.
+text of the release's page is `--page` (`docs/releases/<version>.md`); the notes are `docs/releases/<version>.txt`.
 
 It publishes nothing; it prints the commands that do, in this order: push `main` of the public repository, then the tag,
 then make a draft release (`gh release create ... --verify-tag --draft`), read it on GitHub and only then publish it.

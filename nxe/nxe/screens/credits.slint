@@ -15,7 +15,7 @@ export component NotePage inherits Page {
     PageName { how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: root.title; }
     BigPanel {
         strength: doors.fade;
-        TextPage { text: root.text; }
+        TextPage { x: 128 * Lco.px; width: 1024 * Lco.px; text: root.text; }
     }
 }
 

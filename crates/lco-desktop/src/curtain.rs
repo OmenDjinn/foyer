@@ -6,10 +6,19 @@
 //! touched. It is one pixel, stretched (`wp_viewporter`), on the overlay layer (`zwlr_layer_shell_v1`), with a connection
 //! and a thread of its own for as long as it hangs. It takes no key and no click, goes with the process, and is never there
 //! for longer than [`LIMIT`], whatever its owner forgets. A desktop that cannot do it says so ([`Told::Cannot`]).
+//!
+//! It can have another colour and pictures on it ([`Cloth`]): the entrance of a look ([`crate::entrance`]). The desktop puts
+//! them together, moves them and makes them larger and smaller, so that costs nearly nothing on a screen of any size.
 
+mod picture;
+
+pub use picture::{Picture, Place};
+
+use picture::{Lift, Moment, Shown};
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState, Region},
-    delegate_compositor, delegate_layer, delegate_output, delegate_registry, delegate_shm,
+    delegate_compositor, delegate_layer, delegate_output, delegate_pointer, delegate_registry,
+    delegate_seat, delegate_shm, delegate_subcompositor,
     output::{OutputHandler, OutputState},
     reexports::protocols::wp::viewporter::client::{
         wp_viewport::{self, WpViewport},
@@ -17,6 +26,10 @@ use smithay_client_toolkit::{
     },
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
+    seat::{
+        Capability, SeatHandler, SeatState,
+        pointer::{PointerEvent, PointerEventKind, PointerHandler},
+    },
     shell::{
         WaylandSurface,
         wlr_layer::{
@@ -25,6 +38,7 @@ use smithay_client_toolkit::{
         },
     },
     shm::{Shm, ShmHandler, slot::SlotPool},
+    subcompositor::SubcompositorState,
 };
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::sync::{Arc, Mutex};
@@ -32,7 +46,7 @@ use std::time::{Duration, Instant};
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
     globals::registry_queue_init,
-    protocol::{wl_output, wl_shm, wl_surface},
+    protocol::{wl_output, wl_pointer, wl_seat, wl_shm, wl_subsurface, wl_surface},
 };
 
 /// The longest a curtain hangs: one that nobody lifted by then lifts itself.
@@ -45,12 +59,40 @@ const STALL: Duration = Duration::from_millis(20);
 /// KWin takes the kind of window from this name, and none of its effects animates a "utility" one (as the overlay's).
 const NAMESPACE: &str = "utility";
 
+/// What the curtain is made of.
+#[derive(Debug, Clone)]
+pub struct Cloth {
+    /// red, green and blue
+    pub color: [u8; 3],
+    /// from the back to the front
+    pub pictures: Vec<Picture>,
+    /// how long it hangs before it lifts itself
+    pub limit: Duration,
+    /// the mouse ends at it, and no pointer is seen over it; else it is for what lies under it
+    pub mouse: bool,
+    /// nothing on it moves
+    pub still: bool,
+}
+
+impl Default for Cloth {
+    /// Black, and nothing on it.
+    fn default() -> Cloth {
+        Cloth {
+            color: [0; 3],
+            pictures: Vec::new(),
+            limit: LIMIT,
+            mouse: false,
+            still: false,
+        }
+    }
+}
+
 /// What the curtain tells its owner, on its own thread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Told {
-    /// The screen is black.
+    /// The screen is black (or of the curtain's colour): nothing of what lies under it is seen.
     Black,
-    /// It is gone: it was lifted, or it hung for [`LIMIT`].
+    /// It is gone: it was lifted, or it hung for as long as it may.
     Gone,
     /// There is none: this desktop cannot do it, or something failed.
     Cannot,
@@ -70,6 +112,16 @@ impl Curtain {
         fade: Duration,
         told: impl Fn(Told) + Send + 'static,
     ) -> Option<Curtain> {
+        Curtain::lower_with(output, fade, Cloth::default(), told)
+    }
+
+    /// The same with a cloth of its own.
+    pub fn lower_with(
+        output: &str,
+        fade: Duration,
+        cloth: Cloth,
+        told: impl Fn(Told) + Send + 'static,
+    ) -> Option<Curtain> {
         // SAFETY: eventfd(2) with no pointers; the result is checked before it is owned
         let wake = unsafe {
             let fd = libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK);
@@ -79,7 +131,7 @@ impl Curtain {
         let (output, l, w) = (output.to_string(), lift.clone(), wake.clone());
         std::thread::Builder::new()
             .name("lco-curtain".into())
-            .spawn(move || match hang(&output, fade, &l, &w, &told) {
+            .spawn(move || match hang(&output, fade, cloth, &l, &w, &told) {
                 Ok(()) => told(Told::Gone),
                 Err(e) => {
                     tracing::info!("curtain: {e}");
@@ -153,14 +205,20 @@ impl Fade {
     }
 }
 
-/// The pixel for a level: black with that much of it (`Argb8888`, little endian; black needs no premultiplying).
-fn pixel(level: f32) -> [u8; 4] {
-    [0, 0, 0, (level.clamp(0.0, 1.0) * 255.0).round() as u8]
+/// The pixel for a level: the colour with that much of it (`Argb8888`, little endian, premultiplied).
+fn pixel(color: [u8; 3], level: f32) -> [u8; 4] {
+    let level = level.clamp(0.0, 1.0);
+    let of = |c: u8| (f32::from(c) * level).round() as u8;
+    [of(color[2]), of(color[1]), of(color[0]), of(255)]
 }
 
 struct State {
     registry: RegistryState,
     outputs: OutputState,
+    seats: SeatState,
+    pointer: Option<wl_pointer::WlPointer>,
+    /// the mouse ends here ([`Cloth::mouse`])
+    mouse: bool,
     shm: Shm,
     size: Option<(u32, u32)>,
     /// a frame callback is on its way
@@ -168,10 +226,45 @@ struct State {
     closed: bool,
 }
 
-/// The life of one curtain: until it is lifted, the compositor closes it, or [`LIMIT`].
+/// A picture of the cloth on the screen: a surface that hangs on the curtain's own, and goes to the screen together with it.
+struct Piece {
+    picture: Picture,
+    at: wl_subsurface::WlSubsurface,
+    surface: wl_surface::WlSurface,
+    port: WpViewport,
+    shown: Option<Shown>,
+}
+
+impl Piece {
+    /// Make it as it should be now. Seen with the curtain's next frame; false: nothing has changed.
+    fn show(&mut self, now: Shown, pool: &mut SlotPool) -> Result<bool, String> {
+        if self.shown == Some(now) || (self.shown.is_none() && now.alpha == 0) {
+            return Ok(false);
+        }
+        if self.shown.map(|s| s.alpha) != Some(now.alpha) {
+            let e = |x: &dyn std::fmt::Display| format!("no buffer ({x})");
+            let (w, h) = self.picture.dimensions();
+            let (w, h) = (w as i32, h as i32);
+            let (buffer, bytes) = pool
+                .create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)
+                .map_err(|x| e(&x))?;
+            self.picture.write(now.alpha, bytes);
+            buffer.attach_to(&self.surface).map_err(|x| e(&x))?;
+            self.surface.damage_buffer(0, 0, w, h);
+        }
+        self.port.set_destination(now.w, now.h);
+        self.at.set_position(now.x, now.y);
+        self.surface.commit();
+        self.shown = Some(now);
+        Ok(true)
+    }
+}
+
+/// The life of one curtain: until it is lifted, the compositor closes it, or it has hung for as long as it may.
 fn hang(
     output: &str,
     fade: Duration,
+    cloth: Cloth,
     order: &Mutex<Option<Duration>>,
     wake: &OwnedFd,
     told: &dyn Fn(Told),
@@ -191,6 +284,9 @@ fn hang(
     let mut st = State {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
+        seats: SeatState::new(&globals, &qh),
+        pointer: None,
+        mouse: cloth.mouse,
         shm,
         size: None,
         pending: false,
@@ -202,6 +298,9 @@ fn hang(
         let info = st.outputs.info(o);
         !output.is_empty() && info.and_then(|i| i.name).as_deref() == Some(output)
     });
+    let scale = (on.as_ref())
+        .and_then(|o| st.outputs.info(o))
+        .map_or(1, |i| i.scale_factor.max(1)) as f32;
     let sheet = layers.create_layer_surface(
         &qh,
         compositor.create_surface(&qh),
@@ -215,13 +314,34 @@ fn hang(
     sheet.set_size(0, 0);
     let surface = sheet.wl_surface().clone();
     let hole = Region::new(&compositor).map_err(|x| e("no region")(&x))?;
-    surface.set_input_region(Some(hole.wl_region()));
+    if !cloth.mouse {
+        surface.set_input_region(Some(hole.wl_region()));
+    }
     let port = porter.get_viewport(&surface, &qh, ());
+    let mut pieces = Vec::new();
+    if !cloth.pictures.is_empty() {
+        let parts = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh)
+            .map_err(|x| e("no subsurfaces")(&x))?;
+        pieces.extend(cloth.pictures.into_iter().map(|picture| {
+            let (at, part) = parts.create_subsurface(surface.clone(), &qh);
+            part.set_input_region(Some(hole.wl_region()));
+            Piece {
+                picture,
+                at,
+                port: porter.get_viewport(&part, &qh, ()),
+                surface: part,
+                shown: None,
+            }
+        }));
+    }
     sheet.commit();
 
     let born = Instant::now();
+    let limit = cloth.limit;
     let mut shade: Option<Fade> = None;
-    let (mut lifting, mut black) = (false, false);
+    // when it began to come, and when and how it began to lift
+    let (mut came, mut lifts) = (born, None::<Lift>);
+    let mut black = false;
     let (mut shown, mut sent) = (None::<f32>, born);
     loop {
         queue
@@ -232,48 +352,80 @@ fn hang(
         }
         let now = Instant::now();
         let word = *order.lock().unwrap_or_else(|e| e.into_inner());
-        let word = word.or_else(|| (now >= born + LIMIT).then_some(OWN_LIFT));
+        let word = word.or_else(|| (now >= born + limit).then_some(OWN_LIFT));
         let free = !st.pending || now >= sent + STALL;
         // how long there is nothing to do, unless something is said
-        let mut rest = (born + LIMIT).saturating_duration_since(now);
+        let mut rest = (born + limit).saturating_duration_since(now);
         match (st.size, word) {
             (None, Some(_)) => return Ok(()),
             (None, None) => {}
             (Some((w, h)), word) => {
+                if shade.is_none() {
+                    came = now;
+                    let on = |p: &mut Piece| p.picture.fit((w, h), scale);
+                    pieces.iter_mut().for_each(on);
+                }
                 let f = shade.get_or_insert(Fade {
                     from: 0.0,
                     to: 1.0,
                     at: now,
                     over: fade,
                 });
+                let since = now.saturating_duration_since(came).as_secs_f32();
                 if let Some(over) = word
-                    && !lifting
+                    && lifts.is_none()
                 {
-                    lifting = true;
+                    let whole = f.level(now) >= 1.0;
                     *f = f.lifted(now, over);
+                    lifts = Some(Lift {
+                        at: since,
+                        over: f.over.as_secs_f32(),
+                        whole,
+                    });
                 }
                 let level = f.level(now);
-                if lifting && level <= 0.0 {
+                let moment = Moment {
+                    since,
+                    lifts,
+                    still: cloth.still,
+                };
+                let is_gone = |p: &Piece| p.picture.shown((w, h), moment).alpha == 0;
+                if lifts.is_some() && level <= 0.0 && pieces.iter().all(is_gone) {
                     return Ok(());
                 }
-                if shown != Some(level) && free {
-                    let (buffer, bytes) = pool
-                        .create_buffer(1, 1, 4, wl_shm::Format::Argb8888)
-                        .map_err(|x| e("no buffer")(&x))?;
-                    bytes[..4].copy_from_slice(&pixel(level));
-                    port.set_destination(w as i32, h as i32);
-                    surface.damage_buffer(0, 0, 1, 1);
-                    surface.frame(&qh, surface.clone());
-                    buffer.attach_to(&surface).map_err(|x| e("no buffer")(&x))?;
-                    surface.commit();
-                    st.pending = true;
-                    (shown, sent) = (Some(level), now);
-                } else if shown == Some(1.0) && free && !black {
+                // the last frame is on the screen
+                if shown == Some(1.0) && free && !black {
                     black = true;
                     told(Told::Black);
                 }
-                if shown != Some(f.to) || (!black && !lifting) {
-                    rest = (sent + STALL).saturating_duration_since(now);
+                if free {
+                    let mut anew = shown != Some(level);
+                    for p in &mut pieces {
+                        let to = p.picture.shown((w, h), moment);
+                        anew |= p.show(to, &mut pool)?;
+                    }
+                    if shown != Some(level) {
+                        let (buffer, bytes) = pool
+                            .create_buffer(1, 1, 4, wl_shm::Format::Argb8888)
+                            .map_err(|x| e("no buffer")(&x))?;
+                        bytes[..4].copy_from_slice(&pixel(cloth.color, level));
+                        port.set_destination(w as i32, h as i32);
+                        surface.damage_buffer(0, 0, 1, 1);
+                        buffer.attach_to(&surface).map_err(|x| e("no buffer")(&x))?;
+                        shown = Some(level);
+                    }
+                    if anew {
+                        surface.frame(&qh, surface.clone());
+                        surface.commit();
+                        st.pending = true;
+                        sent = now;
+                    }
+                }
+                let moves = !pieces.is_empty() && !cloth.still;
+                if moves || shown != Some(f.to) || (!black && lifts.is_none()) {
+                    rest = (sent + STALL)
+                        .saturating_duration_since(now)
+                        .max(Duration::from_millis(1));
                 }
             }
         }
@@ -377,6 +529,55 @@ impl OutputHandler for State {
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
 }
 
+impl SeatHandler for State {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seats
+    }
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        c: Capability,
+    ) {
+        if self.mouse && c == Capability::Pointer && self.pointer.is_none() {
+            self.pointer = self.seats.get_pointer(qh, &seat).ok();
+        }
+    }
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        c: Capability,
+    ) {
+        if c == Capability::Pointer
+            && let Some(p) = self.pointer.take()
+        {
+            p.release();
+        }
+    }
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+}
+
+impl PointerHandler for State {
+    /// No pointer is seen over the curtain.
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        pointer: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
+        for e in events {
+            if let PointerEventKind::Enter { serial } = e.kind {
+                pointer.set_cursor(serial, None, 0, 0);
+            }
+        }
+    }
+}
+
 impl ShmHandler for State {
     fn shm_state(&mut self) -> &mut Shm {
         &mut self.shm
@@ -387,7 +588,7 @@ impl ProvidesRegistryState for State {
     fn registry(&mut self) -> &mut RegistryState {
         &mut self.registry
     }
-    registry_handlers![OutputState];
+    registry_handlers![OutputState, SeatState];
 }
 
 /// Neither of the two says anything.
@@ -404,6 +605,9 @@ delegate_compositor!(State);
 delegate_output!(State);
 delegate_shm!(State);
 delegate_layer!(State);
+delegate_seat!(State);
+delegate_pointer!(State);
+delegate_subcompositor!(State);
 delegate_registry!(State);
 
 #[cfg(test)]
@@ -457,10 +661,14 @@ mod tests {
     }
 
     #[test]
-    fn the_pixel_is_black_with_so_much_of_it() {
-        assert_eq!(pixel(0.0), [0, 0, 0, 0]);
-        assert_eq!(pixel(0.5), [0, 0, 0, 128]);
-        assert_eq!(pixel(7.0), [0, 0, 0, 255]);
+    fn the_pixel_is_the_colour_with_so_much_of_it() {
+        let black = [0; 3];
+        assert_eq!(pixel(black, 0.0), [0, 0, 0, 0]);
+        assert_eq!(pixel(black, 0.5), [0, 0, 0, 128]);
+        assert_eq!(pixel(black, 7.0), [0, 0, 0, 255]);
+        // blue first, and never more than the alpha
+        assert_eq!(pixel([10, 200, 255], 1.0), [255, 200, 10, 255]);
+        assert_eq!(pixel([10, 200, 255], 0.5), [128, 100, 5, 128]);
     }
 
     #[test]

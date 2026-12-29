@@ -16,7 +16,7 @@
 //! All blocking. [`SteamHide::set`] and [`SteamHide::show_steam`] run on a worker thread, never on
 //! the Slint thread.
 
-use crate::activate::{JS_IS_STEAM, KwinScript, REPORT_IFACE, REPORT_PATH};
+use crate::activate::{JS_IS_STEAM, KwinScript, REPORT_IFACE, REPORT_PATH, Turn, script_file};
 use std::time::{Duration, Instant};
 
 /// Name KWin knows the persistent hide script by.
@@ -163,6 +163,7 @@ impl HideBackend for Real {
     fn load_hide(&mut self, text: &str) -> Result<(), String> {
         let text = text.to_owned();
         let owner = self.owner.take();
+        let _turn = Turn::wait();
         let owner = crate::bus::block(async move {
             // the name is held before the script can ask for it
             let owner = match owner {
@@ -201,6 +202,7 @@ impl HideBackend for Real {
         // The name goes first and in every case: if the unload below fails, the script's watchdog
         // sees the name vanish and unhides by itself within a few seconds.
         let owner = self.owner.take();
+        let _turn = Turn::wait();
         crate::bus::block(async move {
             if let Some(o) = owner {
                 let _ = o.graceful_shutdown().await;
@@ -221,22 +223,6 @@ impl HideBackend for Real {
         KwinScript::run_named(ONESHOT_SCRIPT_NAME, "steam-oneshot.js", move |me| build(me))
         // the report of a one-shot is always "2" (done); a 0 would read as "no window"
     }
-}
-
-/// The console's runtime directory (`$XDG_RUNTIME_DIR/lutris-console`), created when missing.
-fn script_file(file: &str) -> Result<std::path::PathBuf, String> {
-    use std::os::unix::fs::DirBuilderExt;
-    let rt = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(std::path::PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .ok_or("XDG_RUNTIME_DIR is not set")?;
-    let dir = rt.join("lutris-console");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?;
-    Ok(dir.join(file))
 }
 
 struct Fake;

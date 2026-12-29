@@ -1,10 +1,10 @@
 //! Hot settings (Theme API 1.35): the rows of the guide whose value is changed where they stand. The System tab has
-//! the PC's sound volume and the screens' brightness, the player's tab the volume of the game that runs. The steps,
+//! the PC's sound volume and the screens' brightness, the player's tab the volume of the game that runs, and since 1.52 the overlays in it (MangoHud, PresentMon). The steps,
 //! the words and the rows are `lco_core::hot`; the programs behind them are `lco_desktop::hot`; this file keeps what is
 //! known, reads it again while the guide is up and sends the changes. Since 1.39 the two rows of the System tab are one
 //! row that opens a small menu with them (`guide_menu.rs` writes it). SPDX-License-Identifier: GPL-3.0-only
 use super::*;
-use lco_core::guide_menu::Slot;
+use lco_core::guide_menu::{HotRows, Slot};
 use lco_core::hot::{self as hs, Change, State};
 use lco_desktop::hot::{self as sys, Backend};
 use std::sync::Arc;
@@ -28,8 +28,6 @@ pub(super) struct Hot {
     serial: Cell<u64>,
     /// when the last change was made here
     changed: Cell<Option<Instant>>,
-    /// the small menu of the row "Volume and brightness" is open (1.39)
-    open: Cell<bool>,
     /// the theme shown is older than 1.39: the two rows stand in the System tab as before
     flat: Cell<bool>,
     tick: Timer,
@@ -74,9 +72,8 @@ impl Live {
     /// What was read is shown: the rows of the guide are written again (an equal list is not).
     fn hot_show(&self, now: State) {
         if self.hot.state.replace(now) != now {
-            if hs::levels_row(&now).is_none() {
-                self.hot.open.set(false);
-            }
+            // (whether there is something in the card's menu hangs on it, too)
+            self.foot_put();
             self.guide_menu();
         }
     }
@@ -106,6 +103,16 @@ impl Live {
         });
     }
 
+    /// The picture walk's step `overlays`: the game of the walk has MangoHud, shown, and PresentMon, hidden.
+    pub fn step_overlays(self: &Rc<Live>) {
+        if self.trial {
+            let b = self.hot_backend();
+            let _ = b.show_overlay(hs::Overlay::MangoHud, &[], true);
+            let _ = b.show_overlay(hs::Overlay::PresentMon, &[], false);
+            self.hot_refresh();
+        }
+    }
+
     /// The guide came up: read now, and again and again while it stays.
     pub(super) fn hot_wake(self: &Rc<Live>) {
         self.hot_refresh();
@@ -117,7 +124,11 @@ impl Live {
             let Some(h) = me.upgrade() else { return };
             if !h.hot_guide_up() {
                 h.hot.tick.stop();
-            } else if h.hot.changed.get().is_none_or(|t| t.elapsed() >= SETTLE) {
+                return;
+            }
+            // 1.53: the time on the foot card moves while the guide is up
+            h.foot_put();
+            if h.hot.changed.get().is_none_or(|t| t.elapsed() >= SETTLE) {
                 h.hot_refresh();
             }
         });
@@ -161,19 +172,6 @@ impl Live {
         if !hs::is_hot(id) {
             return false;
         }
-        if id == hs::LEVELS {
-            let open = !self.hot.open.get() && hs::levels_row(&self.hot.state.get()).is_some();
-            if open {
-                // one small menu at a time
-                self.guide_menu_close();
-            }
-            if !self.theme_said() {
-                self.accept();
-            }
-            self.hot.open.set(open);
-            self.guide_menu();
-            return true;
-        }
         if let Some((next, c)) = hs::press(&self.hot.state.get(), id) {
             self.accept();
             self.hot_change(next, c);
@@ -181,17 +179,21 @@ impl Live {
         true
     }
 
-    /// How many hot rows the player's tab and the System tab have now.
-    pub(super) fn hot_counts(&self) -> (usize, usize) {
-        let st = self.hot.state.get();
-        let system = hs::system_top(&st, !self.hot.flat.get());
-        (hs::player_rows(&st).len(), system.len())
+    /// The hot rows the player's tab and the System tab have now.
+    pub(super) fn hot_rows(&self) -> HotRows {
+        let on_card = self.guide_facts().running.is_some();
+        HotRows::of(
+            &self.hot.state.get(),
+            !self.hot.flat.get(),
+            on_card,
+            &self.wishes,
+        )
     }
 
     /// The theme shown is older than 1.39: it cannot draw a small menu, so the two rows stay in the System tab.
     pub(crate) fn hot_flat(&self) {
         self.hot.flat.set(true);
-        self.hot.open.set(false);
+        self.guide_menu_close();
         self.guide_menu();
     }
 
@@ -200,26 +202,17 @@ impl Live {
         self.hot.flat.get()
     }
 
-    /// The rows of the open menu of "Volume and brightness"; `None` while it is closed.
-    pub(super) fn hot_menu(&self) -> Option<Vec<Value>> {
-        self.hot.open.get().then(|| {
-            hs::system_rows(&self.hot.state.get())
-                .iter()
-                .map(|r| self.hot_action(r, r.off))
-                .collect()
-        })
+    /// The rows of the menu of "Volume and brightness".
+    pub(super) fn hot_levels(&self) -> Vec<Value> {
+        hs::system_rows(&self.hot.state.get())
+            .iter()
+            .map(|r| self.hot_action(r, true))
+            .collect()
     }
 
-    /// Close that menu; true when it was open (the lists are written again by the caller).
-    pub(super) fn hot_menu_close(&self) -> bool {
-        self.hot.open.replace(false)
-    }
-
-    /// The layers changed: the menu does not outlive the guide it belongs to.
-    pub(super) fn hot_gate(&self) {
-        if self.hot.open.get() && !self.hot_guide_up() {
-            self.guide_menu_close();
-        }
+    /// What is known of the hot settings now.
+    pub(super) fn hot_state(&self) -> State {
+        self.hot.state.get()
     }
 
     /// The row of a hot place of the guide's lists; `None` for a place that is not hot (or is gone since the sort).
@@ -233,9 +226,8 @@ impl Live {
         Some(self.hot_action(&r, false))
     }
 
-    /// A hot row as the theme gets it. `off` is `ActionItem.checked`, which only the rows of the small menu say (1.39): a
-    /// theme of 1.35 would draw a check mark on its own row.
-    fn hot_action(&self, r: &hs::Row, off: bool) -> Value {
+    /// A hot row as the theme gets it. `in_menu`: a row of the small menu (1.39).
+    pub(super) fn hot_action(&self, r: &hs::Row, in_menu: bool) -> Value {
         self.made(
             "action",
             &[
@@ -243,7 +235,7 @@ impl Live {
                 ("label", s(&r.label)),
                 ("group", s(r.group())),
                 ("enabled", b(r.enabled)),
-                ("checked", b(off)),
+                ("checked", b(r.checked(in_menu))),
                 ("has-submenu", b(r.opens())),
                 ("hint", s(&r.hint)),
                 ("glyph", s(if r.switch { hs::SWITCH_GLYPH } else { "" })),

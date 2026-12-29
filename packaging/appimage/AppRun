@@ -1,6 +1,7 @@
 #!/bin/sh
 # The start file of the Foyer AppImage (packaging/appimage/README.md).
-#   Foyer.AppImage                             the first start: the setup wizard; after that: Foyer
+#   Foyer.AppImage                             the first start: the setup wizard, again until it is finished; after
+#                                              that: Foyer
 #   Foyer.AppImage --setup                     the setup wizard
 #   Foyer.AppImage --foyer [options]           Foyer, without the first-start question
 #   Foyer.AppImage [options of lutris-console]
@@ -23,6 +24,27 @@ fi
 given=${FOYER_SETUP_APPIMAGE-}
 # The games Foyer starts must not get the variables of the AppImage. Foyer finds its files without them.
 unset APPDIR APPIMAGE ARGV0 OWD FOYER_SETUP_APPIMAGE FOYER_SETUP_IMAGE LCO_APPIMAGE
+
+# --- a system that is too old ---
+# The programs in the image need this glibc or newer (build.sh checks them against this line). An older system would
+# only give a line of the loader's in a terminal nobody has open.
+glibc_needed=2.38
+too_old() {
+  have=$({ getconf GNU_LIBC_VERSION || ldd --version | head -n 1; } 2>/dev/null | sed -n '1s/.*[ )]\([0-9][0-9.]*\)$/\1/p')
+  # not known: let the programs try
+  [ -n "$have" ] && [ "$(printf '%s\n' "$glibc_needed" "$have" | sort -V | head -n 1)" != "$glibc_needed" ]
+}
+if [ "${1-}" != --uninstall ] && too_old; then
+  say="Foyer cannot run on this system: it is too old. Foyer needs KDE Plasma 6 and glibc $glibc_needed or newer, this system has glibc $have. Kubuntu 24.10, Debian 13, Fedora 40 or newer have both."
+  echo "$say" >&2
+  if [ -n "${WAYLAND_DISPLAY-}${DISPLAY-}" ]; then
+    kdialog --title Foyer --error "$say" 2>/dev/null || zenity --error --title=Foyer --text="$say" 2>/dev/null ||
+      notify-send Foyer "$say" 2>/dev/null
+  else
+    notify-send Foyer "$say" 2>/dev/null
+  fi
+  exit 1
+fi
 
 # Steam starts games through this small program, also when Foyer is not running. An AppImage is at another
 # path each time it runs, so the program needs a copy at a fixed place: the one the add-on looks at first.
@@ -203,7 +225,13 @@ first_start() {
   [ ! -e "$config/lutris-console/config.toml" ] && [ ! -e "$data/lutris-console/setup-done" ]
 }
 
-if [ $# -eq 0 ] && first_start; then wizard; fi
+# a wizard that opened by itself and was closed before the end; without a desktop Foyer starts as usual
+unfinished() {
+  [ -e "$data/lutris-console/setup-open" ] && [ ! -e "$data/lutris-console/setup-done" ] &&
+    [ -n "${WAYLAND_DISPLAY-}${DISPLAY-}" ]
+}
+
+if [ $# -eq 0 ] && { first_start || unfinished; }; then wizard --by-itself; fi
 case ${1-} in
   --setup) shift; wizard "$@" ;;
   --foyer) shift ;;

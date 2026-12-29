@@ -141,7 +141,7 @@ impl Live {
                 (true, true) => "none",
                 (true, false) => "unwritten",
             };
-            if message.is_empty() && self.running_keys().iter().any(|k| k == key) {
+            if message.is_empty() && self.keys_there().iter().any(|k| k == key) {
                 message = RUNS.into();
             } else if message.is_empty() && !spot.written() {
                 message = "This game has no settings yet. Start it once, then come back.".into();
@@ -207,7 +207,7 @@ impl Live {
             return true;
         };
         // the game holds its settings while it runs, and writes them when it closes
-        let runs = self.running_keys().iter().any(|k| k == key);
+        let runs = self.keys_there().iter().any(|k| k == key);
         match id {
             "modes.remove" | "modes.keep" => {
                 self.modes.removing.set(id == "modes.remove");
@@ -313,7 +313,7 @@ impl Live {
         let Some((spot, dir)) = self.modes_spot(key) else {
             return;
         };
-        if self.running_keys().iter().any(|k| k == key) {
+        if self.keys_there().iter().any(|k| k == key) {
             self.modes_out(key, Err(RUNS.into()));
             self.modes_fill(key);
             return;

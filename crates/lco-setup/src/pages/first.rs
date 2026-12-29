@@ -3,10 +3,47 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Cmd, Ctx, Entry, Page, Step, quote};
-use crate::facts::{Gpu, USES, Updates};
+use crate::facts::bundle::vercmp;
+use crate::facts::{Gpu, Lock, Lutris, Sudo, System, USES, Updates};
 use crate::model::*;
+use crate::shell;
 
 const PARU_AUR: &str = "https://aur.archlinux.org/packages/paru-bin";
+const SUDO_WIKI: &str = "https://wiki.archlinux.org/title/Sudo";
+const NVIDIA_WIKI: &str = "https://wiki.archlinux.org/title/NVIDIA";
+/// The oldest Lutris that Foyer works with.
+const LUTRIS_MIN: &str = "0.5.17";
+/// Built in a fresh folder, in brackets so that the terminal stays where it was.
+const PARU_BUILD: &str = "sudo pacman -S --needed base-devel git && (d=$(mktemp -d) && git clone https://aur.archlinux.org/paru-bin.git \"$d\" && cd \"$d\" && makepkg -si)";
+
+/// What to install for an NVIDIA card that has no driver. The wizard runs nothing for it.
+fn driver_why(s: &System) -> String {
+    if let Some(own) = s.distro.driver
+        && s.nvidia_device
+            .is_none_or(|card| card >= s.distro.driver_from)
+    {
+        return own.into();
+    }
+    match (s.nvidia_device, s.kernel.as_deref()) {
+        (None, _) => "See the NVIDIA page for the driver your card needs, then restart.".into(),
+        // before Turing the open driver does not work
+        (Some(card), _) if card < 0x1e00 => {
+            "This card needs an older NVIDIA driver from the community packages (AUR).".into()
+        }
+        (_, Some("linux")) => {
+            "Install nvidia-open, nvidia-utils and lib32-nvidia-utils, then restart.".into()
+        }
+        (_, kernel) => {
+            let headers = kernel.map_or_else(
+                || "your kernel's headers".to_owned(),
+                |k| format!("{k}-headers"),
+            );
+            format!(
+                "Install nvidia-open-dkms, {headers}, nvidia-utils and lib32-nvidia-utils, then restart."
+            )
+        }
+    }
+}
 
 pub(super) fn your_pc(ctx: &Ctx) -> Page {
     let f = ctx.facts;
@@ -16,49 +53,93 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
     let mut push = |step: Step| {
         if step.ready { &mut ready } else { &mut needs }.push(step);
     };
-    let waiting = matches!(s.updates, Updates::Waiting(_));
 
     if s.arch {
+        let missing = s.sudo == Sudo::Missing;
+        if s.sudo != Sudo::Ready || ctx.sudo_refused {
+            let (line, how) = shell::sudo_fix(ctx.facts.rights(), !missing);
+            let (name, why) = if missing {
+                ("sudo", "Installing needs sudo, and this PC has none.")
+            } else if ctx.sudo_refused {
+                ("Administrator rights", "sudo turned your account away.")
+            } else {
+                (
+                    "Administrator rights",
+                    "You are not in the group wheel, so installing may be refused.",
+                )
+            };
+            let mut step = Step::new(
+                "pc.sudo",
+                name,
+                &format!("{why} As root: copy the line into a terminal. {how}"),
+                false,
+            )
+            .hand()
+            .line(line)
+            .copy_only()
+            .button("Open page", Action::OpenUrl(SUDO_WIKI.into()));
+            if missing {
+                step = step.required().word("Missing");
+            }
+            push(step);
+        }
+        if s.lock == Lock::Left {
+            // before the update: pacman does nothing while it is there
+            push(
+                Step::new(
+                    "pc.lock",
+                    "Left-over package lock",
+                    "An earlier install was cut off, and pacman waits for it for ever. No package program is running now.",
+                    false,
+                )
+                .required()
+                .cmd(Cmd::First("sudo rm /var/lib/pacman/db.lck".into())),
+            );
+        }
         let why = "Installing on an out of date system can break it, so this comes first.";
         let mut step = Step::new("pc.updates", "System updates", why, false)
             .required()
-            .cmd(Cmd::First("sudo pacman -Syu".into()));
+            .cmd(Cmd::First(s.distro.update.into()));
         match s.updates {
+            _ if !ctx.update_first() => step.ready = true,
             Updates::Waiting(n) => step.word = Some(format!("{n} waiting")),
-            Updates::None => step.ready = true,
-            Updates::NotChecked if ctx.notes.updated => step.ready = true,
-            // nothing to say either way: offered, and nothing waits for it
-            Updates::NotChecked => {
-                step.required = false;
-                step.all = false;
+            _ => {
                 step.word = Some("Not checked".into());
-                step.why = "Could not check for updates. Update first to be safe.".into();
+                step.why = "This PC cannot tell whether updates are waiting. Installing on an out of date system can break it, so update first. Press Run here, also when you have just updated and nothing was new.".into();
             }
         }
-        push(step);
+        push(step.after(s.lock == Lock::Left, "the old lock"));
     } else {
         push(
             Step::new(
                 "pc.system",
                 &s.name,
-                "Foyer Setup installs things only on Arch and CachyOS so far.",
+                "Foyer Setup cannot install here. It checks your PC and tells you what to install.",
                 false,
             )
-            .unavailable("Not supported yet"),
+            .unavailable("Check only"),
         );
     }
 
     if s.arch {
-        let why = "Installs community packages. Needed only for the Steam add-on.";
-        let name = format!("AUR helper ({})", s.aur.unwrap_or("paru"));
+        let why =
+            "Needed for the Steam add-on, Brave, some controller drivers and older NVIDIA drivers.";
+        let name = format!("AUR helper ({})", s.helper());
         let step = Step::new("pc.aur", &name, why, s.aur.is_some());
-        push(if s.cachyos {
-            ctx.repo(step, &["paru"]).after(waiting, "updates")
-        } else if step.ready {
+        push(if step.ready {
             step
+        } else if let Some(helper) = s.distro.helper {
+            ctx.repo(step, &[helper])
         } else {
-            step.hand()
-                .button("Open page", Action::OpenUrl(PARU_AUR.into()))
+            step.cmd(Cmd::Line {
+                line: PARU_BUILD.into(),
+                // a package is installed at the end
+                stop: false,
+            })
+            .not_in_all()
+            .after(s.lock == Lock::Left, "the old lock")
+            .after(ctx.update_first(), "System updates")
+            .button("Open page", Action::OpenUrl(PARU_AUR.into()))
         });
     }
 
@@ -68,16 +149,15 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
         Step::new(
             "pc.desktop",
             "KDE Plasma 5",
-            "Foyer needs KDE Plasma 6 or newer. Many things do not work here.",
+            "Foyer needs KDE Plasma 6 or newer. Update your system to get it.",
             false,
         )
         .unavailable("Too old")
     } else if s.wayland && s.kde {
         Step::new("pc.desktop", &name, "Your desktop", true).one_line()
     } else if !s.wayland {
-        Step::new("pc.desktop", &name, "Foyer needs a Wayland session.", false)
-            .required()
-            .hand()
+        let why = "Log out, pick the Wayland session on the login screen, then log in again.";
+        Step::new("pc.desktop", &name, why, false).required().hand()
     } else {
         Step::new(
             "pc.desktop",
@@ -106,10 +186,11 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
             .map(String::as_str)
             .filter(|p| p.contains(prefix))
             .collect();
-        let no_driver = *gpu == Gpu::Nvidia && s.no_driver;
+        let stopped = *gpu == Gpu::Nvidia && s.driver_stopped;
+        let no_driver = stopped || *gpu == Gpu::Nvidia && s.no_driver;
         let mut step = Step::new(id, name, "64 and 32-bit", missing.is_empty() && !no_driver);
         // what is not checked cannot be counted as missing at the end
-        step.required = s.arch;
+        step.required = s.arch && !(no_driver && s.spare_graphics);
         push(if step.ready {
             step.one_line()
         } else if !s.arch {
@@ -117,21 +198,43 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
             step.why = "Games need both the 64 and the 32-bit driver.".into();
             step
         } else if no_driver {
-            let mut step = step.hand();
-            step.why = "Install the NVIDIA driver with your system's own tool first.".into();
+            let mut step = step
+                .hand()
+                .button("Open page", Action::OpenUrl(NVIDIA_WIKI.into()));
+            step.why = driver_why(s);
+            if stopped {
+                step.why = format!("It is installed but does not run. {}", step.why);
+            }
+            if s.spare_graphics {
+                step.why = format!("Games can use your other graphics chip. {}", step.why);
+                step = step.word("Optional");
+            }
             step
         } else {
             // Arch has the older NVIDIA branches only in the community's lists
             let older = |p: &&str| p.starts_with("lib32-nvidia-") && *p != "lib32-nvidia-utils";
-            let mut step = if !s.cachyos && missing.iter().any(older) {
+            let mut step = if !s.distro.old_drivers && missing.iter().any(older) {
                 ctx.aur(step, &missing)
             } else {
                 ctx.repo(step, &missing)
             };
             step.why = "Games need both the 64 and the 32-bit driver.".into();
-            step.after(waiting, "updates")
+            step.after(ctx.update_first(), "System updates")
                 .after(!s.multilib, "32-bit packages")
         });
+    }
+
+    if s.arch && s.gpus.is_empty() {
+        push(
+            Step::new(
+                "pc.graphics",
+                "Graphics card",
+                "No NVIDIA, AMD or Intel card was found. Most games need one.",
+                false,
+            )
+            .hand()
+            .word("Not found"),
+        );
     }
 
     if s.arch {
@@ -142,18 +245,22 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
             s.multilib,
         )
         .required();
+        let step = step.after(!s.multilib && s.lock == Lock::Left, "the old lock");
         push(if s.multilib {
             step.one_line()
         } else {
             let mut step = step;
             step.why = "Steam and many games need the multilib list.".into();
             if s.multilib_commented {
-                step.cmd(Cmd::First(
-                    "sudo sed -i '/^#\\[multilib\\]$/,/^#Include/ s/^#//' /etc/pacman.conf && sudo pacman -Syu"
-                        .into(),
-                ))
+                step.cmd(Cmd::First(format!(
+                    "sudo sed -i '/^#\\[multilib\\]$/,/^#Include/ s/^#//' /etc/pacman.conf && {}",
+                    s.distro.update
+                )))
             } else {
-                step.why = "Add the multilib list to /etc/pacman.conf, then update.".into();
+                step.why = format!(
+                    "Add the [multilib] lines to /etc/pacman.conf, then run {}.",
+                    s.distro.update
+                );
                 step.hand()
             }
         });
@@ -189,6 +296,16 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
     let (needs, optional): (Vec<Step>, Vec<Step>) = needs.into_iter().partition(|s| s.required);
     let lead = match needs.len() {
         _ if !s.arch => "Foyer Setup cannot install packages on this system.".to_owned(),
+        0 if !s.tested_desktop() => {
+            "Nothing from your PC is missing, but Foyer was only tried on KDE Plasma 6.".to_owned()
+        }
+        0 if ctx.facts.lutris.games == Some(0) => {
+            "Nothing from your PC is missing. Lutris has no games yet.".to_owned()
+        }
+        // no "ready" while a row warns that installing may be refused
+        0 if s.sudo != Sudo::Ready || ctx.sudo_refused => {
+            "Nothing from your PC is missing. See the row about administrator rights.".to_owned()
+        }
         0 => "Everything Foyer needs from your PC is ready.".to_owned(),
         1 => "One thing needs doing before anything is installed.".to_owned(),
         n => {
@@ -199,29 +316,211 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
         }
     };
     let entries = |v: Vec<Step>| v.into_iter().map(Entry::Step).collect::<Vec<_>>();
+    // said first, and only where it is so
+    let untried = (s.arch && !s.distro.tested).then(|| {
+        Step::new(
+            "pc.system",
+            &s.name,
+            "Foyer Setup is tested on Arch and CachyOS. It should work the same way here, but nobody has tried it on a real PC yet.",
+            false,
+        )
+        .hand()
+        .word("Not tested")
+    });
     Page::titled(
         "Your PC",
         &format!("Foyer Setup checked what is already here.\n{lead}"),
     )
+    .block(Some("Your system"), entries(untried.into_iter().collect()))
     .block(Some("Needs doing"), entries(needs))
     .block(Some("Optional"), entries(optional))
     .block(Some("Not on this PC"), entries(away))
     .block(Some("Already ready"), entries(ready))
 }
 
+/// An empty library looks like a broken Foyer: say where games come from.
+fn add_games(l: &Lutris) -> Option<Step> {
+    (l.library && l.games == Some(0)).then(|| {
+        Step::new(
+            "lutris.games",
+            "Add your games",
+            "In Lutris, + at the top left adds a game. For Steam games, click Steam on the left, then Reload.",
+            false,
+        )
+        .hand()
+        .word("Optional")
+        .not_in_all()
+        .after(l.program.is_none(), "Lutris")
+        .button("Open Lutris", Action::Start("lutris.games".into()))
+    })
+}
+
+/// What a row may wait for that only page 1 sets right.
+const ON_PAGE_1: [&str; 5] = [
+    "the old lock",
+    "System updates",
+    "32-bit packages",
+    "the graphics driver",
+    "the AUR helper",
+];
+
+fn lutris_page(
+    rows: Vec<(Option<&str>, Vec<Entry>)>,
+    notes: &[(&str, String)],
+    foot: String,
+) -> Page {
+    let mut page = Page::titled(
+        "Lutris",
+        "Foyer reads your games from Lutris and starts them through it.",
+    );
+    for (head, text) in notes {
+        page = page.note(head, text);
+    }
+    for (head, mut items) in rows {
+        for item in &mut items {
+            if let Entry::Step(s) = item
+                && s.wait.as_deref().is_some_and(|w| ON_PAGE_1.contains(&w))
+            {
+                let go = Action::Go(PageId::YourPc);
+                s.buttons.push(ButtonView {
+                    label: "Go to page 1".into(),
+                    action: go,
+                });
+            }
+        }
+        page = page.block(head, items);
+    }
+    page.kicker = ", required";
+    page.footer_note = foot;
+    page
+}
+
+const WHAT_LUTRIS_IS: &str = "Lutris keeps your games. Foyer shows and starts them.";
+
+/// Off Arch nothing is installed: what is really there is checked, and what is missing is named.
+fn lutris_elsewhere(ctx: &Ctx) -> Page {
+    let f = ctx.facts;
+    let l = &f.lutris;
+    let version = l.version.as_deref();
+    let good = version.is_some_and(|v| vercmp(v, LUTRIS_MIN) != std::cmp::Ordering::Less);
+    let name = format!("Lutris {LUTRIS_MIN} or newer");
+    let app = "with your system's own software app.";
+    let row = Step::new("lutris.system", &name, "", good).required();
+    let row = if good {
+        let mut s = row.one_line();
+        s.why = format!("You have {}.", version.unwrap_or_default());
+        s
+    } else {
+        let mut s = row.hand().word("Missing");
+        s.why = match version {
+            Some(v) => {
+                s.word = Some("Too old".into());
+                format!("You have {v}. Install {LUTRIS_MIN} or newer {app}")
+            }
+            None if l.program.is_some() => {
+                s.word = Some("Not checked".into());
+                format!("Its version could not be read. Foyer needs {LUTRIS_MIN} or newer.")
+            }
+            None if l.flatpak => {
+                format!("Foyer cannot use the Flatpak Lutris. Install the normal one {app}")
+            }
+            None => format!("Install Lutris {LUTRIS_MIN} or newer {app}"),
+        };
+        s
+    };
+    let opened = Step::new(
+        "lutris.open",
+        "Open Lutris once",
+        "Its first start",
+        l.library,
+    )
+    .required();
+    let opened = if opened.ready {
+        let mut s = opened.one_line();
+        s.why = "Done".into();
+        s
+    } else {
+        opened
+            .hand()
+            .after(!good, "Lutris")
+            .button("Open Lutris", Action::Start("lutris.open".into()))
+    };
+    let foot = if !good {
+        format!("Foyer shows no games until Lutris {LUTRIS_MIN} or newer is there.")
+    } else if !l.library {
+        "Foyer shows no games until Lutris has been opened once.".to_owned()
+    } else {
+        String::new()
+    };
+    let mut steps: Vec<Entry> = vec![row.into(), opened.into()];
+    steps.extend(add_games(l).map(Entry::from));
+    if l.flatpak && l.program.is_some() {
+        steps.push(flatpak_text());
+    }
+    let p = &f.programs;
+    let missing: Vec<&str> = [
+        ("ffmpeg", p.ffmpeg),
+        ("mpv", p.mpv),
+        ("yt-dlp", p.yt_dlp),
+        ("bubblewrap", p.bwrap),
+    ]
+    .into_iter()
+    .filter_map(|(name, there)| (!there).then_some(name))
+    .collect();
+    let uses = Step::new(
+        "lutris.uses",
+        "Programs Foyer uses",
+        "For trailers, clips and extensions.",
+        missing.is_empty(),
+    )
+    .not_in_all();
+    let uses = if uses.ready {
+        uses.one_line()
+    } else {
+        let mut s = uses.hand().word("Optional");
+        s.why = format!(
+            "For trailers, clips and extensions. Install {} {app}",
+            missing.join(", ")
+        );
+        s
+    };
+    lutris_page(
+        vec![
+            (Some("Steps"), steps),
+            (Some("Also useful"), vec![uses.into()]),
+        ],
+        &[("What changes", WHAT_LUTRIS_IS.into())],
+        foot,
+    )
+}
+
+fn flatpak_text() -> Entry {
+    Item::Text("The Flatpak Lutris is not used by Foyer. Games added there do not show.".into())
+        .into()
+}
+
 pub(super) fn lutris(ctx: &Ctx) -> Page {
     let f = ctx.facts;
+    if !f.system.arch {
+        return lutris_elsewhere(ctx);
+    }
     let l = &f.lutris;
     let ours = f.ours_current("foyer-lutris");
     // a Lutris newer than ours is never replaced by an older one
     let newer = f.lutris_newer();
-    let arch = f.system.arch;
-    let replacing = !ours && !newer && arch;
+    let replacing = !ours && !newer;
 
+    // without a Lutris here there is nothing to replace
+    let installed = ["lutris", "lutris-git", "foyer-lutris"]
+        .iter()
+        .any(|p| f.has(p));
     let closed = Step::new(
         "lutris.closed",
         "Lutris is closed",
-        "So it can be replaced",
+        match installed {
+            true => "So it can be replaced",
+            false => "Nothing to close",
+        },
         !replacing || !l.running,
     )
     .required()
@@ -262,7 +561,7 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
         s
     } else {
         ctx.ours(step, "foyer-lutris")
-            .after(!f.system.multilib && f.system.arch, "32-bit packages")
+            .after(!f.system.multilib, "32-bit packages")
             .after(replacing && l.running, "Lutris to be closed")
     };
     let umu = Step::new(
@@ -289,22 +588,21 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
         opened.why = "Done".into();
         opened = opened.one_line();
     } else {
-        opened = if arch || ours || newer {
-            opened
-                .hand()
-                .after(!ours && !newer, "our Lutris")
-                .button("Open Lutris", Action::Start("lutris.open".into()))
-        } else {
-            opened.unavailable("Only on Arch and CachyOS so far")
-        };
+        opened = opened
+            .hand()
+            .after(!ours && !newer, "our Lutris")
+            .button("Open Lutris", Action::Start("lutris.open".into()));
     }
 
-    let mut steps: Vec<Entry> = vec![step.into(), umu.into(), opened.into()];
-    // where nothing is replaced, nothing is closed, copied or renamed
-    if arch || ours || newer {
-        steps.splice(0..0, [closed.into(), copy.into()]);
-    }
-    if l.hiding.is_some() && (arch || ours || newer) {
+    let mut steps: Vec<Entry> = vec![
+        closed.into(),
+        copy.into(),
+        step.into(),
+        umu.into(),
+        opened.into(),
+    ];
+    steps.extend(add_games(l).map(Entry::from));
+    if l.hiding.is_some() {
         let s = Step::new(
             "lutris.hidden",
             "Old Lutris in your home folder",
@@ -319,34 +617,28 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
         steps.insert(3, s.into());
     }
     if l.flatpak {
-        steps.push(
-            Item::Text(
-                "The Flatpak Lutris is not used by Foyer. Games added there do not show.".into(),
-            )
-            .into(),
-        );
+        steps.push(flatpak_text());
     }
 
+    // a yt-dlp of the user's own counts
     let unmet: Vec<&str> = USES
         .iter()
         .copied()
-        .chain(["yt-dlp"])
+        .chain((!f.programs.yt_dlp).then_some("yt-dlp"))
         .filter(|p| f.unmet.iter().any(|u| u == p))
         .collect();
-    let mut uses = Step::new(
+    let uses = Step::new(
         "lutris.uses",
         "Programs Foyer uses",
         "Video, sound and the other parts Foyer runs.",
-        unmet.is_empty() && f.system.arch,
+        unmet.is_empty(),
     )
     .required();
-    if uses.ready {
-        uses = uses.one_line();
-    } else if f.system.arch {
-        uses = uses.cmd(Cmd::Repo(unmet.iter().map(|p| (*p).to_owned()).collect()));
+    let uses = if uses.ready {
+        uses.one_line()
     } else {
-        uses = uses.unavailable("Only on Arch and CachyOS so far");
-    }
+        ctx.repo(uses, &unmet)
+    };
 
     let wine = Step::new(
         "lutris.wine",
@@ -356,7 +648,7 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
     )
     .not_in_all();
     let mut extra: Vec<Entry> = vec![uses.into(), ctx.repo(wine, &["wine", "winetricks"]).into()];
-    if f.system.cachyos {
+    if f.system.distro.id == "cachyos" {
         let proton = Step::new(
             "lutris.proton",
             "CachyOS Proton",
@@ -367,20 +659,24 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
         extra.push(ctx.repo(proton, &["proton-cachyos-slr"]).into());
     }
 
-    let mut page = Page::titled(
-        "Lutris",
-        "Foyer reads your games from Lutris and starts them through it.",
-    )
-    .note(
-        "Why ours",
-        "It uses less memory: its window 85 MB down to 66 MB, its helper for each running game 15.3 MB down to 6.1 MB.",
-    );
+    let why = "It uses less memory: its window 85 MB down to 66 MB, its helper for each running game 15.3 MB down to 6.1 MB.";
+    let mut notes: Vec<(&str, String)> = vec![("Why ours", why.into())];
+    let theirs = ["lutris", "lutris-git"].into_iter().find(|p| f.has(p));
     if newer {
-        page = page.note(
+        notes.push((
             "What changes",
-            "Nothing is replaced. Your newer Lutris stays.",
-        );
-    } else if arch {
+            "Nothing is replaced. Your newer Lutris stays.".into(),
+        ));
+    } else if theirs.is_none() && !f.has("foyer-lutris") {
+        // nothing to replace and nothing to put back
+        let mut what = WHAT_LUTRIS_IS.to_owned();
+        if l.library {
+            what.push_str(
+                " Your games, library and settings stay, and a copy of the library is saved first.",
+            );
+        }
+        notes.push(("What changes", what));
+    } else {
         let undo = if f.appimage.is_none() {
             "Put the normal Lutris back. Foyer is removed with it.".to_owned()
         } else {
@@ -394,26 +690,25 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
                 "Run {first}sudo pacman -S lutris and answer y when pacman asks to remove foyer-lutris. Foyer then uses the normal Lutris, with more memory."
             )
         };
-        page = page
-            .note(
-                "What changes",
-                "It replaces the Lutris you have. Your games, library and settings stay, and a copy of the library is saved first. If pacman asks to remove lutris, answer y.",
-            )
-            .note("To undo", &undo);
+        let old = theirs.unwrap_or("lutris");
+        notes.push((
+            "What changes",
+            format!("It replaces the Lutris you have. Your games, library and settings stay, and a copy of the library is saved first. If pacman asks to remove {old}, answer y."),
+        ));
+        notes.push(("To undo", undo));
     }
-    let mut page = page
-        .block(Some("Steps"), steps)
-        .block(Some("Also needed"), extra);
-    page.kicker = ", required";
-    page.footer_note =
-        "Required. Foyer cannot show or start games without it, so there is no skip.".into();
-    page
+    lutris_page(
+        vec![(Some("Steps"), steps), (Some("Also needed"), extra)],
+        &notes,
+        "Required. Foyer cannot show or start games without it, so there is no skip.".into(),
+    )
 }
 
 pub(super) fn steam(ctx: &Ctx) -> Page {
     let f = ctx.facts;
     let s = &f.steam;
-    let graphics = f.system.no_driver || !f.system.graphics_missing.is_empty();
+    let graphics =
+        !f.system.spare_graphics && (f.system.no_driver || !f.system.graphics_missing.is_empty());
     let mut steam = Step::new(
         "steam.steam",
         "Steam",
@@ -421,11 +716,14 @@ pub(super) fn steam(ctx: &Ctx) -> Page {
         s.installed && s.signed_in,
     )
     .required();
-    if !s.installed {
+    if !s.installed && !f.system.arch {
+        steam.why = "Install Steam with your system's own software app, then sign in once.".into();
+        steam = steam.hand().word("Missing");
+    } else if !s.installed {
         steam.why = "Install it, then sign in once.".into();
         steam = ctx
             .repo(steam, &["steam"])
-            .after(!f.system.multilib && f.system.arch, "32-bit packages")
+            .after(!f.system.multilib, "32-bit packages")
             .after(graphics, "the graphics driver");
     } else if !s.signed_in {
         steam.why = "Open Steam and sign in.".into();
@@ -460,16 +758,10 @@ pub(super) fn steam(ctx: &Ctx) -> Page {
                 .into(),
         );
     }
-    // nothing on the PC tells whether the switch is off
-    let home = Step::new(
-        "steam.home",
-        "Free the Home button",
-        "In Steam, open Settings, Controller, and turn off \u{201c}Guide button focuses Steam\u{201d}.",
-        false,
-    )
-    .hand()
-    .button("Open Steam", Action::Start("steam.home".into()))
-    .after(!s.installed, "Steam");
+    // nothing on the PC tells whether the switch is off, so it is a tip and not a row
+    let home = Item::Text(
+        "To keep the Home button for Foyer: in Steam, open Settings, Controller, and turn off \u{201c}Guide button focuses Steam\u{201d}.".into(),
+    );
     let reclaim = SwitchView {
         id: "reclaim".into(),
         name: "Give back Steam's memory while you play".into(),
@@ -477,13 +769,16 @@ pub(super) fn steam(ctx: &Ctx) -> Page {
         on: ctx.on("reclaim", ctx.config.steam_reclaim),
         enabled: true,
     };
-    Page::titled(
+    let mut page = Page::titled(
         "Steam",
         "Foyer shows your Steam games and starts them through Steam.",
     )
     .block(Some("Checked"), checked)
-    .block(Some("Needs you"), vec![home.into()])
-    .block(Some("Your choice"), vec![Item::Switch(reclaim).into()])
+    .block(Some("Good to know"), vec![home.into()])
+    .block(Some("Your choice"), vec![Item::Switch(reclaim).into()]);
+    page.kicker = ", optional";
+    page.skip_text = Some("Steam games cannot be played in Foyer.");
+    page
 }
 
 /// The add-on's installer, as it comes with the image or with the package.
@@ -523,7 +818,7 @@ pub(super) fn addon(ctx: &Ctx) -> Page {
     let mill = if mill.ready {
         mill
     } else {
-        ctx.aur(mill, &["millennium"]).after(!s.ran, "Steam")
+        ctx.extra(mill, &["millennium"]).after(!s.ran, "Steam")
     };
     let loaded = a.millennium && a.settings;
     let start = Step::new(
@@ -706,11 +1001,15 @@ pub(super) fn controllers(ctx: &Ctx) -> Page {
         let mut a = access.hand().word("None plugged in");
         a.why = "Plug in or pair a controller, then press Check again.".into();
         a
+    } else if !f.system.arch {
+        let mut a = access.hand();
+        a.why = "Plug the controller in again. If that does not help, install your system's Steam controller rules.".into();
+        a
     } else if !f.has("steam-devices") {
         access.why =
             "Foyer cannot read your controller yet. Unplug it and plug it in after this.".into();
         ctx.repo(access, &["steam-devices"])
-            .after(!f.system.multilib && f.system.arch, "32-bit packages")
+            .after(!f.system.multilib, "32-bit packages")
     } else {
         let mut a = access.hand();
         a.why = "Unplug the controller and plug it in again, then press Check again.".into();
@@ -718,11 +1017,19 @@ pub(super) fn controllers(ctx: &Ctx) -> Page {
     };
     let mut checked: Vec<Entry> = vec![access.into()];
     if p.bluetooth {
-        let have = f.has("bluez") && f.has("bluez-utils");
+        // off Arch there is no package database: whether it is on is all that can be seen
+        let have = if f.system.arch {
+            f.has("bluez") && f.has("bluez-utils")
+        } else {
+            p.bluetooth_on
+        };
         let mut bt =
             Step::new("pads.bluetooth", "Bluetooth", "On", have && p.bluetooth_on).not_in_all();
         bt = if bt.ready {
             bt.one_line()
+        } else if !f.system.arch {
+            bt.why = "Turn Bluetooth on in your system's settings, then press Check again.".into();
+            bt.hand()
         } else if !have {
             bt.why = "For wireless controllers.".into();
             ctx.repo(bt, &["bluez", "bluez-utils"])
@@ -748,6 +1055,17 @@ pub(super) fn controllers(ctx: &Ctx) -> Page {
         .into(),
     );
 
+    if !f.system.arch {
+        // nothing of the optional parts can be installed or checked from here
+        let lead = match (some, p.readable) {
+            (false, _) => "No controller is plugged in.",
+            (true, false) => {
+                "Foyer cannot read your controller yet. The first row says what to do."
+            }
+            (true, true) => "Your controller already works in Foyer.",
+        };
+        return Page::titled("Controllers", lead).block(Some("Checked"), checked);
+    }
     let mut optional: Vec<Entry> = Vec::new();
     let enabled = p.ip_running && p.ip_enabled;
     let current = f.ours_current("foyer-inputplumber");
@@ -758,14 +1076,18 @@ pub(super) fn controllers(ctx: &Ctx) -> Page {
         current && enabled,
     )
     .not_in_all();
-    if !ip.ready {
+    if f.inputplumber_newer() {
+        // as with Lutris, a newer one is never replaced by an older one
+        ip.why = "Yours is newer than ours, so it is left alone. The extra options of ours, such as radial menus and gyro, are not added.".into();
+        ip = ip.unavailable("Newer one here");
+    } else if !ip.ready {
         if current {
             ip = ip
                 .line("sudo systemctl enable --now inputplumber")
                 .word("Off");
         } else {
             ip = ctx.ours(ip, "foyer-inputplumber");
-            if f.has("inputplumber") && f.system.arch {
+            if f.has("inputplumber") {
                 ip.why
                     .push_str(" If pacman asks to remove inputplumber, answer y.");
             }
@@ -791,11 +1113,7 @@ pub(super) fn controllers(ctx: &Ctx) -> Page {
         }
         let mut list = vec![package];
         list.extend(headers.as_deref());
-        if f.system.cachyos {
-            ctx.repo(step, &list)
-        } else {
-            ctx.aur(step, &list)
-        }
+        ctx.extra(step, &list)
     };
     if p.bluetooth {
         let step = Step::new(

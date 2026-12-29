@@ -1,0 +1,26 @@
+// A clock for what comes over the page. The first picture of a menu or of the guide takes the program 40 to 130 ms; an ordinary clock counts that
+// time, and nothing is left of the way. This one counts at most 25 ms from one picture to the next, so the way is always seen.
+export component Steady {
+    in property <duration> length: 160ms;
+    in property <float> scale: 1;
+    out property <duration> t: 0ms;
+    out property <bool> running: false;
+    callback done();
+    public function play() {
+        root.t = 0ms;
+        root.last = animation-tick();
+        root.running = root.scale > 0 && root.length > 0ms;
+        if (!root.running) { root.t = root.length; root.done(); }
+    }
+    public function finish() { root.t = root.length; if (root.running) { root.running = false; root.done(); } }
+    public function rewind() { root.running = false; root.t = 0ms; }
+    property <duration> last: 0ms;
+    property <duration> now: root.running ? animation-tick() : 0ms;
+    changed now => {
+        if (root.running && root.now > root.last) {
+            root.t = Math.min(root.length, root.t + Math.min(25ms, root.now - root.last) / Math.max(0.01, root.scale));
+            root.last = root.now;
+            if (root.t >= root.length) { root.running = false; root.done(); }
+        }
+    }
+}

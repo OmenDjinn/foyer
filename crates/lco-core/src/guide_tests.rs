@@ -358,17 +358,21 @@ fn snapshot() -> GuideSnapshot {
             uuid: "u-3".into(),
             name: "Celeste".into(),
             thumbnail: Some("/tmp/c.png".into()),
+            cover: Some("/tmp/c.jpg".into()),
         }],
         recent: vec![SnapGame {
             id: "4".into(),
             uuid: "u-4".into(),
             name: "Hades".into(),
             thumbnail: None,
+            cover: None,
         }],
         running: game(false).running,
         context: GuideContext::ConsoleWithGame,
         portrait: None,
         running_thumbnail: None,
+        running_wide: None,
+        power_rows: None,
         motion: Default::default(),
         page: String::new(),
         share: None,
@@ -412,7 +416,10 @@ fn every_request_round_trips_and_a_wrong_version_is_refused() {
         GuideRequest::OpenPage {
             page: "nav.library".into(),
         },
-        GuideRequest::OpenGame { uuid: "u-4".into() },
+        GuideRequest::OpenGame {
+            uuid: "u-4".into(),
+            menu: true,
+        },
         GuideRequest::Power {
             action: PowerAction::Shutdown,
         },
@@ -432,7 +439,7 @@ fn every_request_round_trips_and_a_wrong_version_is_refused() {
         GuideRequest::OpenFolder {
             path: "/home/u/Videos/Foyer/A Game".into(),
         },
-        GuideRequest::QuitGame,
+        GuideRequest::QuitGame { uuid: "u-4".into() },
     ];
     for (i, request) in all.into_iter().enumerate() {
         let f = GuideRequestFile {

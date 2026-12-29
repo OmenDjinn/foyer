@@ -15,33 +15,33 @@ export global Look {
     // ---- texts (3.5, 3.6)
     // the console drew a row that is not chosen in white at .62 over the fill, and the fill is lighter at the top: `name` from y 290 down,
     // `name-top` at y 130 and above
-    out property <color> name: #b1bbc2;
-    out property <color> name-top: #bec8d0;
-    out property <color> second: #5d6972;              // its second line: white at .29, so this from y 535 down, `second-top` at y 130
-    out property <color> second-top: #6f7f85;
-    out property <color> value: #a0acb2;
-    out property <color> name-on: #e0f5d2;             // the chosen row
-    out property <color> name-down: #b6c4bb;           // the chosen row 12 frames after A went down, and its second line: the bar under them has faded
-    out property <color> second-down: #698263;
-    out property <color> second-on: #bbe294;
-    out property <color> name-left: #e2ecf1;           // the row that the bar has just left, in its first frame: the text of a chosen row on the bare panel; its second line
-    out property <color> second-left: #b7bcbf;
+    out property <color> name: #d2dbe1;
+    out property <color> name-top: #e0e8ed;
+    out property <color> second: #98a6b0;              // its second line: white at .29, so this from y 535 down, `second-top` at y 130
+    out property <color> second-top: #b0bdc5;
+    out property <color> value: #bfcad1;
+    out property <color> name-on: #ffffff;             // the chosen row
+    out property <color> name-down: #cad6ce;           // the chosen row 12 frames after A went down, and its second line: the bar under them has faded
+    out property <color> second-down: #a3b89a;
+    out property <color> second-on: #e8f6d6;
+    out property <color> name-left: #f2f7fa;           // the row that the bar has just left, in its first frame: the text of a chosen row on the bare panel; its second line
+    out property <color> second-left: #cdd4d8;
     out property <color> header: #e8f2f6;
     // a section's name over its rows: small capitals in the green of the bar, so it is never taken for a row; what follows it (a count),
     // and the rule that runs out from it to the right
     out property <color> section: #a6d867;
-    out property <color> section-note: #8b98a0;
+    out property <color> section-note: #a5b2ba;
     out property <color> section-rule: #8cc63a99;
     out property <color> body: #e8f3f8;
     out property <color> off-read: #a3b3ba;             // a row that cannot be changed but is read: it shows what it follows
-    out property <color> off: #55656d;                 // a row that cannot be chosen
+    out property <color> off: #7c8b94;                 // a row that cannot be chosen
     out property <color> head: #eaf3f8;                // right column of the settings: title, values, text
     out property <color> head-value: #dfe9ef;
     out property <color> head-body: #e2ecf2;
-    out property <color> counter: #565b5f;             // on the floor
-    out property <color> counter-in: #a4b0bb;          // inside a big panel
-    out property <color> over-row: #a9b2be;            // in overlays: a row, the chosen one, the guide's rows, title, body
-    out property <color> over-row-on: #d6ecbd;
+    out property <color> counter: #eef2f4;             // on the floor
+    out property <color> counter-in: #b9c5ce;          // inside a big panel
+    out property <color> over-row: #ccd4de;            // in overlays: a row, the chosen one, the guide's rows, title, body
+    out property <color> over-row-on: #ffffff;
     out property <color> over-guide: #dce0e8;
     out property <color> over-title: #e1e5da;
     out property <color> over-body: #e6edfb;
@@ -53,6 +53,8 @@ export global Look {
 
     // ---- what the user chose (theme.toml [[param]])
     out property <bool> moving: Params.flag("moving") && !Motion.reduced;
+    /// the user chose the page turns of the 360: every page takes the times it had there (`page_ms` and `leave_ms` are the app's then too)
+    out property <bool> paced: Params.text("page-turns") == "original";
     out property <bool> figures: Params.flag("figure");
 }
 
@@ -190,11 +192,11 @@ export global Faces {
     /// 5.13 local (D 944)
     out property <brush> profile-green: @linear-gradient(180deg, #7d910d 0.00%, #7d900c 4.69%, #7f8f15 21.25%, #7f9714 38.12%, #6f8117 60.62%, #6d821d 77.50%, #687f1c 91.25%, #647a1e 98.44%);
     /// 5.8 the selection bar, top to bottom (A 548, 618, 428, D 776)
-    out property <brush> bar: @linear-gradient(180deg, #bbd598 0%, #bbd598 6%, #b5d497 12%, #9ec86a 25%, #82bd3e 38%, #6eb41b 48%, #61ac0e 54%, #5fab0b 60%, #5fab0b 100%);
+    out property <brush> bar: @linear-gradient(180deg, #c3dea0 0%, #b3d489 6%, #8fbd5b 13%, #649f28 22%, #4b8a10 32%, #407f07 42%, #3d7b05 52%, #3d7b05 100%);
     /// held down (A 423.5), and a bar that cannot be used (A 443)
     out property <brush> bar-down: @linear-gradient(180deg, #6e8b61 0%, #486c36 50%, #40672f 80%, #567240 100%);
     out property <brush> bar-off: #41574d;
     /// 6 the overlay bar: the same top half, flat below (D 392, 896)
-    out property <brush> overlay-bar: @linear-gradient(180deg, #5f7d51 0%, #85bf37 6%, #8fc645 12%, #8fc645 30%, #85c035 38%, #7dbc27 45%, #6bb413 49%, #61ae07 53%, #5fac07 58%, #5fac07 92%, #609b21 96%, #445558 100%);
+    out property <brush> overlay-bar: @linear-gradient(180deg, #5f7d51 0%, #8cc246 6%, #7cb539 13%, #5f9d20 22%, #4b8a10 32%, #407f07 42%, #3d7b05 52%, #3d7b05 90%, #47781a 96%, #445558 100%);
 }
 

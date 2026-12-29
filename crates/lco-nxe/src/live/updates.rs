@@ -723,15 +723,13 @@ impl Live {
             return self.updates_stays("It could not be saved.");
         }
         u.restarts.set(true);
-        // the press is heard and seen before the window goes
-        let me = Rc::downgrade(self);
-        Timer::single_shot(Duration::from_millis(180), move || {
-            let Some(l) = me.upgrade() else { return };
+        self.cover_then(None, |l| {
             if l.safe_ok() {
                 l.leaving.set(true);
                 let _ = slint::quit_event_loop();
             } else {
                 l.updates.restarts.set(false);
+                l.cover_off();
                 l.updates_stays("Close the game first.");
             }
         });

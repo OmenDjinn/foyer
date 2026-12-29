@@ -51,7 +51,7 @@ const SORTS: [(&str, &str, &str); 4] = [
     ("updated", "desc", "Last updated first"),
 ];
 const NO_KEY: &str = "Files need an API key: Settings \u{2192} Nexus Mods.";
-const NOT_MATCHED: &str = "This game has not been found on Nexus Mods yet.";
+const NOT_MATCHED: &str = "Press A to look this game up on Nexus Mods.";
 const NO_GAME: &str = "Open the page of a game that has a mod manager and choose Mods. Its mods are then listed here.";
 const NO_WORKER: &str = "Nexus Mods is not available in this run.";
 /// a download whose link has run out, of somebody who has to press the site's button for a new one
@@ -212,12 +212,12 @@ pub(super) struct Nexus {
     query: RefCell<String>,
     /// the Search tab's order, an index into `SORTS`
     sort: Cell<usize>,
-    rows: RefCell<Vec<ModRow>>,
+    pub(super) rows: RefCell<Vec<ModRow>>,
     model: RefCell<Option<Rc<VecModel<Value>>>>,
     next: RefCell<Option<String>>,
     total: Cell<Option<u64>>,
     cursor: Cell<i32>,
-    loading: Cell<bool>,
+    pub(super) loading: Cell<bool>,
     loading_more: Cell<bool>,
     failed: RefCell<String>,
     /// a list was asked for at least once for this game and tab

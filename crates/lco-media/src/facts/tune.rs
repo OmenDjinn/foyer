@@ -238,8 +238,9 @@ pub fn prune(media: &Path) {
     files::prune_to(&shelf(media), SHELF_ALL);
 }
 
-/// What is asked for: never more than the name of the game.
-fn wish(title: &str) -> Option<String> {
+/// What is asked for: never more than the name of the game and the year it came out, which tells a game from an older one of
+/// the same name.
+fn wish(title: &str, year: Option<i32>) -> Option<String> {
     let t: String = title
         .chars()
         .map(|c| {
@@ -250,11 +251,23 @@ fn wish(title: &str) -> Option<String> {
             }
         })
         .collect();
-    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
-    (!t.is_empty()).then(|| format!("ytsearch5:{t} game main theme soundtrack"))
+    let mut t: Vec<&str> = t.split_whitespace().collect();
+    if t.is_empty() {
+        return None;
+    }
+    let year = year.map(|y| y.to_string()).unwrap_or_default();
+    // some have it in their name
+    if !year.is_empty() && !t.contains(&year.as_str()) {
+        t.push(&year);
+    }
+    Some(format!(
+        "ytsearch5:{} game main theme soundtrack",
+        t.join(" ")
+    ))
 }
 
-/// The music of a game. `net`: it may be looked for outside; `tools`: by other programs; `bench`: the folder it is made in.
+/// The music of a game. `net`: it may be looked for outside; `tools`: by other programs; `bench`: the folder it is made in;
+/// `year`: when the game came out, only asked for when it is looked for outside.
 #[allow(clippy::too_many_arguments)]
 pub fn get(
     media: &Path,
@@ -262,6 +275,7 @@ pub fn get(
     net: Option<&Net>,
     tools: bool,
     game: &super::GameRef,
+    year: impl FnOnce() -> Option<i32>,
     place: &disk::Place,
     roots: &disk::Roots,
     stop: &AtomicBool,
@@ -271,10 +285,10 @@ pub fn get(
     }
     let name = kept_as(game);
     net.filter(|_| tools).ok_or("not here")?;
-    let want = wish(&game.name).ok_or("no name")?;
     if tube::left(media) > 0 {
         return Err(tube::RESTS.into());
     }
+    let want = wish(&game.name, year()).ok_or("no name")?;
     let d = trailer::bench(media, bench)?;
     let mut c = trailer::tube_command()?;
     c.args([
@@ -475,15 +489,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
     #[test]
-    fn only_the_name_is_asked_for() {
+    fn only_the_name_and_the_year_are_asked_for() {
         assert_eq!(
-            wish("Brütal Legend: \"X\" $(y)").unwrap(),
+            wish("Brütal Legend: \"X\" $(y)", None).unwrap(),
             "ytsearch5:Brütal Legend X y game main theme soundtrack"
         );
         assert_eq!(
-            wish("--"),
+            wish("--", None),
             Some("ytsearch5:-- game main theme soundtrack".into())
         );
-        assert_eq!(wish("::"), None);
+        assert_eq!(wish("::", None), None);
+        assert_eq!(wish("::", Some(2012)), None);
+        assert_eq!(
+            wish("Twisted Metal", Some(2012)).unwrap(),
+            "ytsearch5:Twisted Metal 2012 game main theme soundtrack"
+        );
+        // it is in the name already
+        assert_eq!(
+            wish("F1 2012", Some(2012)).unwrap(),
+            "ytsearch5:F1 2012 game main theme soundtrack"
+        );
     }
 }

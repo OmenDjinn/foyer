@@ -10,4 +10,6 @@ pub mod modes;
 pub mod pads;
 pub mod presentmon;
 pub mod saves;
+pub mod saves_page;
+pub mod start_page;
 pub mod steam;

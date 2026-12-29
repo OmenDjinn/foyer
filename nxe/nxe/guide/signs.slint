@@ -1,0 +1,30 @@
+// The small one-colour sign before a row of the guide. What the row is about is the app's word (`ActionItem.sign`, 1.53); how it looks is
+// decided here: a sign of the theme's flat set (`Lco.icon`), or one of the drawings beside this file where that set has none.
+export global Signs {
+    /// a name for `Lco.icon`; "" for a word that has a drawing, and for one this theme does not know
+    public pure function name(sign: string) -> string {
+        if (sign == "home" || sign == "library" || sign == "settings" || sign == "search" || sign == "music" || sign == "play" || sign == "stop" || sign == "info") { return sign; }
+        if (sign == "pad") { return "runner-gamepad"; }
+        if (sign == "quick") { return "play-circle"; }
+        if (sign == "extensions") { return "puzzle"; }
+        if (sign == "themes") { return "palette"; }
+        if (sign == "sleep") { return "moon"; }
+        if (sign == "restart") { return "refresh"; }
+        if (sign == "exit" || sign == "logout") { return "log-out"; }
+        if (sign == "download") { return "down"; }
+        return "";
+    }
+    /// those that the flat set has no drawing of (its "power" is a plug)
+    public pure function drawn(sign: string) -> bool {
+        return sign == "profile" || sign == "off" || sign == "sound" || sign == "brightness" || sign == "overlay" || sign == "screenshot" || sign == "clip";
+    }
+    public pure function drawing(sign: string) -> image {
+        if (sign == "profile") { return @image-url("signs/user.svg"); }
+        if (sign == "off") { return @image-url("signs/off.svg"); }
+        if (sign == "brightness") { return @image-url("signs/brightness.svg"); }
+        if (sign == "overlay") { return @image-url("signs/overlay.svg"); }
+        if (sign == "screenshot") { return @image-url("signs/screenshot.svg"); }
+        if (sign == "clip") { return @image-url("signs/clip.svg"); }
+        return @image-url("signs/sound.svg");
+    }
+}

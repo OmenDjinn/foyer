@@ -88,6 +88,7 @@ impl Live {
         let asked =
             launcher.launch_notify(id, move |code| post(move |h| h.lutris_ended(&ended, code)));
         asked.map_err(|e| e.to_string())?;
+        self.lutris_at_work(key);
         let mut coming = self.coming.borrow_mut();
         for game in coming.iter_mut().filter(|game| game.key == key) {
             game.asked = Some(Instant::now());

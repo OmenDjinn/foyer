@@ -25,6 +25,8 @@ pub struct Downloads {
     /// the rows as last pushed: index -> id ("" for a head)
     row_ids: RefCell<Vec<String>>,
     pushed: RefCell<HashMap<&'static str, String>>,
+    /// the keys of the row in front, made with its words (`downloads_prompts`)
+    prompts: RefCell<Vec<(String, String)>>,
     /// the state each record was last seen in (a change to finished is a toast)
     seen: RefCell<HashMap<String, dl::State>>,
     /// the first snapshot came (what it holds is from before: no toasts for it)
@@ -371,6 +373,13 @@ impl Live {
         } else {
             ""
         };
+        *d.prompts.borrow_mut() = super::mods_menu::word_prompts(&[
+            ("a", act),
+            ("y", pause),
+            ("x", remove),
+            ("start", all_text),
+            ("b", "Back"),
+        ]);
         let settings = d
             .settings
             .borrow()
@@ -492,6 +501,12 @@ impl Live {
         } else {
             l
         }
+    }
+
+    /// The prompts of NXE's page (`Live::poll` puts them in `Input.hints`); None in another theme, which has zones of its own.
+    pub(super) fn downloads_prompts(&self) -> Option<Vec<(String, String)>> {
+        let p = self.downloads.prompts.borrow().clone();
+        (self.theme_id.is_none() && !p.is_empty()).then_some(p)
     }
 
     // ---- what the theme asks
@@ -644,11 +659,11 @@ impl Live {
         out
     }
 
-    /// Where the queue is, for the foot of a page: NXE's System channel, and in another look the first row of its Home that has it.
+    /// Where the queue is, for the foot of a page: NXE's Media channel, and in another look the first row of its Home that has it.
     pub(super) fn queue_where(&self) -> String {
         let row = self.row_with("downloads");
         if self.theme_id.is_none() {
-            "The queue is on the System channel, under Downloads.".into()
+            "The queue is on the Media channel, under Downloads.".into()
         } else if row.is_empty() {
             "The queue is on the page Downloads.".into()
         } else {
@@ -736,5 +751,45 @@ impl Live {
             detail: "test walk".into(),
             ..Default::default()
         });
+    }
+}
+
+#[cfg(test)]
+mod prompt_tests {
+    use super::*;
+    use crate::live::own_theme_tests::rig;
+
+    #[test]
+    fn the_prompts_are_the_words_of_the_row_in_front() {
+        let r = rig(false);
+        let l = &r.live;
+        let said = |states: &[dl::State]| {
+            let records = states.iter().enumerate().map(|(i, &state)| dl::Record {
+                id: i.to_string(),
+                state,
+                ..Default::default()
+            });
+            l.downloads.snap.borrow_mut().records = records.collect();
+            l.downloads.cursor_id.borrow_mut().clear();
+            l.downloads_members();
+            let p = l.downloads_prompts().unwrap_or_default();
+            let p: Vec<String> = p.iter().map(|(k, w)| format!("{k} {w}")).collect();
+            p.join(", ")
+        };
+        assert_eq!(said(&[]), "b Back");
+        assert_eq!(
+            said(&[dl::State::Active]),
+            "y Pause, x Cancel, start Pause all, b Back"
+        );
+        assert_eq!(
+            said(&[dl::State::Paused]),
+            "y Resume, x Cancel, start Resume all, b Back"
+        );
+        assert_eq!(
+            said(&[dl::State::Failed]),
+            "a Retry, x Remove, start Clear the done ones, b Back"
+        );
+        // another theme keeps its own zones
+        assert_eq!(rig(true).live.downloads_prompts(), None);
     }
 }
