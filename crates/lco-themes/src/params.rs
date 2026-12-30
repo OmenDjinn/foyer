@@ -617,6 +617,8 @@ mod image_param_tests {
                     section: None,
                     help: None,
                     when: None,
+                    entrance: None,
+                    first: false,
                 },
             })
             .is_none()
@@ -638,6 +640,8 @@ mod image_param_tests {
                 section: None,
                 help: None,
                 when: None,
+                entrance: None,
+                first: false,
             },
         };
         assert!(to_value(&item("big.png")).is_none());
@@ -680,6 +684,8 @@ mod image_param_tests {
                 section: None,
                 help: None,
                 when: None,
+                entrance: None,
+                first: false,
             },
         };
         assert!(to_value(&item("link.png")).is_none(), "linked file");

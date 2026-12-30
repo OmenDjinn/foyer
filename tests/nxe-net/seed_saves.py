@@ -4,11 +4,14 @@ stand-in `fake-ludusavi` says of the saves that are there now.
 Usage: seed_saves.py FIXTURE EPOCH. Writes config/lutris-console/saves.toml, data/lutris-console/saves/<game>/ (a mapping.yaml each, one
 real picture in the newest backup of Blue Harbor) and FIXTURE/ludusavi (the folder LCO_LUDUSAVI_CONFIG names): games.json, a list of games
 with an age, and Ludusavi's settings. No file of a save is really there: the page reads names, sizes and hashes out of the lists.
+A few games of the library get another store (whole stores can be left out), and one is made a game that was added to Steam by hand.
 The games are those of tests/fixture/build_fixture.py; so all states of the page are in it: needs a backup (never, changed), safe,
-nothing found, not known to Ludusavi, left out, and a backup of a game that is not in the library."""
+nothing found, not known to Ludusavi, left out (one by its name, one by the folder of its saves), and a backup of a game that is not in the
+library."""
 import json
 import os
 import pathlib
+import sqlite3
 import sys
 import time
 
@@ -34,7 +37,7 @@ GAMES = {
     "Steam Sample": ("Steam Sample", ".local/share/Steam/userdata/1/99999/remote", [3 * D + 4 * H], 40, 17, "same", None),
     "Lunar Junction 0016": ("Lunar Junction", ".local/share/LunarJunction", [19 * D, 21 * D], 26, 8, "same", None),
     "Lunar Garden 0011": ("Lunar Garden", "Games/lunar-garden/drive_c/users/player/Saved Games", [], 0, 0, "none", None),
-    "Frozen Trail 0008": ("Frozen Trail", ".local/share/FrozenTrail", [], 0, 0, "none", None),
+    "Frozen Trail 0008": ("Frozen Trail", ".local/share/FrozenTrail", [], 4, 5, "new", None),
     "Broken Summit 0034": ("Broken Summit", ".config/broken-summit", [], 5, 3, "new", None),
 }
 # backups of a game that is not in the library any more
@@ -99,6 +102,21 @@ def listing(title, folder, ages, mb, files, mark):
     return d, "backup-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(epoch - ages[0]))
 
 
+# game of the library -> the store it is from (Lutris' word)
+STORES = {"Distant Trail 0010": "gog", "Golden Drift 0012": "gog", "Pale Garden 0014": "gog", "Jade Meridian 0025": "egs"}
+BY_HAND = "Cobalt Echo 0031"
+db = sqlite3.connect(fx / "data/lutris/pga.db")
+for name, store in STORES.items():
+    assert db.execute("UPDATE games SET service = ?, service_id = id WHERE name = ?", (store, name)).rowcount == 1, name
+(config,), = db.execute("SELECT configpath FROM games WHERE name = ?", (BY_HAND,)).fetchall()
+db.execute("UPDATE games SET service = NULL, service_id = NULL WHERE name = ?", (BY_HAND,))
+db.commit()
+db.close()
+# Steam gives such a game a number of its own, 2^31 or more; Lutris has it in the game's file
+yml = fx / f"data/lutris/games/{config}.yml"
+assert "appid:" in yml.read_text()
+yml.write_text("game:\n  appid: '3000000031'\n")
+
 table = {}
 for name, (title, folder, ages, mb, files, now, mark) in GAMES.items():
     table[title] = {"name": name, "folder": f"{HOME}/{folder}", "mb": mb, "files": files, "now": now}
@@ -110,8 +128,17 @@ for name, (title, folder, ages, mb, files, now, mark) in GAMES.items():
             os.utime(p, (epoch - ages[0], epoch - ages[0]))
 listing(*GONE, None)
 (own / "games.json").write_text(json.dumps({"epoch": epoch, "games": table}, indent=1))
-# Ludusavi's own settings: one game is left out of the backups; and its list of games, fetched four days ago
-(own / "config.yaml").write_text("---\nbackup:\n  ignoredGames:\n    - Broken Summit\nroots: []\n")
+# Ludusavi's own settings: one game is left out of the backups, and the folder of another one's saves; and its list of games, fetched four
+# days ago
+(own / "config.yaml").write_text(f"""---
+backup:
+  ignoredGames:
+    - Broken Summit
+  filter:
+    ignoredPaths:
+      - {HOME}/.local/share/FrozenTrail
+roots: []
+""")
 (own / "manifest.yaml").write_text("--- {}\n")
 os.utime(own / "manifest.yaml", (epoch - 4 * D, epoch - 4 * D))
 print("saves:", len(table), "games,", len(list(shelf.iterdir())), "with backups")

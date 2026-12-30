@@ -1,0 +1,301 @@
+// Recorded play sessions and their frame times (NXE's PresentMon page). Left the games, or a game's sessions; right what the one
+// in front did, or the picked ones side by side. A opens or picks, Y picks, X empties the picks, View deletes, LB/RB scroll.
+import { Say } from "../components/caps.slint";
+import { Lco, Nav, Motion, Frames, FrameTile, FrameCompareRow } from "@lco/api.slint";
+import { Look, Taps } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Busy, Chip } from "../components/parts.slint";
+import { Sheet } from "../components/sheet.slint";
+import { MachineRows, Row } from "../components/machine-rows.slint";
+import { Plot } from "../components/machine-chart.slint";
+
+global Ink {
+    pure public function level(l: int) -> color { return l == 0 ? Look.good : l == 1 ? Look.warn : l == 2 ? Look.danger : Look.ink-2; }
+    /// the colour of the n-th picked session
+    pure public function pick(n: int) -> color {
+        return n == 0 ? (Look.pale ? #0f6fc4 : #5cc8ff) : n == 1 ? (Look.pale ? #b0600a : #ffb454) : n == 2 ? (Look.pale ? #7a46cf : #c59bff) : n == 3 ? (Look.pale ? #0b8050 : #3be795) : n == 4 ? (Look.pale ? #bf2f74 : #ff8ac6) : Look.pale ? #7c7400 : #e8e27a;
+    }
+}
+
+/// a figure of the session: what it is, the number, a word about it
+component Figure inherits Rectangle {
+    in property <FrameTile> d;
+    // Larger text: the lines move apart with it
+    property <float> grow: Math.max(1, Look.fs);
+    Rectangle { x: 0px; y: 0px; width: parent.width; height: Look.hair; background: Look.line; }
+    T { x: 4 * Look.u; y: 12 * Look.u; width: parent.width - 8 * Look.u; height: 30 * Look.u * root.grow; text: Say.head(root.d.label); size: 24; color: Look.ink-3; }
+    number := T { x: 4 * Look.u; y: (12 + 32 * root.grow) * Look.u; width: Math.min(self.preferred-width, parent.width - 8 * Look.u); height: 58 * Look.u * root.grow; text: root.d.value; size: 50; color: root.d.level > 0 ? Ink.level(root.d.level) : Look.ink; }
+    T { x: number.x + number.width + 8 * Look.u; y: number.y + number.height - 38 * Look.u * root.grow; width: Math.max(0px, parent.width - self.x - 10 * Look.u); height: 32 * Look.u * root.grow; text: root.d.unit; size: 24; color: Look.ink-2; }
+    T { x: 4 * Look.u; y: (12 + 88 * root.grow) * Look.u; width: parent.width - 8 * Look.u; height: 28 * Look.u * root.grow; text: root.d.sub; size: 24; color: Look.ink-3; }
+}
+
+component Panel inherits Rectangle {
+    Rectangle { x: 0px; y: 0px; width: parent.width; height: Look.hair; background: Look.line; }
+}
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "presentmon";
+    property <int> count: Frames.sessions.length;
+    property <int> open: Frames.open-game;
+    property <bool> comparing: Frames.comparing;
+    property <int> rows: root.open < 0 ? Frames.games.length : Frames.games[root.open].count;
+    property <int> base: root.open < 0 ? 0 : Frames.games[root.open].first;
+    property <bool> has: root.count > 0;
+    zone: root.count == 0 ? "note" : root.open < 0 ? (root.comparing ? "games-compare" : "games") : root.comparing ? "compare" : "list";
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+    title: Lco.tr("Performance");
+    line: root.open >= 0 ? Frames.games[root.open].header : Frames.title;
+    nothing: root.count == 0 && !Frames.loading ? Lco.tr("No sessions yet") : "";
+    nothing-line: Frames.empty-text;
+    nothing-sign: "chart";
+    sign: "speed";
+
+    // where the recordings will be
+    if root.count == 0 && !Frames.loading && Frames.subtitle != "" : T {
+        x: Look.ox + 360 * Look.u; y: Look.oy + 648 * Look.u; width: 1200 * Look.u; height: 40 * Look.u;
+        text: Frames.subtitle; size: 24; color: Look.ink-3; horizontal-alignment: center;
+    }
+
+    // ---- the right side scrolls
+    property <float> scroll: 0;
+    property <float> most: Math.max(0, body.height / Look.u - 792);
+    animate scroll { duration: Motion.dur(220); easing: ease-out; }
+    function slide(d: float, sounds: bool) {
+        let to = Math.clamp(root.scroll + d, 0, root.most);
+        if (Math.abs(to - root.scroll) < 1) { if (sounds && !root.repeating) { Lco.sound("bump"); } }
+        else { root.scroll = to; if (sounds) { Taps.step("scroll"); } }
+    }
+    property <int> selected: Frames.selected;
+    changed selected => { root.scroll = 0; }
+    changed comparing => { root.scroll = 0; }
+    changed count => { root.scroll = 0; }
+    changed open => { root.scroll = 0; }
+    property <int> cursor-row: Frames.cursor-row;
+    changed cursor-row => { if (root.cursor-row != list.current) { list.jump(root.cursor-row); } }
+    focused => { list.jump(Frames.cursor-row); if (root.rows > 0) { Frames.cursor(list.current); } }
+    // the recordings can arrive after the page is up: ask for the first row's figures then
+    changed rows => { if (root.rows > 0 && Frames.selected < 0) { Frames.cursor(list.current); } }
+
+    function bump() { if (!root.repeating) { Lco.sound("bump"); } }
+    function enter() { Lco.sound("accept"); Frames.enter(list.current); }
+    /// (what the host refuses, one that is still recording or a seventh, has a sound of its own)
+    function pick(i: int) {
+        let was = Frames.sessions[i].picked;
+        Frames.pick(i);
+        if (Frames.sessions[i].picked != was) { Lco.sound("accept"); }
+    }
+    function leave() { Lco.sound("back"); if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+    back => { if (root.open >= 0) { Lco.sound("back"); Frames.leave(); } else { root.leave(); } }
+    up => { if (root.rows > 0) { list.step(-1, root.repeating); } else { root.bump(); } }
+    down => { if (root.rows > 0) { list.step(1, root.repeating); } else { root.bump(); } }
+    activate => { if (root.rows > 0) { root.enter(); } else { root.bump(); } }
+    secondary => { if (root.comparing) { Lco.sound("accept"); Frames.clear-picks(); } else { root.bump(); } }
+    tertiary => { if (root.open >= 0 && root.rows > 0) { root.pick(root.base + list.current); } else { root.bump(); } }
+    view => { if (root.open >= 0 && root.rows > 0) { Frames.remove(root.base + list.current); } else { root.bump(); } }
+    shoulder(d) => { root.slide(d * 190, true); }
+    trigger(d) => { if (root.rows > 0) { list.end(d > 0); } else { root.bump(); } }
+
+    if root.count == 0 && Frames.loading : Rectangle {
+        x: Look.ox + 760 * Look.u; y: Look.oy + 470 * Look.u; width: 400 * Look.u; height: 140 * Look.u;
+        Busy { x: (parent.width - self.width) / 2; y: 0px; size: 56; }
+        T { y: 84 * Look.u; width: 100%; height: 44 * Look.u; horizontal-alignment: center; text: Lco.tr("Reading the sessions…"); size: 26; color: Look.ink-2; }
+    }
+
+    list := MachineRows {
+        visible: root.has;
+        x: Look.ox + 160 * Look.u;
+        y: Look.oy + 150 * Look.u;
+        width: 580 * Look.u;
+        height: 800 * Look.u;
+        count: root.rows;
+        line(i) => {
+            if (root.open < 0) {
+                let g = Frames.games[i];
+                return { title: g.title, second: g.second, art: g.art, has-art: g.has-art, initial: g.initial, side: g.fps-text, side-ink: Ink.level(g.level),
+                    has-dot: g.live, dot: Look.danger, badge: g.picked > 0 ? "" + g.picked : "" };
+            }
+            let s = Frames.sessions[root.base + i];
+            return { title: s.title, second: s.second, art: s.art, has-art: s.has-art, initial: s.initial, side: s.fps-text, side-ink: Ink.level(s.level),
+                has-dot: s.live, dot: Look.danger, check: s.picked };
+        }
+        moved(i) => { root.scroll = 0; Frames.cursor(i); }
+        chosen => { root.scroll = 0; root.enter(); }
+        options => { if (root.open >= 0) { root.pick(root.base + list.current); } }
+    }
+
+    if root.has && Frames.loading : Busy { x: Look.ox + 1700 * Look.u; y: Look.oy + 90 * Look.u; size: 40; }
+    if root.has : Rectangle {
+        x: Look.ox + 764 * Look.u; y: Look.oy + 160 * Look.u; width: Look.hair; height: 807 * Look.u;
+        background: @linear-gradient(180deg, Look.line.with-alpha(0) 0%, Look.line 7%, Look.line 93%, Look.line.with-alpha(0) 100%);
+    }
+    Rectangle {
+        visible: root.has;
+        x: Look.ox + 800 * Look.u;
+        y: Look.oy + 154 * Look.u;
+        width: 948 * Look.u;
+        height: 800 * Look.u;
+        clip: true;
+        opacity: Frames.loading ? 0.35 : 1;
+        TouchArea {
+            scroll-event(e) => { root.slide(e.delta-y < 0px ? 100 : -100, false); accept }
+        }
+        body := VerticalLayout {
+            y: -root.scroll * Look.u;
+            width: 100%;
+            height: self.preferred-height;
+            alignment: start;
+            spacing: 16 * Look.u;
+
+            // ---- one session (no panel until its figures have been read)
+            if !root.comparing && Frames.tiles.length > 0 : Panel {
+                height: 208 * Look.u;
+                T { x: 4 * Look.u; y: 18 * Look.u; width: 604 * Look.u; height: 44 * Look.u; text: Frames.heading; size: 30; bold: 500; }
+                HorizontalLayout {
+                    x: 4 * Look.u; y: 70 * Look.u; width: Math.min(self.preferred-width, 600 * Look.u); height: 34 * Look.u; spacing: 8 * Look.u; alignment: start;
+                    for m in Frames.meta : Chip { text: m; size: 24; }
+                }
+                Lines { x: 4 * Look.u; y: 124 * Look.u; width: 560 * Look.u; height: 68 * Look.u; text: Frames.verdict; size: 24; color: Ink.level(Frames.verdict-level); overflow: elide; }
+                T { x: parent.width - self.width - 4 * Look.u; y: 14 * Look.u; width: self.preferred-width; height: 124 * Look.u; text: Frames.tiles[0].value; size: Math.min(90, 99 / Look.fs); }
+                T { x: parent.width - self.width - 4 * Look.u; y: 138 * Look.u; width: self.preferred-width; height: 40 * Look.u; text: Frames.tiles[0].unit + " " + Lco.tr("average"); size: 26; color: Look.ink-2; }
+            }
+            if !root.comparing && Frames.tiles.length > 1 : Rectangle {
+                // two to a line with Larger text, or their words are cut
+                property <int> across: Look.fs > 1.05 ? 2 : 4;
+                property <float> tall: 130 * Math.max(1, Look.fs);
+                height: (Math.ceil((Frames.tiles.length - 1) / self.across) * (self.tall + 16) - 16) * Look.u;
+                for t[i] in Frames.tiles : Figure {
+                    visible: i > 0;
+                    x: Math.mod(i - 1, parent.across) * (parent.width + 68 / 3 * Look.u) / parent.across; y: Math.floor((i - 1) / parent.across) * (parent.tall + 16) * Look.u;
+                    width: (parent.width - (parent.across - 1) * 68 / 3 * Look.u) / parent.across; height: parent.tall * Look.u; d: t;
+                }
+            }
+
+            // ---- the picked ones side by side
+            if root.comparing : Panel {
+                height: (76 + Frames.compare-heads.length * 36) * Look.u;
+                T { x: 4 * Look.u; y: 16 * Look.u; width: parent.width - 8 * Look.u; height: 44 * Look.u; text: Frames.compare-title; size: 30; bold: 500; }
+                for h[j] in Frames.compare-heads : Rectangle {
+                    y: (66 + j * 36) * Look.u; height: 36 * Look.u;
+                    Rectangle { x: 6 * Look.u; y: 11 * Look.u; width: 14 * Look.u; height: self.width; border-radius: self.width / 2; background: Ink.pick(j); }
+                    T { x: 32 * Look.u; width: parent.width - 36 * Look.u; height: 100%; text: h; size: 24; color: Look.ink-2; }
+                }
+            }
+            if root.comparing : VerticalLayout {
+                spacing: 12 * Look.u;
+                for c in Frames.compare : Panel {
+                    height: (58 + c.values.length * 34) * Look.u;
+                    T { x: 4 * Look.u; y: 10 * Look.u; width: parent.width - 8 * Look.u; height: 34 * Look.u; text: c.label; size: 24; color: Look.ink-3; }
+                    for v[j] in c.values : Rectangle {
+                        y: (48 + j * 34) * Look.u; height: 34 * Look.u;
+                        Rectangle { x: 4 * Look.u; y: 12 * Look.u; width: 600 * Look.u; height: 10 * Look.u; border-radius: self.height / 2; background: Look.line; }
+                        Rectangle { x: 4 * Look.u; y: 12 * Look.u; width: c.bars[j] > 0 ? Math.max(10, 600 * Math.clamp(c.bars[j], 0, 1)) * Look.u : 0px; height: 10 * Look.u; border-radius: self.height / 2; background: Ink.pick(j); }
+                        T { x: 624 * Look.u; width: 160 * Look.u; height: 100%; horizontal-alignment: right; text: v; size: 26; }
+                        T { x: 800 * Look.u; width: 124 * Look.u; height: 100%; horizontal-alignment: right; text: c.deltas[j]; size: 24;
+                            color: c.better[j] > 0 ? Look.good : c.better[j] < 0 ? Look.danger : Look.ink-3; }
+                    }
+                }
+            }
+
+            // ---- the frame times
+            if root.comparing ? Frames.compare-paths.length > 0 : Frames.chart-frames != "" : Panel {
+                // the legend takes a line of its own when the heading is long
+                property <bool> two: !root.comparing && Frames.chart-display != "" && heading.preferred-width + legend.preferred-width + 72 * Look.u > self.width;
+                height: (self.two ? 340 : 306) * Look.u;
+                heading := T { x: 4 * Look.u; y: 12 * Look.u; width: Math.min(self.preferred-width, parent.width - 8 * Look.u); height: 34 * Look.u; text: Frames.chart-title; size: 24; color: Look.ink-3; }
+                legend := HorizontalLayout {
+                    visible: !root.comparing && Frames.chart-display != "";
+                    x: parent.width - self.width - 4 * Look.u; y: (parent.two ? 46 : 12) * Look.u; width: self.preferred-width; height: 34 * Look.u; spacing: 10 * Look.u;
+                    for l[i] in Frames.chart-legend : HorizontalLayout {
+                        spacing: 8 * Look.u;
+                        VerticalLayout { alignment: center; Rectangle { width: 22 * Look.u; height: 4 * Look.u; background: i == 0 ? Look.accent : Look.ink.with-alpha(0.4); } }
+                        T { width: self.preferred-width; text: l; size: 24; color: Look.ink-3; }
+                    }
+                }
+                Plot {
+                    x: 8 * Look.u; y: (parent.two ? 90 : 56) * Look.u; width: 920 * Look.u;
+                    paths: root.comparing ? Frames.compare-paths : [Frames.chart-display, Frames.chart-frames];
+                    area: root.comparing ? "" : Frames.chart-area;
+                    x-ticks: Frames.chart-x;
+                    y-ticks: Frames.chart-y;
+                    ink(i) => { return root.comparing ? Ink.pick(i) : i == 0 ? Look.ink.with-alpha(0.4) : Look.accent; }
+                    thick(i) => { return !root.comparing && i == 0 ? 1.5 : 2; }
+                }
+            }
+
+            // ---- the spread
+            if !root.comparing && Frames.histogram.length > 0 : Panel {
+                height: 206 * Look.u;
+                T { x: 4 * Look.u; y: 12 * Look.u; width: parent.width - 8 * Look.u; height: 34 * Look.u; text: Frames.histogram-title; size: 24; color: Look.ink-3; }
+                Rectangle { x: 40 * Look.u; y: 160 * Look.u; width: 868 * Look.u; height: 2 * Look.u; background: Look.line; }
+                for v[i] in Frames.histogram : Rectangle {
+                    property <length> slot: 868 * Look.u / Math.max(1, Frames.histogram.length);
+                    width: Math.max(4 * Look.u, self.slot - 2 * Look.u);
+                    x: Math.clamp(40 * Look.u + (i + 0.5) * self.slot - self.width / 2, 40 * Look.u, 908 * Look.u - self.width);
+                    // square roots, so that the small neighbours of a tall bin still show
+                    height: Math.max(v > 0 ? 5 * Look.u : 0px, Math.sqrt(Math.clamp(v, 0, 1)) * 102 * Look.u);
+                    y: 160 * Look.u - self.height;
+                    border-radius: Math.min(self.width / 2, 3 * Look.u);
+                    background: Look.accent;
+                }
+                for t in Frames.histogram-x : T {
+                    x: (40 + t.at * 868) * Look.u - self.width / 2; y: 168 * Look.u; width: 140 * Look.u; height: 30 * Look.u; horizontal-alignment: center; text: t.text; size: 24; color: Look.ink-3;
+                }
+            }
+
+            // ---- what the recording says about the refresh rate
+            if !root.comparing && Frames.vrr-shown : Panel {
+                VerticalLayout {
+                    padding: 4 * Look.u; padding-top: 16 * Look.u; spacing: 10 * Look.u;
+                    T { height: 30 * Look.u; text: Say.head(Frames.vrr-label); size: 24; color: Look.ink-3; }
+                    HorizontalLayout {
+                        height: 56 * Look.u; spacing: 10 * Look.u; alignment: start;
+                        T { width: self.preferred-width; text: Frames.vrr-rate; size: 45; }
+                        T { width: self.preferred-width; text: Frames.vrr-unit; size: 24; color: Look.ink-2; }
+                        T { width: self.preferred-width; text: Frames.vrr-swing; size: 24; color: Look.ink-3; }
+                        Rectangle { horizontal-stretch: 1; }
+                        T { width: Math.min(self.preferred-width, 440 * Look.u); text: Frames.vrr-verdict; size: 26; color: Ink.level(Frames.vrr-level); }
+                    }
+                    if Frames.vrr-scale-shown : Rectangle {
+                        height: 56 * Look.u;
+                        Rectangle { y: 10 * Look.u; height: 8 * Look.u; border-radius: 4 * Look.u; background: Look.track; }
+                        Rectangle {
+                            x: parent.width * Math.clamp(Frames.vrr-low, 0, 1); y: 10 * Look.u; height: 8 * Look.u; border-radius: 4 * Look.u;
+                            width: Math.max(4 * Look.u, parent.width * (Math.clamp(Frames.vrr-high, 0, 1) - Math.clamp(Frames.vrr-low, 0, 1)));
+                            background: Look.accent;
+                        }
+                        Rectangle { x: parent.width * Math.clamp(Frames.vrr-at, 0, 1) - 2 * Look.u; y: 2 * Look.u; width: 4 * Look.u; height: 24 * Look.u; background: Look.ink; }
+                        T { x: 0px; y: 28 * Look.u; width: self.preferred-width; height: 28 * Look.u; text: Frames.vrr-scale-low; size: 24; color: Look.ink-3; }
+                        T { x: parent.width - self.width; y: 28 * Look.u; width: self.preferred-width; height: 28 * Look.u; text: Frames.vrr-scale-high; size: 24; color: Look.ink-3; }
+                    }
+                    if Frames.vrr-headline != "" : Lines { text: Frames.vrr-headline; size: 26; }
+                    if Frames.vrr-explanation != "" : Lines { text: Frames.vrr-explanation; size: 24; color: Look.ink-2; }
+                    if Frames.vrr-detail != "" : Lines { text: Frames.vrr-detail; size: 24; color: Look.ink-2; }
+                    if Frames.vrr-source != "" : Lines { text: Frames.vrr-source; size: 24; color: Look.ink-3; }
+                }
+            }
+
+            // ---- what to be careful about
+            if !root.comparing : VerticalLayout {
+                spacing: 10 * Look.u;
+                for w in Frames.warnings : HorizontalLayout {
+                    padding-left: 8 * Look.u; spacing: 14 * Look.u;
+                    VerticalLayout { alignment: start; Icon { name: "warning"; size: 30; ink: Look.warn; } }
+                    Lines { horizontal-stretch: 1; text: w; size: 24; color: Look.ink-2; }
+                }
+            }
+            if Frames.note != "" : Lines { text: Frames.note; size: 24; color: Look.ink-3; }
+        }
+    }
+    // what runs on below fades out, so that no chart is cut by a hard edge
+    if root.has && root.scroll < root.most - 1 : Rectangle {
+        x: Look.ox + 800 * Look.u; y: Look.oy + 882 * Look.u; width: 948 * Look.u; height: 72 * Look.u;
+        background: @linear-gradient(180deg, Look.night.with-alpha(0) 0%, Look.night 100%);
+    }
+    // more below
+    if root.has && root.scroll < root.most - 1 : Icon { x: Look.ox + 1786 * Look.u; y: Look.oy + 920 * Look.u; name: "chevron-down"; size: 26; ink: Look.ink-3; }
+    if root.has && root.scroll > 1 : Icon { x: Look.ox + 1786 * Look.u; y: Look.oy + 162 * Look.u; name: "chevron-up"; size: 26; ink: Look.ink-3; }
+}

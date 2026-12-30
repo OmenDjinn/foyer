@@ -4,15 +4,13 @@
 
 use super::{Cmd, Ctx, Entry, Page, Step, quote};
 use crate::facts::bundle::vercmp;
-use crate::facts::{Gpu, Lock, Lutris, Sudo, System, USES, Updates};
+use crate::facts::{Gpu, LUTRIS_MIN, Lock, Lutris, Sudo, System, USES, Updates};
 use crate::model::*;
 use crate::shell;
 
 const PARU_AUR: &str = "https://aur.archlinux.org/packages/paru-bin";
 const SUDO_WIKI: &str = "https://wiki.archlinux.org/title/Sudo";
 const NVIDIA_WIKI: &str = "https://wiki.archlinux.org/title/NVIDIA";
-/// The oldest Lutris that Foyer works with.
-const LUTRIS_MIN: &str = "0.5.17";
 /// Built in a fresh folder, in brackets so that the terminal stays where it was.
 const PARU_BUILD: &str = "sudo pacman -S --needed base-devel git && (d=$(mktemp -d) && git clone https://aur.archlinux.org/paru-bin.git \"$d\" && cd \"$d\" && makepkg -si)";
 
@@ -122,8 +120,7 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
     }
 
     if s.arch {
-        let why =
-            "Needed for the Steam add-on, Brave, some controller drivers and older NVIDIA drivers.";
+        let why = "Needed for the Steam add-on, Brave Origin, some controller drivers and older NVIDIA drivers.";
         let name = format!("AUR helper ({})", s.helper());
         let step = Step::new("pc.aur", &name, why, s.aur.is_some());
         push(if step.ready {
@@ -514,6 +511,8 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
     // a Lutris newer than ours is never replaced by an older one
     let newer = f.lutris_newer();
     let replacing = !ours && !newer;
+    // Foyer runs with the normal one as well: ours is recommended, and only needed where there is none
+    let works = f.lutris_works();
 
     // without a Lutris here there is nothing to replace
     let installed = ["lutris", "lutris-git", "foyer-lutris"]
@@ -528,8 +527,8 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
         },
         !replacing || !l.running,
     )
-    .required()
     .one_line();
+    let closed = if works { closed } else { closed.required() };
     let closed = if closed.ready {
         closed
     } else {
@@ -555,20 +554,41 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
     let step = Step::new(
         "lutris.ours",
         "Our Lutris",
-        "The lower-memory build that Foyer needs.",
+        match works || ours {
+            true => "Recommended. Made for Foyer, uses less memory.",
+            false => {
+                "Recommended. Made for Foyer, uses less memory. Foyer needs this one or the normal one."
+            }
+        },
         ours,
-    )
-    .required();
+    );
     let step = if newer {
         let mut s = step.unavailable("Newer Lutris here");
-        s.required = false;
         s.why = "Yours is newer than ours, so it is left alone. Foyer works with it and uses more memory.".into();
         s
     } else {
-        ctx.ours(step, "foyer-lutris")
+        let step = ctx
+            .ours(step, "foyer-lutris")
             .after(!f.system.multilib, "32-bit packages")
-            .after(replacing && l.running, "Lutris to be closed")
+            .after(replacing && l.running, "Lutris to be closed");
+        match works {
+            true if !step.older && step.wait.is_none() => step.word("Recommended"),
+            true => step,
+            false => step.required(),
+        }
     };
+    // for who does not want ours; with any Lutris here there is nothing to choose
+    let normal = (!installed).then(|| {
+        let s = Step::new(
+            "lutris.normal",
+            "The normal Lutris instead",
+            "The one from your system's own lists. Foyer works with it and uses more memory.",
+            false,
+        )
+        .not_in_all();
+        ctx.repo(s, &["lutris"])
+            .after(!f.system.multilib, "32-bit packages")
+    });
     let umu = Step::new(
         "lutris.umu",
         "Proton launcher",
@@ -595,17 +615,13 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
     } else {
         opened = opened
             .hand()
-            .after(!ours && !newer, "our Lutris")
+            .after(!works, "Lutris")
             .button("Open Lutris", Action::Start("lutris.open".into()));
     }
 
-    let mut steps: Vec<Entry> = vec![
-        closed.into(),
-        copy.into(),
-        step.into(),
-        umu.into(),
-        opened.into(),
-    ];
+    let mut steps: Vec<Entry> = vec![closed.into(), copy.into(), step.into()];
+    steps.extend(normal.map(Entry::from));
+    steps.extend([umu.into(), opened.into()]);
     steps.extend(add_games(l).map(Entry::from));
     if l.hiding.is_some() {
         let s = Step::new(
@@ -618,7 +634,7 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
         .not_in_all()
         // an earlier copy of this name is numbered, not written over
         .line("mv --backup=numbered ~/.local/bin/lutris ~/.local/bin/lutris.before-foyer")
-        .after(replacing, "our Lutris");
+        .after(!works, "Lutris");
         steps.insert(3, s.into());
     }
     if l.flatpak {
@@ -702,11 +718,24 @@ pub(super) fn lutris(ctx: &Ctx) -> Page {
         ));
         notes.push(("To undo", undo));
     }
-    lutris_page(
+    let ours_left = works && replacing && f.bundle.contains_key("foyer-lutris");
+    let foot = match ours_left {
+        true => "Foyer works with the Lutris you have. Ours is recommended.",
+        false => {
+            "Required. Foyer cannot show or start games without a Lutris, so there is no skip."
+        }
+    };
+    let mut page = lutris_page(
         vec![(Some("Steps"), steps), (Some("Also needed"), extra)],
         &notes,
-        "Required. Foyer cannot show or start games without it, so there is no skip.".into(),
-    )
+        foot.into(),
+    );
+    // only what is recommended is left: that can be left out
+    let left = page.steps().iter().any(|s| s.required && !s.ready);
+    if ours_left && !left {
+        page.skip_text = Some("Foyer uses the Lutris you have, with more memory.");
+    }
+    page
 }
 
 pub(super) fn steam(ctx: &Ctx) -> Page {

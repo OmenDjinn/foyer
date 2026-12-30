@@ -1,0 +1,93 @@
+// Power: the whole window goes nearly black, in both sets, and only the choices stand in the middle of it, one column of large rows under
+// their word. A question over it (restart, shut down) takes the rows' place and the dark stays.
+import { ActionItem, Actions, Lco, Motion, Nav } from "@lco/api.slint";
+import { Over } from "../components/sheet.slint";
+import { Here } from "../components/state.slint";
+import { Look, Dusk, Taps } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Beam } from "../components/list.slint";
+import { Touch } from "../components/parts.slint";
+import { Bump } from "../components/bump.slint";
+
+export component Screen inherits Over {
+    layer: "power";
+    zone: "menu";
+    own-shoulder: true;
+    shade: 0;
+    // (a layer that is covered is not drawn: this one keeps its dark under the question)
+    visible: root.way > 0.001;
+
+    // ---- what is drawn while it closes: the app may have other rows by then
+    property <[ActionItem]> rows;
+    property <[ActionItem]> new-items: Actions.power;
+    changed new-items => { root.copy(); }
+    function copy() { if (root.on-top) { root.rows = root.new-items; root.current = Math.clamp(root.current, 0, Math.max(0, root.rows.length - 1)); } }
+    property <int> current;
+    property <bool> opens: root.on-top;
+    // (one that is opened again before it has gone is the same element: it does not go on where it was left)
+    property <int> of: Here.closed;
+    property <int> begun;
+    changed opens => { root.copy(); if (root.on-top && root.begun != root.of) { root.begun = root.of; root.current = 0; } }
+    init => { root.begun = root.of; root.rows = root.new-items; }
+
+    // the dark stays while a question is over it; the rows are gone at once, so two sets of words are never read through each other
+    property <float> way: (root.on-top && root.age > 0) || (!root.on-top && Nav.layer != "none") ? 1 : 0;
+    animate way { duration: Motion.dur(130); easing: ease-out; }
+    property <float> lit: !root.on-top && Nav.layer != "none" ? 0 : root.on-top && root.covered ? 1 : root.way;
+
+    function step(d: int, held: bool) {
+        let n = root.rows.length;
+        let a = root.current + d;
+        if (a < 0 || a >= n) {
+            // it goes round when the key is pressed anew
+            if (held || n < 2) { if (!held) { Lco.sound("bump"); hit.play(); } return; }
+            root.current = a < 0 ? n - 1 : 0;
+        }
+        else { root.current = a; }
+        Taps.step("scroll");
+    }
+    function take() {
+        if (root.current >= root.rows.length || !root.rows[root.current].enabled) { Lco.sound("bump"); return; }
+        Here.menu-row = root.current;
+        Actions.invoke(root.rows[root.current].id, "");
+    }
+    up => { root.step(-1, root.repeating); }
+    down => { root.step(1, root.repeating); }
+    wheel(d) => { root.step(d, true); }
+    activate => { root.take(); }
+    /// the host gives every power row the same sign: the theme tells them apart
+    pure function sign(it: ActionItem) -> string { return it.id == "power.sleep" ? "moon" : it.id == "power.restart" ? "refresh" : it.id == "power.quit" ? "exit" : it.icon; }
+
+    hit := Bump { }
+    Rectangle { background: #000000; opacity: root.way * (Look.contrast ? 0.98 : 0.95); }
+
+    // the rows stand in the middle of the window, their word over them
+    property <float> pitch: Math.min(113, 790 / Math.max(1, root.rows.length));
+    property <float> top: 540 - (root.rows.length * root.pitch) / 2 + 30;
+    T {
+        x: Look.ox + 683 * Look.u; y: Look.oy + (root.top - 88) * Look.u; width: 553 * Look.u; height: 56 * Look.u;
+        text: Lco.tr("Power"); size: 35; color: Dusk.ink-2; horizontal-alignment: center; opacity: root.lit;
+    }
+    for it[i] in root.rows : Rectangle {
+        x: Look.ox + 683 * Look.u;
+        y: Look.oy + (root.top + i * root.pitch) * Look.u;
+        width: 553 * Look.u;
+        height: root.pitch * Look.u;
+        opacity: root.lit;
+        accessible-role: button;
+        accessible-label: it.label;
+        accessible-action-default => { root.current = i; root.take(); }
+        if i > 0 : Rectangle { x: 24 * Look.u; y: 0px; width: parent.width - 48 * Look.u; height: Look.hair; background: Dusk.line; opacity: 0.45; }
+        Rectangle {
+            x: 0px; y: 6 * Look.u + (root.current == i ? hit.down : 0px); width: parent.width; height: parent.height - 12 * Look.u;
+            Beam { on: root.on-top && root.current == i; dusk: true; corner: 10; }
+            Icon { x: 48 * Look.u; y: (parent.height - self.height) / 2; name: root.sign(it); size: 40; ink: !it.enabled ? Dusk.ink-4 : it.danger ? Dusk.danger : Dusk.ink; }
+            T { x: 124 * Look.u; width: parent.width - self.x - 32 * Look.u; height: parent.height; text: it.label; size: 35; color: !it.enabled ? Dusk.ink-4 : it.danger ? Dusk.danger : Dusk.ink; }
+        }
+        Touch {
+            came => { if (root.on-top) { root.current = i; } }
+            clicked => { root.current = i; root.take(); }
+        }
+    }
+}

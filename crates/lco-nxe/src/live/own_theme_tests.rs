@@ -192,11 +192,12 @@ fn write_theme(d: &Path, more: &str) {
         }
         _ => (toml.to_string(), more),
     };
-    let first = if more.starts_with('[') {
-        0
-    } else {
-        more.find("\n[").unwrap_or(more.len())
-    };
+    // where its first table begins (its lines may stand further in)
+    let first = more
+        .split_inclusive('\n')
+        .take_while(|l| !l.trim_start().starts_with('['))
+        .map(str::len)
+        .sum();
     let (top, tables) = more.split_at(first);
     let all = format!("{top}\n{toml}\n{tables}\n");
     // (the console takes one it cannot read for an empty one, and NXE's words stand in)
@@ -221,7 +222,7 @@ impl Rig {
     pub(super) fn get(&self, g: &str, p: &str) -> Value {
         self.c.get_global_property(g, p).unwrap()
     }
-    fn ask(&self, g: &str, f: &str, k: &str) -> Value {
+    pub(super) fn ask(&self, g: &str, f: &str, k: &str) -> Value {
         self.c.invoke_global(g, f, &[s(k)]).unwrap()
     }
     fn size_of(&self, f: &str, k: &str) -> (u32, u32) {
@@ -1470,6 +1471,47 @@ fn a_choice_that_closes_its_list_is_heard_once() {
     };
     assert_eq!(of(true), "accept close accept accept page-in back");
     assert_eq!(of(false), "close close accept page-in page-in back");
+}
+
+/// 1.57: what has a voice of its own (`voice-…`) is heard with that alone, also when its page is asked for a moment later; and the
+/// page that comes with it is not heard either. The next press sounds as ever, and so does everything in NXE.
+#[test]
+fn a_voice_is_the_whole_sound_of_its_press() {
+    let of = |theme: bool, first: &str, later: Duration| {
+        let r = rig(theme);
+        let l = &r.live;
+        l.quiet.set(false);
+        l.sound(first);
+        l.heard.borrow_mut().as_mut().unwrap().1 -= later;
+        let silent = l.voiced("accept");
+        assert!(!l.voiced("move") && !l.voiced("error"));
+        l.accept();
+        l.sound("page-in");
+        let last = l.heard.borrow().as_ref().map(|h| h.0.clone()).unwrap();
+        (silent, last)
+    };
+    let soon = Duration::from_millis(230);
+    let accept = |silent| (silent, "accept".to_string());
+    assert_eq!(of(true, "voice-search", soon), accept(true));
+    assert_eq!(of(true, "voice-search", WITH_A_PRESS), accept(false));
+    assert_eq!(of(true, "move", soon), accept(false));
+    assert_eq!(of(false, "voice-search", soon), (false, "page-in".into()));
+    // the power page opens over the page, with no `accept` before it
+    for (theme, first, silent) in [
+        (true, "voice-power", true),
+        (true, "move", false),
+        (false, "voice-power", false),
+    ] {
+        let r = rig(theme);
+        let l = &r.live;
+        l.quiet.set(false);
+        l.sound(first);
+        l.heard.borrow_mut().as_mut().unwrap().1 -= soon;
+        assert_eq!(l.voiced("open"), silent, "{first}");
+        l.open_layer("power", "");
+        assert_eq!(l.heard.borrow().as_ref().unwrap().0, "open");
+        assert!(!l.voiced("open"), "the next one is heard");
+    }
 }
 
 /// A row that leads to another list, and the way back out of it (`Form.up`): a theme that sounds for them itself is not talked

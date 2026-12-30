@@ -6,7 +6,7 @@ reports achievements, shows info panels, manages a game's mods (1.2) or reacts t
 the program, talks to it over stdin and stdout, and draws everything itself: an extension never
 ships UI code, so every theme and the controller work with it.
 
-**What the console uses in 0.2.2:** the kind `mods` (the Mods part of a game's page and the manager's own page), the settings page with its
+**What the console uses in 0.2.3:** the kind `mods` (the Mods part of a game's page and the manager's own page), the settings page with its
 buttons, and the events `downloads.done`, `settings.changed` and `app.stopping`. The rest of the protocol is in the host and in `lco-ext`
 (`check`, `run`), but the console does not ask for it yet: fields, badges, achievements and menu entries of a game, library sources, other
 panels, the events about games, `app.started`, `host.toast` and `host.ui.prompt`.

@@ -1,0 +1,84 @@
+// A long text on a sheet of its own: a piece of news, or what a game is about. up and down scroll it.
+import { Lco, Motion, NewsItem } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T, Lines } from "type.slint";
+
+export component Reader inherits Rectangle {
+    in property <bool> open;
+    in property <bool> news;
+    in property <NewsItem> n;
+    in property <string> about;
+    in property <string> name;
+    callback closed();
+    property <float> at: 0;
+    animate at { duration: Motion.dur(160); easing: ease-out; }
+    property <bool> pictured: root.news && root.n.has-image;
+    // the picture lies across the top of the sheet, the headline and the words under it; a short text has a small sheet in the middle,
+    // a long one the tall sheet, which covers the head of the page behind it
+    // (lower with larger text, or only a few lines of words are left under it)
+    property <float> shot: Look.fs > 1.15 ? 300 : 432;
+    property <float> head-y: root.pictured ? root.shot + 40 : 56;
+    property <float> words-y: root.head-y + headline.height / Look.u + 80;
+    // whole lines, at rest none is cut through at the top or the bottom
+    // (ten lines are measured: the height of a single one is rounded up)
+    ten := T { visible: false; text: "A\nA\nA\nA\nA\nA\nA\nA\nA\nA"; size: 30; }
+    property <float> pitch: Math.max(1, ten.preferred-height / 10 / Look.u);
+    property <float> need: root.words-y + words.preferred-height / Look.u + 48 + root.pitch;
+    property <float> tall: root.need > 660 ? 944 : Math.max(420, root.need);
+    property <length> room: Math.floor((root.tall - 40 - root.words-y) / root.pitch + 0.01) * root.pitch * Look.u;
+    public function top() { root.at = 0; }
+    public function scroll(d: int, held: bool) {
+        let most = Math.max(0, (words.preferred-height - root.room) / Look.u);
+        let to = Math.clamp(root.at + d * Math.max(1, Math.round(168 / root.pitch)) * root.pitch, 0, most);
+        Lco.sound(to != root.at ? "scroll" : held ? "" : "bump");
+        root.at = to;
+    }
+    opacity: root.open ? 1 : 0;
+    visible: self.opacity > 0;
+    background: Look.scrim.with-alpha(0.34);
+    animate opacity { duration: Motion.dur(root.open ? 220 : 150); easing: ease-out; }
+    TouchArea { clicked => { root.closed(); } scroll-event(e) => { root.scroll(e.delta-y > 0 ? -1 : 1, false); return accept; } }
+    Rectangle {
+        x: Look.ox + 336 * Look.u;
+        y: Look.oy + (root.tall > 660 ? 24 : 496 - root.tall / 2) * Look.u;
+        width: 1248 * Look.u;
+        height: root.tall * Look.u;
+        border-radius: 16 * Look.u;
+        background: Look.panel-flat;
+        clip: true;
+        TouchArea { scroll-event(e) => { root.scroll(e.delta-y > 0 ? -1 : 1, false); return accept; } }
+        if root.pictured : Image {
+            x: 0px; y: 0px; width: parent.width; height: root.shot * Look.u;
+            source: root.n.image;
+            image-fit: cover;
+        }
+        headline := Lines {
+            x: 64 * Look.u; y: root.head-y * Look.u; width: 1120 * Look.u;
+            height: Math.min(self.preferred-height, 2.8 * self.font-size);
+            overflow: elide;
+            text: root.news ? root.n.title : root.name;
+            size: 38;
+        }
+        T { x: 64 * Look.u; y: (root.head-y + 10) * Look.u + headline.height; width: 1120 * Look.u; height: 40 * Look.u; text: root.news ? root.n.byline : Lco.tr("About the game"); size: 24; color: Look.ink-3; }
+        Rectangle {
+            x: 64 * Look.u;
+            y: root.words-y * Look.u;
+            width: 1120 * Look.u;
+            height: root.room;
+            clip: true;
+            words := Lines { y: -root.at * Look.u; width: parent.width; height: self.preferred-height; text: root.news ? root.n.text : root.about; size: 30; color: Look.ink-2; overflow: clip; }
+        }
+        // how far down the words are
+        Rectangle {
+            property <float> part: Math.min(1, root.room / Math.max(1px, words.preferred-height));
+            visible: self.part < 1;
+            x: parent.width - 28 * Look.u;
+            y: root.words-y * Look.u + (root.room - self.height) * Math.clamp(root.at * Look.u / Math.max(1px, words.preferred-height - root.room), 0, 1);
+            width: 6 * Look.u;
+            height: root.room * self.part;
+            border-radius: self.width / 2;
+            background: Look.ink.with-alpha(0.4);
+        }
+        if Look.contrast : Rectangle { border-radius: 16 * Look.u; border-width: Look.edge-w; border-color: Look.edge; }
+    }
+}

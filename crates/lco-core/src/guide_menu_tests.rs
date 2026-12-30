@@ -485,9 +485,7 @@ fn a_row_that_is_left_out_has_no_place() {
             .contains(&Slot::PowerMenu)
     };
     assert!(has("[\"power.sleep\", \"power.restart\"]"), "Quit is in it");
-    assert!(!has(
-        "[\"power.sleep\", \"power.restart\", \"power.quit\"]"
-    ));
+    assert!(!has("[\"power.sleep\", \"power.restart\", \"power.quit\"]"));
     assert!(!has("[\"power.menu\"]"));
 }
 
@@ -511,6 +509,14 @@ fn what_the_themes_wish_for() {
     assert_eq!(l.player, [Slot::Main(0), Slot::Main(2)]);
     assert_eq!(l.system, [Slot::Main(3)]);
     assert_eq!(theme("themes/lumen"), Wishes::default());
+    // Iris: one list, so the sliders are rows of it, and Power is its last row
+    let iris = theme("themes/iris");
+    assert!(iris.power_menu && iris.levels_rows && !iris.card_menu);
+    assert_eq!(iris.leave_out, ["nav.profile", "quick"]);
+    assert_eq!(
+        iris.name("nav.settings").as_deref(),
+        Some("System settings")
+    );
 }
 
 #[test]
@@ -645,4 +651,33 @@ fn every_row_of_the_guide_has_a_sign() {
         let word = format!("\"{}\"", sign(id));
         assert!(theme.contains(&word), "NXE draws no {word} (row {id})");
     }
+}
+
+/// 1.57: `levels = "rows"` puts the two sliders in the tab; a theme that does not say so keeps the one row.
+#[test]
+fn levels_as_rows_or_as_one_row() {
+    let state = hot::State {
+        volume: Some(hot::Level {
+            pct: 40,
+            muted: false,
+        }),
+        brightness: Some(80),
+        ..hot::State::default()
+    };
+    let ids = |w: &Wishes, menus| HotRows::of(&state, menus, false, w).system;
+    let rows = wishes("[guide]\nlevels = \"rows\"");
+    assert_eq!(ids(&rows, true), [hot::VOLUME, hot::BRIGHTNESS]);
+    assert_eq!(ids(&rows, false), [hot::VOLUME, hot::BRIGHTNESS]);
+    for old in [
+        "",
+        "[guide]\npower = \"menu\"",
+        "[guide]\nlevels = \"menu\"",
+    ] {
+        assert_eq!(ids(&wishes(old), true), [hot::LEVELS], "{old}");
+        assert_eq!(ids(&wishes(old), false), [hot::VOLUME, hot::BRIGHTNESS]);
+    }
+    // left out by their own ids
+    let w = wishes("[guide]\nlevels = \"rows\"\nleave_out = [\"hot.brightness\"]");
+    let l = arrange(&[], &[], true, &HotRows::of(&state, true, false, &w), &w);
+    assert_eq!(l.system, [Slot::HotSystem(0)]);
 }

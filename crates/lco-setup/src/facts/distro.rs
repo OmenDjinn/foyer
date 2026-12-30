@@ -17,7 +17,6 @@ pub struct Distro {
     pub lists: &'static [&'static str],
     /// The same for the drivers of older NVIDIA cards.
     pub old_drivers: bool,
-    pub brave: &'static str,
     /// What to say when an NVIDIA card has no driver, where the system has a tool of its own.
     pub driver: Option<&'static str>,
     /// The oldest card (PCI number) that tool installs NVIDIA's driver for.
@@ -31,7 +30,6 @@ pub static ARCH: Distro = Distro {
     helper: None,
     lists: &[],
     old_drivers: false,
-    brave: "brave-bin",
     driver: None,
     driver_from: 0,
 };
@@ -43,7 +41,7 @@ static OTHERS: [Distro; 4] = [
         helper: Some("paru"),
         lists: &[
             "paru",
-            "brave-bin",
+            "brave-origin-bin",
             "proton-cachyos-slr",
             "xpadneo-dkms",
             "xone-dkms",
@@ -72,7 +70,7 @@ static OTHERS: [Distro; 4] = [
         helper: Some("paru"),
         lists: &[
             "paru",
-            "brave-bin",
+            "brave-origin-bin",
             "millennium",
             "xpadneo-dkms",
             "xone-dkms",
@@ -89,9 +87,8 @@ static OTHERS: [Distro; 4] = [
         id: "manjaro",
         tested: false,
         helper: Some("yay"),
-        lists: &["yay", "brave-browser"],
+        lists: &["yay"],
         old_drivers: true,
-        brave: "brave-browser",
         // `nvidia-open` is no package here: pacman would take the older 580 driver for that name
         driver: Some(
             "In Manjaro Settings Manager, open Hardware Configuration and choose Auto Install Proprietary Driver, then restart.",

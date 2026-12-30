@@ -5,7 +5,8 @@
 
 One foyer-source-<program>-<version>.tar.gz each, of the commit its Arch package is built from, without history.
 The clones are named as for packaging/arch/build.sh: FOYER_ARIA2_CLONE, FOYER_RECORDER_CLONE,
-FOYER_INPUTPLUMBER_CLONE, FOYER_LUTRIS_CLONE, FOYER_STEAMGRID_CLONE, FOYER_PRESENTMON_CLONE, and FOYER_SCSKILLER_CLONE.
+FOYER_INPUTPLUMBER_CLONE, FOYER_LUTRIS_CLONE, FOYER_STEAMGRID_CLONE, FOYER_PRESENTMON_CLONE, FOYER_LUDUSAVI_CLONE, and
+FOYER_SCSKILLER_CLONE.
 The two git crates of InputPlumber come from cargo's store, so InputPlumber must have been built here once.
 
 It stops when an archive would hold the name or a private mail address of whoever made our commits, or a path of
@@ -300,6 +301,20 @@ def presentmon():
     return files, repo, full
 
 
+def ludusavi():
+    return forked(
+        clone("LUDUSAVI"), "foyer-ludusavi", "b35d1a6", "Ludusavi", "https://github.com/mtkennerly/ludusavi", "Ludusavi 0.32.2",
+        ["Smart sync: the backups of each game are kept the same on several PCs through the user's own cloud, in both directions; "
+         "where both sides changed, the user is asked.",
+         "Backups can be deleted, here and in the cloud: in the window and with `backups delete`.",
+         "The games of whole stores (Steam, GOG, Epic and others) can be left out of the backups, with exceptions: in the window, and as "
+         "`backup.filter.stores` in its settings.",
+         "Finds the saves of games that were added to Steam by hand, also when the game's list only names its Steam folder.",
+         "Takes over the settings of the Flatpak version at its first start, when it has none of its own.",
+         "A package can turn off its look for updates and name its desktop entry; both are used in Foyer's package.",
+         "The Arch package adds `foyer-packaging/older-math.c`, so that it runs with glibc 2.38."])
+
+
 def scskiller():
     repo = clone("SCSKILLER")
     full = git(repo, "rev-parse", "299f6e46^{commit}").decode().strip()
@@ -383,6 +398,7 @@ PROGRAMS = {  # the name in the archive: (what collects it, the package that has
     "lutris": (lutris, "foyer-lutris"),
     "lutris-steamgrid": (steamgrid, "foyer-steamgrid"),
     "presentmon-linux": (presentmon, "foyer-presentmon"),
+    "ludusavi": (ludusavi, "foyer-ludusavi"),
     "scskiller": (scskiller, None),
 }
 

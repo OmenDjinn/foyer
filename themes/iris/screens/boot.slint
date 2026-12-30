@@ -1,0 +1,118 @@
+// Our own short beginning, at a cold start only: Home builds itself up on the empty ground. The tiles drop in one after the other, the picture and
+// the clock come, the bar grows out of its left end and every round button plays its scene once. 1.7 s; with movement off only a short fade, the
+// chime the same. The user may want to be asked ("Wait for a button"): then the picture and the name stand on the ground until a button is
+// pressed, and only that press builds Home.
+import { Lco, Motion, Nav, Params, Intro, Profile } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { Ring } from "../components/ring.slint";
+import { Here } from "../components/state.slint";
+import { T } from "../components/type.slint";
+import { Face } from "../components/topbar.slint";
+
+export component Screen inherits Rectangle {
+    property <bool> cold: Lco.starting && !Lco.returning && !Intro.active && Params.text("boot") != "false";
+    property <bool> ran: false;
+    property <bool> live: false;
+    property <bool> still: false;
+    // the entrance of theme.toml showed our light while the console started again: it is there from the first moment
+    property <bool> lit: false;
+    // when the last step was: a step adds 50 ms at most, so that the time in which the console
+    // is still loading (nothing is drawn) is not taken from the opening
+    property <duration> seen: 0ms;
+    property <duration> long: root.still ? 300ms : 1700ms;
+    // 0 to 1 over the whole beginning
+    property <float> p: 0;
+    // asked for: at `stop` the greeting stands, until a press (theme.slint)
+    property <bool> asks: Params.flag("boot-wait");
+    property <float> stop: root.still ? 0 : 0.3 / 1.7;
+    property <bool> asked: false;
+    property <bool> waits: Here.waits;
+    changed waits => {
+        if (root.waits || !root.live || !Here.opening) { return; }
+        Lco.sound("accept-layer");
+        root.seen = animation-tick();
+        step.start();
+    }
+    // where we are, in seconds, and what there is of Home by then
+    property <float> t: root.p * 1.7;
+    function build() {
+        Here.row-in = root.still ? 1 : root.cut((root.t - 0.45) / 0.55);
+        Here.words-in = root.still ? 1 : root.cut((root.t - 0.6) / 0.2);
+        Here.dock-in = root.still ? 1 : root.cut((root.t - 0.8) / 0.85);
+    }
+    function whole() { Here.row-in = 1; Here.words-in = 1; Here.dock-in = 1; }
+
+    function begin() {
+        if (root.ran || !root.cold) { return; }
+        root.ran = true;
+        root.still = Motion.reduced;
+        root.lit = Lco.entering;
+        root.seen = animation-tick();
+        root.live = true;
+        Here.opening = true;
+        root.build();
+        step.start();
+        step.restart();
+        chime.start();
+        chime.restart();
+    }
+    changed cold => { root.begin(); }
+    init => { root.begin(); }
+    // the film is for the screen: this is off at once when one begins
+    property <bool> film: Intro.active;
+    changed film => { if (root.film) { root.end(); chime.stop(); } }
+    function end() { root.live = false; Here.opening = false; Here.waits = false; step.stop(); root.whole(); }
+
+    // a press ends it (theme.slint), and so does a button that opens something without a word to the theme
+    property <bool> opening: Here.opening;
+    changed opening => { if (!root.opening && root.live) { root.end(); } }
+    property <string> moved: Nav.route + "|" + Nav.page + "|" + Nav.layer;
+    changed moved => { if (root.live && root.p > 0.05) { Here.opening = false; } }
+
+    step := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            root.p = Math.min(1, root.p + Math.min(50ms, animation-tick() - root.seen) / root.long);
+            root.seen = animation-tick();
+            root.build();
+            if (root.asks && !root.asked && root.p >= root.stop) {
+                root.p = root.stop;
+                root.asked = true;
+                Here.waits = true;
+                self.stop();
+            }
+            if (root.p >= 1) { root.end(); }
+        }
+    }
+    // later than 600 ms: the host drops a sound that comes earlier
+    chime := Timer { interval: 650ms; running: false; triggered => { self.stop(); Lco.sound("boot"); } }
+
+    pure function cut(v: float) -> float { return Math.max(0, Math.min(1, v)); }
+    pure function soft(v: float) -> float { return v * v * (3 - 2 * v); }
+
+    // the greeting of a start that waits: it stands on the ground, and goes before the first tile comes
+    if root.live && (root.asks || root.still) : Rectangle {
+        background: Look.night;
+        opacity: root.still ? 1 - (root.asks && !root.asked ? 0 : root.p) : 1 - root.soft(root.cut((root.t - 0.3) / 0.15));
+        visible: self.opacity > 0;
+        // pressed with the mouse as well, and nothing behind it is
+        if root.asks && (Here.waits || !root.asked) : TouchArea { clicked => { Here.waits = false; } }
+        if root.asks : Rectangle {
+            opacity: root.still ? 1 : root.soft(root.cut(root.t / 0.2));
+            pic := Rectangle {
+                x: Look.ox + (960 - 100) * Look.u; y: Look.oy + (450 - 100) * Look.u; width: 200 * Look.u; height: self.width; border-radius: self.width / 2;
+                background: #ffffff;
+                Face { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; size: 182; }
+                Ring { on: Here.waits; corner: 100; gap: 5; line: 7; edge: false; }
+            }
+            if Profile.name != "" : T { x: Look.ox + 260 * Look.u; y: Look.oy + 596 * Look.u; width: 1400 * Look.u; height: 72 * Look.u; size: 44.5; horizontal-alignment: center; text: Profile.name; color: Look.accent; }
+            T {
+                x: Look.ox + 260 * Look.u; y: Look.oy + 712 * Look.u; width: 1400 * Look.u; height: 48 * Look.u; size: 32;
+                horizontal-alignment: center;
+                text: Lco.tr("Press any button");
+                opacity: !Here.waits ? 0 : Motion.reduced ? 1 : 0.8 + 0.2 * Math.sin(Math.mod(animation-tick() / 3s, 1) * 360deg);
+            }
+        }
+    }
+}

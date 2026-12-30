@@ -6,8 +6,8 @@ use super::{Cmd, Ctx, Entry, Page, Step, page, quote, rest};
 use crate::facts::Updates;
 use crate::model::*;
 
-/// The optional parts and what is lost without each.
-const PARTS: [(PageId, &str, &str); 4] = [
+/// The optional parts and what is lost without each (`finish` says it for the save backups).
+const PARTS: [(PageId, &str, &str); 5] = [
     (
         PageId::ScsKiller,
         "end.scsk",
@@ -28,6 +28,7 @@ const PARTS: [(PageId, &str, &str); 4] = [
         "end.addon",
         "Steam windows need a mouse. PresentMon will not work for Steam games.",
     ),
+    (PageId::Saves, "end.saves", ""),
 ];
 
 /// Everything the page cannot do without is there.
@@ -264,6 +265,10 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
             ready.push(id.name().into());
             continue;
         }
+        let cost = match id {
+            PageId::Saves => rest::without_ours(&f.programs),
+            _ => cost,
+        };
         let mut s = Step::new(row, id.name(), cost, false);
         s.skipped = Some(if skipped { "Skipped" } else { "Not set up" }.into());
         off.push(set_up(ctx, s, id).into());

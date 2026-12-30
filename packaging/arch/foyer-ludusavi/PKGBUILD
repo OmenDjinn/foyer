@@ -1,0 +1,56 @@
+# Maintainer: OmenDjinn
+# The Ludusavi of Foyer's save backups: 0.32.2 with smart sync (each game's backups the same on every PC, through the user's own
+# cloud), backups that can be deleted, whole stores that can be left out of them (Steam, GOG ...), and the saves of games that were
+# added to Steam by hand. It has a name of its own, so the distribution's ludusavi can stay; both read the same settings,
+# ~/.config/ludusavi.
+pkgname=foyer-ludusavi
+pkgver=0.32.2
+pkgrel=1
+_commit=6f0afa8 # branch foyer-package
+pkgdesc="Save backups of Foyer: Ludusavi with smart sync for several PCs (patched Ludusavi)"
+arch=(x86_64)
+url='https://github.com/mtkennerly/ludusavi' # what it is based on; our changes are in the release of Foyer
+license=(MIT)
+# glibc: what the built program asks for (check() below). rclone reaches the cloud
+depends=(glib2 'glibc>=2.38' gtk3 hicolor-icon-theme libgcc rclone)
+makedepends=(cargo git lld)
+options=(!lto !debug)
+# FOYER_LUDUSAVI_GIT: a clone on this PC to build from (build.sh). It is needed: the address after it does not have this commit
+# third-party-licences.txt: the texts of every crate and font inside (scripts/third-party-licences.py writes it)
+source=("ludusavi::git+${FOYER_LUDUSAVI_GIT:-https://github.com/OmenDjinn/ludusavi.git}#commit=$_commit"
+        older-math.c org.lutrisconsole.Ludusavi.desktop third-party-licences.txt)
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+build() {
+  cd ludusavi
+  # makepkg gives every file of the source one old date, and cargo goes by dates: in a work folder that was kept (build.sh) it would take
+  # a changed file for one it has compiled already
+  find . -path ./target -prune -o -type f -exec touch {} +
+  export CARGO_TARGET_DIR=target
+  # in the title of the window; its updates come with Foyer; the name of the desktop entry
+  export LUDUSAVI_VARIANT='Smart Sync' LUDUSAVI_NO_RELEASE_CHECK=1 LUDUSAVI_DEFAULT_LINUX_APP_ID=org.lutrisconsole.Ludusavi
+  RUSTFLAGS+=" --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+  export RUSTFLAGS
+  cc $CFLAGS -fno-builtin -c "$srcdir/older-math.c" -o "$srcdir/older-math.o"
+  local wrap=() f
+  for f in $(sed -n 's/^OLD(\([a-z0-9]*\),.*/\1/p' "$srcdir/older-math.c"); do wrap+=(-C "link-arg=-Wl,--wrap=$f"); done
+  cargo rustc --release --locked --bin ludusavi -- -C "link-arg=$srcdir/older-math.o" "${wrap[@]}"
+}
+
+check() {
+  cd ludusavi
+  [[ $(target/release/ludusavi --version) == "ludusavi $pkgver" ]]
+  # nothing it cannot do without is newer than the glibc in depends= (older-math.c)
+  local newest
+  newest=$(objdump -T target/release/ludusavi | grep -v ' w ' | grep -o 'GLIBC_2[.0-9]*' | sort -uV | tail -1)
+  printf 'needs %s\n' "$newest"
+  [[ $(printf '%s\n' "$newest" GLIBC_2.38 | sort -V | tail -1) == GLIBC_2.38 ]]
+}
+
+package() {
+  cd ludusavi
+  install -Dm755 target/release/ludusavi "$pkgdir/usr/bin/ludusavi-smartsync"
+  install -Dm644 -t "$pkgdir/usr/share/applications" "$srcdir/org.lutrisconsole.Ludusavi.desktop"
+  install -Dm644 assets/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/org.lutrisconsole.Ludusavi.svg"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE "$srcdir/third-party-licences.txt"
+}

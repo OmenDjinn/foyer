@@ -91,11 +91,13 @@
 //!   `ActionItem.sign`, and `logo`, `has-logo`, `line` and `covers` of `ChannelItem`). It is a group of `split()`;
 //!   `themes/_golden-api153/members-1.53.txt` is the snapshot of the whole 1.53 surface (`write_the_1_53_snapshot`, taken from the installed
 //!   1.53 `api.slint`).
-//! * `themes/_golden-api154/theme.slint` reads every member added after 1.53 (the global `Backups` with its structs, `Lco.entering`). It is a
-//!   group of `split()`; `themes/_golden-api154/members-1.54.txt` is the snapshot of the whole 1.54 surface (`write_the_1_54_snapshot`, taken
-//!   from the 1.54 `api.slint`).
-//! * `themes/_golden-api156/theme.slint` reads every member added after 1.54 (`Scenery.cover-key`, `cover` and `has-cover`; 1.55 was never published).
-//!   It is the last group of `split()`.
+//! * `themes/_golden-api154/theme.slint` reads every member added after 1.53 (the global `Backups` with its structs, `Lco.entering`). It is
+//!   a group of `split()`; `themes/_golden-api154/members-1.54.txt` is the snapshot of the whole 1.54 surface (`write_the_1_54_snapshot`,
+//!   taken from the installed 1.54 `api.slint`).
+//! * `themes/_golden-api156/theme.slint` reads every member added after 1.54 (`Scenery.cover-key`, `cover` and `has-cover`; 1.55 was never
+//!   published). It is a group of `split()`; `themes/_golden-api156/members-1.56.txt` is the snapshot of the whole 1.56 surface
+//!   (`write_the_1_56_snapshot`).
+//! * `themes/_golden-api157/theme.slint` reads every member added after 1.56 (`System.net-kind` and `net-level`).
 //! * Bless after a deliberate additive change: `LCO_BLESS_GOLDEN=1 cargo test -p lco-api golden_members`.
 //!   Snapshot of 1.0 from an old api.slint: `LCO_SNAPSHOT_FROM=<file> cargo test -p lco-api write_the_1_0_snapshot -- --ignored`.
 
@@ -446,8 +448,8 @@ fn the_1_3_surface_is_still_in_api_slint() {
 
 /// members of the current api.slint split into 1.0, added in 1.1 to 1.4, added in 1.6, added in
 /// 1.7, added in 1.8, added in 1.9, added in 1.10, added in 1.11, added in 1.12, added in 1.13, added in 1.14, added in 1.15,
-/// added in 1.17 (1.16 adds nothing), added in 1.18, added in 1.19, added in 1.20, added in 1.21, added in 1.22, added in 1.23, added in 1.24, added in 1.25, added in 1.26, added in 1.27, added in 1.28, added in 1.29, added in 1.30 ... 1.35, 1.37 ... 1.44, 1.46, 1.49, 1.51 ... 1.54 (one group each) and added since (1.56)
-fn split() -> [Vec<Member>; 49] {
+/// added in 1.17 (1.16 adds nothing), added in 1.18, added in 1.19, added in 1.20, added in 1.21, added in 1.22, added in 1.23, added in 1.24, added in 1.25, added in 1.26, added in 1.27, added in 1.28, added in 1.29, added in 1.30 ... 1.35, 1.37 ... 1.44, 1.46, 1.49, 1.51 ... 1.54, 1.56 (one group each) and added since (1.57)
+fn split() -> [Vec<Member>; 50] {
     let (_, _, ms) = parse(&api_src());
     let snaps = [
         snapshot_lines(),
@@ -501,8 +503,9 @@ fn split() -> [Vec<Member>; 49] {
         snapshot_152_lines(),
         snapshot_153_lines(),
         snapshot_154_lines(),
+        snapshot_156_lines(),
     ];
-    let mut out: [Vec<Member>; 49] = std::array::from_fn(|_| Vec::new());
+    let mut out: [Vec<Member>; 50] = std::array::from_fn(|_| Vec::new());
     for m in ms {
         let l = m.line();
         let i = snaps
@@ -548,6 +551,7 @@ fn golden_members_1_0_references_every_1_0_member() {
     let (structs, globals) = names_10();
     let [
         old,
+        _,
         _,
         _,
         _,
@@ -656,6 +660,7 @@ fn golden_members_1_1_references_what_1_1_added() {
         _,
         _,
         _,
+        _,
     ] = split();
     assert!(new.len() > 10, "1.1 added members: {}", new.len());
     check_or_bless(
@@ -671,6 +676,7 @@ fn golden_members_1_2_references_what_1_2_added() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -733,6 +739,7 @@ fn golden_members_1_3_references_what_1_3_added() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -848,6 +855,7 @@ fn golden_members_1_6_references_what_1_6_added() {
         _,
         _,
         _,
+        _,
     ] = split();
     let of = |g: &str| new.iter().any(|m| m.line().contains(&format!(" {g}.")));
     for g in ["Online", "Artwork", "LogoPlaces", "Decks", "Saves"] {
@@ -870,6 +878,7 @@ fn golden_members_1_7_references_what_1_7_added() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -976,6 +985,7 @@ fn golden_members_1_8_references_what_1_8_added() {
         _,
         _,
         _,
+        _,
     ] = split();
     let of = |g: &str| new.iter().any(|m| m.line().contains(&format!(" {g}.")));
     for g in ["Channels", "Profile", "Avatar", "Creations"] {
@@ -1000,6 +1010,7 @@ fn golden_members_1_9_references_what_1_9_added() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -1160,6 +1171,7 @@ fn golden_members_1_10_references_what_1_10_added() {
         _,
         _,
         _,
+        _,
     ] = split();
     let of = |g: &str| new.iter().any(|m| m.line().contains(&format!(" {g}.")));
     // 1.10: the parts of NXE's private globals that became public (names as in api.slint)
@@ -1214,6 +1226,7 @@ fn golden_members_1_11_references_what_1_11_added() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -1344,6 +1357,7 @@ fn golden_members_1_12_references_what_1_12_added() {
         _,
         _,
         _,
+        _,
     ] = split();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     assert!(
@@ -1400,6 +1414,7 @@ fn golden_members_1_13_references_what_1_13_added() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -1501,6 +1516,7 @@ fn golden_members_1_14_references_what_1_14_added() {
         _,
         _,
         _,
+        _,
     ] = split();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     assert!(
@@ -1559,6 +1575,7 @@ fn golden_members_1_15_references_what_1_15_added() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -1704,6 +1721,7 @@ fn golden_members_1_17_references_what_1_17_added() {
         _,
         _,
         _,
+        _,
     ] = split();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     assert!(
@@ -1783,6 +1801,7 @@ fn golden_members_1_18_references_what_1_18_added() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -1933,6 +1952,7 @@ fn golden_members_1_19_references_what_1_19_added() {
         _,
         _,
         _,
+        _,
     ] = split();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     for want in ["TextEntry.done-label", "Browser.zoom:", "Browser.zoom-step"] {
@@ -2016,6 +2036,7 @@ fn golden_members_1_20_references_what_1_20_added() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -2131,6 +2152,7 @@ fn golden_members_1_21_references_what_1_21_added() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -2477,6 +2499,7 @@ fn golden_members_1_25_references_what_1_25_added() {
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
+    let _ = parts.pop().unwrap();
     // 1.29 sits between this version and the last two groups
     let _ = parts.pop().unwrap();
     // four groups before the last: what the 1.25 snapshot has and the 1.24 one has not
@@ -2553,6 +2576,7 @@ fn golden_members_1_26_references_what_1_26_added() {
     // the names of its own version only: a struct a later version added must not be imported here
     let (structs, globals) = names_in(&snapshot_126_lines());
     let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
+    let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
@@ -2653,6 +2677,7 @@ fn golden_members_1_27_references_what_1_27_added() {
     // the names of its own version only: a struct a later version added must not be imported here
     let (structs, globals) = names_in(&snapshot_127_lines());
     let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
+    let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
@@ -2813,6 +2838,7 @@ fn golden_members_1_28_references_what_1_28_added() {
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
+    let _ = parts.pop().unwrap();
     // 1.29 sits between this version and the last two groups
     let _ = parts.pop().unwrap();
     // the group before the last: what the 1.28 snapshot has and the 1.27 one has not
@@ -2854,6 +2880,7 @@ fn golden_members_1_29_references_what_1_29_added() {
     // the names of its own version only: a struct a later version added must not be imported here
     let (structs, globals) = names_in(&snapshot_129_lines());
     let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
+    let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
@@ -2978,6 +3005,7 @@ fn golden_members_1_30_references_what_1_30_added() {
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
+    let _ = parts.pop().unwrap();
     let new = parts.pop().unwrap();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     for want in [
@@ -3060,6 +3088,7 @@ fn the_1_30_surface_is_still_in_api_slint() {
 fn golden_members_1_31_references_what_1_31_added() {
     let (structs, globals, _) = parse(&api_src());
     let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
+    let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
@@ -3190,6 +3219,7 @@ fn golden_members_1_32_references_what_1_32_added() {
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
+    let _ = parts.pop().unwrap();
     let new = parts.pop().unwrap();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     for want in ["Nexus.endorse-text:"] {
@@ -3256,6 +3286,7 @@ fn golden_members_1_33_references_what_1_33_added() {
     // the names of its own version only: a struct a later version added must not be imported here
     let (structs, globals) = names_in(&snapshot_133_lines());
     let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
+    let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
@@ -3612,52 +3643,6 @@ fn the_1_53_surface_is_still_in_api_slint() {
     assert!(
         gone.is_empty(),
         "1.53 members gone from api.slint: {gone:#?}"
-    );
-}
-
-fn snapshot_154_path() -> std::path::PathBuf {
-    themes_dir().join("_golden-api154/members-1.54.txt")
-}
-
-/// Freezes the 1.54 surface (the whole of api.slint at 1.54; 1.56 splits on it).
-fn snapshot_154_lines() -> BTreeSet<String> {
-    lco_themes::members::read_list(&std::fs::read_to_string(snapshot_154_path()).unwrap())
-}
-
-#[test]
-#[ignore = "run by hand to (re)write the 1.54 snapshot from the current api.slint (LCO_SNAPSHOT_FROM to take another file)"]
-fn write_the_1_54_snapshot() {
-    let text = match std::env::var("LCO_SNAPSHOT_FROM") {
-        Ok(from) => std::fs::read_to_string(from).unwrap(),
-        Err(_) => api_src(),
-    };
-    let (structs, globals, ms) = parse(&text);
-    let mut lines: BTreeSet<String> = ms.iter().map(Member::line).collect();
-    lines.extend(structs.iter().map(|s| format!("struct {s}")));
-    lines.extend(globals.iter().map(|g| format!("global {g}")));
-    std::fs::write(
-        snapshot_154_path(),
-        lines.into_iter().collect::<Vec<_>>().join("\n") + "\n",
-    )
-    .unwrap();
-}
-
-#[test]
-fn the_1_54_surface_is_still_in_api_slint() {
-    let (structs, globals, now) = parse(&api_src());
-    let mut now: BTreeSet<String> = now.iter().map(Member::line).collect();
-    now.extend(structs.iter().map(|s| format!("struct {s}")));
-    now.extend(globals.iter().map(|g| format!("global {g}")));
-    let snap = snapshot_154_lines();
-    assert!(
-        snap.len() > snapshot_153_lines().len(),
-        "the 1.54 snapshot is short: {}",
-        snap.len()
-    );
-    let gone: Vec<&String> = snap.difference(&now).collect();
-    assert!(
-        gone.is_empty(),
-        "1.54 members gone from api.slint: {gone:#?}"
     );
 }
 
@@ -4100,6 +4085,7 @@ fn golden_members_1_34_references_what_1_34_added() {
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
+    let _ = parts.pop().unwrap();
     let new = parts.pop().unwrap();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     for want in [
@@ -4152,6 +4138,7 @@ fn golden_members_1_35_references_what_1_35_added() {
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
+    let _ = parts.pop().unwrap();
     let new = parts.pop().unwrap();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     for want in ["ActionItem.level:", "GuideMenu.nudge("] {
@@ -4186,6 +4173,7 @@ fn golden_members_1_37_references_what_1_37_added() {
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
+    let _ = parts.pop().unwrap();
     let new = parts.pop().unwrap();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     for want in ["Calibration.written:", "Calibration.written-text:"] {
@@ -4206,6 +4194,7 @@ fn golden_members_1_37_references_what_1_37_added() {
 fn golden_members_1_38_references_what_1_38_added() {
     let (structs, globals) = names_in(&snapshot_138_lines());
     let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
+    let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
@@ -4262,6 +4251,7 @@ fn golden_members_1_39_references_what_1_39_added() {
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
+    let _ = parts.pop().unwrap();
     let new = parts.pop().unwrap();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     for want in [
@@ -4286,6 +4276,7 @@ fn golden_members_1_39_references_what_1_39_added() {
 fn golden_members_1_40_references_what_1_40_added() {
     let (structs, globals) = names_in(&snapshot_140_lines());
     let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
+    let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
@@ -4337,6 +4328,7 @@ fn golden_members_1_41_references_what_1_41_added() {
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
+    let _ = parts.pop().unwrap();
     let new = parts.pop().unwrap();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     for want in ["Profile.fact-line:", "Profile.card:"] {
@@ -4357,6 +4349,7 @@ fn golden_members_1_41_references_what_1_41_added() {
 fn golden_members_1_42_references_what_1_42_added() {
     let (structs, globals) = names_in(&snapshot_142_lines());
     let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
+    let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
@@ -4394,6 +4387,7 @@ fn golden_members_1_42_references_what_1_42_added() {
 fn golden_members_1_43_references_what_1_43_added() {
     let (structs, globals) = names_in(&snapshot_143_lines());
     let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
+    let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
@@ -4440,6 +4434,7 @@ fn golden_members_1_44_references_what_1_44_added() {
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
+    let _ = parts.pop().unwrap();
     let new = parts.pop().unwrap();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     for want in [
@@ -4468,6 +4463,7 @@ fn golden_members_1_46_references_what_1_46_added() {
     // the names of its own version only: a struct a later version added must not be imported here
     let (structs, globals) = names_in(&snapshot_146_lines());
     let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
+    let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
     let _ = parts.pop().unwrap();
@@ -4727,6 +4723,98 @@ fn golden_members_1_54_references_what_1_54_added() {
     );
 }
 
+fn snapshot_154_path() -> std::path::PathBuf {
+    themes_dir().join("_golden-api154/members-1.54.txt")
+}
+
+/// Freezes the 1.54 surface (the whole of api.slint at 1.54).
+fn snapshot_154_lines() -> BTreeSet<String> {
+    lco_themes::members::read_list(&std::fs::read_to_string(snapshot_154_path()).unwrap())
+}
+
+#[test]
+#[ignore = "run by hand to (re)write the 1.54 snapshot from the current api.slint (LCO_SNAPSHOT_FROM to take another file)"]
+fn write_the_1_54_snapshot() {
+    let text = match std::env::var("LCO_SNAPSHOT_FROM") {
+        Ok(from) => std::fs::read_to_string(from).unwrap(),
+        Err(_) => api_src(),
+    };
+    let (structs, globals, ms) = parse(&text);
+    let mut lines: BTreeSet<String> = ms.iter().map(Member::line).collect();
+    lines.extend(structs.iter().map(|s| format!("struct {s}")));
+    lines.extend(globals.iter().map(|g| format!("global {g}")));
+    std::fs::write(
+        snapshot_154_path(),
+        lines.into_iter().collect::<Vec<_>>().join("\n") + "\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_1_54_surface_is_still_in_api_slint() {
+    let (structs, globals, now) = parse(&api_src());
+    let mut now: BTreeSet<String> = now.iter().map(Member::line).collect();
+    now.extend(structs.iter().map(|s| format!("struct {s}")));
+    now.extend(globals.iter().map(|g| format!("global {g}")));
+    let snap = snapshot_154_lines();
+    assert!(
+        snap.len() > snapshot_153_lines().len(),
+        "the 1.54 snapshot is short: {}",
+        snap.len()
+    );
+    let gone: Vec<&String> = snap.difference(&now).collect();
+    assert!(
+        gone.is_empty(),
+        "1.54 members that were removed, renamed or retyped in api.slint (an edit inside major version 1 is not allowed): {gone:#?}"
+    );
+}
+
+fn snapshot_156_path() -> std::path::PathBuf {
+    themes_dir().join("_golden-api156/members-1.56.txt")
+}
+
+/// Freezes the 1.56 surface (the whole of api.slint at 1.56).
+fn snapshot_156_lines() -> BTreeSet<String> {
+    lco_themes::members::read_list(&std::fs::read_to_string(snapshot_156_path()).unwrap())
+}
+
+#[test]
+#[ignore = "run by hand to (re)write the 1.56 snapshot from the current api.slint (LCO_SNAPSHOT_FROM to take another file)"]
+fn write_the_1_56_snapshot() {
+    let text = match std::env::var("LCO_SNAPSHOT_FROM") {
+        Ok(from) => std::fs::read_to_string(from).unwrap(),
+        Err(_) => api_src(),
+    };
+    let (structs, globals, ms) = parse(&text);
+    let mut lines: BTreeSet<String> = ms.iter().map(Member::line).collect();
+    lines.extend(structs.iter().map(|s| format!("struct {s}")));
+    lines.extend(globals.iter().map(|g| format!("global {g}")));
+    std::fs::write(
+        snapshot_156_path(),
+        lines.into_iter().collect::<Vec<_>>().join("\n") + "\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_1_56_surface_is_still_in_api_slint() {
+    let (structs, globals, now) = parse(&api_src());
+    let mut now: BTreeSet<String> = now.iter().map(Member::line).collect();
+    now.extend(structs.iter().map(|s| format!("struct {s}")));
+    now.extend(globals.iter().map(|g| format!("global {g}")));
+    let snap = snapshot_156_lines();
+    assert!(
+        snap.len() > snapshot_154_lines().len(),
+        "the 1.56 snapshot is short: {}",
+        snap.len()
+    );
+    let gone: Vec<&String> = snap.difference(&now).collect();
+    assert!(
+        gone.is_empty(),
+        "1.56 members that were removed, renamed or retyped in api.slint (an edit inside major version 1 is not allowed): {gone:#?}"
+    );
+}
+
 /// 1.56: the upright cover of the game in front, for a theme that names a size for it. What else 1.56 added are words: `front` in the
 /// table `[pictures]` of a theme.toml, the kind "cover" of `Artwork` in such a theme with square covers, and a `[[param]]` that begins with
 /// what the theme kept under its key.
@@ -4734,7 +4822,7 @@ fn golden_members_1_54_references_what_1_54_added() {
 fn golden_members_1_56_references_what_1_56_added() {
     let (structs, globals, _) = parse(&api_src());
     let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
-    let new = parts.pop().unwrap();
+    let new = parts.remove(48);
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     assert_eq!(
         lines,
@@ -4748,6 +4836,25 @@ fn golden_members_1_56_references_what_1_56_added() {
     check_or_bless(
         "_golden-api156/theme.slint",
         generate(&structs, &globals, &new, "GoldenMembers156"),
+    );
+}
+
+/// 1.57: the network in words and bars (`System.net-kind` and `net-level`). What else 1.57 added are words of a theme.toml and of the
+/// settings: see `vocab::API_MINOR`.
+#[test]
+fn golden_members_1_57_references_what_1_57_added() {
+    let (structs, globals, _) = parse(&api_src());
+    let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
+    let new = parts.pop().unwrap();
+    let lines: Vec<String> = new.iter().map(Member::line).collect();
+    assert_eq!(
+        lines,
+        ["prop System.net-kind: string", "prop System.net-level: int"],
+        "1.57 added members"
+    );
+    check_or_bless(
+        "_golden-api157/theme.slint",
+        generate(&structs, &globals, &new, "GoldenMembers157"),
     );
 }
 
@@ -4817,6 +4924,7 @@ fn the_1_24_golden_has_no_new_members() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -4946,6 +5054,7 @@ fn golden_members_1_22_references_what_1_22_added() {
         _,
         _,
         _,
+        _,
     ] = split();
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     for want in [
@@ -5024,6 +5133,7 @@ fn golden_members_1_23_references_what_1_23_added() {
         _,
         _,
         new,
+        _,
         _,
         _,
         _,
@@ -5385,6 +5495,7 @@ fn golden_members_1_4_references_what_1_4_added() {
         _,
         _,
         _,
+        _,
     ] = split();
     // phase 6a: `Motion.idle` and `Params.aspect`
     let lines: Vec<String> = new.iter().map(Member::line).collect();
@@ -5453,6 +5564,7 @@ fn both_golden_themes_compile_and_run_against_the_current_api() {
         "_golden-api153",
         "_golden-api154",
         "_golden-api156",
+        "_golden-api157",
     ] {
         let (inst, _) =
             super::contract_tests::instantiate(&themes_dir().join(t).join("theme.slint"));

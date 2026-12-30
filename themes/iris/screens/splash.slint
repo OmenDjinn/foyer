@@ -1,0 +1,158 @@
+// A game starts: a soft copy of its cover grows out of its tile and fades, and the screen goes black. Only when the start takes its time do the
+// cover and the name of the game come, in the middle, with a turning ring and a line at the foot that says what goes on. B calls it off.
+import { Library, MediaSet, Session, SplashInfo, Motion, Nav, Lco } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon, PadKey } from "../components/icon.slint";
+import { Busy, Touch } from "../components/parts.slint";
+import { Here } from "../components/state.slint";
+import { DoorArt } from "../components/door-art.slint";
+
+export component Screen inherits Page {
+    route: "splash";
+    zone: "page";
+    own-back: true;
+    own-search: true;
+    back => { Session.cancel-launch(); }
+    // nothing to move among: an edge on every side
+    function edge() { if (!root.repeating) { Lco.sound("bump"); } }
+    up => { root.edge(); }
+    down => { root.edge(); }
+    left => { root.edge(); }
+    right => { root.edge(); }
+    activate => { root.edge(); }
+    secondary => { root.edge(); }
+    tertiary => { root.edge(); }
+    view => { root.edge(); }
+    options => { root.edge(); }
+    own-shoulder: true;
+    shoulder(d) => { root.edge(); }
+    trigger(d) => { root.edge(); }
+
+    // a copy of our own: the host empties its own when the launch is called off, and this page is still going
+    property <SplashInfo> s;
+    property <string> heard: Session.splash.key + "|" + Session.splash.status + "|" + Session.splash.line + (Session.splash.failed ? "|failed" : "") + (Session.splash.active ? "|on" : "")
+        + (Session.splash.has-art ? "|art" : "") + (Session.splash.has-logo ? "|logo" : "");
+    function hear() { if (Session.splash.active || Session.splash.failed || Session.splash.name != "") { root.s = Session.splash; } }
+    changed heard => { root.hear(); }
+    // (read before the first tick: a value nobody has read yet does not travel, it is simply there)
+    property <float> first;
+    init => { root.hear(); root.keep(); root.first = root.dark + root.words + root.grown; }
+
+    property <length> u: Look.u;
+    property <string> name: root.s.name != "" ? root.s.name : Library.selected.game.name;
+    // an app is no game of the library: it has the picture of its page in the Media tab
+    property <bool> app: DoorArt.has(root.s.key);
+    // what the app has no picture for: those of the game that is looked at, if it is the one that starts (not after a start from the guide).
+    // They are held: the list behind may stand on another game before this one has its window
+    property <string> seen: root.app || (root.s.key != "" && Library.selected.game.key != root.s.key) ? "" : Library.selected.game.key + "|"
+        + (Library.selected.media.has-hero ? "h" : "") + (Library.selected.media.has-logo ? "l" : "") + (Library.selected.media.has-cover ? "c" : "");
+    property <MediaSet> kept;
+    property <string> kept-of;
+    function keep() { if (root.seen != "") { root.kept-of = Library.selected.game.key; root.kept = Library.selected.media; } }
+    changed seen => { root.keep(); }
+    property <bool> mine: !root.app && root.kept-of != "" && (root.s.key == "" || root.kept-of == root.s.key);
+    property <image> cover: root.app ? DoorArt.tile(root.s.key) : root.kept.cover;
+    property <bool> has-cover: root.app || (root.mine && root.kept.has-cover);
+
+    property <bool> begun: false;
+    Timer { interval: 30ms; running: !root.begun; triggered => { root.begun = true; } }
+    // started again while the one that was called off still goes: this very page begins anew
+    property <bool> asked-for: Nav.route == "splash";
+    changed asked-for => { if (root.asked-for) { root.begun = false; } }
+
+    // (as measured, from the press: the tile blinks blue; at 350 ms the copy grows, for 280 ms; from 630 to 820 ms the screen goes black)
+    property <float> dark: root.begun && !root.leaving ? 1 : 0;
+    animate dark { duration: root.leaving ? Motion.dur(200) : root.begun ? Motion.dur(200) : 0ms; delay: root.leaving || !root.begun ? 0ms : Motion.dur(480); easing: ease-in-out; }
+    property <float> grown: root.begun ? 1 : 0;
+    animate grown { duration: root.begun ? Motion.dur(283) : 0ms; delay: root.begun ? Motion.dur(230) : 0ms; easing: cubic-bezier(0.12, 0.7, 0.4, 1); }
+    // the cover and the words wait: a game that is quick shows neither. What went wrong is said at once (a target of its own, or the way there
+    // would not begin anew)
+    property <float> words: root.age <= 0 || root.leaving ? 0 : root.s.failed ? 0.999 : 1;
+    animate words { duration: Motion.dur(root.leaving ? 80 : root.s.failed ? 250 : 300); delay: Motion.dur(root.leaving || root.s.failed ? 0 : 1300); easing: ease-out; }
+
+    // the copy of the cover
+    if Here.tile-w > 0 && root.has-cover && root.grown > 0 && root.grown < 1 && !root.leaving && !Motion.reduced : Rectangle {
+        property <float> size: Here.tile-w * (1 + 0.28 * root.grown);
+        x: Look.ox + (Here.tile-x + Here.tile-w / 2 - self.size / 2) * root.u;
+        y: Look.oy + (Here.tile-y + Here.tile-w / 2 - self.size / 2) * root.u;
+        width: self.size * root.u; height: self.width;
+        border-radius: Look.tile-corner * root.u; clip: true;
+        opacity: 0.7 * (1 - root.grown);
+        Image { width: 100%; height: 100%; source: root.cover; image-fit: ImageFit.cover; }
+    }
+    Rectangle { background: #000000; opacity: root.dark; }
+
+    // ---- it takes a moment: the cover in the middle, the logo or the name under it
+    Rectangle {
+        opacity: root.words;
+        visible: self.opacity > 0;
+        if root.has-cover : Rectangle {
+            x: (root.width - self.width) / 2; y: Look.oy + 250 * root.u; width: 340 * root.u; height: self.width; border-radius: 22 * root.u; clip: true;
+            Image { width: 100%; height: 100%; source: root.cover; image-fit: ImageFit.cover; }
+        }
+        probe := Lines { visible: false; width: 100px; text: "x"; size: 44.5; }
+        Lines {
+            x: (root.width - self.width) / 2;
+            y: Look.oy + (root.has-cover ? 636 : 440) * root.u;
+            width: 1300 * root.u;
+            height: Math.min(self.preferred-height, 2 * probe.preferred-height);
+            horizontal-alignment: center;
+            text: root.name;
+            size: 44.5;
+            color: Look.snow;
+        }
+        if !root.s.failed : Busy { x: (root.width - self.width) / 2; y: Look.oy + 800 * root.u; size: 56; ink: Look.snow; }
+    }
+    Rectangle {
+        opacity: root.words;
+        visible: self.opacity > 0;
+        // one line on the height of the prompts, and only one: the host's (it says when a start takes long), or a word of our own
+        if !root.s.failed : T {
+            x: Look.ox + 99 * root.u;
+            y: Look.oy + (1022 - 21) * root.u;
+            width: 1100 * root.u;
+            height: 42 * root.u;
+            text: root.s.line != "" ? root.s.line : root.s.message != "" ? root.s.message : root.app ? Lco.tr("Opening") : Lco.tr("Starting the game");
+            size: 28;
+            color: #c8c8ca;
+        }
+        if root.s.failed : Icon {
+            x: Look.ox + 99 * root.u;
+            y: said.y + 2 * root.u;
+            name: "warning";
+            size: 38;
+            ink: Look.glow-warn;
+        }
+        said := Lines {
+            visible: root.s.failed;
+            x: Look.ox + 155 * root.u;
+            y: Look.oy + 1050 * root.u - self.height;
+            width: 1100 * root.u;
+            height: self.preferred-height;
+            text: root.s.message != "" ? root.s.message : Lco.tr("The game could not be started.");
+            size: 28;
+            color: Look.snow;
+        }
+    }
+
+    // the prompts of the page: the root draws none here
+    if root.s.can-cancel || root.s.failed || root.s.name == "" : Rectangle {
+        x: Look.ox + 1847 * root.u - self.width;
+        y: Look.oy + 1001 * root.u;
+        width: word.x + word.width;
+        height: 42 * root.u;
+        opacity: root.words;
+        PadKey { x: 0px; y: (parent.height - self.height) / 2; glyph: "b"; size: 35; plate: Look.snow; ink: Look.soot; }
+        word := T {
+            x: 48 * root.u;
+            width: self.preferred-width;
+            height: parent.height;
+            text: root.s.failed ? Lco.tr("Back") : Lco.tr("Cancel");
+            size: 30;
+            color: #c8c8ca;
+        }
+        Touch { clicked => { Session.cancel-launch(); } }
+    }
+}

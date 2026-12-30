@@ -1,0 +1,163 @@
+// Place and size of a game's logo on its wide picture, drawn here as the game's page shows it, only larger; four tools under it.
+// The host works the draft out (LogoEditor); the page only draws it and passes the keys on.
+import { Input, Lco, LogoEditor, LogoFrame, Scenery } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Look, Taps } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Busy } from "../components/parts.slint";
+import { Ring } from "../components/ring.slint";
+
+/// A round button with its name under it. The pad has a key for each, so none is ever chosen.
+component Tool inherits Rectangle {
+    in property <string> icon;
+    in property <string> name;
+    callback press();
+    width: 180 * Look.u;
+    height: 110 * Look.u;
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.press(); } }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 0px;
+        width: 68 * Look.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: touch.has-hover ? Look.lit : Look.glass;
+        Icon { name: root.icon; size: 30; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+    }
+    T { y: 75 * Look.u; width: 100%; height: 34 * Look.u; horizontal-alignment: center; text: root.name; size: 24; color: Look.ink-2; }
+}
+
+export component Screen inherits Page {
+    layer: "logo";
+    own-shoulder: true;
+    zone: LogoEditor.all ? "all" : "game";
+    opacity: root.shown;
+
+    property <bool> ready: root.on-top && LogoEditor.open && Scenery.has-art && Scenery.has-logo && Scenery.logo.width > 0;
+    /// the picture of the logo without the edge of 60 the app puts round it
+    property <float> lw: Math.max(1, Scenery.logo.width - 120);
+    property <float> lh: Math.max(1, Scenery.logo.height - 120);
+    // the picture here is the one of the game's page (864 x 486) this many times as large; places are kept as parts of the picture
+    property <float> k: 1216 / 864;
+    property <length> pw: 1216 * Look.u;
+    property <length> ph: 684 * Look.u;
+    property <length> px0: Look.ox + 352 * Look.u;
+    property <length> py0: Look.oy + 148 * Look.u;
+    /// the usual size is the one the page of a game gives it: inside 380 x 120, 32 from the left, its lower edge at 458
+    property <length> unit: Math.min(380 / root.lw, 120 / root.lh) * root.k * Look.u;
+    property <length> usual-left: 32 * root.k * Look.u;
+    property <length> usual-low: 458 * root.k * Look.u;
+    property <length> room: 470 * root.k * Look.u;
+
+    property <LogoFrame> frame: { w: root.pw / 1px, h: root.ph / 1px, room: root.room / 1px, left: root.usual-left / 1px, low: root.usual-low / 1px, unit: root.unit / 1px, px: root.k * Look.u / 1px };
+    init => { LogoEditor.frame(root.frame); }
+    changed frame => { LogoEditor.frame(root.frame); }
+
+    // ---- where the logo lies
+    property <float> size: Math.min(LogoEditor.draft.size, Math.min(0.96 * root.pw / (root.lw * root.unit), 0.96 * root.room / (root.lh * root.unit)));
+    property <length> sw: root.lw * root.unit * root.size;
+    property <length> sh: root.lh * root.unit * root.size;
+    property <length> sx: Math.clamp(LogoEditor.draft.pin == 0 ? LogoEditor.draft.x * root.pw - root.sw * LogoEditor.draft.ax : root.usual-left, 0px, root.pw - root.sw);
+    property <length> sy: Math.clamp(LogoEditor.draft.pin == 0 ? LogoEditor.draft.y * root.ph - root.sh * LogoEditor.draft.ay : root.usual-low - root.sh, 0px, root.room - root.sh);
+
+    function grow(by: float) {
+        if (root.ready && LogoEditor.grow(by) && !root.repeating) { Taps.step("move"); }
+    }
+    function usual() {
+        if (root.ready) { Taps.step("move"); LogoEditor.reset-place(); }
+    }
+    function toggle() {
+        if (root.ready) { Lco.sound("tab"); LogoEditor.toggle-all(); }
+    }
+
+    Timer {
+        interval: 16ms;
+        running: root.ready && (Input.right-stick-x != 0 || Input.right-stick-y != 0);
+        triggered => { LogoEditor.stick(Input.right-stick-x, Input.right-stick-y); }
+    }
+    Timer {
+        interval: 16ms;
+        running: root.ready && LogoEditor.gliding;
+        triggered => { LogoEditor.glide(); }
+    }
+
+    // the page has its own plain ground, so that what lies under it does not show a second logo
+    Rectangle { background: Look.night; }
+    // nothing behind it is clicked
+    TouchArea { scroll-event(e) => { if (e.delta-y != 0) { root.grow(e.delta-y > 0 ? 0.02 : -0.02); } return accept; } }
+
+    Icon { name: "images"; size: 46; x: Look.ox + 99 * Look.u; y: Look.oy + 51 * Look.u; }
+    title := T { x: Look.ox + 166 * Look.u; y: Look.oy + 40 * Look.u; width: Math.min(self.preferred-width, 800 * Look.u); height: 68 * Look.u; text: LogoEditor.heading; size: 44.5; }
+    T { x: title.x + title.width + 28 * Look.u; y: Look.oy + 45 * Look.u; width: Look.ox + 1640 * Look.u - self.x; height: 68 * Look.u; text: LogoEditor.note; size: 27; color: Look.ink-2; }
+    if root.ready : T { x: Look.ox + 1647 * Look.u; y: Look.oy + 40 * Look.u; width: 200 * Look.u; height: 68 * Look.u; horizontal-alignment: right; text: LogoEditor.size-text; size: 35; color: Look.accent; }
+    Rectangle { x: Look.ox + 72 * Look.u; y: Look.oy + 127 * Look.u; width: 1775 * Look.u; height: 1px; background: Look.line; }
+    Rectangle { x: Look.ox + 72 * Look.u; y: Look.oy + 968 * Look.u; width: 1775 * Look.u; height: 1px; background: Look.line; }
+
+    Rectangle {
+        x: root.px0;
+        y: root.py0;
+        width: root.pw;
+        height: root.ph;
+        border-radius: 16 * Look.u;
+        clip: true;
+        background: Look.slot;
+        if Scenery.has-art : Image { width: 100%; height: 100%; source: Scenery.art; image-fit: cover; }
+        Rectangle { y: parent.height - self.height; height: 240 * root.k * Look.u; background: @linear-gradient(180deg, Look.soot.with-alpha(0) 0%, Look.soot.with-alpha(0.62) 100%); }
+    }
+    if !root.ready && root.on-top && LogoEditor.open : Busy { x: (root.width - self.width) / 2; y: (root.height - self.height) / 2; }
+    if root.ready : Rectangle {
+        x: root.px0 + root.sx;
+        y: root.py0 + root.sy;
+        width: root.sw;
+        height: root.sh;
+        Image {
+            x: -60 * root.unit * root.size;
+            y: -60 * root.unit * root.size;
+            width: (root.lw + 120) * root.unit * root.size;
+            height: (root.lh + 120) * root.unit * root.size;
+            source: Scenery.logo;
+            image-fit: fill;
+        }
+        Ring { x: -10 * Look.u; y: -10 * Look.u; width: parent.width + 20 * Look.u; height: parent.height + 20 * Look.u; }
+        TouchArea {
+            mouse-cursor: move;
+            moved => { LogoEditor.drag((self.mouse-x - self.pressed-x) / 1px, (self.mouse-y - self.pressed-y) / 1px); }
+            scroll-event(e) => { if (e.delta-y != 0) { root.grow(e.delta-y > 0 ? 0.02 : -0.02); } return accept; }
+        }
+        // the point all logos line up by
+        if LogoEditor.all : Rectangle {
+            x: Math.clamp(parent.width * LogoEditor.line-x - self.width / 2, root.px0 - parent.x, root.px0 + root.pw - self.width - parent.x);
+            y: Math.clamp(parent.height * LogoEditor.line-y - self.height / 2, root.py0 - parent.y, root.py0 + root.ph - self.height - parent.y);
+            width: 16 * Look.u;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Look.accent;
+            border-width: 2 * Look.u;
+            border-color: Look.ink;
+        }
+    }
+
+    HorizontalLayout {
+        x: (root.width - self.width) / 2;
+        y: Look.oy + 850 * Look.u;
+        width: self.preferred-width;
+        height: 110 * Look.u;
+        spacing: 24 * Look.u;
+        opacity: root.ready ? 1 : 0.4;
+        Tool { icon: "zoom-out"; name: Lco.tr("Smaller"); press => { root.grow(-0.1); } }
+        Tool { icon: "zoom-in"; name: Lco.tr("Bigger"); press => { root.grow(0.1); } }
+        Tool { icon: "undo"; name: Lco.tr("Default"); press => { root.usual(); } }
+        Tool { icon: LogoEditor.all ? "game" : "all-games"; name: LogoEditor.all ? Lco.tr("This game") : Lco.tr("All games"); press => { root.toggle(); } }
+    }
+
+    left => { if (root.ready) { LogoEditor.nudge(-1, 0, root.repeating); } }
+    right => { if (root.ready) { LogoEditor.nudge(1, 0, root.repeating); } }
+    up => { if (root.ready) { LogoEditor.nudge(0, -1, root.repeating); } }
+    down => { if (root.ready) { LogoEditor.nudge(0, 1, root.repeating); } }
+    shoulder(d) => { root.grow(d * 0.1); }
+    trigger(d) => { root.grow(d * 0.02); }
+    secondary => { root.usual(); }
+    tertiary => { root.toggle(); }
+    activate => { if (root.ready) { LogoEditor.save(); } }
+}

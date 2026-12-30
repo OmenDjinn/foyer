@@ -25,6 +25,8 @@ pub struct Kept {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Copy {
     pub id: String,
+    /// a small one: the whole one it was made on top of, without which it is worth nothing; "": it is a whole one
+    pub on: String,
     /// seconds since 1970
     pub at: i64,
     pub os: String,
@@ -116,7 +118,7 @@ fn read(dir: &Path) -> Option<Kept> {
     let v: Value = serde_yaml::from_str(&t).ok()?;
     let title = v.get("name")?.as_str()?.to_string();
     let mut l: Vec<(Copy, Files)> = vec![];
-    let mut add = |x: &Value, over: Option<&Files>| -> Option<Files> {
+    let mut add = |x: &Value, over: Option<&Files>, on: &str| -> Option<Files> {
         let (files, own) = laid(x, over);
         let id = word(x, "name");
         let at = seconds(x.get("when")?.as_str()?)?;
@@ -131,20 +133,21 @@ fn read(dir: &Path) -> Option<Kept> {
             bytes: files.values().map(|f| f.1).sum(),
             disk: packed.unwrap_or(own),
             diff: None,
+            on: on.into(),
             id,
         };
         l.push((c, files.clone()));
         Some(files)
     };
     for b in v.get("backups")?.as_sequence()? {
-        let whole = add(b, None);
+        let whole = add(b, None, "");
         for c in b
             .get("children")
             .and_then(Value::as_sequence)
             .into_iter()
             .flatten()
         {
-            add(c, whole.as_ref());
+            add(c, whole.as_ref(), &word(b, "name"));
         }
     }
     l.sort_by_key(|x| x.0.at);

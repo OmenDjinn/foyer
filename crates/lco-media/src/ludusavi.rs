@@ -4,7 +4,6 @@ use serde_yaml::{Mapping, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const FLATPAK: &str = "com.github.mtkennerly.ludusavi";
 /// the copy of the file as it was before the console first changed it
 pub const BEFORE: &str = "config.yaml.before-lutris-console";
 
@@ -53,6 +52,14 @@ pub struct Root {
     pub path: String,
 }
 
+/// What a lent copy of the settings has besides (`Config::lend`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct More {
+    pub roots: Vec<Root>,
+    /// games by their titles, each with what the folder it is installed in is called
+    pub folders: Vec<(String, String)>,
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Redirect {
     /// backup | restore | bidirectional
@@ -77,21 +84,22 @@ pub struct Cloud {
     pub synchronize: bool,
 }
 
-/// Where Ludusavi keeps its settings: the one of its Flatpak, else the usual one.
-pub fn find_dir(home: &Path, flatpak: bool) -> PathBuf {
-    let own = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| home.join(".config"))
-        .join("ludusavi");
-    let boxed = home.join(".var/app").join(FLATPAK).join("config/ludusavi");
-    match (
-        flatpak,
-        boxed.join("config.yaml").is_file(),
-        own.join("config.yaml").is_file(),
-    ) {
-        (true, _, _) | (_, true, false) => boxed,
-        _ => own,
+/// How backups are made.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Making {
+    /// how many whole backups of a game are kept, and how many small ones after each of them
+    pub full: u32,
+    pub small: u32,
+    pub zip: bool,
+    /// how a zip file is packed: none | deflate | bzip2 | zstd, and how hard
+    pub compression: String,
+    pub level: i32,
+}
+
+impl Making {
+    /// So many are kept as Ludusavi has it when nobody said it: one, and after the next backup there is no older save to go back to.
+    pub fn is_usual(&self) -> bool {
+        (self.full, self.small) == (1, 0)
     }
 }
 
@@ -108,7 +116,11 @@ fn key(k: &str) -> Value {
 impl Config {
     /// The file of the folder; a missing one reads as empty, and is made at the first change.
     pub fn read(dir: &Path) -> Result<Config, String> {
-        let file = dir.join("config.yaml");
+        Self::read_file(dir, "config.yaml")
+    }
+    /// The same of a copy in that folder.
+    pub fn read_file(dir: &Path, name: &str) -> Result<Config, String> {
+        let file = dir.join(name);
         let doc = match std::fs::read_to_string(&file) {
             Ok(t) => serde_yaml::from_str(&t)
                 .map_err(|e| format!("Ludusavi's settings could not be read: {e}"))?,
@@ -229,6 +241,17 @@ impl Config {
     pub fn set_ignored_registry(&mut self, l: &[String]) {
         self.put_words(&["backup", "filter", "ignoredRegistry"], l);
     }
+    /// All that is left out by its place, in one text: the folders and patterns above, and the files that were unticked in the
+    /// list of a game. It is good for one thing, to tell whether it is still the same; "": nothing is left out so.
+    pub fn places_out(&self) -> String {
+        let l = self.ignored_paths();
+        let off = self.get(&["backup", "toggledPaths"]);
+        let off = off.and_then(Value::as_mapping).filter(|m| !m.is_empty());
+        match (l.is_empty(), off) {
+            (true, None) => String::new(),
+            _ => serde_yaml::to_string(&(l, off)).unwrap_or_default(),
+        }
+    }
     pub fn no_screenshots(&self) -> bool {
         self.flag(&["backup", "filter", "excludeStoreScreenshots"])
     }
@@ -253,6 +276,20 @@ impl Config {
         for c in CLOUDS {
             let v = stores.iter().any(|s| s == c.0);
             self.put(&["backup", "filter", "cloud", c.0], Value::Bool(v));
+        }
+    }
+
+    /// The stores whose games are left out as a whole, and the titles that are backed up all the same. Only our own build knows these two.
+    pub fn stores_out(&self) -> (Vec<String>, Vec<String>) {
+        let of = |k| self.words(&["backup", "filter", "stores", k]);
+        (of("exclude"), of("exceptions"))
+    }
+    pub fn set_stores_out(&mut self, mut stores: Vec<String>, mut but: Vec<String>) {
+        // (in the order it writes them in itself)
+        for (k, l) in [("exclude", &mut stores), ("exceptions", &mut but)] {
+            l.sort();
+            l.dedup();
+            self.put_words(&["backup", "filter", "stores", k], l);
         }
     }
 
@@ -364,26 +401,163 @@ impl Config {
     pub fn backup_path(&self) -> String {
         self.word(&["backup", "path"])
     }
-    pub fn retention(&self) -> (u64, u64) {
-        let n = |k| {
-            self.get(&["backup", "retention", k])
-                .and_then(Value::as_u64)
+
+    // ---- how backups are made
+    /// (what the file does not say is as Ludusavi has it then)
+    pub fn making(&self) -> Making {
+        let n = |k, d| {
+            let v = self.get(&["backup", "retention", k]);
+            v.and_then(Value::as_u64).map_or(d, |v| v.min(255) as u32)
         };
-        (n("full").unwrap_or(1), n("differential").unwrap_or(0))
+        let compression = match self.word(&["backup", "format", "zip", "compression"]) {
+            c if ["none", "bzip2", "zstd"].contains(&c.as_str()) => c,
+            _ => "deflate".into(),
+        };
+        let level = self.get(&["backup", "format", "compression", &compression, "level"]);
+        let usual = if compression == "zstd" { 10 } else { 6 };
+        Making {
+            full: n("full", 1),
+            small: n("differential", 0),
+            zip: self.word(&["backup", "format", "chosen"]) == "zip",
+            level: level.and_then(Value::as_i64).map_or(usual, |v| v as i32),
+            compression,
+        }
     }
-    pub fn format(&self) -> String {
-        self.word(&["backup", "format", "chosen"])
+    /// Only what is another thing now is written. Each kind of packing has a level of its own there: another kind brings its own.
+    pub fn set_making(&mut self, m: &Making) {
+        let was = self.making();
+        for (k, v, was) in [
+            ("full", m.full, was.full),
+            ("differential", m.small, was.small),
+        ] {
+            if v != was {
+                self.put(&["backup", "retention", k], Value::Number(v.into()));
+            }
+        }
+        if m.zip != was.zip {
+            let how = if m.zip { "zip" } else { "simple" };
+            self.put(&["backup", "format", "chosen"], key(how));
+        }
+        if m.compression != was.compression {
+            let kind = key(&m.compression);
+            self.put(&["backup", "format", "zip", "compression"], kind);
+        } else if m.level != was.level && m.compression != "none" {
+            let level = Value::Number(m.level.into());
+            let at = ["backup", "format", "compression", &m.compression, "level"];
+            self.put(&at, level);
+        }
     }
 
-    /// These settings with more places to look in, in another folder, for a Ludusavi that is started with it. Its lists of
-    /// games are links to the ones it has; the settings themselves are not touched.
-    pub fn lend(&self, to: &Path, more: &[Root]) -> Result<(), String> {
+    /// So many backups of a game are kept, or as many as were already if that is more. False: it was more.
+    pub fn keep_at_least(&mut self, full: u32, small: u32) -> bool {
+        let m = self.making();
+        let more = Making {
+            full: m.full.max(full),
+            small: m.small.max(small),
+            ..m.clone()
+        };
+        self.set_making(&more);
+        more != m
+    }
+
+    /// What another Ludusavi's settings have and these do not: it is added, and nothing that is here changes. `all`: also what is left out
+    /// there or goes to another place; else only what is looked at more. `home`: what `~` stands for. False: there was nothing to add.
+    pub fn add_from(&mut self, old: &Config, home: &Path, all: bool) -> bool {
+        let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        // (one folder may go by two names, as Steam's does)
+        let folder = |v: &Value| {
+            let p = text(v, "path");
+            let p = p
+                .strip_prefix("~/")
+                .map_or(p.clone().into(), |r| home.join(r));
+            std::fs::canonicalize(&p).unwrap_or(p)
+        };
+        let word = |v: &Value| v.as_str().unwrap_or("").to_lowercase();
+        type Same<'a> = &'a dyn Fn(&Value, &Value) -> bool;
+        let lists: [(&[&str], Same); 6] = [
+            (&["roots"], &|a, b| {
+                text(a, "store") == text(b, "store") && folder(a) == folder(b)
+            }),
+            (&["customGames"], &|a, b| {
+                text(a, "name").eq_ignore_ascii_case(&text(b, "name"))
+            }),
+            (&["redirects"], &|a, b| {
+                ["kind", "source", "target"]
+                    .iter()
+                    .all(|k| text(a, k) == text(b, k))
+            }),
+            (&["backup", "ignoredGames"], &|a, b| word(a) == word(b)),
+            (&["backup", "filter", "ignoredPaths"], &|a, b| a == b),
+            (&["backup", "filter", "ignoredRegistry"], &|a, b| a == b),
+        ];
+        let mut added = false;
+        if all {
+            // (it says how the list of them is read, so it goes with a whole list only)
+            if old.reverse_redirects() && !self.reverse_redirects() && self.redirects().is_empty() {
+                self.set_reverse_redirects(true);
+                added = true;
+            }
+            if old.no_screenshots() && !self.no_screenshots() {
+                self.set_no_screenshots(true);
+                added = true;
+            }
+            let (on, stores) = old.cloud_left();
+            if on && !self.cloud_left().0 {
+                self.set_cloud_left(true, &stores);
+                added = true;
+            }
+        }
+        for (path, same) in lists.into_iter().take(if all { 6 } else { 2 }) {
+            let of = |c: &Config| c.get(path).and_then(Value::as_sequence).cloned();
+            let mut l = of(self).unwrap_or_default();
+            let n = l.len();
+            for v in of(old).unwrap_or_default() {
+                if !l.iter().any(|x| same(x, &v)) {
+                    l.push(v);
+                }
+            }
+            if l.len() > n {
+                self.put(path, Value::Sequence(l));
+                added = true;
+            }
+        }
+        added
+    }
+
+    /// These settings with more places to look in, in another folder, for a Ludusavi that is started with it; `whole`: and
+    /// with no folder and no file left out. Its lists of games are links to the ones it has; the settings themselves are not
+    /// touched.
+    pub fn lend(&self, to: &Path, more: &More, whole: bool) -> Result<(), String> {
         let say = |e: std::io::Error| format!("{}: {e}", to.display());
         std::fs::create_dir_all(to).map_err(say)?;
         let mut c = self.clone();
         let mut l = c.roots();
-        l.extend(more.iter().cloned());
+        // (it reads such a path as a pattern: these characters stand for themselves there only like this)
+        l.extend(more.roots.iter().map(|r| Root {
+            store: r.store.clone(),
+            path: r.path.chars().fold(String::new(), |t, x| match x {
+                '[' | ']' | '*' | '?' => t + "[" + &x.to_string() + "]",
+                _ => t + &x.to_string(),
+            }),
+        }));
         c.set_roots(&l);
+        if !more.folders.is_empty() {
+            let l = c.get(&["customGames"]).and_then(Value::as_sequence);
+            let mut l = l.cloned().unwrap_or_default();
+            // "extend": all that its list says of the game still counts
+            l.extend(more.folders.iter().map(|(title, folder)| {
+                let mut m = Mapping::new();
+                m.insert(key("name"), key(title));
+                m.insert(key("integration"), key("extend"));
+                m.insert(key("installDir"), Value::Sequence(vec![key(folder)]));
+                Value::Mapping(m)
+            }));
+            c.put(&["customGames"], Value::Sequence(l));
+        }
+        if whole {
+            c.set_ignored_paths(&[]);
+            c.put(&["backup", "toggledPaths"], Value::Mapping(Mapping::new()));
+        }
         let t = serde_yaml::to_string(&c.doc).map_err(|e| e.to_string())?;
         let file = to.join("config.yaml");
         if std::fs::read_to_string(&file).ok().as_ref() != Some(&t) {
@@ -491,6 +665,50 @@ customGames:
     }
 
     #[test]
+    fn a_lent_copy_has_more_places_to_look_in() {
+        let d = dir("lend");
+        std::fs::write(d.join("config.yaml"), SOME).expect("written");
+        let c = Config::read(&d).expect("read");
+        let more = More {
+            roots: vec![Root {
+                store: "other".into(),
+                path: "/g/Games [2] {x}/what?*".into(),
+            }],
+            folders: vec![("A: Game".into(), "A Game [Gold]".into())],
+        };
+        c.lend(&d.join("lent"), &more, false).expect("lent");
+        let l = Config::read(&d.join("lent")).expect("read");
+        // the places are patterns for Ludusavi; its own stay as they are
+        let roots: Vec<String> = l.roots().into_iter().map(|r| r.path).collect();
+        assert_eq!(
+            roots[..2],
+            c.roots().into_iter().map(|r| r.path).collect::<Vec<_>>()[..]
+        );
+        assert_eq!(roots[2..], ["/g/Games [[]2[]] {x}/what[?][*]"]);
+        // the name of a folder is none, and what the user says of his own games stays
+        let l = l.get(&["customGames"]).and_then(Value::as_sequence);
+        let l = l.expect("games");
+        assert_eq!(
+            l[..1],
+            c.get(&["customGames"])
+                .and_then(Value::as_sequence)
+                .expect("one")[..]
+        );
+        let want = "name: 'A: Game'\nintegration: extend\ninstallDir: [\"A Game [Gold]\"]\n";
+        assert_eq!(
+            l[1..],
+            [serde_yaml::from_str::<Value>(want).expect("a game")]
+        );
+        // nothing of it is in the settings themselves
+        assert_eq!(
+            std::fs::read_to_string(d.join("config.yaml"))
+                .ok()
+                .as_deref(),
+            Some(SOME)
+        );
+    }
+
+    #[test]
     fn reads_what_is_there() {
         let d = dir("read");
         std::fs::write(d.join("config.yaml"), SOME).expect("written");
@@ -501,8 +719,77 @@ customGames:
         assert_eq!(c.cloud_left(), (true, vec!["steam".to_string()]));
         assert_eq!(c.cloud().remote, "Google Drive");
         assert!(c.cloud().synchronize);
-        assert_eq!(c.retention(), (3, 1));
+        let m = c.making();
+        assert_eq!((m.full, m.small), (3, 1));
         assert_eq!(c.customs()[0].files, vec!["/a".to_string()]);
+    }
+
+    #[test]
+    fn how_backups_are_made_is_written_where_ludusavi_has_it() {
+        let d = dir("making");
+        // what the file does not say is as Ludusavi has it then
+        let mut c = Config::read(&d).expect("read");
+        let first = c.making();
+        let usual = Making {
+            full: 1,
+            small: 0,
+            zip: false,
+            compression: "deflate".into(),
+            level: 6,
+        };
+        assert_eq!(first, usual);
+        c.set_making(&first);
+        assert_eq!(c.doc, Value::Mapping(Mapping::new()), "nothing is written");
+
+        std::fs::write(d.join("config.yaml"), SOME).expect("written");
+        let mut c = Config::read(&d).expect("read");
+        let mut m = c.making();
+        (m.full, m.small, m.zip) = (7, 0, true);
+        (m.compression, m.level) = ("bzip2".into(), 9);
+        c.set_making(&m);
+        // another kind of packing comes with its own level
+        m.level = 6;
+        assert_eq!(c.making(), m);
+        m.level = 9;
+        c.set_making(&m);
+        assert_eq!(c.making(), m);
+        let want = "retention: {full: 7, differential: 0}\nformat:\n  chosen: zip\n  zip: {compression: bzip2}\n  \
+                    compression: {bzip2: {level: 9}}\n";
+        let want: Value = serde_yaml::from_str(want).expect("read");
+        assert_eq!(c.get(&["backup", "retention"]), want.get("retention"));
+        assert_eq!(c.get(&["backup", "format"]), want.get("format"));
+        // the others stay as they were
+        assert_eq!(c.ignored_games(), ["Old Game"]);
+        m.compression = "zstd".into();
+        c.set_making(&m);
+        assert_eq!(c.making().level, 10);
+        m.compression = "none".into();
+        c.set_making(&m);
+        assert_eq!(c.making().compression, "none");
+    }
+
+    #[test]
+    fn what_is_left_out_by_its_place_is_one_text() {
+        let d = dir("places");
+        let read = |t: &str| {
+            std::fs::write(d.join("config.yaml"), t).expect("written");
+            Config::read(&d).expect("read")
+        };
+        // a game that is left out by its name is another thing
+        let mut c = read(SOME);
+        assert_eq!(c.places_out(), "");
+        assert_eq!(read("backup: {toggledPaths: {}}").places_out(), "");
+        c.set_ignored_paths(&["/a".into()]);
+        let one = c.places_out();
+        c.set_ignored_paths(&["/a".into(), "/b".into()]);
+        let two = c.places_out();
+        let off = read("backup: {toggledPaths: {Game: {/a: false}}}").places_out();
+        assert!(!one.is_empty() && !off.is_empty());
+        assert!(one != two && two != off && off != one);
+        assert_eq!(
+            read("backup: {filter: {ignoredPaths: [/a]}}").places_out(),
+            one
+        );
     }
 
     #[test]

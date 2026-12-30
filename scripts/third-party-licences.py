@@ -5,7 +5,8 @@ programs. It goes along with every download, because those licences ask for it.
     scripts/third-party-licences.py            write the file
     scripts/third-party-licences.py --check    exit 1 if the file is out of date
     scripts/third-party-licences.py --of DIR --package NAME --name TITLE --out FILE
-                                               the same for another Rust program (packaging/arch/foyer-inputplumber)
+        [--parts DIR]                          the same for another Rust program (packaging/arch/foyer-inputplumber,
+                                               foyer-ludusavi); DIR holds the texts of what is in it and is no crate
 
 The crates are the ones scripts/third-party-crates.py lists. Their texts are read from the sources cargo keeps on this
 PC (offline). Texts that are the same are written once, with every crate they belong to. Where a crate leaves the choice
@@ -33,7 +34,14 @@ LENT = {"cookie-factory": "cookie-factory", "dasp_sample": "dasp_sample", "jsons
         "spirv": "spirv", "symphonia": "symphonia", "taffy": "taffy", "uuid-simd": "simd", "vsimd": "simd",
         # InputPlumber's
         "packed_struct": "packed_struct", "ratatui": "ratatui", "ratatui-core": "ratatui", "ratatui-crossterm": "ratatui",
-        "ratatui-widgets": "ratatui", "uhidrs-sys": "uhidrs-sys", "virtual-usb": "virtual-usb"}
+        "ratatui-widgets": "ratatui", "uhidrs-sys": "uhidrs-sys", "virtual-usb": "virtual-usb",
+        # Ludusavi's
+        "fluent-langneg": "fluent-langneg", "gpu-alloc": "gpu-alloc", "gpu-alloc-types": "gpu-alloc",
+        "gpu-descriptor": "gpu-descriptor", "gpu-descriptor-types": "gpu-descriptor", "hexf-parse": "hexf",
+        "intl_pluralrules": "intl_pluralrules", "number_prefix": "number_prefix", "pulp-wasm-simd-flag": "pulp",
+        "svg_fmt": "svg_fmt", "typed-path": "typed-path"}
+# and those whose names begin so
+LENT_ALL = {"symphonia-": "symphonia", "iced_": "iced", "zune-": "zune"}
 RULE = "=" * 100
 
 
@@ -76,7 +84,7 @@ def page(at, packages, features, title, parts):
             continue
         name, folder, licence = nv[0], pathlib.Path(p["manifest_path"]).parent, p["license"] or p["license_file"] or ""
         files = texts(folder, licence)
-        lent = LENT.get(name) or ("symphonia" if name.startswith("symphonia-") else None)
+        lent = LENT.get(name) or next((t for start, t in LENT_ALL.items() if name.startswith(start)), None)
         if not files and lent:
             files = [TEXTS / "crates" / f"{lent}.txt"]
         if not files and "Slint" in licence:
@@ -107,10 +115,11 @@ a.add_argument("--check", action="store_true")
 a.add_argument("--of", type=pathlib.Path)
 a.add_argument("--package", action="append", default=[])
 a.add_argument("--name")
+a.add_argument("--parts", type=pathlib.Path)
 a.add_argument("--out", type=pathlib.Path, default=OUT)
 a = a.parse_args()
 if a.of:
-    text = page(a.of, a.package, [], a.name or a.of.name, [])
+    text = page(a.of, a.package, [], a.name or a.of.name, sorted(a.parts.glob("*.txt")) if a.parts else [])
 else:
     text = page(ROOT, PACKAGES, FEATURES, "Foyer", sorted((TEXTS / "parts").glob("*.txt")))
 if a.check:

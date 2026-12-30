@@ -224,10 +224,18 @@ fn the_black_waits_for_the_game_to_stand_still_and_the_window_for_the_black() {
     }
 }
 
-/// Lumen has a way in and a sound of its own: the clock of its parts fits into the time it gives.
+/// Lumen and Iris have a way in and a sound of their own: the clock of their parts fits into the time they give.
 #[test]
-fn lumens_parts_are_there_when_its_time_is_over() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/lumen");
+fn a_looks_parts_are_there_when_its_time_is_over() {
+    for look in ["lumen", "iris"] {
+        parts_are_there_when_the_time_is_over(look);
+    }
+}
+
+fn parts_are_there_when_the_time_is_over(look: &str) {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../themes")
+        .join(look);
     let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap();
     let t: toml::Table = read("theme.toml").parse().unwrap();
     let time = own_way(t["motion"].as_table().unwrap()).unwrap();

@@ -1,0 +1,231 @@
+// The row of Home: large squares side by side. The ring walks over the four places that can be seen; only when it would leave them the row slides
+// one tile. At its end stands a round button that opens all games.
+import { Channel, ChannelItem, Lco, Motion, Nav } from "@lco/api.slint";
+import { Look, Test } from "look.slint";
+import { T, Lines } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Chip, Touch } from "parts.slint";
+import { GameCover } from "cover.slint";
+import { Marquee } from "marquee.slint";
+import { Bump } from "bump.slint";
+import { Here } from "state.slint";
+import { DoorArt } from "door-art.slint";
+
+/// Where things stand in the row, in design pixels.
+export global RowMath {
+    out property <float> tile: 384;
+    out property <float> step: 406;
+    out property <float> first: 158.5;
+    out property <float> top: 300;
+    out property <float> disc: 240.5;
+    /// places that are seen whole
+    out property <int> places: 4;
+}
+
+/// The square picture of what an item stands for: a game's cover, a program's own icon or a sign on the colours of its door, or a sign alone.
+export component Cover inherits Rectangle {
+    in property <ChannelItem> item;
+    /// large enough for the cover itself; the app's small square does for the rest
+    in property <bool> sharp: false;
+    in property <float> corner: 10;
+    in property <float> sign: 55;
+    /// a program's own icon: drawn whole on its plate, never cut and never tinted
+    property <bool> icon: !root.item.has-game && root.item.has-art && root.item.face == "icon";
+    property <bool> pictured: !root.item.has-game && root.item.has-art && !root.icon && root.item.kind != "page" && root.item.kind != "tip";
+    border-radius: root.corner * Look.u;
+    clip: true;
+    background: Look.hollow;
+    if root.item.has-game : GameCover { width: 100%; height: 100%; game: root.item.game; sharp: root.sharp; corner: root.corner; }
+    if !root.item.has-game && !root.pictured : Rectangle { background: DoorArt.ground(root.item.id); }
+    if root.pictured : Image { width: 100%; height: 100%; source: root.item.art; image-fit: cover; }
+    if root.icon : Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: parent.width * 0.58; height: self.width; source: root.item.art; image-fit: contain; }
+    if !root.item.has-game && !root.pictured && !root.icon : Icon {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        name: DoorArt.emblem(root.item);
+        size: root.sign;
+        ink: Look.snow;
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <ChannelItem> item;
+    in property <bool> front;
+    in property <bool> keys;
+    callback pressed();
+    callback options();
+    width: RowMath.tile * Look.u;
+    height: self.width;
+    property <bool> runs: root.item.has-game ? root.item.game.running : root.item.state == "running";
+    property <bool> fresh: root.item.has-game && root.item.game.is-new && !root.runs;
+    property <bool> coming: root.item.has-game && root.item.game.state == "installing" && root.item.game.progress >= 0;
+    Rectangle {
+        border-radius: Look.tile-corner * Look.u;
+        background: Look.hollow;
+        drop-shadow-blur: Look.pale ? 8 * Look.u : 0px;
+        drop-shadow-offset-y: Look.pale ? 3 * Look.u : 0px;
+        drop-shadow-color: Look.shade;
+        Cover { width: 100%; height: 100%; item: root.item; sharp: true; corner: Look.tile-corner; sign: 130; }
+    }
+    // a download: a dark strip along the lower edge with its bar
+    if root.coming : Rectangle {
+        clip: true; border-radius: Look.tile-corner * Look.u;
+        Rectangle {
+            y: parent.height - self.height; height: 42 * Look.u; background: #000000bd;
+            Rectangle { x: 28 * Look.u; width: parent.width - 56 * Look.u; height: 7 * Look.u; border-radius: self.height / 2; background: #8d8d8d;
+                Rectangle { x: 0px; width: parent.width * Math.clamp(root.item.game.progress, 0, 1); height: 100%; border-radius: self.height / 2; background: #4ebdfc; }
+            }
+        }
+    }
+    if root.fresh : Chip { x: 18 * Look.u; y: 18 * Look.u; text: Lco.tr("New"); size: 24; }
+    if root.runs : Chip { x: (parent.width - self.width) / 2; y: parent.height - self.height - 21 * Look.u; text: Lco.tr("Running"); size: 36; }
+    Ring { on: root.keys && root.front; gap: 4.75; line: Look.contrast ? 8 : 6.5; corner: Look.tile-corner; anew: true; }
+    Touch { clicked => { root.pressed(); } pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.options(); } } }
+}
+
+/// A place with no game in it: the row is never short. The cursor passes it by.
+component Slot inherits Rectangle {
+    width: RowMath.tile * Look.u;
+    height: self.width;
+    border-radius: Look.tile-corner * Look.u;
+    background: Look.empty-tile;
+    border-width: 5 * Look.u;
+    border-color: Look.empty-edge;
+}
+
+/// There is no game at all: the first tile says what to do.
+component First inherits Rectangle {
+    in property <bool> on;
+    callback pressed();
+    width: RowMath.tile * Look.u;
+    height: self.width;
+    Slot { x: 0px; y: 0px; }
+    Icon { x: (parent.width - self.width) / 2; y: 66 * Look.u; name: "library"; size: 96; ink: Look.accent; }
+    how := Lines { x: 32 * Look.u; y: 206 * Look.u; width: parent.width - 64 * Look.u; height: self.preferred-height; text: Lco.tr("Add games in Lutris"); size: 32; horizontal-alignment: center; }
+    Lines { x: 32 * Look.u; y: how.y + how.height + 10 * Look.u; width: parent.width - 64 * Look.u; height: self.preferred-height; text: Lco.tr("They show up here."); size: 24; color: Look.ink-2; horizontal-alignment: center; }
+    Ring { on: root.on; gap: 4.75; line: Look.contrast ? 8 : 6.5; corner: Look.tile-corner; anew: true; }
+    Touch { clicked => { root.pressed(); } }
+}
+
+/// The round button at the end: four small squares.
+component More inherits Rectangle {
+    in property <bool> on;
+    callback pressed();
+    width: RowMath.disc * Look.u;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: root.on ? Look.lit : Look.glass;
+    drop-shadow-blur: Look.pale ? 8 * Look.u : 0px;
+    drop-shadow-offset-y: Look.pale ? 3 * Look.u : 0px;
+    drop-shadow-color: Look.shade;
+    for i in 4 : Rectangle {
+        x: parent.width / 2 + (Math.mod(i, 2) == 0 ? -39 : 5) * Look.u;
+        y: parent.height / 2 + (i < 2 ? -39 : 5) * Look.u;
+        width: 34 * Look.u; height: self.width; border-radius: 6 * Look.u;
+        background: root.on ? Look.accent : Look.ink-2;
+    }
+    Ring { on: root.on; gap: 0; line: Look.contrast ? 8 : 6.5; corner: RowMath.disc / 2; edge: true; }
+    Touch { clicked => { root.pressed(); } }
+}
+
+export component Row inherits Rectangle {
+    in property <Channel> channel;
+    in property <bool> keys: Here.place == "row";
+    /// a direction is held: the row glides evenly
+    in property <bool> held;
+    /// 0 to 1: how much of the title is there (a game starts: it goes first)
+    property <float> titled: Nav.route == "splash" ? 0 : 1;
+    animate titled { duration: Motion.dur(50); }
+    /// 0 to 1: the tiles drop in one after the other (the console starts)
+    in property <float> dropped: 1;
+    pure function fallen(i: int) -> float { return root.dropped >= 1 ? 1 : Math.clamp((root.dropped * 550 - Math.max(0, i - Here.lead) * 85) / 150, 0, 1); }
+    /// a tile was pressed with the mouse
+    callback pressed(int);
+    callback options(int);
+    out property <int> at: root.channel.at;
+    out property <ChannelItem> front: root.channel.items[root.at];
+    property <int> count: root.channel.count;
+    /// the last one is the round button
+    property <bool> ends: root.channel.items[root.count - 1].id == "page:library";
+    property <int> games: root.ends ? root.count - 1 : root.count;
+    /// no game at all: the round button's place is the tile that says what to do
+    property <bool> bare: root.ends && root.games == 0;
+    /// empty places after the last one, as many as reach the window's right edge
+    property <int> fill: root.count == 0 ? 0 : Math.max(0, Math.ceil(((Look.w - Look.ox) / Look.u - RowMath.first - root.count * RowMath.step) / RowMath.step));
+
+    // ---- the row slides by `off` design pixels; `lead` is the tile at the left edge
+    property <float> off: root.goal();
+    property <duration> glide: 0ms;
+    animate off { duration: root.glide; easing: root.held ? linear : ease-out-quad; }
+    pure function goal() -> float {
+        return Here.lead * RowMath.step - (root.ends && Here.lead + RowMath.places >= root.count && root.count > RowMath.places ? 33 : 0);
+    }
+    changed off => { Test.row = root.off / RowMath.step; }
+    /// before the first picture, or after the row became another one: the place in front is seen, without a move
+    public function settle() { root.glide = 0ms; root.follow(); }
+    function follow() {
+        let last = Math.max(0, root.count - RowMath.places);
+        if (root.at < Here.lead) { Here.lead = root.at; }
+        else if (root.at > Here.lead + RowMath.places - 1) { Here.lead = root.at - RowMath.places + 1; }
+        if (Here.lead > last) { Here.lead = last; }
+    }
+    changed at => { root.glide = root.held ? Motion.dur(64) : Motion.dur(117); root.follow(); }
+    changed count => { root.settle(); }
+    init => { root.follow(); }
+    public function bump(d: int) { hit.play(); root.dir = d; }
+    property <int> dir: 1;
+    hit := Bump { }
+
+    /// the left edge of place `i`, and how wide it is, in design pixels from the window's stage
+    pure function left(i: int) -> float { return RowMath.first + i * RowMath.step - root.off + (root.ends && i == root.games && !root.bare ? 50.25 : 0); }
+    pure function wide(i: int) -> float { return root.ends && i == root.games && !root.bare ? RowMath.disc : RowMath.tile; }
+    out property <float> front-x: root.left(root.at);
+    out property <float> front-w: root.wide(root.at);
+
+    for k in root.fill : Slot {
+        x: Look.ox + (RowMath.first + (root.count + k) * RowMath.step - root.off) * Look.u;
+        y: Look.oy + (RowMath.top - 26 * (1 - root.fallen(root.count + k)) * (1 - root.fallen(root.count + k))) * Look.u;
+        opacity: root.fallen(root.count + k);
+    }
+
+    for it[i] in root.channel.items : Rectangle {
+        property <bool> front: i == root.at;
+        x: Look.ox + root.left(i) * Look.u + (self.front && root.keys ? hit.side * root.dir : 0px);
+        y: Look.oy + (RowMath.top - 26 * (1 - root.fallen(i)) * (1 - root.fallen(i))) * Look.u;
+        opacity: root.fallen(i);
+        width: root.wide(i) * Look.u;
+        height: RowMath.tile * Look.u;
+        visible: self.x < Look.w + 20 * Look.u && self.x + self.width > -20 * Look.u;
+        if !(root.ends && i == root.games) : Tile { x: 0px; y: 0px; item: it; front: parent.front; keys: root.keys; pressed => { root.pressed(i); } options => { root.options(i); } }
+        if root.ends && i == root.games && !root.bare : More { x: 0px; y: (parent.height - self.height) / 2; on: root.keys && parent.front; pressed => { root.pressed(i); } }
+        if root.bare && i == 0 : First { x: 0px; y: 0px; on: root.keys && parent.front; pressed => { root.pressed(i); } }
+    }
+
+    // ---- the name of the one in front, over it
+    title := Rectangle {
+        property <float> room: 641;
+        property <float> mid: root.front-x + root.front-w / 2;
+        // a name at the edge of the window moves in
+        property <length> half: Math.min(self.room / 2 * Look.u, (words.need + self.gap) / 2);
+        x: Math.clamp(Look.ox + self.mid * Look.u - self.width / 2, 30 * Look.u + self.half - self.width / 2, Look.w - 30 * Look.u - self.half - self.width / 2);
+        y: Look.oy + (root.front.has-game || !root.ends || root.at != root.games || root.bare ? 252 - 26 : 332 - 26) * Look.u;
+        width: self.room * Look.u;
+        height: 52 * Look.u;
+        visible: root.count > 0;
+        opacity: root.titled * (root.keys && root.dropped >= 1 ? 1 : 0);
+        // a small sign before the name says what the game runs through
+        property <string> from: !root.front.has-game || root.front.game.runner == "" ? "" : root.front.game.runner == "steam" ? "source-store"
+            : root.front.game.runner == "linux" || root.front.game.runner == "flatpak" ? "source-native"
+            : root.front.game.runner == "wine" ? "source-wine" : root.front.game.runner == "web" ? "source-web" : "source-emulator";
+        property <length> gap: self.from == "" ? 0px : 41 * Look.u;
+        property <length> took: Math.min(words.need, self.width - self.gap);
+        if self.from != "" : Icon { x: (parent.width - parent.took - parent.gap) / 2; y: (parent.height - self.height) / 2; name: parent.from; size: 30; ink: Look.accent; }
+        words := Marquee {
+            x: parent.gap == 0px ? 0px : (parent.width - parent.took - parent.gap) / 2 + parent.gap;
+            width: parent.gap == 0px ? parent.width : parent.took;
+            height: 100%;
+            text: root.ends && root.at == root.games ? (root.bare ? Lco.tr("Game library") : Lco.tr("All games")) : root.front.label;
+            on: root.keys;
+        }
+    }
+}

@@ -13,4 +13,5 @@ hero area, blades) without any special case in the app.
 | [theme.schema.json](theme.schema.json) | the manifest as a JSON Schema |
 | `../phase3-spec.md` sections 3, 4 and 5 | the rules in full (engine, route and layer vocabulary, API) |
 | `themes/lumen/` | the theme that ships beside NXE and the worked example: every screen and page, the guide over a game, its own sounds and music |
+| `themes/iris/` | the third theme that ships: large square games, a bar of round buttons, a panel over the running game |
 | `themes/lco/` | the shipped library: `api.slint` (the contract), `widgets.slint` (33 widgets), `nav.slint`, `glyphs.slint` |

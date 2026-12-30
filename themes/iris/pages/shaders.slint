@@ -1,0 +1,251 @@
+// Compiled shaders (NXE's Shaders page): Games, Queue, Settings, and a game's own page over the list. Every word is the host's.
+import { Say } from "../components/caps.slint";
+import { Lco, Nav, Shaders, ShaderRow } from "@lco/api.slint";
+import { Look, Taps } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Bar, Busy, Chip } from "../components/parts.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Tabs } from "../components/tabs.slint";
+import { RowList, Line } from "../components/list.slint";
+import { MachineRows, Square, Row } from "../components/machine-rows.slint";
+import { GameView, Card } from "shaders-game.slint";
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "shaders";
+    property <bool> ok: Shaders.state == "ok";
+    property <bool> game: root.ok && Shaders.game-open;
+    property <int> tab: Shaders.tab;
+    /// the switch of the game in front that has the keys; -1 the list has them
+    property <int> pane: -1;
+    zone: !root.ok ? "off" : root.game ? "game" : root.tab == 0 ? (root.pane >= 0 ? "switches" : Shaders.rows.length == 0 ? "games-empty" : Shaders.compile-text == "" ? (Shaders.can-play ? "games-ready" : "games-still") : Shaders.can-play ? "games" : "games-noplay") : root.tab == 1 ? (Shaders.has-now || Shaders.waiting.length > 0 ? "queue" : "queue-empty") : "settings";
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+    title: Lco.tr("Shaders");
+    sign: "sparkles";
+    line: !root.ok ? "" : root.game ? Shaders.detail-name : Look.fs > 1.05 ? "" : Shaders.gpu-line;
+    nothing: !Shaders.available ? Lco.tr("SCSKiller was not found on this computer.") : !root.ok && Shaders.state != "" ? Shaders.state-text : "";
+    nothing-sign: "shaders";
+
+    property <int> cursor: Shaders.cursor;
+    changed cursor => {
+        if (root.tab == 0 && root.cursor >= 0 && root.cursor != list.current) { list.jump(root.cursor); }
+        if (root.tab == 1 && root.cursor >= 0 && root.cursor != waits.current) { waits.jump(root.cursor); }
+    }
+    changed tab => {
+        root.pane = -1;
+        if (root.tab == 1 && root.cursor >= 0) { waits.jump(root.cursor); }
+        if (root.tab == 0 && root.cursor >= 0) { list.jump(root.cursor); }
+    }
+    focused => { Shaders.refresh(); if (root.tab == 0 && root.cursor >= 0) { list.jump(root.cursor); } }
+
+    property <int> switches: Shaders.has-detail ? Shaders.detail-switches.length : 0;
+    changed switches => { if (root.pane >= root.switches) { root.pane = root.switches - 1; } }
+
+    function to-tab(i: int) {
+        if (i >= 0 && i < Shaders.tabs.length && i != root.tab) { Lco.sound("tab"); root.pane = -1; Shaders.set-tab(i); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    function bump() { if (!root.repeating) { Lco.sound("bump"); } }
+    function press() {
+        if (root.game) { view-game.press(); }
+        else if (root.tab == 0) {
+            if (root.pane >= 0) {
+                if (Shaders.detail-switches[root.pane].enabled) { Lco.sound("accept"); Shaders.act("toggle:" + Shaders.detail-switches[root.pane].id); }
+                else { Lco.sound("bump"); }
+            } else if (Shaders.has-detail) { Lco.sound("accept"); Shaders.act("open"); }
+            else { root.bump(); }
+        } else if (root.tab == 1) {
+            if (Shaders.move-text != "") { Lco.sound("accept"); Shaders.act("next"); } else { root.bump(); }
+        } else if (prefs.current < Shaders.settings.length) {
+            Lco.sound("accept");
+            Shaders.act("setting:" + Shaders.settings[prefs.current].id);
+        } else { root.bump(); }
+    }
+    function move(d: int) {
+        if (!root.ok) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        if (root.game) { view-game.step(d, root.repeating); }
+        else if (root.tab == 0) {
+            if (root.pane < 0) { list.step(d, root.repeating); }
+            else if (root.pane + d >= 0 && root.pane + d < root.switches) { root.pane += d; switch-rows.jump(root.pane); Taps.step("move"); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+        }
+        else if (root.tab == 1) { if (Shaders.waiting.length > 0) { waits.step(d, root.repeating); } }
+        else { prefs.step(d, root.repeating); }
+    }
+    up => { root.move(-1); }
+    down => { root.move(1); }
+    right => {
+        if (root.game) { view-game.side(1); }
+        else if (root.ok && root.tab == 0 && root.pane < 0 && root.switches > 0) { root.pane = 0; switch-rows.jump(0); Taps.step("move"); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    left => {
+        if (root.game) { view-game.side(-1); }
+        else if (root.pane >= 0) { root.pane = -1; Taps.step("move"); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    activate => { if (root.ok) { root.press(); } else { root.bump(); } }
+    back => {
+        if (root.game) { Lco.sound("back"); Shaders.act("close"); }
+        else if (root.pane >= 0) { root.pane = -1; Lco.sound("back"); }
+        else { Lco.sound("back"); if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+    }
+    shoulder(d) => {
+        if (root.game) { Shaders.act(d > 0 ? "game-tab:next" : "game-tab:back"); }
+        else if (root.ok) { root.to-tab(root.tab + d); }
+        else { root.bump(); }
+    }
+    trigger(d) => { if (root.ok && !root.game && root.tab == 0 && root.pane < 0) { list.end(d > 0); } else { root.bump(); } }
+    secondary => {
+        if ((root.game || root.tab == 0) && Shaders.can-play) { Shaders.act("play"); }
+        else if (root.tab == 1 && Shaders.remove-text != "") { Lco.sound("accept"); Shaders.act("remove"); }
+        else { root.bump(); }
+    }
+    tertiary => {
+        if ((root.game || root.tab == 0) && Shaders.compile-text != "") { Lco.sound("accept"); Shaders.act("compile"); }
+        else if (root.tab == 1 && Shaders.pause-text != "") { Lco.sound("accept"); Shaders.act(Shaders.paused ? "resume" : "pause"); }
+        else { root.bump(); }
+    }
+    wheel(d) => { root.move(d); }
+
+    if Shaders.available && Shaders.state == "" : Busy { x: (root.width - self.width) / 2; y: Look.oy + 500 * Look.u; size: 56; }
+
+    Tabs {
+        visible: root.ok;
+        at-end: true;
+        x: Look.ox + 700 * Look.u;
+        y: Look.oy + 42 * Look.u;
+        width: 1147 * Look.u;
+        count: root.game ? Shaders.game-tabs.length : Shaders.tabs.length;
+        name(i) => { return root.game ? Shaders.game-tabs[i] : Shaders.tabs[i]; }
+        current: root.game ? Shaders.game-tab : root.tab;
+        pressed(i) => { if (root.game) { Shaders.act("game-tab:" + i); } else { root.to-tab(i); } }
+    }
+
+    // with Larger text the card and the driver have no room beside the tabs: they stand here, where nothing else has to be said
+    if root.ok && !root.game && (Shaders.state-text != "" || Look.fs > 1.05) : T { x: Look.ox + 800 * Look.u; y: Look.oy + 920 * Look.u; width: 948 * Look.u; height: 34 * Look.u; text: Shaders.state-text != "" ? Shaders.state-text : Shaders.gpu-line; size: 24; color: Shaders.state-text != "" ? Look.warn : Look.ink-3; horizontal-alignment: right; }
+    if root.ok && !root.game && root.tab == 0 && Shaders.has-detail : Rectangle {
+        x: Look.ox + 764 * Look.u; y: Look.oy + 160 * Look.u; width: Look.hair; height: 807 * Look.u;
+        background: @linear-gradient(180deg, Look.line.with-alpha(0) 0%, Look.line 7%, Look.line 93%, Look.line.with-alpha(0) 100%);
+    }
+
+    // ---- Games
+    Rectangle {
+        visible: root.ok && !root.game && root.tab == 0;
+        list := MachineRows {
+            x: Look.ox + 160 * Look.u; y: Look.oy + 148 * Look.u; width: 580 * Look.u; height: (8 * 96 + 22) * Look.u;
+            pitch: 96; cover: 72; count: Shaders.rows.length;
+            on: root.pane < 0; rest: root.pane >= 0;
+            line(i) => {
+                let r = Shaders.rows[i];
+                return { head: r.kind == "head", title: r.kind == "head" ? Say.head(r.name) : r.name, side: r.side-text, side-ink: Look.ink-3, art: r.art, has-art: r.has-art, initial: r.initial,
+                    generated: r.tile-generated, dim: r.dim };
+            }
+            moved(i) => { root.pane = -1; Shaders.select(i); }
+            chosen => { root.press(); }
+        }
+        T { x: Look.ox + 180 * Look.u; y: Look.oy + 918 * Look.u; width: 560 * Look.u; height: 34 * Look.u; text: Shaders.position-text; size: 24; color: Look.ink-3; }
+        if Shaders.rows.length == 0 : Lines { x: Look.ox + 460 * Look.u; y: Look.oy + 480 * Look.u; width: 1000 * Look.u; text: Shaders.empty-text; size: 30; color: Look.ink-2; horizontal-alignment: center; }
+
+        Rectangle {
+            visible: Shaders.has-detail;
+            Square {
+                x: Look.ox + 800 * Look.u; y: Look.oy + 162 * Look.u; width: 296 * Look.u; height: self.width; corner: Look.corner; letter: 96;
+                art: Shaders.detail-art; has-art: Shaders.detail-has-art; initial: Shaders.detail-initial; generated: Shaders.detail-tile-generated;
+            }
+            VerticalLayout {
+                x: Look.ox + 1128 * Look.u; y: Look.oy + 156 * Look.u; width: 620 * Look.u; height: 310 * Look.u; alignment: start; spacing: 8 * Look.u;
+                T { height: 48 * Look.u; text: Shaders.detail-name; size: 36; bold: 500; }
+                for l in Shaders.detail-lines : T { height: 30 * Look.u * Math.clamp(Look.fs, 1, 1.2); text: l; size: 24; color: Look.ink-3; }
+                if Look.fs <= 1.05 && Shaders.detail-chips.length > 0 : HorizontalLayout {
+                    height: 34 * Look.u; spacing: 8 * Look.u; alignment: start;
+                    for c in Shaders.detail-chips : Chip { text: c.text; size: 24; plate: c.warn ? Look.warn : Look.ink; ink: Look.night; }
+                }
+                Rectangle { height: 6 * Look.u; }
+                if Shaders.detail-text != "" : Lines { text: Shaders.detail-text; size: Look.fs > 1.05 ? 24 : 26; color: Look.ink-2; height: Math.min(self.preferred-height, (Look.fs > 1.05 ? 150 : 108) * Look.u); overflow: elide; }
+            }
+            // Larger text: the signs go onto the picture, so that the words keep three lines
+            if Look.fs > 1.05 && Shaders.detail-chips.length > 0 : HorizontalLayout {
+                x: Look.ox + 812 * Look.u; y: Look.oy + 406 * Look.u; width: self.preferred-width; height: 40 * Look.u; spacing: 8 * Look.u;
+                for c in Shaders.detail-chips : Chip { text: c.text; size: 24; plate: c.warn ? Look.warn : Look.ink; ink: Look.night; }
+            }
+            for c[i] in Shaders.detail-cards : Card { x: Look.ox + (800 + i * 240) * Look.u; y: Look.oy + 478 * Look.u; width: 228 * Look.u; d: c; }
+            // it is the one being compiled
+            if Shaders.has-now && Shaders.now-name == Shaders.detail-name : Rectangle {
+                x: Look.ox + 800 * Look.u; y: Look.oy + (Look.fs > 1.05 ? 650 : 644) * Look.u; width: 948 * Look.u; height: 30 * Look.u;
+                Bar { y: (parent.height - self.height) / 2; width: 800 * Look.u; value: Shaders.now-progress; ink: Shaders.paused ? Look.ink-3 : Look.accent; tall: 10; }
+                T { x: 816 * Look.u; width: 132 * Look.u; height: 100%; text: Shaders.now-percent-text; size: 24; horizontal-alignment: right; }
+            }
+            switch-rows := RowList {
+                x: Look.ox + 800 * Look.u; y: Look.oy + 682 * Look.u; width: 948 * Look.u; height: 2 * 82 * Look.u;
+                pitch: 82; size: 26; count: Shaders.detail-switches.length;
+                on: root.pane >= 0;
+                line(i) => { let s = Shaders.detail-switches[i]; return { text: s.label, under: s.detail, value: s.value, off: !s.enabled }; }
+                moved(i) => { root.pane = i; }
+                chosen => { root.pane = self.current; root.press(); }
+            }
+            T { x: Look.ox + 824 * Look.u; y: Look.oy + 860 * Look.u; width: 920 * Look.u; height: 34 * Look.u; text: Shaders.detail-note; size: 24; color: Look.ink-3; }
+        }
+    }
+
+    // ---- Queue
+    Rectangle {
+        visible: root.ok && !root.game && root.tab == 1;
+        if Shaders.has-now : Rectangle {
+            Square {
+                x: Look.ox + 172 * Look.u; y: Look.oy + 162 * Look.u; width: 296 * Look.u; height: self.width; corner: Look.corner; letter: 96;
+                art: Shaders.now-art; has-art: Shaders.now-has-art; initial: Shaders.now-initial; generated: Shaders.now-tile-generated;
+            }
+            T { x: Look.ox + 508 * Look.u; y: Look.oy + 158 * Look.u; width: 900 * Look.u; height: 34 * Look.u; text: Say.head(Shaders.now-head); size: 24; color: Look.ink-3; }
+            T { x: Look.ox + 1420 * Look.u; y: Look.oy + 158 * Look.u; width: 328 * Look.u; height: 34 * Look.u; text: Shaders.now-count; size: 24; color: Look.ink-3; horizontal-alignment: right; }
+            T { x: Look.ox + 508 * Look.u; y: Look.oy + 194 * Look.u; width: 900 * Look.u; height: 60 * Look.u; text: Shaders.now-name; size: 45; }
+            T { x: Look.ox + 508 * Look.u; y: Look.oy + 260 * Look.u; width: 600 * Look.u; height: 34 * Look.u; text: Shaders.now-left-text; size: 24; color: Look.ink-2; }
+            T { x: Look.ox + 1420 * Look.u; y: Look.oy + 226 * Look.u; width: 328 * Look.u; height: 68 * Look.u; text: Shaders.now-percent-text; size: 54; horizontal-alignment: right; }
+            Bar { x: Look.ox + 508 * Look.u; y: Look.oy + 302 * Look.u; width: 1240 * Look.u; value: Shaders.now-progress; ink: Shaders.paused ? Look.ink-3 : Look.accent; tall: 14; }
+            for c[i] in Shaders.now-cards : Card { x: Look.ox + (508 + i * 312) * Look.u; y: Look.oy + (Look.fs > 1.05 ? 322 : 330) * Look.u; width: 296 * Look.u; d: c; }
+            T { x: Look.ox + 508 * Look.u; y: Look.oy + (Look.fs > 1.05 ? 493 : 488) * Look.u; width: 1240 * Look.u; height: 30 * Look.u; text: Shaders.now-note; size: 24; color: Look.ink-3; }
+        }
+        if !Shaders.has-now : Lines { x: Look.ox + 260 * Look.u; y: Look.oy + 266 * Look.u; width: 1400 * Look.u; text: Shaders.queue-empty-text; size: 30; color: Look.ink-2; horizontal-alignment: center; }
+
+        T { x: Look.ox + 180 * Look.u; y: Look.oy + 522 * Look.u; width: 700 * Look.u; height: 34 * Look.u; text: Shaders.waiting-head == "" ? "" : Say.head(Shaders.waiting-head) + "  " + Shaders.waiting-count; size: 24; color: Look.ink-3; }
+        waits := MachineRows {
+            visible: Shaders.waiting.length > 0;
+            x: Look.ox + 160 * Look.u; y: Look.oy + 562 * Look.u; width: 780 * Look.u; height: 3 * 98 * Look.u;
+            pitch: 98; cover: 72; count: Shaders.waiting.length;
+            line(i) => {
+                let j = Shaders.waiting[i];
+                return { title: j.name, side: j.side-text, side-ink: Look.ink-3, art: j.art, has-art: j.has-art, initial: j.initial, generated: j.tile-generated,
+                    badge: j.number-text };
+            }
+            moved(i) => { Shaders.select(i); }
+            chosen => { root.press(); }
+        }
+        T { x: Look.ox + 1000 * Look.u; y: Look.oy + 522 * Look.u; width: 748 * Look.u; height: 34 * Look.u; text: Shaders.done-head == "" ? "" : Say.head(Shaders.done-head) + "  " + Shaders.done-count; size: 24; color: Look.ink-3; }
+        for j[i] in Shaders.done : Rectangle {
+            visible: i < 3;
+            x: Look.ox + 980 * Look.u; y: Look.oy + (562 + i * 98) * Look.u; width: 768 * Look.u; height: 98 * Look.u;
+            if i > 0 : Rectangle { x: 20 * Look.u; y: 0px; width: parent.width - 40 * Look.u; height: 2 * Look.u; background: Look.line; }
+            Square { x: 16 * Look.u; y: (parent.height - self.height) / 2; width: 72 * Look.u; height: self.width; art: j.art; has-art: j.has-art; initial: j.initial; generated: j.tile-generated; }
+            T { x: 106 * Look.u; width: parent.width - self.x - side.width - 40 * Look.u; height: 100%; text: j.name; size: 30; color: Look.ink-2; }
+            side := T { x: parent.width - self.width - 20 * Look.u; width: Math.min(self.preferred-width, 280 * Look.u); height: 100%; text: j.side-text; size: 24; color: j.state == "failed" ? Look.danger : Look.ink-3; horizontal-alignment: right; }
+        }
+        T { x: Look.ox + 180 * Look.u; y: Look.oy + 878 * Look.u; width: 1560 * Look.u; height: 34 * Look.u; text: Shaders.queue-note; size: 24; color: Look.ink-3; }
+    }
+
+    // ---- Settings
+    Rectangle {
+        visible: root.ok && !root.game && root.tab == 2;
+        prefs := RowList {
+            x: Look.ox + 172 * Look.u; y: Look.oy + 158 * Look.u; width: 1576 * Look.u; height: 6 * 98 * Look.u;
+            count: Shaders.settings.length;
+            line(i) => { let s = Shaders.settings[i]; return { text: s.label, under: s.detail, value: s.value, off: !s.enabled }; }
+            chosen => { root.press(); }
+        }
+        T { x: Look.ox + 196 * Look.u; y: Look.oy + 860 * Look.u; width: 1528 * Look.u; height: 34 * Look.u; text: Shaders.version-line; size: 24; color: Look.ink-3; }
+    }
+
+    // its places were laid under a row of tabs, which now stands in the head
+    view-game := GameView { y: -70 * Look.u; visible: root.game; on: root.game; }
+}

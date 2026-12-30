@@ -1,0 +1,321 @@
+// The person's page: who it is, what has been played, the games lately and the favourites.
+import { Lco, Nav, Library, Profile, Avatar, Game, Field, ActionItem } from "@lco/api.slint";
+import { Look, Taps } from "../components/look.slint";
+import { Sheet } from "../components/sheet.slint";
+import { T } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Pill, Touch } from "../components/parts.slint";
+import { Tabs } from "../components/tabs.slint";
+import { Cells } from "../components/cells.slint";
+import { GameCell } from "../components/games.slint";
+import { GameCover } from "../components/cover.slint";
+import { Face } from "../components/topbar.slint";
+import { Here } from "../components/state.slint";
+
+/// One number of the person as a row: the number and its word, and at the right a line more. A thin line under it.
+component Fact inherits Rectangle {
+    in property <string> text;
+    in property <string> more;
+    in property <bool> on;
+    callback came();
+    callback pressed();
+    height: 86 * Look.u;
+    border-radius: Look.corner * Look.u;
+    background: root.on ? Look.lit : #00000000;
+    Rectangle { x: 20 * Look.u; y: parent.height - self.height; width: parent.width - 40 * Look.u; height: Look.u; background: Look.line; visible: !root.on; }
+    T { x: 20 * Look.u; y: 0px; width: parent.width - 40 * Look.u - more.width; height: parent.height; text: root.text; size: 35; }
+    more := T { x: parent.width - self.width - 20 * Look.u; y: 0px; width: Math.min(self.preferred-width, 700 * Look.u); height: parent.height; text: root.more; size: 30; color: Look.accent; horizontal-alignment: right; }
+    Ring { on: root.on; corner: Look.corner; }
+    Touch { came => { root.came(); } clicked => { root.pressed(); } }
+}
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "profile";
+    zone: root.area == 0 ? "head" : root.area == 1 ? "tabs" : root.tab-id == "overview" ? (root.lane == 0 ? "cards" : "played") : "games";
+    sign: "profile";
+    title: Lco.tr("Profile");
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+    line-end: 700 + tabs-row.start / Look.u - 40;
+
+    // ---- what there is
+    property <[ActionItem]> acts: Profile.rows;
+    property <string> name: Profile.name != "" ? Profile.name : Lco.tr("Your profile");
+    property <bool> has-recent: Library.recent.length > 0;
+    property <bool> has-favourites: Library.favourites.length > 0;
+    property <int> tabs: 1 + (root.has-recent ? 1 : 0) + (root.has-favourites ? 1 : 0);
+    pure function id-of(i: int) -> string { return i == 0 ? "overview" : i == 1 && root.has-recent ? "recent" : "favourites"; }
+    property <int> tab: 0;
+    property <string> tab-id: root.id-of(root.tab);
+    property <[Game]> games: root.tab-id == "favourites" ? Library.favourites : Library.recent;
+    property <int> count: root.tab-id == "overview" ? 0 : root.games.length;
+    property <int> lately: Math.min(root.has-recent ? Library.recent.length : 0, 6);
+    property <bool> figured: Avatar.available;
+
+    // ---- where one is: 0 the buttons under the name, 1 the tabs in the head (above them), 2 what stands below
+    property <int> area: 0;
+    property <int> act: 0;
+    /// in the overview: 0 the three numbers, one under the other; 1 the row of games played
+    property <int> lane: 0;
+    property <int> side: 0;
+
+    function keep() { Nav.remember("profile/at", root.area * 100 + root.tab * 10 + root.lane); Nav.remember("profile/col", root.tab-id == "overview" ? root.side : cells.current); }
+    function moved() { Taps.step("move"); root.keep(); Avatar.notice("profile", "focus"); }
+    function lines() -> int { return Math.ceil(root.lately / 2); }
+    function pick() {
+        if (root.area == 2 && root.tab-id != "overview" && cells.current < root.count) { Library.select-key(root.games[cells.current].key); }
+        if (root.area == 2 && root.tab-id == "overview" && root.lane > 0) { Library.select-key(Library.recent[root.side].key); }
+    }
+    function turn-tab(i: int, keys: bool) {
+        if (i < 0 || i >= root.tabs || i == root.tab) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        root.tab = i;
+        root.lane = 0;
+        root.side = 0;
+        cells.jump(0);
+        // the buttons under the name stand on the overview alone: on another tab the cursor goes into its games
+        if (root.area == 0 && root.tab-id != "overview") { root.area = 2; }
+        if (keys && root.area == 2) { root.pick(); }
+        Lco.sound("tab");
+        root.keep();
+    }
+    function move(dx: int, dy: int) {
+        if (root.area == 0) {
+            if (dy < 0) { root.area = 1; root.moved(); return; }
+            if (dy > 0) { root.area = 2; root.lane = 0; root.side = 0; root.moved(); return; }
+            let to = root.act + dx;
+            if (to >= 0 && to < root.acts.length && root.acts[to].enabled) { root.act = to; root.moved(); } else if (!root.repeating) { Lco.sound("bump"); }
+        } else if (root.area == 1) {
+            if (dy < 0) { if (!root.repeating) { Lco.sound("bump"); } }
+            else if (dy > 0) {
+                if (root.tab-id == "overview") { root.area = 0; } else { root.area = 2; root.pick(); }
+                root.moved();
+            }
+            else { root.turn-tab(root.tab + dx, true); }
+        } else if (root.tab-id == "overview") {
+            if (dy != 0) {
+                if (root.lane == 0) {
+                    let to = root.side + dy;
+                    if (to < 0) { root.area = 0; root.moved(); }
+                    else if (to <= 2) { root.side = to; root.moved(); }
+                    else if (root.lately > 0) { root.lane = 1; root.side = 0; root.pick(); root.moved(); }
+                    else if (!root.repeating) { Lco.sound("bump"); }
+                } else if (dy < 0) { root.lane = 0; root.side = 2; root.moved(); }
+                else if (!root.repeating) { Lco.sound("bump"); }
+            } else {
+                let to = root.side + dx;
+                if (root.lane == 1 && to >= 0 && to < root.lately) { root.side = to; root.pick(); root.moved(); } else if (!root.repeating) { Lco.sound("bump"); }
+            }
+        } else if (dy < 0 && cells.current < 5) {
+            root.area = 1; root.moved();
+        } else if (cells.step(dx, dy)) {
+            root.pick(); root.keep();
+        } else if (!root.repeating) {
+            Lco.sound("bump");
+        }
+    }
+    function run(i: int) {
+        if (i >= root.acts.length || !root.acts[i].enabled) { Lco.sound("error"); return; }
+        root.keep();
+        Nav.remember("profile/act", i);
+        if (root.acts[i].id == "profile") { Nav.go("settings", "profile"); }
+        else if (root.acts[i].id == "avatar") { Nav.open-page("figures"); }
+        else { Profile.activate(root.acts[i].id); }
+    }
+    function open(key: string) { root.keep(); Nav.go("game", key); }
+    /// the game the cursor is on, "" where it is on none
+    function front() -> string {
+        if (root.area != 2) { return ""; }
+        if (root.tab-id == "overview") { return root.lane > 0 ? Library.recent[root.side].key : ""; }
+        return cells.current < root.count ? root.games[cells.current].key : "";
+    }
+    function menu() {
+        let key = root.front();
+        if (key == "") { if (!root.repeating) { Lco.sound("bump"); } return; }
+        Library.select-key(key);
+        if (root.tab-id == "overview") {
+            let x = 700 + root.side * 178;
+            Here.ask(x, x + 158, 724);
+        } else {
+            let x = 172 + Math.mod(cells.current, 5) * 320;
+            Here.ask(x, x + 296, 220 + cells.top-of(cells.current) / Look.u);
+        }
+        Nav.open-layer("context-menu", key);
+    }
+
+    left => { root.move(-1, 0); }
+    right => { root.move(1, 0); }
+    up => { root.move(0, -1); }
+    down => { root.move(0, 1); }
+    shoulder(d) => { root.turn-tab(root.tab + d, true); }
+    trigger(d) => { if (root.tab-id != "overview" && root.count > 0) { root.area = 2; cells.jump(d > 0 ? root.count - 1 : 0); root.pick(); Taps.step("move"); root.keep(); } else if (!root.repeating) { Lco.sound("bump"); } }
+    wheel(d) => { if (root.tab-id != "overview") { if (cells.step(0, d)) { root.area = 2; root.pick(); } } }
+    activate => {
+        if (root.area == 0) { root.run(root.act); }
+        else if (root.area == 1) { if (root.tab-id != "overview") { root.area = 2; root.pick(); } else { root.area = 0; } root.moved(); }
+        else if (root.tab-id != "overview") { if (cells.current < root.count) { root.open(root.games[cells.current].key); } }
+        else if (root.lane > 0) { root.open(root.front()); }
+        else if (root.side == 2 && root.has-favourites) { root.turn-tab(root.tabs - 1, true); root.area = 2; root.pick(); }
+        else { root.keep(); Nav.go("library", ""); }
+    }
+    options => { root.menu(); }
+    back => { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+
+    focused => {
+        if (Nav.action == "pop") {
+            let at = Nav.recall("profile/at");
+            if (at >= 0) {
+                root.area = Math.floor(at / 100);
+                root.tab = Math.min(root.tabs - 1, Math.floor(Math.mod(at, 100) / 10));
+                root.lane = Math.mod(at, 10);
+                if (root.tab-id == "overview") { root.side = Math.max(0, Nav.recall("profile/col")); } else { cells.jump(Math.max(0, Nav.recall("profile/col"))); }
+                root.pick();
+            }
+            root.act = Math.clamp(Nav.recall("profile/act"), 0, Math.max(0, root.acts.length - 1));
+        } else {
+            root.act = root.acts.length > 1 && !root.acts[0].enabled ? 1 : 0;
+            if (Profile.has-last) { Library.select-key(Profile.last.key); }
+        }
+        Avatar.notice("profile", "arrive");
+    }
+    changed tabs => { if (root.tab >= root.tabs) { root.tab = root.tabs - 1; } }
+    changed count => { if (root.area == 2 && root.tab-id != "overview" && root.count == 0) { root.area = 1; } }
+
+    // ---- the tabs, in the head
+    tabs-row := Tabs {
+        x: Look.ox + 700 * Look.u;
+        y: Look.oy + 42 * Look.u;
+        width: 1147 * Look.u;
+        at-end: true;
+        count: root.tabs;
+        name(i) => { return root.id-of(i) == "overview" ? Lco.tr("Overview") : root.id-of(i) == "recent" ? Lco.tr("Games") : Lco.tr("Favourites"); }
+        current: root.tab;
+        on: root.area == 1 && root.on-top;
+        pressed(i) => { root.turn-tab(i, false); root.area = 1; }
+    }
+
+    // ---- overview: the figure large at the left, who it is and what was played at the right
+    if root.tab-id == "overview" : Rectangle {
+        if root.figured : Image { x: Look.ox + 160 * Look.u; y: Look.oy + 878 * Look.u; width: 480 * Look.u; height: 110 * Look.u; source: @image-url("../assets/art/floor.svg"); image-fit: fill; }
+        if root.figured : Image {
+            property <length> h: 690 * Look.u / Math.max(0.1, Avatar.fill);
+            x: Look.ox + 400 * Look.u - self.width / 2;
+            y: Look.oy + 940 * Look.u - self.h * Avatar.feet;
+            width: self.h * Avatar.aspect;
+            height: self.h;
+            image-fit: fill;
+            colorize: Avatar.source == "none" ? Look.ink-3 : #00000000;
+            source: Avatar.frame("profile", "me", "body", self.h);
+            accessible-role: image;
+            accessible-label: Avatar.name;
+        }
+        if !root.figured : Face { x: Look.ox + 250 * Look.u; y: Look.oy + 330 * Look.u; size: 300; }
+        // what it says, in a small plate over its head
+        if root.figured && Profile.says != "" : Rectangle {
+            x: Look.ox + 400 * Look.u - self.width / 2;
+            y: Look.oy + 158 * Look.u;
+            width: Math.min(460 * Look.u, saying.preferred-width + 56 * Look.u);
+            height: 56 * Look.u;
+            saying := T { visible: false; text: Profile.says; size: 24; }
+            Rectangle { border-radius: Look.corner * Look.u; background: Look.card; border-width: Look.edge-w; border-color: Look.edge; }
+            T { x: 28 * Look.u; width: parent.width - 56 * Look.u; height: parent.height; text: Profile.says; size: 24; horizontal-alignment: center; }
+        }
+
+        T { x: Look.ox + 700 * Look.u; y: Look.oy + 154 * Look.u; width: 1048 * Look.u; height: 68 * Look.u; text: root.name; size: 44.5; }
+        T {
+            x: Look.ox + 700 * Look.u; y: Look.oy + 224 * Look.u; width: 1048 * Look.u; height: 38 * Look.u;
+            text: !Profile.has-last ? Profile.games-line : Profile.last-line;
+            size: 26; color: Look.ink-2;
+        }
+        HorizontalLayout {
+            x: Look.ox + 700 * Look.u;
+            y: Look.oy + 286 * Look.u;
+            width: self.preferred-width;
+            height: 64 * Look.u;
+            spacing: 16 * Look.u;
+            for act[i] in root.acts : Pill {
+                text: act.label;
+                enabled: act.enabled;
+                tall: 64;
+                least: 180;
+                size: 28;
+                on: root.area == 0 && root.act == i && root.on-top;
+                came => { if (root.on-top && act.enabled) { root.area = 0; root.act = i; } }
+                pressed => { root.act = i; root.run(i); }
+            }
+        }
+        for k in 3 : Fact {
+            property <Field> fact: k < Profile.card.length ? Profile.card[k] : { };
+            property <Field> installed: Profile.bars.length > 0 ? Profile.bars[0] : { };
+            property <Field> week: Profile.bars.length > 1 ? Profile.bars[1] : { };
+            property <Field> longest: Profile.facts.length > 5 ? Profile.facts[5] : { };
+            x: Look.ox + 680 * Look.u;
+            y: Look.oy + (380 + k * 86) * Look.u;
+            width: 1088 * Look.u;
+            text: (self.fact.text == "" ? "\u{2014}" : self.fact.text) + " " + self.fact.secondary;
+            more: k == 0 ? (self.installed.text != "" ? self.installed.label + "  " + self.installed.text : "")
+                : k == 1 ? (self.week.progress >= 0 ? self.week.label + "  " + self.week.text : self.longest.secondary != "" ? self.longest.label + "  " + self.longest.text + " \u{b7} " + self.longest.secondary : "")
+                : "";
+            on: root.area == 2 && root.lane == 0 && root.side == k && root.on-top;
+            came => { if (root.on-top) { root.area = 2; root.lane = 0; root.side = k; } }
+            pressed => { root.area = 2; root.lane = 0; root.side = k; root.activate(); }
+        }
+        if root.lately > 0 : T { x: Look.ox + 700 * Look.u; y: Look.oy + 672 * Look.u; width: 400 * Look.u; height: 34 * Look.u; text: Lco.tr("Played last"); size: 24; color: Look.ink-3; }
+        if root.lately == 0 : T { x: Look.ox + 700 * Look.u; y: Look.oy + 672 * Look.u; width: 1048 * Look.u; height: 100 * Look.u; wrap: word-wrap; vertical-alignment: top; text: Lco.tr("The games you play appear here, with the time you spent in them."); size: 26; color: Look.ink-2; }
+        for i in root.lately : Rectangle {
+            property <Game> game: Library.recent[i];
+            property <bool> on: root.area == 2 && root.lane == 1 && root.side == i && root.on-top;
+            x: Look.ox + (700 + i * 178) * Look.u;
+            y: Look.oy + 724 * Look.u;
+            width: 158 * Look.u;
+            height: self.width;
+            GameCover { width: parent.width; height: parent.height; game: parent.game; corner: 12; }
+            Ring { on: parent.on; corner: 12; }
+            Touch {
+                came => { if (root.on-top) { root.area = 2; root.lane = 1; root.side = i; root.pick(); } }
+                clicked => { root.open(Library.recent[i].key); }
+                pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.area = 2; root.lane = 1; root.side = i; root.menu(); } }
+            }
+        }
+        // the name and the time of the one the keys are on
+        if root.area == 2 && root.lane == 1 && root.side < root.lately : T {
+            property <Game> g: Library.recent[root.side];
+            x: Look.ox + 700 * Look.u; y: Look.oy + 896 * Look.u; width: 1048 * Look.u; height: 44 * Look.u;
+            text: self.g.name + (self.g.hours-text == "" ? "" : "   \u{b7}   " + self.g.hours-text);
+            size: 30;
+        }
+    }
+
+    // ---- the games, or the favourites
+    T {
+        property <Game> g: root.games[cells.current];
+        visible: root.area == 2 && root.tab-id != "overview";
+        x: Look.ox + 800 * Look.u; y: Look.oy + 148 * Look.u; width: 948 * Look.u; height: 48 * Look.u;
+        text: self.g.playtime-text == "" ? "" : self.g.playtime-text + (self.g.playtime-share >= 0 ? "   ·   " + self.g.playtime-share-text + " " + Lco.tr("of all your time") : "")
+            + "   ·   " + (cells.current + 1) + " " + Lco.tr("of") + " " + root.count;
+        size: 24; color: Look.ink-3; horizontal-alignment: right;
+    }
+    cells := Cells {
+        y: Look.oy + 220 * Look.u;
+        width: root.width;
+        height: root.height - self.y;
+        visible: root.tab-id != "overview";
+        count: root.count;
+        // the chosen line stands whole, clear of the prompts
+        foot: 90;
+        for k in cells.slots : GameCell {
+            property <int> i: cells.base + k;
+            x: cells.left-of(self.i);
+            y: cells.top-of(self.i);
+            width: 296 * Look.u;
+            height: self.width;
+            game: root.games[self.i];
+            on: root.area == 2 && cells.current == self.i && root.on-top;
+            came => { if (root.on-top) { root.area = 2; cells.current = self.i; root.pick(); } }
+            pressed => { root.open(root.games[self.i].key); }
+            options => { root.area = 2; cells.current = self.i; root.menu(); }
+        }
+    }
+}

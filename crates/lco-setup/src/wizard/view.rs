@@ -330,7 +330,7 @@ impl Wizard {
             return PageView {
                 welcome: None,
                 id,
-                kicker: format!("Page {} of 12", id.number()),
+                kicker: format!("Page {} of {}", id.number(), PAGES.len()),
                 title: id.name().into(),
                 lead: "Looking at your PC…".into(),
                 notes: Vec::new(),
@@ -350,7 +350,7 @@ impl Wizard {
         PageView {
             welcome: self.welcome.then(|| self.welcome_box()).flatten(),
             id,
-            kicker: format!("Page {} of 12{}", id.number(), page.kicker),
+            kicker: format!("Page {} of {}{}", id.number(), PAGES.len(), page.kicker),
             title: page.title.clone(),
             lead: page.lead.clone(),
             notes: page

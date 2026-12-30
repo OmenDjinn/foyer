@@ -1,0 +1,131 @@
+// A card that was opened: its picture, its name, where it is from and when, its words, and what can be done as rows below.
+// (guide-view.slint places the page and passes the keys on; it is drawn only while open.)
+import { Actions, ActionItem, GuideCard, Lco } from "@lco/api.slint";
+import { Look, Dusk, Taps } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Bar } from "../components/parts.slint";
+import { Icon } from "../components/icon.slint";
+import { DoorArt } from "../components/door-art.slint";
+import { Session } from "@lco/api.slint";
+import { Signs } from "bits.slint";
+import { PanelRow, SoftEnd } from "page-parts.slint";
+
+export component ReadPage inherits Rectangle {
+    in property <bool> on;
+    in property <bool> repeating;
+    in property <GuideCard> card;
+    out property <string> title: c.kind == "news" ? Lco.tr("News") : c.kind == "download" ? Lco.tr("Download") : c.kind == "captures" ? Lco.tr("Capture") : c.head;
+    out property <string> zone: c.rows.length > 0 ? "reading-rows" : "reading";
+    out property <bool> own-back: false;
+    out property <bool> large: false;
+    visible: root.on;
+
+    // what is drawn stays when the card goes away behind it
+    property <GuideCard> c;
+    changed card => { if (root.card.id != "") { root.c = root.card; root.fit-row(); } }
+    init => { root.c = root.card; }
+
+    property <int> at: 0;
+    function fit-row() { if (root.at >= root.c.rows.length) { root.at = Math.max(0, root.c.rows.length - 1); } }
+
+    // ---- the rows stand at the bottom, the words above them scroll
+    property <int> n-rows: Math.min(root.c.rows.length, 4);
+    property <int> row-top: Math.clamp(root.at - 3, 0, Math.max(0, root.c.rows.length - 4));
+    property <float> rows-h: root.n-rows * 104.5;
+    property <float> view-h: 787 - (root.n-rows > 0 ? root.rows-h + 24 : 0);
+    property <float> pic-h: root.c.has-wide || root.c.has-picture || (root.c.kind == "playing" && DoorArt.has(root.c.key)) ? 344 : 0;
+    property <float> content-h: body.preferred-height / Look.u;
+    property <float> far: Math.max(0, root.content-h - root.view-h);
+    property <float> gone: 0;
+    animate gone { duration: 133ms; easing: ease-out-quad; }
+    changed far => { if (root.gone > root.far) { root.gone = root.far; } }
+    /// scrolls by `d` design pixels; false: it is at that end
+    function read(d: float) -> bool {
+        let to = Math.clamp(root.gone + d, 0, root.far);
+        if (Math.abs(to - root.gone) < 1) { return false; }
+        root.gone = to;
+        Taps.step("scroll");
+        return true;
+    }
+    function none() { if (!root.repeating) { Lco.sound("bump"); } }
+    function take(i: int) {
+        if (i < 0 || i >= root.c.rows.length) { root.none(); return; }
+        let r = root.c.rows[i];
+        if (!r.enabled) { Lco.sound("bump"); return; }
+        if (Lco.overlay) { Lco.sound("accept-layer"); }
+        Actions.invoke(r.id, root.c.key);
+    }
+
+    public function enter() { root.c = root.card; root.at = 0; root.gone = 0; }
+    public function up() {
+        if (root.at > 0 && root.gone >= root.far - 1) { root.at -= 1; Taps.step("scroll"); }
+        else if (!root.read(-80)) { root.none(); }
+    }
+    public function down() {
+        if (root.read(80)) { return; }
+        if (root.at + 1 < root.c.rows.length) { root.at += 1; Taps.step("scroll"); } else { root.none(); }
+    }
+    public function left() { root.none(); }
+    public function right() { root.none(); }
+    public function activate() { root.take(root.at); }
+    public function secondary() { root.none(); }
+    public function tertiary() { root.none(); }
+    public function options() { root.none(); }
+    public function view() { root.none(); }
+    public function back() { }
+    public function shoulder(d: int) { if (!root.read(d * (root.view-h - 80))) { root.none(); } }
+    public function trigger(d: int) { if (!root.read(d * 100000)) { root.none(); } }
+    public function wheel(d: int) { root.read(d > 0 ? 80 : -80); }
+
+    Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: root.view-h * Look.u;
+        clip: true;
+        accessible-role: text;
+        accessible-label: root.c.head + ". " + root.c.title + ". " + root.c.line + ". " + root.c.text;
+        body := VerticalLayout {
+            x: 0px; y: -root.gone * Look.u; width: parent.width; height: self.preferred-height;
+            alignment: start;
+            if root.pic-h > 0 : Rectangle {
+                height: 368 * Look.u;
+                Rectangle {
+                    x: 0px; y: 0px; width: parent.width; height: 344 * Look.u;
+                    border-radius: 12 * Look.u; clip: true; background: #000000;
+                    if root.c.has-wide : Image { width: 100%; height: 100%; source: root.c.wide; image-fit: cover; }
+                    if !root.c.has-wide && !root.c.has-picture && root.c.kind == "playing" && DoorArt.has(root.c.key) : Image {
+                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 200 * Look.u; height: self.width;
+                        source: Session.primary.tile.width > 0 && !Session.primary.tile-generated ? Session.primary.tile : DoorArt.tile(root.c.key); image-fit: contain;
+                    }
+                    if !root.c.has-wide && root.c.has-picture : Image { width: 100%; height: 100%; source: root.c.picture; image-fit: contain; }
+                }
+            }
+            if root.c.title != "" : VerticalLayout {
+                padding-left: 14 * Look.u; padding-right: 14 * Look.u;
+                Lines { text: root.c.title; size: 35; color: Dusk.ink; }
+            }
+            if root.c.head != "" || root.c.line != "" : VerticalLayout {
+                padding-left: 14 * Look.u; padding-right: 14 * Look.u; padding-top: 10 * Look.u;
+                Lines { text: root.c.head == "" || root.c.line == "" || root.c.head == root.c.title ? (root.c.line == "" ? root.c.head : root.c.line) : root.c.head + "  ·  " + root.c.line; size: 26; color: Dusk.ink-3; }
+            }
+            if root.c.progress >= 0 : VerticalLayout {
+                padding-left: 14 * Look.u; padding-right: 14 * Look.u; padding-top: 16 * Look.u;
+                Bar { height: 8 * Look.u; dusk: true; value: root.c.progress; ink: Dusk.accent; }
+            }
+            if root.c.text != "" : VerticalLayout {
+                padding-left: 14 * Look.u; padding-right: 14 * Look.u; padding-top: 20 * Look.u; padding-bottom: 20 * Look.u;
+                Lines { text: root.c.text; size: 28; color: Dusk.ink-2; }
+            }
+        }
+        if root.gone > 1 : SoftEnd { below: false; x: -40 * Look.u; y: 0px; width: 724 * Look.u; }
+        if root.gone < root.far - 1 : SoftEnd { x: -40 * Look.u; y: parent.height - self.height; width: 724 * Look.u; }
+    }
+    for k in root.n-rows : PanelRow {
+        property <int> i: root.row-top + k;
+        property <ActionItem> r: root.c.rows[self.i];
+        x: 0px; y: (787 - root.rows-h + 104.5 * k) * Look.u;
+        text: self.r.label; icon: Signs.of(self.r.id, self.r.icon) == "more" ? "" : Signs.of(self.r.id, self.r.icon); worth: self.r.hint;
+        off: !self.r.enabled; danger: self.r.danger; ruled: k > 0 && root.at != self.i - 1;
+        here: root.on && root.at == self.i;
+        came => { root.at = self.i; }
+        pressed => { root.at = self.i; root.take(self.i); }
+    }
+}

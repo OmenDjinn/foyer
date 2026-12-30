@@ -185,7 +185,7 @@ fn a_quick_chord_never_opens_the_guide_and_says_what_it_did_over_the_game() {
     let at = src.find("fn share_quick_say").unwrap();
     let body = &src[at..at + 600];
     assert!(
-        body.contains("self.notice(")
+        body.contains("self.notice_waiting(")
             && body.contains("self.share_quick_sound(")
             && body.contains("self.toast(")
     );

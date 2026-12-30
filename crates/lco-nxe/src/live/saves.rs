@@ -5,13 +5,58 @@ use lco_media::facts::disk;
 use lco_media::ludusavi::{
     self, CLOUDS, Config as Ludu, Custom, REDIRECTS, Redirect, Root, STORES,
 };
-use lco_media::saves::{Cfg, Found, Game, Job, Said, Saves as Asker, Settings, folder_of};
+use lco_media::save_rule::{self, BY_HAND, Rule, games_of, platform, platform_name};
+use lco_media::saves::{
+    Cfg, Found, Game, Job, Said, Saves as Asker, Settings, find_dir, folder_of,
+};
 use lco_services::saves::Ask;
 pub(super) use lco_services::saves::*;
+use lco_services::saves_page::count;
 
 const FOLDER: &str = "A whole path, like /mnt/games/Steam. Ludusavi also takes ~ for your home and its own <home> and such.";
 /// what opens the menu of a game's saves: this, then its key
 pub(super) const MENU: &str = "saves:";
+
+/// One of a list with checks.
+#[derive(Default)]
+struct Check {
+    id: String,
+    name: String,
+    /// what is said of it when it is in front
+    about: String,
+    on: bool,
+    /// it stands so for another reason, and is not changed here
+    fixed: bool,
+}
+
+/// A game that is left out with its platform, or that Ludusavi's settings name as one that is not.
+#[derive(Debug, Clone, PartialEq)]
+struct Anyway {
+    /// what Ludusavi calls it, or its name here until that is known
+    title: String,
+    name: String,
+    /// its platform; "": it is not in the library
+    from: String,
+    on: bool,
+    /// the user leaves the saves of such games to that store's cloud, where it has one for them: that counts for this one too
+    trusted: bool,
+}
+
+/// The titles take the place of a game's name in a list. It stays too when it can mean another game.
+fn named_by(l: &mut Vec<String>, name: &str, titles: &[&String], stays: bool) {
+    let Some(mut at) = l.iter().position(|x| x == name) else {
+        return;
+    };
+    match stays {
+        true => at = l.len(),
+        false => drop(l.remove(at)),
+    }
+    for t in titles.iter().rev() {
+        if !l.contains(t) {
+            l.insert(at, t.to_string());
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Saves {
@@ -41,11 +86,33 @@ pub(super) struct Saves {
     round: Cell<u32>,
     /// Ludusavi's own window, while it was opened from here
     gui: RefCell<Option<std::process::Child>>,
+    /// where one that is open says so, whoever opened it; none in a test
+    runtime: RefCell<Option<PathBuf>>,
     /// its titles were asked for since the console started (`saves_own_titles`)
     titled: Cell<bool>,
+    /// What it calls the games, by their keys ("": it does not know the game), as the page of the backups keeps it, or as it was said since;
+    /// none: not read yet. And whether that was asked for from here (`saves_ask_names`).
+    told: RefCell<Option<BTreeMap<String, String>>>,
+    told_asked: Cell<bool>,
+    /// where the games are from, by their keys (`saves_from`), and what that was told by
+    from: RefCell<HashMap<String, (disk::Place, String)>>,
     /// what the worker was asked for
     #[cfg(test)]
     pub(super) jobs: RefCell<Vec<Job>>,
+}
+
+/// So many backups can be kept at most. Ludusavi's own settings may hold more: a press never takes that down to this.
+fn most(now: u32) -> i64 {
+    now.max(50).into()
+}
+
+/// What is said below a list of games of the hidden ones: that they are not in it.
+fn not_named(hidden: usize) -> String {
+    match hidden {
+        0 => String::new(),
+        1 => " A hidden game is not in this list.".into(),
+        n => format!(" {n} hidden games are not in this list."),
+    }
 }
 
 /// A game of the library as the saves worker takes it.
@@ -89,18 +156,45 @@ impl Live {
             }
             None if test || std::env::var_os("LCO_LUDUSAVI").is_some() => None,
             None => std::env::var_os("HOME").map(|h| {
-                let flatpak = program.first.iter().any(|a| a == "run");
-                ludusavi::find_dir(Path::new(&h), flatpak)
+                let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+                find_dir(&program, Path::new(&h), config)
             }),
         };
         *self.saves.ludu.borrow_mut() = ludu.clone();
-        let _ = self.saves.cfg.set(Cfg {
+        let cfg = Cfg {
             program,
             settings: page::keys_file().with_file_name("saves.toml"),
             data: data.into(),
             roots: self.disk_roots(),
             ludu,
-        });
+        };
+        let own = |k| std::env::var_os(k).is_none();
+        if !test && own("LCO_LUDUSAVI") && own("LCO_LUDUSAVI_CONFIG") {
+            // (it is started for this once, for a few milliseconds)
+            let path = std::env::var("PATH").unwrap_or_default();
+            let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+            let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+            let r = lco_media::saves::go_over(&cfg, &path, runtime.as_deref())
+                .and_then(|()| lco_media::saves::go_back(&cfg, config));
+            if let Err(e) = r {
+                tracing::warn!("the console's own Ludusavi: {e}");
+            }
+            *self.saves.runtime.borrow_mut() = runtime;
+        }
+        let _ = self.saves.cfg.set(cfg);
+    }
+    /// Where this game is from. For one that Steam starts a small file may have to be read, so it is kept in mind.
+    pub(super) fn saves_from(&self, g: &Game) -> String {
+        let Some(cfg) = self.saves.cfg.get() else {
+            return String::new();
+        };
+        let mut l = self.saves.from.borrow_mut();
+        if let Some((_, from)) = l.get(&g.key).filter(|x| x.0 == g.place) {
+            return from.clone();
+        }
+        let from = platform(&g.place, &cfg.roots);
+        l.insert(g.key.clone(), (g.place.clone(), from.clone()));
+        from
     }
     pub(super) fn saves_there(&self) -> bool {
         self.saves.cfg.get().is_some()
@@ -114,6 +208,23 @@ impl Live {
             .get()
             .map(|c| Settings::read(&c.settings))
             .unwrap_or_default()
+    }
+    /// The settings as they count: how backups are made in Ludusavi's own folder is in its own settings.
+    pub(super) fn saves_counted(&self) -> Result<Settings, String> {
+        let set = self.saves_settings();
+        match set.place == "ludusavi" {
+            true => Ok(set.made(self.ludu()?.making())),
+            false => Ok(set),
+        }
+    }
+    /// Do the backups go to Ludusavi's cloud too?
+    fn saves_in_cloud(&self) -> bool {
+        self.saves_cfg()
+            .is_some_and(|c| c.in_cloud(&self.saves_settings()))
+    }
+    /// Is it the console's own build of Ludusavi, the one with smart sync?
+    fn saves_ours(&self) -> bool {
+        self.saves_cfg().is_some_and(|c| c.program.is_ours())
     }
     pub(super) fn saves_ask(&self, j: Job) {
         let Some(cfg) = self.saves.cfg.get() else {
@@ -145,6 +256,10 @@ impl Live {
         if self.keys_there().iter().any(|k| k == key) {
             return Some("Close the game first.");
         }
+        self.saves_busy()
+    }
+    /// Why nothing can be deleted now: what waits could make it another backup, or need it.
+    pub(super) fn saves_busy(&self) -> Option<&'static str> {
         (self.saves.left.get() > 0)
             .then_some("The save backups are being worked on. Try again when that is done.")
     }
@@ -165,7 +280,16 @@ impl Live {
         self.backups_said(&x);
         match x {
             // the page of the backups alone goes by these
-            Said::Began(_) | Said::Names(_) | Said::Checked(..) | Said::Step(..) => return,
+            Said::Began(_) | Said::Checked(..) | Said::Step(..) => return,
+            Said::Names(Err(e)) => {
+                tracing::warn!("what Ludusavi calls the games: {e}");
+                return;
+            }
+            Said::Names(Ok(l)) => {
+                if self.saves.told.replace(Some(l.clone())) == Some(l) {
+                    return;
+                }
+            }
             Said::Found(key, f) => {
                 if *self.saves.key.borrow() != key {
                     return;
@@ -183,7 +307,7 @@ impl Live {
                     self.saves.back.borrow_mut().clear();
                 }
                 // after a game nothing is said of one that has no saves
-                let quiet = matches!(j, Job::BackUp(_, true));
+                let quiet = matches!(j, Job::After(..));
                 let (Ok(t) | Err(t)) = &out;
                 if !quiet {
                     self.toast(t);
@@ -191,13 +315,17 @@ impl Live {
                 if !(quiet && out.is_err()) {
                     *self.saves.last.borrow_mut() = t.clone();
                 }
+                if matches!(j, Job::Update) && out.is_ok() {
+                    // (it may know games now that it did not)
+                    self.saves.told_asked.set(false);
+                }
                 let who = match &j {
                     // (the settings show who that was)
-                    Job::BackUp(g, _) if self.is_hidden(&g.key) => {
+                    Job::BackUp(g) | Job::After(g, _) if self.is_hidden(&g.key) => {
                         Some("A hidden game".to_string())
                     }
-                    Job::BackUp(g, _) => Some(g.name.clone()),
-                    Job::All | Job::Several(_) => Some("All games".to_string()),
+                    Job::BackUp(g) | Job::After(g, _) => Some(g.name.clone()),
+                    Job::All(_) | Job::Several(_) => Some("All games".to_string()),
                     _ => None,
                 };
                 if let (Some(w), Ok(_)) = (who, &out) {
@@ -307,14 +435,21 @@ impl Live {
     /// `Saves.back-up`: back this game's saves up now.
     pub(super) fn saves_back_up(&self, key: &str) {
         if let Some(g) = self.saves_game(key).filter(|_| self.saves_on()) {
-            self.saves_ask(Job::BackUp(g, false));
+            self.saves_ask(Job::BackUp(g));
         }
     }
     /// `Saves.back-up-all`
     pub(super) fn saves_back_up_all(&self) {
         if self.saves_on() {
-            self.saves_ask(Job::All);
+            self.saves_ask(self.saves_all());
         }
+    }
+    fn saves_all(&self) -> Job {
+        Job::All(self.saves_library())
+    }
+    /// All games, the hidden ones too.
+    fn saves_library(&self) -> Vec<Game> {
+        self.rows.borrow().iter().map(game_of).collect()
     }
     /// `Saves.restore`: one of the backups of the game looked at; the console asks first, as in the menu of a game.
     pub(super) fn saves_put_back(self: &Rc<Live>, key: &str, id: &str) {
@@ -330,6 +465,26 @@ impl Live {
         }
         self.saves_rows(key);
         true
+    }
+    /// Why the saves of this game are backed up only when somebody asks for it, as far as the settings say it.
+    fn saves_why_out(&self, key: &str) -> Option<String> {
+        let g = self.saves_game(key)?;
+        let set = self.saves_settings();
+        let found = self.saves.found.borrow();
+        let title = match (set.titles.get(&g.slug), &*found) {
+            (Some(t), _) => t.as_str(),
+            (None, Some(Ok(f))) => f.title.as_str(),
+            _ => "",
+        };
+        let (from, rule) = (self.saves_from(&g), self.saves_rule());
+        if rule.takes(&from, &g, title, &set)
+            && !(self.saves_stays(&set, &rule)).contains(&self.saves_title(&set, &g))
+        {
+            return Some(format!("{} are left out", games_of(&from)));
+        }
+        let own = self.ludu().ok()?;
+        lco_media::saves::left_by_name(&own, &g, title, &set)
+            .then(|| "This game is left out".into())
     }
     fn saves_rows(&self, key: &str) {
         let tell = |t: &str| with(&self.act("", t, ""), &[("enabled", b(false))]);
@@ -351,6 +506,9 @@ impl Live {
                 "down",
             );
             l.push(with(&now, &[("enabled", b(!busy))]));
+            if let Some(why) = self.saves_why_out(key) {
+                l.push(tell(&why));
+            }
             match &*self.saves.found.borrow() {
                 None => l.push(tell("Looking for backups...")),
                 Some(Err(e)) => l.push(tell(e)),
@@ -401,7 +559,7 @@ impl Live {
                     return true;
                 };
                 self.accept();
-                self.saves_ask(Job::BackUp(g, false));
+                self.saves_ask(Job::BackUp(g));
                 self.saves_rows(key);
             }
             _ => {
@@ -461,7 +619,7 @@ impl Live {
         if set.on && set.after {
             for k in was.iter().filter(|k| !now.contains(k)) {
                 if let Some(g) = self.saves_game(k) {
-                    self.saves_ask(Job::BackUp(g, true));
+                    self.saves_ask(Job::After(g, self.saves_library()));
                 }
             }
         }
@@ -486,27 +644,31 @@ impl Live {
         if new.is_empty() {
             return;
         }
+        if self.saves_window() {
+            // while its window is open its list cannot be changed: they are asked for again when it is closed
+            self.saves.titled.set(false);
+            return;
+        }
+        let stays = other || new.len() < games.len();
+        let titles: Vec<&String> = new.iter().map(|x| x.1).collect();
         self.saves_change(|s| {
             let l = new.iter().map(|(g, t)| (g.slug.clone(), t.to_string()));
             s.titles.extend(l);
+            let mut but = s.but.iter().cloned().collect();
+            named_by(&mut but, name, &titles, stays);
+            s.but = but.into_iter().collect();
         });
-        let stays = other || new.len() < games.len();
         self.ludu_change(|c| {
             let mut l = c.ignored_games();
-            let Some(mut at) = l.iter().position(|x| x == name) else {
-                return;
-            };
-            if stays {
-                at = l.len();
-            } else {
-                l.remove(at);
+            if l.contains(name) {
+                named_by(&mut l, name, &titles, stays);
+                c.set_ignored_games(&l);
             }
-            for (_, t) in new.iter().rev() {
-                if !l.contains(t) {
-                    l.insert(at, t.to_string());
-                }
+            let (stores, mut but) = c.stores_out();
+            if but.contains(name) {
+                named_by(&mut but, name, &titles, stays);
+                c.set_stores_out(stores, but);
             }
-            c.set_ignored_games(&l);
         });
     }
     /// Asks what Ludusavi calls the games that have this name here, as far as it is not known yet.
@@ -521,20 +683,187 @@ impl Live {
             self.saves_ask(Job::Titles(l, other));
         }
     }
+    /// What Ludusavi calls a game: as it is kept in the settings, or as it was said last. Until that is known, its name here.
+    fn saves_title(&self, set: &Settings, g: &Game) -> String {
+        if let Some(t) = set.titles.get(&g.slug) {
+            return t.clone();
+        }
+        let t = self.saves_told(&g.key).filter(|t| !t.is_empty());
+        t.unwrap_or_else(|| g.name.clone())
+    }
+    fn saves_told(&self, key: &str) -> Option<String> {
+        let mut l = self.saves.told.borrow_mut();
+        // (that page keeps it from one start of the console to the next)
+        let l = l.get_or_insert_with(|| self.backups_titles());
+        l.get(key).cloned()
+    }
+    /// The lists of Ludusavi's settings may hold a title that no game here goes by, as far as it is known: a game was chosen in its own window,
+    /// and the library writes its name another way. What it calls all of them is asked for then, once.
+    fn saves_ask_names(&self) {
+        if self.saves.told_asked.get() {
+            return;
+        }
+        let set = self.saves_settings();
+        let mut l = self.saves_rule().but;
+        l.extend(self.ludu().map(|c| c.ignored_games()).unwrap_or_default());
+        for g in self.saves_library() {
+            l.remove(&self.saves_title(&set, &g));
+            l.remove(&g.name);
+        }
+        if !l.is_empty() {
+            self.saves.told_asked.set(true);
+            self.saves_ask(Job::Names(self.saves_library()));
+        }
+    }
     /// Games an older Foyer left out are in Ludusavi's list under the name they have here, which it does not go by. Its own
     /// titles are asked for once, when its pages are first looked at.
     fn saves_own_titles(&self) {
-        let left = self.ludu().map(|c| c.ignored_games());
-        for name in left.unwrap_or_default() {
+        let mut l = self.saves_settings().but;
+        if let Ok(c) = self.ludu() {
+            l.extend(c.ignored_games());
+            l.extend(c.stores_out().1);
+        }
+        for name in l {
             self.saves_ask_titles(&name, true);
+        }
+    }
+
+    // ---- whole platforms
+    /// What is left out as a whole (`Cfg::rule`).
+    pub(super) fn saves_rule(&self) -> Rule {
+        let (cfg, own) = (self.saves.cfg.get(), self.ludu().ok());
+        cfg.map(|c| c.rule(&self.saves_settings(), own.as_ref()))
+            .unwrap_or_default()
+    }
+    /// The platforms that can be left out, and how many games are from there: those of the library, then the other stores. (A hidden
+    /// game is not counted: the number could tell of it.)
+    fn saves_platforms(&self, rule: &Rule) -> Vec<(String, usize)> {
+        let mut n: BTreeMap<String, usize> = BTreeMap::new();
+        for r in self.rows.borrow().iter().filter(|r| !r.hidden) {
+            *n.entry(self.saves_from(&game_of(r))).or_default() += 1;
+        }
+        n.remove("");
+        let mut l: Vec<String> = save_rule::STORES.iter().map(|s| s.0.into()).collect();
+        for p in n.keys().chain(&rule.out) {
+            if !l.contains(p) {
+                l.push(p.clone());
+            }
+        }
+        let mut l: Vec<(String, usize)> = l
+            .into_iter()
+            .map(|p| (p.clone(), n.get(&p).copied().unwrap_or(0)))
+            .collect();
+        l.sort_by_key(|x| x.1 == 0);
+        l
+    }
+    /// The games that are left out with their platform, with those that are backed up all the same, and how many hidden ones there are:
+    /// they are not named.
+    fn saves_anyway(&self, set: &Settings, rule: &Rule) -> (Vec<Anyway>, usize) {
+        let mut l: Vec<Anyway> = vec![];
+        let mut others = rule.but.clone();
+        let (mut hidden, mut sure) = (0, true);
+        let own = self.ludu().ok();
+        let stays = self.saves_stays(set, rule);
+        for r in self.rows.borrow().iter() {
+            let g = game_of(r);
+            let title = self.saves_title(set, &g);
+            others.remove(&title);
+            others.remove(&g.name);
+            sure &= !r.hidden || self.saves_sure(set, &g);
+            let from = self.saves_from(&g);
+            let takes = rule.takes(&from, &g, &title, set);
+            // (another copy of it stays: there is nothing to choose)
+            if !rule.out.contains(&from) || takes && stays.contains(&title) {
+                continue;
+            }
+            if r.hidden {
+                hidden += 1;
+                continue;
+            }
+            // (it may be left out by itself, too: then it is not backed up all the same)
+            let alone = own
+                .as_ref()
+                .is_some_and(|c| lco_media::saves::left_by_name(c, &g, &title, set));
+            l.push(Anyway {
+                on: !takes && !alone,
+                trusted: (own.as_ref()).is_some_and(|c| save_rule::trusts_cloud(c, &from)),
+                name: g.name,
+                title,
+                from,
+            });
+        }
+        l.sort_by_key(|x| (x.name.to_lowercase(), x.title.clone()));
+        l.dedup_by(|a, b| a.title == b.title);
+        // Ludusavi's own window knows games that are not in the library. While it is not known what it calls the hidden ones, this may be one
+        // of them.
+        let ignored = own.map(|c| c.ignored_games()).unwrap_or_default();
+        l.extend(others.into_iter().filter(|_| sure).map(|t| Anyway {
+            on: !ignored.contains(&t),
+            trusted: false,
+            title: t.clone(),
+            name: t,
+            from: String::new(),
+        }));
+        (l, hidden)
+    }
+    /// The titles of the games that are not left out with their platform. (One that is there from two is not while one of them stays.)
+    fn saves_stays(&self, set: &Settings, rule: &Rule) -> BTreeSet<String> {
+        let l = self.rows.borrow();
+        let l = l.iter().map(game_of).filter_map(|g| {
+            let title = self.saves_title(set, &g);
+            (!rule.takes(&self.saves_from(&g), &g, &title, set)).then_some(title)
+        });
+        l.collect()
+    }
+    /// The titles that are left out with their platform, and that one.
+    fn saves_out_with(&self, set: &Settings, rule: &Rule) -> BTreeMap<String, String> {
+        let stays = self.saves_stays(set, rule);
+        let l = self.rows.borrow();
+        let l = l.iter().map(game_of).filter_map(|g| {
+            let title = self.saves_title(set, &g);
+            (!stays.contains(&title)).then(|| (title, self.saves_from(&g)))
+        });
+        l.collect()
+    }
+    /// What is left out as a whole is changed where it stands: in the console's settings, and with `there` in Ludusavi's too.
+    fn saves_rule_change(
+        self: &Rc<Live>,
+        there: bool,
+        f: impl FnOnce(&mut Settings, Option<&mut Ludu>),
+    ) {
+        let mut set = self.saves_settings();
+        let done = match there {
+            false => {
+                f(&mut set, None);
+                Ok(())
+            }
+            true => self.ludu_to_change().and_then(|mut c| {
+                f(&mut set, Some(&mut c));
+                c.write()
+            }),
+        };
+        match done {
+            Ok(()) => self.saves_change(|s| *s = set),
+            Err(e) => {
+                tracing::warn!("ludusavi: {e}");
+                self.toast(&e);
+            }
         }
     }
     fn ludu(&self) -> Result<Ludu, String> {
         let d = self.saves.ludu.borrow().clone();
         Ludu::read(&d.ok_or("Ludusavi's own settings are not at hand here.")?)
     }
+    /// Its settings, to change them. Its own window keeps them in mind and writes them as a whole, over anything that was changed while
+    /// it was open.
+    fn ludu_to_change(&self) -> Result<Ludu, String> {
+        match self.saves_window() {
+            true => Err("Close Ludusavi first (also in the system tray), then change this.".into()),
+            false => self.ludu(),
+        }
+    }
     fn ludu_change(self: &Rc<Live>, f: impl FnOnce(&mut Ludu)) {
-        let r = self.ludu().and_then(|mut c| {
+        let r = self.ludu_to_change().and_then(|mut c| {
             f(&mut c);
             c.write()
         });
@@ -542,6 +871,18 @@ impl Live {
             tracing::warn!("ludusavi: {e}");
             self.toast(&e);
         }
+    }
+    /// Is Ludusavi's own window open? The one that was opened from here, or any other as far as it can be told.
+    fn saves_window(&self) -> bool {
+        let mut gui = self.saves.gui.borrow_mut();
+        let own = gui.as_mut();
+        own.is_some_and(|c| matches!(c.try_wait(), Ok(None))) || self.saves_listens()
+    }
+    /// Does it listen, wherever it was started? Such a one shows its window when it is started again.
+    fn saves_listens(&self) -> bool {
+        let d = self.saves.runtime.borrow();
+        let c = self.saves_cfg().zip(d.as_ref());
+        c.is_some_and(|(c, d)| lco_media::saves::window_open(&c.program, d))
     }
     /// The folder the backups are in, when there is one.
     pub(super) fn saves_dir(&self, set: &Settings) -> Option<PathBuf> {
@@ -585,7 +926,7 @@ impl Live {
         });
     }
     pub(super) fn saves_none(&self) -> Vec<Value> {
-        let help = "Ludusavi makes the backups, and it is not installed on this computer. It is free: look for it in your software centre, then start the console again.";
+        let help = "Ludusavi makes the backups, and it is not on this computer. Foyer Setup installs it, on its page Save backups; the one from Flathub works too. Then start the console again.";
         vec![self.row(
             "saves-none",
             "info",
@@ -627,11 +968,12 @@ impl Live {
             "saves-home" => MODES[Self::saves_mode(&set)].1.into(),
             "saves-backup" => {
                 let at = PLACES.iter().position(|p| p.0 == set.place).unwrap_or(0);
-                if set.place == "ludusavi" {
-                    PLACES[at].1.into()
-                } else {
-                    let how = if set.zip { "zip files" } else { "folders" };
-                    format!("{}, {} of each game, as {how}", PLACES[at].1, set.full)
+                match self.saves_counted() {
+                    Ok(set) => {
+                        let how = if set.zip { "zip files" } else { "folders" };
+                        format!("{}, {} of each game, as {how}", PLACES[at].1, set.full)
+                    }
+                    Err(_) => PLACES[at].1.into(),
                 }
             }
             _ => {
@@ -642,6 +984,15 @@ impl Live {
                     "saves-games" => {
                         let k = c.ignored_paths().len() + c.ignored_registry().len();
                         let mut t = vec![];
+                        let out = self.saves_rule().out;
+                        match out.len() {
+                            0 => {}
+                            n @ 3.. => t.push(format!("all from {n} platforms")),
+                            _ => {
+                                let l: Vec<String> = out.iter().map(|p| games_of(p)).collect();
+                                t.push(l.join(", "));
+                            }
+                        }
                         if !c.ignored_games().is_empty() {
                             t.push(some(c.ignored_games().len(), "game", "games"));
                         }
@@ -681,30 +1032,40 @@ impl Live {
             }
         }
     }
-    /// The games that can be left out, by what Ludusavi calls them: those of the library, then others it was told of.
-    fn ludu_games(&self, c: &Ludu) -> Vec<(String, String)> {
+    /// The games that can be left out, by what Ludusavi calls them: those of the library, then others it was told of; and how many hidden
+    /// ones there are: they are not named.
+    fn ludu_games(&self, c: &Ludu) -> (Vec<(String, String)>, usize) {
         let set = self.saves_settings();
-        let mut l: Vec<(String, String)> = self
-            .rows
-            .borrow()
-            .iter()
-            .map(|r| {
-                let t = set
-                    .titles
-                    .get(&r.slug)
-                    .cloned()
-                    .unwrap_or_else(|| r.name.clone());
-                (t, r.name.clone())
-            })
-            .collect();
+        let (mut l, mut hidden): (Vec<(String, String)>, Vec<(String, String)>) = (vec![], vec![]);
+        let mut sure = true;
+        for r in self.rows.borrow().iter() {
+            let g = game_of(r);
+            let x = (self.saves_title(&set, &g), g.name.clone());
+            match r.hidden {
+                true => {
+                    sure &= self.saves_sure(&set, &g);
+                    hidden.push(x);
+                }
+                false => l.push(x),
+            }
+        }
         l.sort_by_key(|x| x.1.to_lowercase());
         l.dedup_by(|a, b| a.0.eq_ignore_ascii_case(&b.0));
+        // (a game that is there twice and hidden once is not hidden)
+        hidden.retain(|h| !l.iter().any(|x| x.0.eq_ignore_ascii_case(&h.0)));
         for g in c.ignored_games() {
-            if !l.iter().any(|x| x.0.eq_ignore_ascii_case(&g)) {
+            let same = |x: &String| x.eq_ignore_ascii_case(&g);
+            let secret = hidden.iter().any(|h| same(&h.0) || same(&h.1));
+            // (while it is not known what Ludusavi calls the hidden ones, this may be one of them)
+            if sure && !secret && !l.iter().any(|x| same(&x.0)) {
                 l.push((g.clone(), g));
             }
         }
-        l
+        (l, hidden.len())
+    }
+    /// Is it known what Ludusavi calls this game?
+    fn saves_sure(&self, set: &Settings, g: &Game) -> bool {
+        set.titles.contains_key(&g.slug) || self.saves_told(&g.key).is_some()
     }
     /// A row that opens what can be done with one thing of a list.
     fn ludu_item(
@@ -728,29 +1089,131 @@ impl Live {
             ],
         )
     }
-    fn checks(&self, l: &[(String, String, bool)]) -> Value {
+    fn checks(&self, l: &[Check]) -> Value {
         rows(
             l.iter()
-                .map(|(i, t, on)| {
+                .map(|x| {
                     self.made(
                         "choice",
                         &[
-                            ("id", s(i)),
-                            ("label", s(t)),
-                            ("checked", b(*on)),
-                            ("enabled", b(true)),
+                            ("id", s(&x.id)),
+                            ("label", s(&x.name)),
+                            ("detail", s(&x.about)),
+                            ("checked", b(x.on)),
+                            ("enabled", b(!x.fixed)),
                         ],
                     )
                 })
                 .collect(),
         )
     }
+    /// The section about whole platforms. (What is said of a line of its lists stays short: the open list covers the right half of it.)
+    fn saves_platform_rows(&self, set: &Settings, rule: &Rule) -> Vec<Value> {
+        let platforms = self.saves_platforms(rule);
+        let own = platforms.iter().any(|x| x.0 == BY_HAND);
+        let list: Vec<Check> = platforms
+            .iter()
+            .map(|(p, n)| Check {
+                id: p.clone(),
+                name: platform_name(p),
+                about: match (p.as_str(), n) {
+                    // (it may be one that is hidden: that is not told)
+                    (_, 0) => "No game shown in your library is from there.".into(),
+                    (BY_HAND, n) => {
+                        format!("{}. Steam Cloud keeps nothing of these.", count(*n, "game"))
+                    }
+                    ("steam", n) if own => {
+                        format!("{}, not counting those added by hand.", count(*n, "game"))
+                    }
+                    (p, n) if !save_rule::is_store(p) => {
+                        let run = if *n == 1 { "runs" } else { "run" };
+                        let (n, p) = (count(*n, "game"), platform_name(p));
+                        format!("{n} that {run} with {p}, from no store.")
+                    }
+                    (_, n) => format!("{} in your library.", count(*n, "game")),
+                },
+                on: rule.out.contains(p),
+                fixed: false,
+            })
+            .collect();
+        let out: Vec<&str> = list.iter().filter(|x| x.on).map(|x| &*x.name).collect();
+        let mut l = vec![
+            self.row("saves-from", "section", "Stores and platforms", &[]),
+            self.row(
+                "saves-platforms",
+                "multichoice",
+                "Leave out all games from",
+                &[
+                    ("choices", self.checks(&list)),
+                    (
+                        "text",
+                        s(&match out.len() {
+                            0 => "None".to_string(),
+                            n @ 4.. => format!("{n} platforms"),
+                            _ => out.join(", "),
+                        }),
+                    ),
+                    (
+                        "help",
+                        s("Games from what is checked are not backed up, not counted and not asked about. Where no store keeps their saves in a cloud, there is no copy of them at all then."),
+                    ),
+                ],
+            ),
+        ];
+        let (games, hidden) = self.saves_anyway(set, rule);
+        if !out.is_empty() && !games.is_empty() {
+            let mut help =
+                "These are left out with their platform. A checked game is backed up all the same."
+                    .to_string();
+            if games.iter().any(|x| x.trusted) {
+                help += " What is left to a store's cloud, further down, is still left to it.";
+            }
+            help += &not_named(hidden);
+            let list: Vec<Check> = games
+                .into_iter()
+                .map(|x| Check {
+                    about: match (x.from.as_str(), x.on) {
+                        ("", _) => "It is not in your library.".into(),
+                        (_, true) if x.trusted => {
+                            "It is backed up, unless its store keeps its saves.".into()
+                        }
+                        (_, true) => "It is backed up all the same.".into(),
+                        (p, false) => format!("{} are left out.", games_of(p)),
+                    },
+                    id: x.title,
+                    name: x.name,
+                    on: x.on,
+                    fixed: false,
+                })
+                .collect();
+            l.push(self.row(
+                "saves-anyway",
+                "multichoice",
+                "Back up all the same",
+                &[
+                    (
+                        "text",
+                        s(&match list.iter().filter(|x| x.on).count() {
+                            0 => "None".to_string(),
+                            n => count(n, "game"),
+                        }),
+                    ),
+                    ("choices", self.checks(&list)),
+                    ("help", s(&help)),
+                ],
+            ));
+        }
+        l
+    }
     pub(super) fn saves_page(&self, p: &str) -> Vec<Value> {
         if !self.saves_there() {
             return self.saves_none();
         }
-        if !self.saves.titled.replace(true) {
+        if !self.saves_window() && !self.saves.titled.replace(true) {
             post(|h| h.saves_own_titles());
+        }
+        if p == "saves-games" && !self.saves.told_asked.get() {
+            post(|h| h.saves_ask_names());
         }
         let set = self.saves_settings();
         let info = |id: &str, label: &str, t: &str| self.row(id, "info", label, &[("text", s(t))]);
@@ -855,7 +1318,11 @@ impl Live {
                 l.push(button(
                     "saves-gui",
                     "Open Ludusavi",
-                    "Its own window, for what is not here: what each game saved, its other settings and its own backups.",
+                    match (self.saves_ours(), set.place == "ludusavi") {
+                        (true, true) => "Its own window, for what is not here: smart sync with your other computers (Other, Cloud), what each game saved, and its other settings.",
+                        (true, false) => "Its own window, for what is not here: what each game saved, its other settings, and smart sync with your other computers (Other, Cloud). That takes only backups kept where Ludusavi keeps its own: Where and how many, Keep them in.",
+                        (false, _) => "Its own window, for what is not here: what each game saved, its other settings and its own backups. Smart sync with your other computers is in Foyer's own Ludusavi, which Foyer Setup installs on Arch-based systems.",
+                    },
                     true,
                 ));
             }
@@ -879,39 +1346,22 @@ impl Live {
                         ],
                     ));
                 }
-                if set.place == "ludusavi" {
-                    let theirs = self.ludu();
-                    let mut t = self.told.borrow_mut();
-                    t.title = "As Ludusavi has it".into();
-                    match theirs {
-                        Ok(c) => {
-                            let (full, small) = c.retention();
-                            t.fact("Full backups", &full.to_string());
-                            t.fact(
-                                "Quick ones",
-                                &if small == 0 {
-                                    "None".into()
-                                } else {
-                                    small.to_string()
-                                },
-                            );
-                            t.fact(
-                                "Kept as",
-                                match c.format().as_str() {
-                                    "zip" => "A zip file",
-                                    _ => "A folder",
-                                },
-                            );
-                            t.foot =
-                                "Set in Ludusavi itself: Open Ludusavi, its Backup tab.".into();
-                        }
-                        Err(e) => {
-                            t.bad("Its settings", &e);
-                            t.foot =
-                                "How many are kept, and how, is in Ludusavi's own settings.".into();
-                        }
+                let set = match self.saves_counted() {
+                    Ok(set) => set,
+                    Err(e) => {
+                        let mut t = self.told.borrow_mut();
+                        t.title = "As Ludusavi has it".into();
+                        t.bad("Its settings", &e);
+                        t.foot =
+                            "How many are kept, and how, is in Ludusavi's own settings.".into();
+                        return l;
                     }
-                    return l;
+                };
+                if set.place == "ludusavi" {
+                    let mut t = self.told.borrow_mut();
+                    t.title = "Ludusavi's own".into();
+                    t.fact("Folder", &self.saves_where(&set));
+                    t.foot = "What you set here is in Ludusavi's own settings: its window goes by it too.".into();
                 }
                 l.push(section("saves-many", "How many are kept"));
                 l.push(number(
@@ -919,7 +1369,7 @@ impl Live {
                     "Full backups of a game",
                     set.full.into(),
                     1,
-                    50,
+                    most(set.full),
                     "How many are kept; the oldest goes first. Left and right change it.",
                 ));
                 l.push(number(
@@ -927,7 +1377,7 @@ impl Live {
                     "Quick ones between",
                     set.small.into(),
                     0,
-                    50,
+                    most(set.small),
                     "Between two full backups, smaller ones that hold only what changed since.",
                 ));
                 l.push(section("saves-how", "How each is written"));
@@ -1019,15 +1469,28 @@ impl Live {
                 ));
             }
             "saves-games" => {
-                l.push(section("saves-whole", "Whole games"));
+                let rule = self.saves_rule();
+                l.extend(self.saves_platform_rows(set, &rule));
+                l.push(section("saves-whole", "Single games"));
                 let left = c.ignored_games();
-                let games = self.ludu_games(c);
                 let k = left.len();
-                let l2: Vec<(String, String, bool)> = games
+                // those that are left out with their platform stand here as what they are, and are changed above
+                let with = self.saves_out_with(set, &rule);
+                let (games, hidden) = self.ludu_games(c);
+                let l2: Vec<Check> = games
                     .into_iter()
                     .map(|(t, name)| {
                         let on = left.iter().any(|x| x.eq_ignore_ascii_case(&t));
-                        (t, name, on)
+                        let with = with.get(&t).filter(|_| !on);
+                        Check {
+                            about: with.map_or(String::new(), |from| {
+                                format!("{} are left out.", games_of(from))
+                            }),
+                            on: on || with.is_some(),
+                            fixed: with.is_some(),
+                            id: t,
+                            name,
+                        }
                     })
                     .collect();
                 l.push(self.row(
@@ -1038,15 +1501,17 @@ impl Live {
                         ("choices", self.checks(&l2)),
                         (
                             "text",
-                            s(&if k == 0 {
-                                "None".to_string()
-                            } else {
-                                format!("{k} games")
+                            s(&match k {
+                                0 => "None".to_string(),
+                                k => count(k, "game"),
                             }),
                         ),
                         (
                             "help",
-                            s("A checked game is never backed up. Press A on one to change it."),
+                            s(&format!(
+                                "A checked game is backed up only when you ask.{}",
+                                not_named(hidden)
+                            )),
                         ),
                     ],
                 ));
@@ -1078,18 +1543,23 @@ impl Live {
                         (
                             "leave",
                             "Leave them to the store",
-                            "Games whose store keeps their saves in its own cloud are not backed up, for the stores checked below.",
+                            "A game from a store checked below is not backed up when that store has its saves in its cloud. One that has a backup here already goes on getting them.",
                         ),
                     ],
                     usize::from(on),
                     "Steam Cloud and the like already keep some saves.",
                 ));
                 if on {
-                    let l2: Vec<(String, String, bool)> = CLOUDS
+                    let l2: Vec<Check> = CLOUDS
                         .iter()
-                        .map(|x| (x.0.into(), x.1.into(), stores.iter().any(|s| s == x.0)))
+                        .map(|x| Check {
+                            id: x.0.into(),
+                            name: x.1.into(),
+                            on: stores.iter().any(|s| s == x.0),
+                            ..Default::default()
+                        })
                         .collect();
-                    let k = l2.iter().filter(|x| x.2).count();
+                    let k = l2.iter().filter(|x| x.on).count();
                     l.push(self.row(
                         "saves-cloudstores",
                         "multichoice",
@@ -1229,7 +1699,12 @@ impl Live {
                     t.title = "Ludusavi's cloud".into();
                     if cl.remote.is_empty() {
                         t.fact("Sent to", "None set up");
-                        t.foot = "Ludusavi sets one up in its own window: Other, Cloud.".into();
+                        t.foot = match (self.saves_ours(), set.place == "ludusavi") {
+                            (true, true) => "Ludusavi sets one up in its own window: Other, Cloud. Smart sync is there too: it keeps your backups the same on all your computers.",
+                            (true, false) => "Ludusavi sets one up in its own window: Other, Cloud. Smart sync is there too: it keeps backups the same on all your computers. Both take only what is kept where Ludusavi keeps its own: Where and how many, Keep them in.",
+                            (false, _) => "Ludusavi sets one up in its own window: Other, Cloud. Foyer's own Ludusavi, which Foyer Setup installs on Arch-based systems, can also keep your backups the same on all your computers.",
+                        }
+                        .into();
                     } else {
                         t.fact("Sent to", &cl.remote);
                         if !cl.path.is_empty() {
@@ -1265,7 +1740,7 @@ impl Live {
                                 "After each backup Ludusavi sends it to the cloud above.",
                             ),
                         ],
-                        usize::from(set.cloud),
+                        usize::from(self.saves_in_cloud()),
                         "Whether the console's backups go to the cloud.",
                     ));
                 }
@@ -1293,11 +1768,11 @@ impl Live {
                 x.after = i == 2;
             }),
             "saves-place" => self.saves_place(i),
-            "saves-format" => self.saves_change(|x| x.zip = i == 1),
+            "saves-format" => self.saves_make(|x| x.zip = i == 1),
             "saves-compression" => {
-                self.saves_change(|x| x.compression = COMPRESSIONS[i.min(3)].0.into())
+                self.saves_make(|x| x.compression = COMPRESSIONS[i.min(3)].0.into())
             }
-            "saves-cloud" => self.saves_change(|x| x.cloud = i == 1),
+            "saves-cloud" => self.saves_change(|x| x.cloud = Some(i == 1)),
             "saves-shots" => self.ludu_change(|c| c.set_no_screenshots(i == 1)),
             "saves-cloudleft" => self.ludu_change(|c| {
                 let (_, l) = c.cloud_left();
@@ -1417,12 +1892,56 @@ impl Live {
     /// One of a list with checks was checked or not.
     pub(super) fn saves_check(self: &Rc<Live>, id: &str, i: usize) {
         match id {
+            "saves-platforms" => {
+                let rule = self.saves_rule();
+                let Some((p, _)) = self.saves_platforms(&rule).into_iter().nth(i) else {
+                    return;
+                };
+                let there = self.saves.cfg.get().is_some_and(|c| c.ruled_there(&p));
+                let on = !rule.out.contains(&p);
+                self.saves_rule_change(there, |s, c| save_rule::leave_out(&p, on, s, c));
+            }
+            "saves-anyway" => {
+                let (rule, set) = (self.saves_rule(), self.saves_settings());
+                let Some(x) = self.saves_anyway(&set, &rule).0.into_iter().nth(i) else {
+                    return;
+                };
+                let Ok(c) = self.ludu() else { return };
+                let on = !x.on;
+                // (it can stand under either of its names)
+                let of = |l: &[String]| l.contains(&x.title) || l.contains(&x.name);
+                let there = self.saves.cfg.get().is_some_and(|c| c.ruled_there(&x.from));
+                // what is to be backed up is not left out by itself either
+                let alone = on && of(&c.ignored_games());
+                // Ludusavi's settings are needed where something in them is another thing then
+                let open = on && there || of(&c.stores_out().1) || alone;
+                self.saves_rule_change(open, |s, mut c| {
+                    if let Some(c) = c.as_deref_mut().filter(|_| alone) {
+                        let mut l = c.ignored_games();
+                        l.retain(|t| *t != x.title && *t != x.name);
+                        c.set_ignored_games(&l);
+                    }
+                    save_rule::except(there, &x.name, false, s, c.as_deref_mut());
+                    save_rule::except(there, &x.title, on, s, c);
+                });
+                if on && x.title == x.name {
+                    self.saves_ask_titles(&x.name, false);
+                }
+            }
             "saves-ignored" => {
                 let Ok(c) = self.ludu() else { return };
-                let Some((t, name)) = self.ludu_games(&c).get(i).cloned() else {
+                let Some((t, name)) = self.ludu_games(&c).0.get(i).cloned() else {
                     return;
                 };
                 let adds = !(c.ignored_games().iter()).any(|x| x.eq_ignore_ascii_case(&t));
+                let with = self.saves_out_with(&self.saves_settings(), &self.saves_rule());
+                if let Some(from) = with.get(&t).filter(|_| adds) {
+                    let of = games_of(from);
+                    self.refuse(&format!(
+                        "{of} are left out as a whole. To keep one, check it under Back up all the same."
+                    ));
+                    return;
+                }
                 self.ludu_change(|c| {
                     let mut l = c.ignored_games();
                     match adds {
@@ -1471,7 +1990,7 @@ impl Live {
         let (head, rest) = o.split_once(':').unwrap_or((o, ""));
         let at = rest.parse::<usize>().unwrap_or(usize::MAX);
         let mut next = None;
-        let r = self.ludu().and_then(|mut c| {
+        let r = self.ludu_to_change().and_then(|mut c| {
             match head {
                 "ludu-root" => {
                     let mut l = c.roots();
@@ -1577,29 +2096,63 @@ impl Live {
         self.saves_fill();
         self.backups_changed();
     }
+    /// How backups are made is changed where it counts (`saves_counted`).
+    fn saves_make(self: &Rc<Live>, f: impl FnOnce(&mut Settings)) {
+        if self.saves_settings().place != "ludusavi" {
+            return self.saves_change(f);
+        }
+        match self.saves_counted() {
+            Ok(mut set) => {
+                f(&mut set);
+                self.ludu_change(|c| c.set_making(&set.making()));
+                self.backups_changed();
+            }
+            Err(e) => self.toast(&e),
+        }
+    }
     /// A switch of the page. False: it is none of them.
     pub(super) fn saves_flag(self: &Rc<Live>, id: &str, on: bool) -> bool {
+        if id == "saves-zip" {
+            self.saves_make(|x| x.zip = on);
+            return true;
+        }
         self.saves_change(|x| match id {
             "saves-on" => x.on = on,
             "saves-after" => x.after = on,
-            "saves-zip" => x.zip = on,
-            "saves-cloud" => x.cloud = on,
+            "saves-cloud" => x.cloud = Some(on),
             _ => {}
         });
         true
     }
     pub(super) fn saves_place(self: &Rc<Live>, i: usize) {
-        if i == 1 && self.ludu().is_ok_and(|c| !c.cloud().remote.is_empty()) {
-            // Ludusavi's cloud stays off for backups made here until it is chosen
-            self.saves_change(|x| x.cloud = false);
+        let before = self.saves_in_cloud();
+        let was = self.saves_settings();
+        if i == 1 && was.place != "ludusavi" && self.ludu().is_ok_and(|c| c.making().is_usual()) {
+            // nobody said there how many are kept: as many as here
+            let r = self.ludu_to_change().and_then(|mut c| {
+                match c.keep_at_least(was.full, was.small) {
+                    true => c.write(),
+                    false => Ok(()),
+                }
+            });
+            if let Err(e) = r {
+                return self.toast(&e);
+            }
         }
         self.saves_change(|x| x.place = PLACES[i.min(2)].0.into());
+        // its cloud goes with its folder
+        if let Ok(c) = self.ludu()
+            && self.saves_in_cloud()
+            && !before
+        {
+            self.toast(&format!("New backups go to {} too.", c.cloud().remote));
+        }
         if i == 2 && self.saves_settings().folder.is_empty() {
             self.toast("Now choose the folder.");
         }
     }
     pub(super) fn saves_step(self: &Rc<Live>, id: &str, d: f64) {
-        self.saves_change(|x| {
+        self.saves_make(|x| {
             if id == "saves-level" {
                 if let (Some((a, b)), Some(v)) = (x.levels(), x.level_now()) {
                     x.level = (v + d as i32).clamp(a, b);
@@ -1610,14 +2163,14 @@ impl Live {
                 "saves-full" => (&mut x.full, 1.0),
                 _ => (&mut x.small, 0.0),
             };
-            *v = (f64::from(*v) + d).clamp(min, 50.0) as u32;
+            *v = (f64::from(*v) + d).clamp(min, most(*v) as f64) as u32;
         });
         self.sound("list-click");
     }
     /// A button of the pages. False: it is none of them.
     pub(super) fn saves_press(self: &Rc<Live>, id: &str) -> bool {
         match id {
-            "saves-all" => self.saves_ask(Job::All),
+            "saves-all" => self.saves_ask(self.saves_all()),
             "saves-update" => self.saves_ask(Job::Update),
             "saves-open" => {
                 let p = self.saves_dir(&self.saves_settings());
@@ -1639,17 +2192,12 @@ impl Live {
                     return true;
                 }
                 // one window: a second one would fight the first over Ludusavi's settings
-                let mut gui = self.saves.gui.borrow_mut();
-                if let Some(c) = gui.as_mut() {
-                    match c.try_wait() {
-                        Ok(None) => {
-                            drop(gui);
-                            self.toast("Ludusavi is already open.");
-                            return true;
-                        }
-                        _ => *gui = None,
-                    }
+                let open = self.saves_window();
+                if open && !self.saves_listens() {
+                    self.toast("Ludusavi is already open.");
+                    return true;
                 }
+                let mut gui = self.saves.gui.borrow_mut();
                 let (exe, args) = gui_command(&c.program);
                 let run = std::process::Command::new(exe)
                     .args(args)
@@ -1658,12 +2206,17 @@ impl Live {
                     .stderr(std::process::Stdio::null())
                     .spawn();
                 match run {
-                    Ok(child) => {
-                        *gui = Some(child);
+                    Ok(mut child) => {
+                        match open {
+                            // it says so to the one that is open, and is gone
+                            true => drop(std::thread::spawn(move || child.wait())),
+                            false => *gui = Some(child),
+                        }
                         drop(gui);
                         self.toast("Ludusavi is opening on your desktop.");
                     }
                     Err(e) => {
+                        *gui = None;
                         drop(gui);
                         tracing::warn!("ludusavi: {e}");
                         self.toast("Ludusavi could not be opened.");

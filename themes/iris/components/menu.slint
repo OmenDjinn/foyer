@@ -1,0 +1,231 @@
+// The small menu: one plate of rows, a thin line between its groups. Options of a game, of a row.
+import { ActionItem, GuideMenu, Lco, Motion, Nav } from "@lco/api.slint";
+import { Over } from "sheet.slint";
+import { Here } from "state.slint";
+import { Look, Taps } from "look.slint";
+import { T } from "type.slint";
+import { Icon } from "icon.slint";
+import { Beam } from "list.slint";
+import { Bar, Touch } from "parts.slint";
+import { Bump } from "bump.slint";
+
+export component MenuBox inherits Rectangle {
+    in property <[ActionItem]> items;
+    /// it has the keys
+    in property <bool> on: true;
+    /// how strong its words are: they step back while a second menu is open, the plates stay solid
+    in property <float> words: 1;
+    /// 441, or what its longest row needs
+    in property <float> least: 441;
+    out property <float> wide: Math.clamp(Math.max(need.preferred-width / Look.u, root.head == "" ? 0 : name.preferred-width / Look.u + 68) + 2 * root.rim, root.least, 680);
+    need := VerticalLayout {
+        visible: false;
+        for it in root.items : HorizontalLayout {
+            Rectangle { width: ((root.signs ? 84 : 34) + 32) * Look.u; }
+            T { text: it.label; size: root.size; overflow: clip; }
+            // (a row keeps 54 free after its words, 22 more than the 32 above, and a few to spare: else the longest one is cut)
+            Rectangle { width: (it.group == "hot" ? 260 : it.checked || it.has-submenu ? 56 : 28) * Look.u; }
+            if it.group != "hot" && !it.checked && !it.has-submenu && it.hint != "" && !root.long(it) : T { text: it.hint; size: 24; overflow: clip; }
+        }
+    }
+    /// as tall as it may get, in design pixels: a longer menu slides
+    in property <float> most: 880;
+    in property <bool> signs: false;
+    in property <float> size: 30;
+    /// its name, over the rows and a line: for a menu that stands beside nothing
+    in property <string> head;
+    property <float> head-h: root.head == "" ? 0 : 74 * Look.fs;
+    /// what the plate keeps free round its rows
+    property <float> rim: 10;
+    in-out property <int> current;
+    /// a row was pressed with the mouse (it is `current` already)
+    callback chosen();
+    /// how tall all of it is, in design pixels: where it stands follows from that
+    out property <float> tall: Math.min(root.most, all.preferred-height / Look.u + 2 * root.rim + root.head-h);
+    out property <int> count: root.items.length;
+    /// where the row in front stands, from the menu's top
+    out property <float> at: root.head-h + root.rim + above.preferred-height / Look.u - root.up;
+    pure function gap(i: int) -> length { return i > 0 && root.items[i].group != root.items[i - 1].group ? 17 * Look.u : 0px; }
+    /// its hint is too long to stand beside the words: it has a line of its own under them
+    pure function long(it: ActionItem) -> bool {
+        return it.hint != "" && it.group != "hot" && !it.checked && !it.has-submenu && (it.label.character-count * 15 + it.hint.character-count * 12) * Look.fs > (root.signs ? 470 : 520);
+    }
+    /// the host gives every power row the same sign: the theme tells them apart
+    pure function sign(it: ActionItem) -> string { return it.id == "power.sleep" ? "moon" : it.id == "power.restart" ? "refresh" : it.id == "power.quit" ? "exit" : it.icon; }
+    pure function high(i: int) -> float { return root.long(root.items[i]) ? 100 * Look.fs : 72; }
+    /// the words beside a row's own
+    property <color> dim: Look.ink-3;
+    // hidden sums: all of it, and what stands above the row in front
+    all := VerticalLayout { visible: false; for it[i] in root.items : Rectangle { height: root.high(i) * Look.u + root.gap(i); } }
+    above := VerticalLayout { visible: false; for it[i] in root.items : Rectangle { height: i < root.current ? root.high(i) * Look.u + root.gap(i) : i == root.current ? root.gap(i) : 0px; } }
+    property <float> up: Math.clamp(above.preferred-height / Look.u + root.high(root.current) + 84 + 2 * root.rim + root.head-h - root.most, 0, Math.max(0, all.preferred-height / Look.u + 2 * root.rim + root.head-h - root.most));
+    animate up { duration: Motion.dur(117); easing: ease-out-quad; }
+    public function step(d: int, held: bool) -> bool {
+        let a = root.current + d;
+        if (a < 0 || a >= root.count) {
+            // a menu goes round when the key is pressed anew
+            if (held || root.count < 2) { if (!held) { Lco.sound("bump"); hit.play(); } return false; }
+            root.current = a < 0 ? root.count - 1 : 0;
+        }
+        else { root.current = a; }
+        Taps.step("scroll");
+        return true;
+    }
+    changed count => { root.current = Math.clamp(root.current, 0, Math.max(0, root.count - 1)); }
+    width: root.wide * Look.u;
+    height: root.tall * Look.u;
+    border-radius: 16 * Look.u;
+    background: Look.panel-flat;
+    border-width: Math.max(Look.hair, Look.edge-w);
+    border-color: Look.contrast ? Look.edge : Look.pale ? #c7c7c7 : #4a4a4a;
+    drop-shadow-blur: 14 * Look.u;
+    drop-shadow-color: #00000033;
+    drop-shadow-offset-y: 4 * Look.u;
+    hit := Bump { }
+    name := T { visible: root.head != ""; x: (root.rim + 34) * Look.u; y: 0px; width: root.width - 2 * self.x; height: root.head-h * Look.u; text: root.head; size: 28; color: Look.ink-2; }
+    if root.head != "" : Rectangle { x: 0px; width: parent.width; y: root.head-h * Look.u; height: Look.hair; background: Look.line; opacity: 0.6; }
+    win := Rectangle {
+    x: root.rim * Look.u;
+    y: (root.head-h + root.rim) * Look.u;
+    width: root.width - 2 * self.x;
+    height: root.height - self.y - root.rim * Look.u;
+    clip: all.preferred-height > self.height + 1px;
+    VerticalLayout {
+        y: -root.up * Look.u;
+        height: self.preferred-height;
+        for it[i] in root.items : r := Rectangle {
+            property <length> before: root.gap(i);
+            property <bool> two: root.long(it);
+            property <bool> opens: i == 0 || r.before > 0px;
+            property <bool> ends: i == root.items.length - 1 || root.gap(i + 1) > 0px;
+            height: (self.two ? 100 * Look.fs : 72) * Look.u + self.before;
+            // between two groups
+            if r.before > 0px : Rectangle { x: 12 * Look.u; width: parent.width - 24 * Look.u; y: r.before / 2; height: Look.hair; background: Look.line; opacity: 0.6; }
+            Rectangle {
+                y: r.before;
+                height: r.height - r.before;
+                opacity: root.words;
+                Beam { on: root.on && root.current == i; still: true; y: root.current == i ? hit.down : 0px; }
+                if root.signs && it.icon != "" : Icon { x: 30 * Look.u; y: (parent.height - self.height) / 2; name: root.sign(it); size: 34; ink: !it.enabled ? Look.ink-4 : it.danger ? Look.danger : Look.ink; }
+                if r.two : T { x: (root.signs ? 84 : 34) * Look.u; y: 54 * Look.fs * Look.u; width: parent.width - self.x - 28 * Look.u; height: 32 * Look.fs * Look.u; text: it.hint; size: 24; color: root.dim; }
+                T {
+                    x: (root.signs ? 84 : 34) * Look.u;
+                    y: r.two ? 12 * Look.fs * Look.u : 0px;
+                    width: parent.width - self.x - (it.group == "hot" ? 260 : r.two ? 28 : end.width / Look.u + 54) * Look.u;
+                    height: r.two ? 44 * Look.fs * Look.u : parent.height;
+                    text: it.label;
+                    size: root.size;
+                    color: !it.enabled ? Look.ink-4 : it.danger ? Look.danger : Look.ink;
+                }
+                // a hot setting: its slider with a knob, and the number beside it
+                if it.group == "hot" : Bar { x: parent.width - self.width - 140 * Look.u; y: (parent.height - self.height) / 2; width: 110 * Look.u; knob: true; value: it.level; ink: it.enabled ? Look.accent : Look.ink-4; }
+                if it.group == "hot" : T { x: parent.width - self.width - 28 * Look.u; width: 100 * Look.u; height: parent.height; horizontal-alignment: right; text: it.hint; size: 24; color: it.enabled ? root.dim : Look.ink-4; }
+                end := Rectangle {
+                    x: parent.width - self.width - 28 * Look.u;
+                    width: it.group == "hot" || r.two ? 0px : it.checked ? 32 * Look.u : it.has-submenu ? 26 * Look.u : it.hint == "" ? 0px : Math.min(said.preferred-width, 230 * Look.fs * Look.u);
+                    said := T { visible: it.group != "hot" && !it.checked && !it.has-submenu && !r.two; width: 100%; height: 100%; text: it.hint; size: 24; color: root.dim; horizontal-alignment: right; }
+                    if it.group != "hot" && it.checked : Icon { y: (parent.height - self.height) / 2; name: "check"; size: 32; ink: Look.accent; }
+                    if it.group != "hot" && !it.checked && it.has-submenu : Icon { y: (parent.height - self.height) / 2; name: "chevron-right"; size: 26; ink: Look.ink-3; }
+                }
+                Touch {
+                    came => { if (root.on) { root.current = i; } }
+                    clicked => { root.current = i; root.chosen(); }
+                }
+            }
+        }
+    }
+    }
+}
+
+/// A layer that is one small menu: beside the thing it is about (Here.ask), else in the middle of the window with its name in its head. A row that
+/// holds more ("More options") opens a second one beside the first (GuideMenu.menu-id); B closes that one first, which the app sees to.
+export component MenuLayer inherits Over {
+    in property <string> title;
+    in property <[ActionItem]> items;
+    in property <bool> signs: false;
+    /// it is about nothing on the page
+    in property <bool> middle: false;
+    /// the row it begins on
+    in property <int> start: 0;
+    callback invoked(string);
+    zone: "menu";
+    own-shoulder: true;
+    shade: root.by ? 0.2 : 0.34;
+    property <bool> by: !root.middle && Here.ask-x0 >= 0;
+
+    // ---- what is drawn while it closes: the app may have other rows by then
+    property <[ActionItem]> rows;
+    property <string> head;
+    property <[ActionItem]> new-items: root.items;
+    property <string> new-title: root.title;
+    changed new-items => { root.copy(); }
+    changed new-title => { if (root.on-top && root.head != root.title) { root.copy(); box.current = 0; } }
+    function copy() { if (root.on-top) { root.rows = root.items; root.head = root.title; } }
+    property <bool> opens: root.on-top;
+    // (one that is opened again before it has gone is the same element: it does not go on where it was left)
+    property <int> of: Here.closed;
+    property <int> begun;
+    changed opens => { root.copy(); if (root.on-top && root.begun != root.of) { root.begun = root.of; box.current = 0; } }
+    init => { root.begun = root.of; root.copy(); box.current = Math.min(root.start, Math.max(0, root.items.length - 1)); }
+
+    // a question over it takes its place at once: two plates of words are never read through each other
+    // (the menu's own time: in quickly, out more quickly; the shade keeps the layers' time)
+    property <float> way: root.on-top && root.age > 0 ? 1 : 0;
+    animate way { duration: Motion.dur(root.on-top ? 133 : 100); easing: ease-out; }
+    property <float> lit: !root.on-top && Nav.layer != "none" ? 0 : root.on-top && root.covered ? 1 : root.way;
+
+    // ---- the second one
+    property <bool> small: root.on-top && root.layer == "context-menu" && GuideMenu.menu-id != "";
+    // (its rows too are kept while it goes)
+    property <[ActionItem]> more-rows;
+    property <[ActionItem]> new-more: GuideMenu.menu-items;
+    changed new-more => { if (root.small) { root.more-rows = root.new-more; } }
+    changed small => { if (root.small) { root.more-rows = root.new-more; more.current = Here.more-row; Here.more-row = 0; } }
+    function take() {
+        if (root.small) {
+            let it = GuideMenu.menu-items[more.current];
+            if (!it.enabled) { Lco.sound("bump"); return; }
+            Here.more-row = more.current;
+            root.invoked(it.id);
+            return;
+        }
+        let it = root.rows[box.current];
+        if (box.current >= root.rows.length || !it.enabled) { Lco.sound("bump"); return; }
+        Here.menu-row = box.current;
+        root.invoked(it.id);
+    }
+    up => { if (root.small) { more.step(-1, root.repeating); } else { box.step(-1, root.repeating); } }
+    down => { if (root.small) { more.step(1, root.repeating); } else { box.step(1, root.repeating); } }
+    wheel(d) => { if (root.small) { more.step(d, true); } else { box.step(d, true); } }
+    left => { if (root.small) { GuideMenu.menu-close(); } else if (!root.repeating) { Lco.sound("bump"); } }
+    right => { if (!root.small && box.current < root.rows.length && root.rows[box.current].has-submenu) { root.take(); } else if (!root.repeating) { Lco.sound("bump"); } }
+    activate => { root.take(); }
+
+    property <float> x0: !root.by ? (1920 - box.wide) / 2 : Here.ask-x1 + 16 + box.wide > 1900 ? Math.max(20, Here.ask-x0 - 16 - box.wide) : Here.ask-x1 + 16;
+    property <float> y0: root.by ? Math.clamp(Here.ask-y, 40, Math.max(40, 996 - box.tall)) : Math.max(130, (1080 - box.tall) / 2);
+    box := MenuBox {
+        x: Look.ox + root.x0 * Look.u;
+        y: Look.oy + root.y0 * Look.u;
+        items: root.rows;
+        head: root.by ? "" : root.head;
+        signs: root.signs;
+        on: root.on-top && !root.small;
+        opacity: root.lit;
+        words: root.small ? 0.45 : 1;
+        chosen => { root.take(); }
+    }
+    more := MenuBox {
+        // (it may be wider than the first: it stands clear of it on either side)
+        property <bool> left: root.x0 + box.wide + 8 + self.wide > 1900;
+        property <float> down: Math.clamp(root.y0 + box.at, 40, Math.max(40, 996 - self.tall));
+        property <float> way: root.small ? 1 : 0;
+        x: Look.ox + (root.x0 + (self.left ? -self.wide - 8 : box.wide + 8)) * Look.u;
+        y: Look.oy + self.down * Look.u;
+        items: root.small ? GuideMenu.menu-items : root.more-rows;
+        on: root.small;
+        animate way { duration: Motion.dur(root.small ? 133 : 100); easing: ease-out; }
+        visible: self.way > 0;
+        opacity: self.way;
+        chosen => { root.take(); }
+    }
+}

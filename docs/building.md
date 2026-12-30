@@ -24,7 +24,7 @@ An argument the console does not know prints the usage and exits 2 without start
 
 `install.sh` installs: `~/.local/bin/lutris-console`, `~/.local/bin/lco-theme` (the theme
 checker; the app loads no theme but the shipped ones without it), the desktop file and the icon
-under `~/.local/share`, the shipped themes (the theme library and Lumen) under `~/.local/share/lutris-console/shipped-themes/`,
+under `~/.local/share`, the shipped themes (the theme library, Lumen and Iris) under `~/.local/share/lutris-console/shipped-themes/`,
 the NXE theme under `~/.local/share/lutris-console/shipped-nxe/`, and a manifest listing what it installed with checksums. `uninstall.sh` removes exactly those
 files (one that changed since is left alone and reported) and what Foyer's own updates kept (`updates/`; Foyer files that you had edited by hand stay in `updates/changed`). Your data stays: the script lists the folders (config, `state.db` with extension data and your own themes and extensions, the pga.db backups, logs, cache) and what each holds. `--purge` alone only lists what it would delete; `--purge --yes` deletes the config, data, state and cache folders but keeps `backups/` (the dated copies of Lutris's `pga.db`, which may be the only copy left); add `--backups` to delete those too. It refuses to overwrite files it did not install,
 prints every path, and touches nothing else. `tests/install-test.sh` checks both scripts against a fake HOME.
@@ -50,7 +50,7 @@ Hidden runs never touch the real desktop; see `tests/bench/README.md` and
     crates/          the Rust code: lco-core (Lutris access, settings), lco-ui (the program), lco-nxe (the NXE
                      look's host), lco-themes (theme engine), lco-ext (extensions), lco-setup (the wizard) and others
     nxe/             the NXE theme
-    themes/          lco (the Theme API and widgets), lumen and test themes (_golden-*, _test-widgets)
+    themes/          lco (the Theme API and widgets), lumen, iris and test themes (_golden-*, _test-widgets)
     extensions/      cyberpunk-mods, examples, tests
     steam-plugin/    the optional Steam add-on (Millennium)
     helper/          the Python helper that talks to Lutris

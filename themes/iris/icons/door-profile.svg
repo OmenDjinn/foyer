@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+<!-- door-profile: drawn for Iris by scripts/make-iris-icons.py, GPL-3.0-only -->
+<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><circle cx="12" cy="7.6" r="5" fill="#fff"/><path d="M3.8 20.8C3.8 16.4 7.4 14 12 14S20.2 16.4 20.2 20.8Z" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></mask>
+<rect width="24" height="24" fill="#fff" mask="url(#m)"/>
+</svg>

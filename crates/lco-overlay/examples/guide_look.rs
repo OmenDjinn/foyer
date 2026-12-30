@@ -26,12 +26,14 @@
 //!   textsize:F                               the text size the user has chosen, 1 = as it was designed
 //!   told:FILE  nottold                       another list of what came by itself (Toasts.history), or none
 //!   notice:KIND:HEAD:TEXT[:PICTURE]  nonotice   a notice pops up, or goes
+//!   machine:PERCENT:KIND:LEVEL[:charging]    the computer's battery (-1: none) and network (wifi 0 to 3, cable, none)
 //!   hover:X:Y  click:X:Y                     the mouse
 //!   say:Global.member  events  cursor        prints it
 use lco_core::guide::{GuideSnapshot, Notice, PowerAction, Strip};
 use lco_core::guide_cards::{self as gc, Card, CardsFile};
 use lco_core::hot;
 use lco_core::notices::Book;
+use lco_desktop::machine::Machine;
 use lco_overlay::preview::{Drawn, OwnPage, Preview, PreviewData};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -289,6 +291,41 @@ fn run(o: &Opts) -> Result<(), String> {
             "key" => {
                 p.web_press(word(1));
             }
+            // "order:4": the guide's Controllers page with this many made-up controllers ("order:0" none)
+            "order" => {
+                let n: usize = word(1).parse().unwrap_or(0);
+                let made: Vec<_> = (0..n)
+                    .map(|i| (format!("1209:0001@fake{i}"), format!("Pad {}", i + 1)))
+                    .collect();
+                let pads: Vec<_> = made
+                    .iter()
+                    .map(|(k, n)| (k.as_str(), n.as_str(), true))
+                    .collect();
+                p.page_of(lco_overlay::preview::OwnPage::Controllers, &pads);
+            }
+            // "pads:95:20+:8": made-up controllers with these batteries ("+" charges); "pads" alone: none
+            "pads" => {
+                let seen: Vec<_> = step
+                    .split(':')
+                    .skip(1)
+                    .enumerate()
+                    .filter_map(|(i, v)| {
+                        let mut b = lco_desktop::pad_battery::Battery::at(
+                            v.trim_end_matches('+').parse().ok()?,
+                        );
+                        b.charging = v.ends_with('+');
+                        Some(lco_desktop::pad_battery::PadSeen {
+                            key: format!("1209:0001@fake{i}"),
+                            node: String::new(),
+                            name: format!("Pad {}", i + 1),
+                            battery: Some(b),
+                            model: String::new(),
+                            last: i == 0,
+                        })
+                    })
+                    .collect();
+                p.batteries(&seen)
+            }
             "cards" => p.cards(cards(Path::new(word(1)), snap.as_ref())?),
             "nocards" => p.cards(vec![]),
             "told" => p.told(Book::read(Path::new(word(1)))),
@@ -305,6 +342,17 @@ fn run(o: &Opts) -> Result<(), String> {
                 p.params(set.clone());
             }
             "textsize" => p.text_size(real(1).into()),
+            "machine" => p.machine(&Machine {
+                battery_pct: int(1),
+                charging: word(4) == "charging",
+                net_kind: match word(2) {
+                    "wifi" => "wifi",
+                    "cable" => "cable",
+                    "none" => "none",
+                    _ => "",
+                },
+                net_level: int(3),
+            }),
             "hover" => p.hover(real(1), real(2)),
             "click" => p.click(real(1), real(2)),
             "say" => {

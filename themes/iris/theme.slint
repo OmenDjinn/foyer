@@ -1,0 +1,274 @@
+// Iris: the root. From back to front: the ground (Stage), the pages, a launch, the layers, the prompts, a message, the idle screen, the film at the start.
+import "fonts/NotoSans-Light.ttf";
+import "fonts/NotoSans-Regular.ttf";
+import "fonts/NotoSans-Medium.ttf";
+import "fonts/NotoSans-Bold.ttf";
+import { Gallery, Downloads, Lco, Library, Motion, Nav, Params } from "@lco/api.slint";
+export * from "@lco/api.slint";
+import { Ambient } from "@lco/page.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Look, Clock, Taps } from "components/look.slint";
+import { Here } from "components/state.slint";
+import { Wheel } from "components/ring.slint";
+import { Stage } from "components/stage.slint";
+import { Prompts } from "components/parts.slint";
+import { Screen as HomeScreen } from "screens/home.slint";
+import { Screen as LibraryScreen } from "screens/library.slint";
+import { Screen as CollectionScreen } from "screens/collection.slint";
+import { Screen as HiddenScreen } from "screens/hidden.slint";
+import { Screen as GameScreen } from "screens/game.slint";
+import { Screen as DetailsScreen } from "screens/details.slint";
+import { Screen as SearchScreen } from "screens/search.slint";
+import { Screen as ExtensionsScreen } from "screens/extensions.slint";
+import { Screen as ThemePickerScreen } from "screens/theme-picker.slint";
+import { Screen as PanelScreen } from "screens/panel.slint";
+import { Screen as PicturesScreen } from "screens/pictures.slint";
+import { Screen as SettingsScreen } from "screens/settings.slint";
+import { Screen as PropertiesScreen } from "screens/properties.slint";
+import { Screen as WelcomePage } from "pages/welcome.slint";
+import { Screen as AppsPage } from "pages/apps.slint";
+import { Screen as ProfilePage } from "pages/profile.slint";
+import { Screen as FiguresPage } from "pages/figures.slint";
+import { Screen as FirstPage } from "pages/first.slint";
+import { Screen as CreationsPage } from "pages/creations.slint";
+import { Screen as EditorPage } from "pages/editor.slint";
+import { Screen as GroupPage } from "pages/group.slint";
+import { Screen as CollectionsPage } from "pages/collections.slint";
+import { Screen as SpotifyPage } from "pages/spotify.slint";
+import { Screen as IntrosPage } from "pages/intros.slint";
+import { Screen as PresentmonPage } from "pages/presentmon.slint";
+import { Screen as ShadersPage } from "pages/shaders.slint";
+import { Screen as SavesPage } from "pages/saves.slint";
+import { Screen as DownloadsPage } from "pages/downloads.slint";
+import { Screen as NexusPage } from "pages/nexus.slint";
+import { Screen as ModsPage } from "pages/mods.slint";
+import { Screen as GalleryPage } from "pages/gallery.slint";
+import { Screen as SplashScreen } from "screens/splash.slint";
+import { Screen as MainMenuLayer } from "screens/main-menu.slint";
+import { Screen as ContextMenuLayer } from "screens/context-menu.slint";
+import { Screen as SubmenuLayer } from "screens/submenu.slint";
+import { Screen as PowerLayer } from "screens/power.slint";
+import { Screen as DialogLayer } from "screens/dialog.slint";
+import { Screen as AddToCategoryLayer } from "screens/add-to-category.slint";
+import { Screen as FilterLayer } from "screens/filter.slint";
+import { Screen as LogoLayer } from "screens/logo.slint";
+import { Screen as OskLayer } from "screens/osk.slint";
+import { Screen as Toast } from "screens/toast.slint";
+import { Screen as Attract } from "screens/attract.slint";
+import { Screen as Intro } from "screens/intro.slint";
+import { Screen as Boot } from "screens/boot.slint";
+
+/// Home and the page of a game have their own way in and out; this holds them to the same rule as every other page (Sheet): the one that goes
+/// fades and draws back a little, the one that comes begins as the last of it goes. Home comes back from a little further away.
+component Door inherits Rectangle {
+    in property <bool> gone;
+    /// it comes back from a little further away (Home), not only out of the ground
+    in property <bool> deep: false;
+    /// 1 to 0: how much too large it still is (a game was in front)
+    in property <float> nearer: 0;
+    property <bool> born: false;
+    Timer { interval: 1ms; running: !root.born; triggered => { root.born = true; } }
+    property <float> k: root.gone && !root.starts ? 0 : root.born || Nav.leaving == "" || Motion.scale <= 0 ? 1 : 0;
+    // (a game starts: the page stays as it is, the start page's black covers it)
+    property <bool> starts: Nav.route == "splash";
+    animate k { duration: root.gone ? Motion.leave : Motion.page; delay: root.gone ? 0ms : Motion.dur(120); easing: cubic-bezier(0.3, 0.35, 0.6, 1); }
+    // (never `visible: false`: a page that cannot be seen cannot take the keys)
+    opacity: root.k;
+    transform-scale: Motion.reduced ? 1 : root.nearer > 0 ? 1 + 0.042 * root.nearer : root.gone ? (root.starts ? 1 : 1 - 0.03 * (1 - root.k)) : root.deep ? 1 - 0.027 * (1 - root.k) : 1;
+    // read before the first tick: a value nobody has read yet does not travel, it is simply there
+    property <float> first;
+    init => { root.first = root.k; }
+    @children
+}
+
+export component Theme inherits Window {
+    in property <string> theme-name: "Iris";
+    title: "Foyer";
+    preferred-width: 1920px;
+    preferred-height: 1080px;
+    background: Lco.overlay ? transparent : Look.night;
+    default-font-family: "Noto Sans";
+    default-font-size: Math.max(Lco.min-text(), 30 * Look.u);
+    default-font-weight: 400;
+
+    // every page takes the keys when Nav.focus-gen rises, which the app does together with this call
+    public function lco-focus() { }
+    public function lco-clear-focus() { }
+
+    property <bool> full: !Lco.overlay;
+    // (the clock is the ring's: with a ring that stands still nothing at rest asks for a frame)
+    ambient := Ambient { on: root.full && Nav.route != "splash" && Wheel.moves; fps: 30; }
+    property <float> t: ambient.t;
+    property <float> s: ambient.strength;
+    changed t => { Clock.t = root.t; }
+    changed s => { Clock.strength = root.s; }
+
+    // ---- dark mode comes and goes softly. Not in the first moment of the program: a look that is dark from the start was never white
+    property <float> day: Look.pale ? 1 : 0;
+    animate day { duration: Look.soft ? Motion.move : 0ms; easing: ease-in-out; }
+    changed day => { Look.day = root.day; }
+    property <bool> softly: root.full && !Lco.starting && !Motion.reduced && Motion.scale > 0;
+    changed softly => { if (!root.softly) { Look.soft = false; } }
+    Timer { interval: 600ms; running: root.softly && !Look.soft; triggered => { Look.day = root.day; Look.soft = true; } }
+
+    // ---- a game has ended: Home comes back a little too large and settles
+    // (not when Home stood there already: `returning` alone, 1.53)
+    comes-back := Timeline { length: 200ms; scale: Motion.scale; }
+    property <bool> returns: Lco.returning;
+    changed returns => { if (root.returns && Lco.starting && root.full && !Motion.reduced && Motion.scale > 0) { comes-back.play(); } }
+    // fast at first and then ever slower
+    property <float> nearer: comes-back.running ? Math.pow(Math.max(0, 1 - comes-back.t / 200ms), 2) : 0;
+
+    // ---- from a running game to here (1.51): Home fades in over it and settles from a little too large
+    comes-in := Timeline { length: 200ms; scale: Motion.scale; }
+    property <string> arriving: Lco.arriving;
+    changed arriving => { if (root.arriving == "in") { comes-in.play(); } else { comes-in.rewind(); } }
+    property <float> page-in: root.arriving == "" ? 1 : 1 - Math.pow(1 - comes-in.at(0ms, 200ms), 2);
+
+    // ---- where we are
+    property <bool> home: Nav.route == "home" && Nav.page == "";
+    /// a layer that has just closed is drawn until it has gone (each fades by its `shown`). `going` follows `Nav.layer` at once, so
+    /// that the element is never destroyed and built again between the change and its handler
+    property <string> layer: Nav.layer;
+    property <string> was: "none";
+    property <string> held: "";
+    property <string> going: Nav.layer != root.was ? root.was : root.held;
+    // the layers under the one in front (the app keeps them open): a question over a menu, the keyboard over that question
+    property <string> under1: "";
+    property <string> under2: "";
+    // the guide stays drawn under whatever opens over it (a question, a game's menu, the keyboard) and goes on where it was
+    property <bool> guide-under: false;
+    property <bool> guide-held: Nav.layer != "none" && Nav.layer != "main-menu" && (root.guide-under || root.was == "main-menu");
+    changed layer => {
+        let from = root.was;
+        let to = root.layer;
+        root.held = from == to ? "" : from;
+        root.guide-under = to != "none" && to != "main-menu" && (root.guide-under || from == "main-menu");
+        if (to == "none") {
+            root.under1 = ""; root.under2 = "";
+            Here.close-all();
+        } else if (to == root.under1) {
+            root.under1 = root.under2; root.under2 = "";
+        } else if (to == root.under2) {
+            root.under1 = ""; root.under2 = "";
+        } else if (from != "none" && to != from && to != "main-menu" && to != "context-menu" && to != "power") {
+            root.under2 = root.under1; root.under1 = from;
+        }
+        root.was = to;
+        if (root.held != "" && root.held != "none") { gone.start(); gone.restart(); }
+    }
+    gone := Timer { interval: Motion.panel + 60ms; running: false; triggered => { self.running = false; root.held = ""; if (root.layer == "none") { Here.asked(); } } }
+    pure function drawn(id: string) -> bool { return Nav.layer == id || root.going == id || root.under1 == id || root.under2 == id; }
+
+    // ---- a game starts: the page it was started on stays under the copy of its cover until the black is complete
+    property <bool> begins: Nav.route == "splash";
+    property <string> under-start: "";
+    changed begins => {
+        root.under-start = root.begins && Nav.leaving-page == "" ? Nav.leaving : "";
+        if (root.under-start != "") { covered.start(); covered.restart(); }
+    }
+    covered := Timer { interval: Math.max(1ms, Motion.dur(720)); running: false; triggered => { self.running = false; root.under-start = ""; } }
+    // after a start that was called off the prompts wait until the black has gone
+    property <float> after-start: root.begins ? 0 : 1;
+    animate after-start { duration: root.begins ? 0ms : Motion.dur(120); delay: root.begins ? 0ms : Motion.dur(120); }
+
+    // ---- from back to front
+    // (what stands behind the black of the beginning is not to be pressed blindly)
+    FocusScope {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(e) => {
+            if (!Here.opening) {
+                Taps.held = e.repeat;
+                if (e.text == Key.Return && !e.repeat) { Taps.n += 1; }
+                return reject;
+            }
+            if (Here.waits) { Here.waits = false; } else { Here.opening = false; }
+            return accept;
+        }
+        if root.full : Stage {
+            width: root.width;
+            height: root.height;
+            page: Nav.route == "game";
+            key: self.page ? Library.selected.game.key : "";
+            hold: Nav.route == "splash";
+        }
+        if root.full && (root.home || (Nav.leaving == "home" && Nav.leaving-page == "") || root.under-start == "home") : Door {
+            width: root.width; height: root.height; gone: !root.home; deep: true;
+            nearer: Math.max(root.nearer, root.arriving == "" ? 0 : 1 - root.page-in);
+            HomeScreen { width: parent.width; height: parent.height; row-in: Here.row-in; words-in: Here.words-in; dock-in: Here.dock-in; }
+        }
+        if root.full && ((Nav.route == "home" && Nav.page == "welcome") || (Nav.leaving == "home" && Nav.leaving-page == "welcome")) : WelcomePage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "apps") || (Nav.leaving == "home" && Nav.leaving-page == "apps")) : AppsPage { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "library" || Nav.leaving == "library") : LibraryScreen { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "collection" || Nav.leaving == "collection") : CollectionScreen { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "hidden" || Nav.leaving == "hidden") : HiddenScreen { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "game" || Nav.leaving == "game" || root.under-start == "game") : Door { width: root.width; height: root.height; gone: Nav.route != "game"; GameScreen { width: parent.width; height: parent.height; } }
+        if root.full && (Nav.route == "details" || Nav.leaving == "details") : DetailsScreen { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "search" || Nav.leaving == "search") : SearchScreen { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "extensions" || Nav.leaving == "extensions") : ExtensionsScreen { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "theme-picker" || Nav.leaving == "theme-picker") : ThemePickerScreen { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "panel" || Nav.leaving == "panel") : PanelScreen { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "pictures" || Nav.leaving == "pictures") : PicturesScreen { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "settings" || Nav.leaving == "settings") : SettingsScreen { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "properties" || Nav.leaving == "properties") : PropertiesScreen { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "profile") || (Nav.leaving == "home" && Nav.leaving-page == "profile")) : ProfilePage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "figures") || (Nav.leaving == "home" && Nav.leaving-page == "figures")) : FiguresPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "first") || (Nav.leaving == "home" && Nav.leaving-page == "first")) : FirstPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "creations") || (Nav.leaving == "home" && Nav.leaving-page == "creations")) : CreationsPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "editor") || (Nav.leaving == "home" && Nav.leaving-page == "editor")) : EditorPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "group") || (Nav.leaving == "home" && Nav.leaving-page == "group")) : GroupPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "collections") || (Nav.leaving == "home" && Nav.leaving-page == "collections")) : CollectionsPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "spotify") || (Nav.leaving == "home" && Nav.leaving-page == "spotify")) : SpotifyPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "intros") || (Nav.leaving == "home" && Nav.leaving-page == "intros")) : IntrosPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "presentmon") || (Nav.leaving == "home" && Nav.leaving-page == "presentmon")) : PresentmonPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "shaders") || (Nav.leaving == "home" && Nav.leaving-page == "shaders")) : ShadersPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "saves") || (Nav.leaving == "home" && Nav.leaving-page == "saves")) : SavesPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "downloads") || (Nav.leaving == "home" && Nav.leaving-page == "downloads")) : DownloadsPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "nexus") || (Nav.leaving == "home" && Nav.leaving-page == "nexus")) : NexusPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "mods") || (Nav.leaving == "home" && Nav.leaving-page == "mods")) : ModsPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "gallery") || (Nav.leaving == "home" && Nav.leaving-page == "gallery")) : GalleryPage { width: root.width; height: root.height; }
+        if root.full && (Nav.route == "splash" || Nav.leaving == "splash") : SplashScreen { width: root.width; height: root.height; }
+        // ---- layers
+        if root.full && (Nav.layer == "main-menu" || root.going == "main-menu" || root.guide-held) : MainMenuLayer { width: root.width; height: root.height; held: root.guide-held; }
+        if root.full && root.drawn("context-menu") : ContextMenuLayer { width: root.width; height: root.height; }
+        if root.full && root.drawn("submenu") : SubmenuLayer { width: root.width; height: root.height; }
+        if root.full && root.drawn("power") : PowerLayer { width: root.width; height: root.height; }
+        if root.full && root.drawn("dialog") : DialogLayer { width: root.width; height: root.height; }
+        if root.full && root.drawn("add-to-category") : AddToCategoryLayer { width: root.width; height: root.height; }
+        if root.full && root.drawn("filter") : FilterLayer { width: root.width; height: root.height; }
+        if root.full && root.drawn("logo") : LogoLayer { width: root.width; height: root.height; }
+        if root.full && root.drawn("osk") : OskLayer { layer: "osk"; width: root.width; height: root.height; }
+        if root.full && root.drawn("text-entry") : OskLayer { layer: "text-entry"; width: root.width; height: root.height; }
+    }
+    // ---- over all of it
+    property <string> prompts: Params.text("prompts");
+    // (the guide has a line of its own)
+    property <float> told: root.prompts == "never" || (root.prompts == "pages" && root.home && Nav.layer == "none" && Nav.zone != "carry") ? 0 : 1;
+    // (the keyboard and the settings of a picture have the lower edge for themselves)
+    // (there during a start too, unseen: what nobody reads does not travel)
+    if root.full && Nav.layer != "main-menu" : Prompts {
+        x: 0;
+        y: 0;
+        width: root.width; height: root.height; strength: root.told * root.after-start * (root.home ? Here.words-in : 1);
+        light: Nav.layer == "power" || (Nav.layer == "dialog" && (root.under1 == "power" || (Nav.page == "gallery" && Gallery.preview-id != ""))) || (Nav.layer == "none" && ((Here.viewing && (Nav.route == "game" || Nav.route == "details")) || (Nav.page == "gallery" && Gallery.preview-id != "")));
+        main: Nav.page == "gallery" && Nav.zone == "tabs" && Nav.layer == "none" && !Gallery.menu-open && Gallery.preview-id == "" ? Lco.tr("Select") : "";
+        // Start on the page of the downloads is for all of them, and the app says what it does now ("Pause all", "Resume all", "Clear the done ones")
+        word(h) => { return h.glyph == "start" && Nav.page == "downloads" && Nav.layer == "none" && Downloads.all-text != "" ? Downloads.all-text : h.label; }
+        init => { Here.prompts-from = self.from; }
+        changed from => { Here.prompts-from = self.from; }
+    }
+    if root.full && root.page-in < 1 : Rectangle { x: 0; y: 0; width: root.width; height: root.height; background: black; opacity: 1 - root.page-in; }
+    // the start that waits for a button may wait for long: a notice lies over it then
+    property <bool> late: Params.flag("boot-wait");
+    if root.full && !root.late : Toast { x: 0; y: 0; width: root.width; height: root.height; }
+    if root.full : Boot { x: 0; y: 0; width: root.width; height: root.height; }
+    if root.full && root.late : Toast { x: 0; y: 0; width: root.width; height: root.height; }
+    // over the start that waits for a button: the showcase fades in over it, and Home does not show through
+    if root.full : Attract { x: 0; y: 0; width: root.width; height: root.height; }
+    if root.full : Intro { x: 0; y: 0; width: root.width; height: root.height; }
+}

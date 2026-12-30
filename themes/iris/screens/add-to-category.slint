@@ -1,0 +1,104 @@
+// Choosing from the host's list (`Picker`): collections for a game, games for a collection, or one item of a rule. A panel in
+// the middle, check marks for several or a dot for one. A chooses, Start is Done (several), B cancels.
+import { Lco, Picker, Choice } from "@lco/api.slint";
+import { Over, Panel } from "../components/sheet.slint";
+import { RowList, Line } from "../components/list.slint";
+import { Look, Taps } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Pill } from "../components/parts.slint";
+
+export component Screen inherits Over {
+    layer: "add-to-category";
+    zone: root.on-done ? "picker-done" : root.multi ? "picker-multi" : "picker";
+    // the keys are on Done, under the rows
+    property <bool> on-done: false;
+    own-back: true;
+    own-shoulder: true;
+
+    // a copy: the panel keeps its rows and its height while it leaves
+    property <[Choice]> rows;
+    property <string> head;
+    property <bool> multi;
+    property <string> empty;
+    function copy() { root.rows = Picker.items; root.head = Picker.title; root.multi = Picker.multi; root.empty = Picker.empty-text; }
+    property <[Choice]> new-items: Picker.items;
+    changed new-items => { if (root.on-top) { root.copy(); } }
+    property <string> new-title: Picker.title;
+    changed new-title => { if (root.on-top) { root.copy(); } }
+    // another list of a chain
+    property <string> new-owner: Picker.owner;
+    changed new-owner => { if (root.on-top) { root.copy(); root.on-done = false; list.jump(Picker.selected); } }
+    property <int> wanted: Picker.selected;
+    changed wanted => { if (root.on-top) { list.jump(Picker.selected); } }
+    property <bool> built: false;
+    focused => { root.copy(); if (!root.built) { root.built = true; list.jump(Picker.selected); } }
+
+    // the host puts a lone space where a row has nothing to say under its name
+    pure function under-of(i: int) -> string { return root.rows[i].detail == " " ? "" : root.rows[i].detail; }
+    pure function line-of(i: int) -> Line {
+        return root.multi && root.rows[i].id != "new"
+            ? { text: root.rows[i].label, under: root.under-of(i), kind: "check", on: root.rows[i].checked,
+                value: root.rows[i].mixed && !root.rows[i].checked ? Lco.tr("Some") : root.rows[i].shown,
+                off: !root.rows[i].enabled, has-tint: root.rows[i].has-color, tint: root.rows[i].color }
+            : { text: root.rows[i].label, under: root.under-of(i), icon: root.rows[i].id == "new" ? "plus" : root.rows[i].icon,
+                value: root.rows[i].shown, mark: root.rows[i].checked, off: !root.rows[i].enabled, has-tint: root.rows[i].has-color, tint: root.rows[i].color };
+    }
+    function take(i: int) {
+        if (i < 0 || i >= root.rows.length) { return; }
+        if (!root.rows[i].enabled) { Lco.sound("bump"); return; }
+        if (root.multi) { Picker.toggle-id(root.rows[i].id); }
+        else { Picker.pick-id(root.rows[i].id); }
+    }
+    up => {
+        if (root.on-done) { root.on-done = false; Taps.step("move"); }
+        else { list.step(-1, root.repeating); }
+    }
+    // under the last row stands Done
+    down => {
+        if (root.on-done) { if (!root.repeating) { Lco.sound("bump"); } }
+        else if (root.multi && list.current >= root.rows.length - 1) { if (!root.repeating) { root.on-done = true; Taps.step("move"); } }
+        else { list.step(1, root.repeating); }
+    }
+    shoulder(d) => { root.on-done = false; list.page(d); }
+    trigger(d) => { root.on-done = false; list.end(d > 0); }
+    wheel(d) => { root.on-done = false; list.step(d, true); }
+    activate => { if (root.on-done) { Picker.done(); } else { root.take(list.current); } }
+    options => { if (root.multi) { Picker.done(); } else if (!root.repeating) { Lco.sound("bump"); } }
+    back => { Picker.cancel(); }
+    beside => { if (root.on-top) { Picker.cancel(); } }
+
+    property <int> seen: Math.clamp(root.rows.length, 1, 8);
+    // the height in design pixels: the title, the rows, and for several a key to press with the mouse
+    property <float> tall: 112 + root.seen * 80 + (root.multi ? 112 : 24);
+    Panel {
+        x: Look.ox + 640 * Look.u;
+        y: Look.oy + (1080 - root.tall) / 2 * Look.u;
+        width: 640 * Look.u;
+        height: root.tall * Look.u;
+        opacity: root.in-front;
+        T { x: 36 * Look.u; y: 30 * Look.u; width: parent.width - 72 * Look.u; height: 52 * Look.u; size: 34; text: root.head; }
+        list := RowList {
+            x: 12 * Look.u;
+            y: 112 * Look.u;
+            width: 616 * Look.u;
+            height: root.seen * 80 * Look.u;
+            pitch: 80;
+            count: root.rows.length;
+            line(i) => { return root.line-of(i); }
+            on: root.on-top && !root.on-done;
+            rest: root.on-done;
+            moved => { root.on-done = false; }
+            chosen => { root.on-done = false; root.take(self.current); }
+        }
+        if root.rows.length == 0 : Lines { x: 36 * Look.u; y: 130 * Look.u; width: 568 * Look.u; height: 60 * Look.u; text: root.empty; color: Look.ink-3; }
+        if root.multi : Pill {
+            x: parent.width - self.width - 24 * Look.u;
+            y: parent.height - self.height - 24 * Look.u;
+            least: 220;
+            text: Lco.tr("Done");
+            on: root.on-done;
+            came => { root.on-done = true; }
+            pressed => { if (root.on-top) { Picker.done(); } }
+        }
+    }
+}

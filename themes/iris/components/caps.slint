@@ -1,0 +1,39 @@
+// Words that every page says the same way. The app's headings come in capitals; here every heading is in normal letters, as on the other pages.
+import { Lco } from "@lco/api.slint";
+
+export global Say {
+    /// where one stands: "3 of 12"
+    public pure function place(i: int, of: string) -> string { return i + " " + Lco.tr("of") + " " + of; }
+    public pure function head(s: string) -> string {
+        if s == "TO COMPILE" { return Lco.tr("To compile"); }
+        if s == "WARMED" { return Lco.tr("Warmed"); }
+        if s == "NEEDS A RECORDING" { return Lco.tr("Needs a recording"); }
+        if s == "NEEDS YOU" { return Lco.tr("Needs you"); }
+        if s == "CAN'T COMPILE" { return Lco.tr("Can't compile"); }
+        if s == "NOW COMPILING" { return Lco.tr("Now compiling"); }
+        if s == "WAITING" { return Lco.tr("Waiting"); }
+        if s == "DONE TODAY" { return Lco.tr("Done today"); }
+        if s == "WHAT YOU CAN DO" { return Lco.tr("What you can do"); }
+        if s == "WHERE THE SHADERS COME FROM" { return Lco.tr("Where the shaders come from"); }
+        if s == "AN EARLIER SESSION" { return Lco.tr("An earlier session"); }
+        if s == "EARLIER SESSIONS" { return Lco.tr("Earlier sessions"); }
+        if s == "SETTINGS FOR THIS GAME" { return Lco.tr("Settings for this game"); }
+        if s == "THE RECORDING" { return Lco.tr("The recording"); }
+        if s == "LAST COMPILE" { return Lco.tr("Last compile"); }
+        if s == "LAST TIME YOU PLAYED" { return Lco.tr("Last time you played"); }
+        if s == "RECORD WHILE I PLAY" { return Lco.tr("Record while I play"); }
+        if s == "SHARED SHADER HASHES" { return Lco.tr("Shared shader hashes"); }
+        if s == "VRR REFRESH RATE (MEDIAN)" { return Lco.tr("VRR refresh rate (median)"); }
+        if s == "AVERAGE" { return Lco.tr("Average"); }
+        if s == "SLOWEST FRAME" { return Lco.tr("Slowest frame"); }
+        if s == "DISPLAYED" { return Lco.tr("Displayed"); }
+        if s == "1% LOW" { return Lco.tr("1% low"); }
+        if s == "WHEN IT HAS NEW SHADERS" { return Lco.tr("When it has new shaders"); }
+        if s == "RAY TRACING SHADERS" { return Lco.tr("Ray tracing shaders"); }
+        if s == "COMPILE SIZE LIMIT" { return Lco.tr("Compile size limit"); }
+        if s == "LEAVE OUT OF “ADD ALL READY”" { return Lco.tr("Leave out of “Add all ready”"); }
+        if s == "GRAPHICS API" { return Lco.tr("Graphics API"); }
+        if s == "CAREFUL COMPILE" { return Lco.tr("Careful compile"); }
+        return s;
+    }
+}

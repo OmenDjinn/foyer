@@ -24,6 +24,8 @@ pub(super) struct Shared {
     overlay: RefCell<String>,
     /// the overlay over games is wanted (`config.toml` `in_game_overlay`)
     in_game: Cell<bool>,
+    /// a tap of the overlay button goes home and holding it opens the overlay (`home_button`)
+    home_first: Cell<bool>,
     /// why this desktop cannot draw the overlay; `None` until it says so (not saved)
     cannot: Cell<Option<&'static str>>,
     /// what happens to a game while the guide or the console is in front of it
@@ -68,6 +70,7 @@ impl Shared {
             steam_hidden: Cell::new(c.steam_hidden),
             overlay: RefCell::new(c.overlay_buttons),
             in_game: Cell::new(c.in_game_overlay),
+            home_first: Cell::new(c.home_button == "home"),
             cannot: Cell::new(None),
             mem: RefCell::new(None),
             mem_at: Cell::new(None),
@@ -88,6 +91,7 @@ impl Shared {
             self.steam_hidden.set(c.steam_hidden);
             *self.overlay.borrow_mut() = c.overlay_buttons;
             self.in_game.set(c.in_game_overlay);
+            self.home_first.set(c.home_button == "home");
         }
         if self.write {
             *self.mem.borrow_mut() = None;
@@ -330,6 +334,29 @@ impl Shared {
         *self.overlay.borrow_mut() = v.into();
         true
     }
+    /// A tap of the overlay button goes home, holding it opens the overlay.
+    pub(super) fn home_first(&self) -> bool {
+        self.home_first.get()
+    }
+    /// Change that. False: it could not be saved.
+    pub(super) fn set_home_first(&self, home: bool) -> bool {
+        if self.write {
+            let mut c = match Config::load_from(&self.path) {
+                Ok(c) => c,
+                Err(e) => {
+                    tracing::warn!("the console's settings are not read: {e}");
+                    return false;
+                }
+            };
+            c.home_button = if home { "home" } else { "menu" }.into();
+            if let Err(e) = c.save_to(&self.path) {
+                tracing::warn!("the console's settings are not saved: {e}");
+                return false;
+            }
+        }
+        self.home_first.set(home);
+        true
+    }
     /// What NXE had itself, once. True: the settings of NXE have to be saved.
     pub(super) fn take_over(&self, set: &mut toml::Table) -> bool {
         if !self.write || set.contains_key(MARK) {
@@ -434,6 +461,16 @@ impl Shared {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_the_home_button_does_is_saved() {
+        let d = tempfile::tempdir().expect("a folder");
+        let p = d.path().join("config.toml");
+        assert!(!Shared::new(&p, true).home_first());
+        assert!(Shared::new(&p, true).set_home_first(true));
+        assert_eq!(Config::load_from(&p).expect("read").home_button, "home");
+        assert!(Shared::new(&p, true).home_first());
+    }
 
     #[test]
     fn what_nxe_had_is_handed_over_once_and_then_shared() {

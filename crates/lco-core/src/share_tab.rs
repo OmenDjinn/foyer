@@ -655,6 +655,11 @@ impl ShareTab {
         self.asking
     }
 
+    /// A capture is large, with no menu, question or trimming over it: the next `act("close")` closes it.
+    pub fn is_plainly_grown(&self) -> bool {
+        self.grown.is_some() && !self.menu && !self.asking && self.trimming().is_none()
+    }
+
     /// A row of the Share tab is about to run (not `share.save`, which is [`Self::share_drop`]): the preview and
     /// the options close, so neither is in a screenshot.
     pub fn row_runs(&mut self) {

@@ -1,0 +1,41 @@
+// The page of one game, reached from the library, the search or a collection: a sheet over the game's wide picture
+// (components/game-sheet.slint). This screen only hands the keys on.
+import { Library, Motion, Nav } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { GameSheet } from "../components/game-sheet.slint";
+
+export component Screen inherits Page {
+    route: "game";
+    zone: sheet.over ? sheet.lies : sheet.inside ? "cards" : !sheet.on-play ? "primary" : Library.selected.game.running ? "play-runs" : "play";
+    own-back: sheet.over || sheet.inside;
+    own-shoulder: true;
+
+    up => { sheet.up(); }
+    down => { sheet.down(); }
+    left => { sheet.side(-1); }
+    right => { sheet.side(1); }
+    wheel(d) => { sheet.turn(d); }
+    activate => { sheet.activate(); }
+    options => { sheet.options(); }
+    secondary => { sheet.secondary(); }
+    shoulder(d) => { sheet.shoulder(d); }
+    function no-use() { if (!root.repeating) { sheet.refuse(); } }
+    tertiary => { root.no-use(); }
+    view => { root.no-use(); }
+    trigger(d) => { root.no-use(); }
+    back => { sheet.back(); }
+
+    Rectangle {
+        opacity: Nav.route == "splash" || (Motion.scale <= 0 && !root.leaving) ? 1 : root.shown;
+        sheet := GameSheet {
+            width: root.width;
+            height: root.height;
+            key: Library.selected.game.key;
+            game: Library.selected.game;
+            keys: root.on-top;
+            held: root.repeating;
+            logo: Library.selected.media.logo;
+            has-logo: Library.selected.media.has-logo;
+        }
+    }
+}

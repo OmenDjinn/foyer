@@ -1,0 +1,188 @@
+// Spotify: at the left what plays, with its time, the keys and the loudness; at the right the playlists of the player, or the songs of the
+// one that is open. It only draws `Music`. LB and RB the song before and after, LT and RT ten seconds, X play or pause, B out of a playlist.
+import { Lco, Motion, Music, Nav } from "@lco/api.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Look, Taps } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Bar, Busy, Round, Touch } from "../components/parts.slint";
+import { Ring } from "../components/ring.slint";
+import { Tracks } from "../components/media.slint";
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "spotify";
+    zone: !Music.there ? "note" : root.in-list ? "list" : root.at-volume ? "volume" : "player";
+    own-search: true;
+    own-shoulder: true;
+    own-back: Music.opened != "";
+    sign: "music";
+    title: "Spotify";
+
+    property <int> count: Music.items.length;
+    // the cover makes room for the words under it when the text is larger
+    property <float> side: 440 - (Look.fs - 1) * 200;
+    // the keys: 0 shuffle, 1 back, 2 play, 3 next, 4 repeat; the play key has the focus first
+    property <int> key: 2;
+    property <bool> wants-list;
+    property <bool> wants-volume;
+    property <bool> in-list: Music.there && root.wants-list && root.count > 0;
+    property <bool> at-volume: Music.there && !root.in-list && root.wants-volume && Music.has-volume;
+    property <bool> at-keys: Music.there && !root.in-list && !root.at-volume;
+    property <int> current;
+    // the playlist the user came out of
+    property <int> left-at;
+    property <string> opened: Music.opened;
+    property <bool> was-open;
+    changed opened => {
+        if (root.opened != "") { if (!root.was-open) { root.left-at = root.current; } root.current = 0; root.wants-list = true; }
+        else { root.current = root.left-at; }
+        root.was-open = root.opened != "";
+    }
+    changed count => { if (root.count > 0) { root.current = Math.clamp(root.current, 0, root.count - 1); } }
+
+    nothing: Music.there ? "" : Lco.tr("No Spotify player is running.");
+    nothing-line: Music.there ? "" : Lco.tr("Start Spotify or Soloist and it shows up here.");
+    nothing-sign: "music";
+
+    function moved() { Taps.step("move"); }
+    function sideways(d: int) {
+        if (!Music.there) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        if (root.in-list) {
+            if (d < 0) { root.wants-list = false; root.moved(); } else if (!root.repeating) { Lco.sound("bump"); }
+        } else if (root.at-volume) {
+            if (d < 0 ? Music.volume > 0.001 : Music.volume < 0.999) { Taps.step("move"); Music.nudge-volume(d); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+        } else if (root.key + d >= 0 && root.key + d < 5) {
+            root.key += d;
+            root.moved();
+        } else if (d > 0 && root.count > 0) {
+            root.wants-list = true;
+            root.moved();
+        } else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    function vertical(d: int) {
+        if (!Music.there) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        if (root.in-list) {
+            if (root.current + d >= 0 && root.current + d < root.count) { root.current += d; Taps.step("scroll"); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+        } else if (d > 0 && root.at-keys && Music.has-volume) {
+            root.wants-volume = true;
+            root.moved();
+        } else if (d < 0 && root.at-volume) {
+            root.wants-volume = false;
+            root.moved();
+        } else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    function press(i: int) {
+        if (i == 0) { Music.shuffle(); }
+        else if (i == 1) { Music.previous(); }
+        else if (i == 2) { Music.toggle(); }
+        else if (i == 3) { Music.next(); }
+        else { Music.repeat(); }
+    }
+    function point(i: int) {
+        root.wants-list = false;
+        root.wants-volume = false;
+        root.key = i;
+    }
+
+    left => { root.sideways(-1); }
+    right => { root.sideways(1); }
+    up => { root.vertical(-1); }
+    down => { root.vertical(1); }
+    wheel(d) => { root.vertical(d < 0 ? -1 : 1); }
+    activate => {
+        if (Music.there && root.in-list) { Music.activate(root.current); }
+        else if (Music.there && root.at-keys) { Lco.sound("accept"); root.press(root.key); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    shoulder(d) => { if (Music.there) { Lco.sound("accept"); if (d < 0) { Music.previous(); } else { Music.next(); } } else if (!root.repeating) { Lco.sound("bump"); } }
+    trigger(d) => { if (Music.there) { Taps.step("move"); Music.seek(d * 10); } else if (!root.repeating) { Lco.sound("bump"); } }
+    secondary => { if (Music.there) { Lco.sound("accept"); Music.toggle(); } else if (!root.repeating) { Lco.sound("bump"); } }
+    back => {
+        if (Music.opened != "") { Lco.sound("back"); Music.close(); }
+        else if (Nav.can-back) { Nav.back(); }
+        else { Nav.go("home", ""); }
+    }
+
+    if Music.there : Rectangle {
+        // ---- what plays
+        Rectangle {
+            x: Look.ox + (412 - root.side / 2) * Look.u; y: Look.oy + 156 * Look.u; width: root.side * Look.u; height: self.width;
+            border-radius: 24 * Look.u; clip: true; background: Look.card;
+            if Music.song && Music.has-cover : Image { width: 100%; height: 100%; source: Music.cover; image-fit: cover; }
+            if !(Music.song && Music.has-cover) : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "music"; size: 160; ink: Look.ink-4; }
+        }
+        T {
+            x: Look.ox + 172 * Look.u; y: Look.oy + (162 + root.side) * Look.u; width: 480 * Look.u; height: 60 * Look.fs * Look.u; horizontal-alignment: center;
+            text: Music.song ? Music.title : Lco.tr("Nothing is playing"); size: 44.5; color: Music.song ? Look.ink : Look.ink-3;
+        }
+        // who and from what: a long pair takes a second line rather than being cut
+        Lines { x: Look.ox + 172 * Look.u; y: Look.oy + (159 + root.side + 60 * Look.fs) * Look.u; width: 480 * Look.u; height: 85 * Look.fs * Look.u; horizontal-alignment: center; vertical-alignment: top; overflow: elide; text: Music.song ? Music.byline : ""; size: 28; color: Look.ink-2; }
+        if Music.song : Bar { x: Look.ox + 192 * Look.u; y: Look.oy + 746 * Look.u; width: 440 * Look.u; tall: 4; value: Music.part; }
+        if Music.song : T { x: Look.ox + 192 * Look.u; y: Look.oy + 752 * Look.u; width: 200 * Look.u; height: 34 * Look.u; text: Music.at; size: 24; color: Look.ink-3; }
+        if Music.song : T { x: Look.ox + 432 * Look.u; y: Look.oy + 752 * Look.u; width: 200 * Look.u; height: 34 * Look.u; text: Music.full; size: 24; color: Look.ink-3; horizontal-alignment: right; }
+        for icon[i] in ["shuffle", "previous", Music.playing ? "pause" : "play", "next", "repeat"] : Round {
+            x: Look.ox + (172 + (i < 3 ? i * 96 : 288 + (i - 3) * 96 + 24)) * Look.u;
+            y: Look.oy + (i == 2 ? 788 : 800) * Look.u;
+            size: i == 2 ? 96 : 72;
+            sign: i == 2 ? 44 : 32;
+            icon: icon;
+            bare: i == 0 || i == 4;
+            on: root.at-keys && root.key == i;
+            accessible-role: button;
+            accessible-label: icon;
+            came => { root.point(i); }
+            pressed => { root.point(i); root.press(i); }
+        }
+        // shuffle and repeat that are on: a dot under the key, a 1 for the one song
+        if Music.shuffled : Rectangle { x: Look.ox + 204 * Look.u; y: Look.oy + 880 * Look.u; width: 8 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.accent; }
+        if Music.again == 1 : Rectangle { x: Look.ox + 612 * Look.u; y: Look.oy + 880 * Look.u; width: 8 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.accent; }
+        if Music.again == 2 : T { x: Look.ox + 596 * Look.u; y: Look.oy + 872 * Look.u; width: 40 * Look.u; height: 30 * Look.u; text: "1"; size: 24; bold: 500; color: Look.accent; horizontal-alignment: center; }
+        // ---- the loudness
+        if Music.has-volume : Rectangle {
+            x: Look.ox + 172 * Look.u; y: Look.oy + 900 * Look.u; width: 480 * Look.u; height: 56 * Look.u;
+            border-radius: self.height / 2;
+            background: root.at-volume ? Look.glass : transparent;
+            accessible-role: slider;
+            accessible-value: Music.volume-text;
+            Ring { on: root.at-volume; corner: 28; }
+            Icon { x: 20 * Look.u; y: (parent.height - self.height) / 2; name: Music.volume <= 0 ? "sound-mute" : Music.volume < 0.5 ? "sound-low" : "sound"; size: 30; ink: root.at-volume ? Look.ink : Look.ink-2; }
+            track := Bar { x: 70 * Look.u; y: (parent.height - self.height) / 2; width: 290 * Look.u; value: Music.volume; knob: true; }
+            T { x: 374 * Look.u; width: 86 * Look.u; height: 100%; text: Music.volume-text; size: 24; color: Look.ink-2; horizontal-alignment: right; }
+            TouchArea {
+                x: track.x; width: track.width; mouse-cursor: pointer;
+                clicked => { root.wants-list = false; root.wants-volume = true; Music.set-volume(self.mouse-x / self.width); }
+            }
+        }
+
+        // ---- the playlists, or the songs of one
+        T {
+            x: Look.ox + 800 * Look.u; y: Look.oy + 148 * Look.u; width: 760 * Look.u; height: 48 * Look.u;
+            text: Music.opened != "" ? "‹  " + Music.opened : Lco.tr("Playlists"); size: 30; bold: 500;
+            visible: Music.lists-available;
+            TouchArea { enabled: Music.opened != ""; mouse-cursor: pointer; clicked => { Music.close(); } }
+        }
+        if Music.lists-available && root.count > 0 : T {
+            x: Look.ox + 1548 * Look.u; y: Look.oy + 148 * Look.u; width: 200 * Look.u; height: 48 * Look.u; horizontal-alignment: right;
+            text: (root.current + 1) + " " + Lco.tr("of") + " " + root.count; size: 24; color: Look.ink-3;
+        }
+        Tracks {
+            x: Look.ox + 800 * Look.u; y: Look.oy + 212 * Look.u; width: 948 * Look.u; height: 7 * 98 * Look.u;
+            items: Music.items;
+            current: root.current;
+            on: root.in-list;
+            song: Music.song && Music.opened != "" ? Music.title : "";
+            moving: Music.playing;
+            visible: !Music.busy;
+            came(i) => { root.wants-list = true; root.current = i; }
+            chosen(i) => { root.wants-list = true; root.current = i; Music.activate(i); }
+        }
+        if Music.busy : Busy { x: Look.ox + 1248 * Look.u; y: Look.oy + 480 * Look.u; size: 56; }
+        if root.count == 0 && !Music.busy : Lines {
+            x: Look.ox + 900 * Look.u; y: Look.oy + 440 * Look.u; width: 748 * Look.u; height: self.preferred-height;
+            text: Music.empty-text; size: 30; color: Look.ink-3; horizontal-alignment: center;
+        }
+    }
+}

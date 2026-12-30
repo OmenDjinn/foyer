@@ -1,0 +1,16 @@
+// The end of a list: nothing moves but the ring, a few pixels the way that was pressed, back past its place, and to rest. A fifth of a second.
+import { Motion } from "@lco/api.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Look } from "look.slint";
+
+export component Bump inherits Rectangle {
+    width: 0px;
+    height: 0px;
+    visible: false;
+    t := Timeline { length: 200ms; scale: Motion.scale; }
+    property <int> f: Math.min(11, Math.floor(t.t / 16.667ms));
+    /// how far, in the way that was pressed
+    out property <length> down: !t.running ? 0px : [8, 1, -3, -3, -1, 1, 2, 1, -1, -1, -1, 0][root.f] * Look.u;
+    out property <length> side: !t.running ? 0px : [10, 2, -3, -2, 0, 1, 2, 1, 0, -1, 0, 0][root.f] * Look.u;
+    public function play() { if (!Motion.reduced && Motion.scale > 0) { t.play(); } }
+}

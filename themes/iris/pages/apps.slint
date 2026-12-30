@@ -1,0 +1,71 @@
+// Apps: the programs that are no games, and the tools of the console, as big squares, four in a line, as on Home. The name of the one in front
+// stands over it, what it is under it.
+import { Actions, Channel, ChannelItem, Channels, Lco, Motion } from "@lco/api.slint";
+import { Look, Taps } from "../components/look.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Here } from "../components/state.slint";
+import { T } from "../components/type.slint";
+import { Ring } from "../components/ring.slint";
+import { Chip, Touch } from "../components/parts.slint";
+import { Cover } from "../components/row.slint";
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "apps";
+    title: Lco.tr("Apps");
+    sign: "apps";
+    zone: root.front.kind != "app" ? "page" : root.front.state == "running" ? "running" : root.front.state == "ready" ? "ready" : "page";
+    property <Channel> all: Channels.list[2];
+    property <int> count: root.all.count;
+    property <int> at: Math.clamp(Here.apps, 0, Math.max(0, root.count - 1));
+    property <ChannelItem> front: root.all.items[root.at];
+    property <int> bands: Math.max(1, Math.ceil(root.count / 4));
+    property <int> band: Math.floor(root.at / 4);
+    // where the first line stands: one line as Home's row, more lines from under the head, the chosen one first
+    property <float> first: root.bands > 1 ? 219 : 300;
+    property <float> pushed: root.band * 460;
+    animate pushed { duration: Motion.dur(117); easing: cubic-bezier(0.22, 0.8, 0.24, 1); }
+    function miss() { if (!root.repeating) { Lco.sound("bump"); } }
+    function to(i: int) { if (i < 0 || i >= root.count || i == root.at) { root.miss(); } else { Here.apps = i; Taps.step("scroll"); } }
+    left => { if (Math.mod(root.at, 4) == 0) { root.miss(); } else { root.to(root.at - 1); } }
+    right => { if (Math.mod(root.at, 4) == 3) { root.miss(); } else { root.to(root.at + 1); } }
+    up => { root.to(root.at - 4); }
+    down => { root.to(root.band < root.bands - 1 ? Math.min(root.at + 4, root.count - 1) : -1); }
+    wheel(d) => { root.to(root.at + d); }
+    activate => { if (root.count > 0) { Channels.activate(root.front.id); } else { root.miss(); } }
+    // the one thing that can be done with a program besides opening it: its layout of the controller, or to close it
+    secondary => { if (root.front.actions.length > 0 && root.front.actions[0].enabled) { Actions.invoke(root.front.actions[0].id, root.front.id); } else { root.miss(); } }
+    nothing: root.count == 0 ? Lco.tr("Nothing here yet.") : "";
+    nothing-sign: "apps";
+    Rectangle {
+        x: 0px; y: Look.oy + 129 * Look.u; width: root.width; height: 838 * Look.u; clip: true;
+        for it[i] in root.all.items : Rectangle {
+            property <bool> front: i == root.at;
+            x: Look.ox + (159 + Math.mod(i, 4) * 406) * Look.u;
+            y: (root.first - 129 + Math.floor(i / 4) * 460 - root.pushed) * Look.u;
+            width: 384 * Look.u;
+            height: self.width;
+            opacity: it.enabled ? 1 : 0.5;
+            Cover { width: 100%; height: 100%; item: it; sharp: true; corner: 24.6; sign: 150; }
+            if it.state == "running" : Chip { x: (parent.width - self.width) / 2; y: parent.height - self.height - 20 * Look.u; text: Lco.tr("Playing"); size: 26; }
+            Ring { on: root.on-top && parent.front; gap: 4.75; line: Look.contrast ? 8 : 6.5; corner: 24.6; anew: true; }
+            Touch { came => { if (root.on-top && !parent.front) { Here.apps = i; } } clicked => { Here.apps = i; root.activate(); } }
+        }
+        // the name over the chosen square and what it is under it, both centred on it as far as the page's lines allow
+        property <length> mid: Look.ox + (159 + Math.mod(root.at, 4) * 406 + 192) * Look.u;
+        property <float> top: root.first - 129 + root.band * 460 - root.pushed;
+        if root.count > 0 && root.on-top : T {
+            width: Math.min(640 * Look.u, self.preferred-width);
+            x: Math.clamp(parent.mid - self.width / 2, Look.ox + 72 * Look.u, Look.ox + 1847 * Look.u - self.width);
+            y: (parent.top - 68) * Look.u; height: 50 * Look.u;
+            text: root.front.title != "" ? root.front.title : root.front.label;
+            size: 35; color: Look.accent;
+        }
+        if root.count > 0 && root.on-top && root.front.detail != "" : T {
+            width: Math.min(640 * Look.u, self.preferred-width);
+            x: Math.clamp(parent.mid - self.width / 2, Look.ox + 72 * Look.u, Look.ox + 1847 * Look.u - self.width);
+            y: (parent.top + 397) * Look.u; height: 44 * Look.u;
+            text: root.front.detail; size: 27.5; color: Look.ink-2;
+        }
+    }
+}

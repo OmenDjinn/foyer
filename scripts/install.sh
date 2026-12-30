@@ -4,7 +4,7 @@
 #   $XDG_DATA_HOME/applications/org.lutrisconsole.Console.desktop
 #   $XDG_DATA_HOME/icons/hicolor/scalable/apps/org.lutrisconsole.Console.svg
 #   $XDG_DATA_HOME/lutris-console/shipped-themes/**   (the widget library lco/ and every folder of themes/ with a
-#                                                     theme.toml not named _*: themes/lumen. NXE lives in
+#                                                     theme.toml not named _*: themes/lumen and themes/iris. NXE lives in
 #                                                     shipped-nxe/)
 #   $XDG_DATA_HOME/lutris-console/shipped-nxe/**   (the NXE theme and its library: nxe/)
 #   $XDG_DATA_HOME/lutris-console/helper/**   (the Python helper of the Properties page: lco_lutris_helper.py and
@@ -47,7 +47,7 @@ declare -A SRC=(
   ["$DATA/applications/org.lutrisconsole.Console.desktop"]=$ROOT/packaging/org.lutrisconsole.Console.desktop
   ["$DATA/icons/hicolor/scalable/apps/org.lutrisconsole.Console.svg"]=$ROOT/packaging/org.lutrisconsole.Console.svg )
 # the shipped themes: the library (lco/) and every theme folder with a theme.toml whose name does not start with _
-# (Lumen, 2026-12-27); folders starting with _ are test themes
+# (Lumen and Iris); folders starting with _ are test themes
 SHIPPED=$DATA/lutris-console/shipped-themes
 THEME_DIRS=("$ROOT/themes/lco")
 for d in "$ROOT"/themes/*/; do d=${d%/}; [[ ${d##*/} == _* || ! -f $d/theme.toml ]] || THEME_DIRS+=("$d"); done

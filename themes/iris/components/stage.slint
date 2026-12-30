@@ -1,0 +1,78 @@
+// What lies behind everything: a plain ground, and at both sides of the sheet of a game its wide picture. Only the root has one.
+import { Library, Motion, Params } from "@lco/api.slint";
+import { Ease, Timeline } from "@lco/motion.slint";
+import { Look } from "look.slint";
+
+/// One picture dissolves into the next; the new one settles from a little too large. (measured: 1.6 % in 400 ms)
+export component Dissolve inherits Rectangle {
+    in property <image> want;
+    in property <duration> time: Motion.dur(350);
+    in property <bool> settle: false;
+    property <image> one;
+    property <image> two;
+    property <bool> second: false;
+    clip: true;
+    zoom := Timeline { length: 400ms; scale: Motion.scale; }
+    property <float> near: zoom.running ? 1 + 0.016 * (1 - Ease.out-quad(Math.min(1, zoom.t / 400ms))) : 1;
+    changed want => {
+        if (root.second) { root.one = root.want; } else { root.two = root.want; }
+        root.second = !root.second;
+        if (root.settle && Motion.scale > 0) { zoom.play(); }
+    }
+    init => { root.one = root.want; }
+    Image {
+        property <float> near: root.second ? 1 : root.near;
+        width: root.width * self.near;
+        height: root.height * self.near;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        source: root.one;
+        image-fit: cover;
+        visible: over.opacity < 1;
+    }
+    over := Image {
+        property <float> near: root.second ? root.near : 1;
+        width: root.width * self.near;
+        height: root.height * self.near;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        source: root.two;
+        image-fit: cover;
+        opacity: root.second ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: root.time; easing: ease-in-out; }
+    }
+}
+
+/// The ground of every page is one plain colour. Behind the sheet of a game it is darker, and the wide picture of the game stands at both sides.
+export component Stage inherits Rectangle {
+    /// the game whose picture is wanted, "" = none
+    in property <string> key;
+    /// the sheet of a game is in front (screens/game.slint)
+    in property <bool> page: false;
+    /// a game starts: all of this stays as it was. The page of the start comes over it, so nothing may move behind it
+    in property <bool> hold: false;
+    background: Look.night;
+
+    out property <bool> art: root.page && root.key != "" && Params.text("game-art") != "none" && Library.selected.media.has-hero && Library.selected.game.key == root.key;
+    property <bool> had-art;
+    property <bool> had-page;
+    changed art => { if (!root.hold) { root.had-art = root.art; } }
+    changed page => { if (!root.hold) { root.had-page = root.page; } }
+    init => { root.had-art = root.art; root.had-page = root.page; }
+    property <bool> shows: root.hold ? root.had-art : root.art;
+    property <bool> sheet: root.hold ? root.had-page : root.page;
+    // both come as the sheet does and go with it: the page before has gone by then
+    property <float> seen: root.shows ? 1 : 0;
+    animate seen { duration: root.shows ? Motion.dur(267) : Motion.leave; delay: root.shows ? Motion.dur(120) : 0ms; easing: ease-out; }
+    property <float> dark: root.sheet ? 1 : 0;
+    animate dark { duration: root.sheet ? Motion.page : Motion.leave; delay: root.sheet ? Motion.dur(120) : 0ms; easing: ease-out; }
+    picture := Dissolve {
+        width: root.width; height: root.height;
+        time: Motion.dur(267);
+        want: Library.selected.media.hero;
+        opacity: root.seen;
+        visible: self.opacity > 0;
+    }
+    if root.dark > 0 : Rectangle { background: Look.scrim; opacity: (Look.contrast ? 0.7 : 0.42) * root.dark; }
+}

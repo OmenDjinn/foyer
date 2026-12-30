@@ -1,4 +1,5 @@
 use super::*;
+use crate::facts::disk::Place;
 
 const BOOK: &str = "
 Game A:
@@ -279,12 +280,12 @@ fn a_game_steam_only_starts_has_its_prefix_under_the_upper_half() {
         config: "sz-1".into(),
         ..Default::default()
     };
-    assert_eq!(prefix_of(&p, &w.r), Some(pfx));
+    assert_eq!(prefix(&p, &w.r), Some(pfx));
     let none = Place {
         runner: "steam".into(),
         ..Default::default()
     };
-    assert_eq!(prefix_of(&none, &w.r), None);
+    assert_eq!(prefix(&none, &w.r), None);
     let _ = std::fs::remove_dir_all(&w.d);
 }
 

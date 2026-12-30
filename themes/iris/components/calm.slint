@@ -1,0 +1,7 @@
+// How long things take in the guide over a running game: the user's motion setting (0 = everything is there at once). No file of this theme
+// reads it: the page the overlay puts round the guide asks every theme for it (docs/themes/guide.md, "The least a guide over a game needs").
+import { Motion } from "@lco/api.slint";
+
+export global Calm {
+    out property <float> scale: Motion.scale;
+}

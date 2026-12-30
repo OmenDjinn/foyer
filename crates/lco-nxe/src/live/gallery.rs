@@ -45,6 +45,8 @@ pub(super) struct Gallery {
     height: Cell<u32>,
     /// the page is on the stack of places (also under another one)
     entered: Cell<bool>,
+    /// the page was opened for the one capture that is large now (`act("show:<id>")`): closing that leads back
+    lent: Cell<bool>,
     /// the panel as Home has it
     tile: RefCell<Option<Tile>>,
     /// the pictures of `Gallery.latest`, and what was sent last
@@ -230,10 +232,14 @@ impl Live {
             let Some(t) = t.as_ref() else { return };
             (t.wall_view(clock()), t.holds_music(), t.every(), t.shown())
         };
+        let grown = !view.view.preview_id.is_empty();
         if c.holds.replace(holds) != holds {
             self.music_held(holds || self.captures.holds.get());
         }
         self.gallery_timer(every);
+        if !grown {
+            c.lent.set(false);
+        }
         // while the page is closed `Gallery` keeps its last state (the page is still on its way out) and only
         // the panel is kept up
         if shown {
@@ -395,6 +401,17 @@ impl Live {
         if what == "open" && !self.gallery_seen() {
             return;
         }
+        if let Some(id) = what.strip_prefix("show:") {
+            return self.gallery_show(id);
+        }
+        if what == "close" && self.gallery.lent.get() {
+            let plain = (self.gallery.tab.borrow().as_ref()).is_some_and(|t| t.is_plainly_grown());
+            if plain {
+                // the page goes with the capture still large in it: the wall, which nobody asked for, is never seen
+                self.gallery.lent.set(false);
+                return self.back();
+            }
+        }
         match self.gallery_with(|t| t.act(what, clock())) {
             Some(Effect::Folder(dir)) => self.gallery_folder(&dir),
             Some(Effect::AskDelete { title, line }) => {
@@ -402,6 +419,23 @@ impl Live {
                 self.gallery.asking.set(true);
             }
             Some(Effect::None) | None => {}
+        }
+    }
+
+    /// 1.57, `act("show:<id>")`: one of `Gallery.latest`, wherever the theme shows it, on the page of the captures and grown at once. From
+    /// another page, closing it leads back there.
+    fn gallery_show(self: &Rc<Live>, id: &str) {
+        let there = (self.gallery.tab.borrow().as_ref()).is_some_and(|t| t.holds(id));
+        if !there {
+            return;
+        }
+        let from_elsewhere = !self.gallery_seen();
+        if from_elsewhere {
+            self.go("home", "", "gallery");
+        }
+        if self.gallery_with(|t| t.show_card(id)) == Some(true) {
+            self.gallery_act("open");
+            self.gallery.lent.set(from_elsewhere);
         }
     }
 

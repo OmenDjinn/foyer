@@ -381,6 +381,41 @@ mod tests {
         let _ = std::fs::remove_dir_all(d);
     }
 
+    /// A console in a window (`--windowed`) has the size it was given: no element of a look passes a limit on to the window, at
+    /// no moment (one that goes again leaves the window as narrow as it was). An element with a position of its own passes none.
+    #[test]
+    fn a_window_of_a_look_takes_any_size() {
+        use i_slint_core::{item_tree::ItemTreeRc, layout::Orientation, window::WindowInner};
+        use slint_interpreter::{ComponentHandle, SharedString, Value};
+        let word = |s: &str| Value::String(SharedString::from(s));
+        for look in ["lumen", "iris"] {
+            let (_, c) = golden(look);
+            let set = |g: &str, p: &str, v: Value| c.set_global_property(g, p, v).unwrap();
+            let free = |when: &str| {
+                let tree = WindowInner::from_pub(c.window()).component();
+                let tree = ItemTreeRc::borrow_pin(&tree);
+                for (side, small) in [
+                    (Orientation::Horizontal, 640.0),
+                    (Orientation::Vertical, 480.0),
+                ] {
+                    let l = tree.as_ref().layout_info(side);
+                    assert!(
+                        l.min <= small && l.max > 100_000.0,
+                        "{look}, {when}, {side:?}: {l:?}"
+                    );
+                }
+            };
+            free("nothing told yet");
+            set("Lco", "starting", Value::Bool(true));
+            free("it starts");
+            for page in ["home", "library", "settings", "splash"] {
+                set("Nav", "route", word(page));
+                set("Nav", "page", word(page));
+                free(page);
+            }
+        }
+    }
+
     #[test]
     fn a_theme_reads_nothing_outside_its_folder_and_the_library() {
         let files = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nxe");

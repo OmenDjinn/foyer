@@ -1,0 +1,749 @@
+// The page of one game: a sheet in the middle of the screen over the game's wide picture. At the left the list of what there is to do and
+// to read; at the right what the chosen line of it holds, shown at once. Right or A goes into the right side, B or Left comes back.
+import { Actions, Field, Game, Gallery, GamePage, Lco, Library, LogoEditor, LogoPlace, LogoPlaces, Motion, Nav, NewsItem, Online, Params, Scenery, Session, Video } from "@lco/api.slint";
+import { Look, Taps } from "look.slint";
+import { Here } from "state.slint";
+import { T, Lines } from "type.slint";
+import { Icon } from "icon.slint";
+import { Bar, Busy, Pill, Touch } from "parts.slint";
+import { RowList, Line, Beam } from "list.slint";
+import { Marquee } from "marquee.slint";
+import { Ring } from "ring.slint";
+import { GameCover } from "cover.slint";
+import { Reader } from "reader.slint";
+import { Viewer } from "viewer.slint";
+import { Length } from "media.slint";
+
+/// one row of the facts: a word at the left, what is known at the right, a thin line above
+component FactRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> ink;
+    in property <bool> line: true;
+    width: 864 * Look.u;
+    if root.line : Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Look.line; }
+    T { x: 16 * Look.u; width: 320 * Look.u; height: parent.height; text: root.label; size: 27; color: Look.ink; }
+    T { x: 350 * Look.u; width: parent.width - self.x - 16 * Look.u; height: parent.height; horizontal-alignment: right; text: root.value; size: 27; color: root.ink; }
+}
+
+/// one picture of the wall: a screenshot of the game or one the user took
+component Snap inherits Rectangle {
+    in property <image> picture;
+    in property <bool> has;
+    /// how long a clip is; "" for a still picture
+    in property <string> length;
+    in property <bool> on;
+    callback pressed();
+    width: 276 * Look.u;
+    height: 155 * Look.u;
+    Rectangle {
+        border-radius: 12 * Look.u;
+        clip: true;
+        background: Look.slot;
+        if root.has : Image { width: 100%; height: 100%; source: root.picture; image-fit: cover; }
+        if !root.has : Busy { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+    }
+    if root.length != "" : Length { x: 8 * Look.u; y: parent.height - self.height - 8 * Look.u; text: root.length; }
+    Ring { on: root.on; corner: 12; }
+    Touch { clicked => { root.pressed(); } }
+}
+
+export component GameSheet inherits Rectangle {
+    in property <string> key;
+    in property <Game> game;
+    /// the sheet is the page in front: it takes the ring
+    in property <bool> keys: true;
+    in property <bool> held: false;
+    in property <image> logo;
+    in property <bool> has-logo;
+
+    /// something lies over it: a text or a picture
+    out property <bool> over: root.reads != "" || root.shows >= 0;
+    /// the keys stand on the line that starts the game
+    out property <bool> on-play: root.chosen == 0 && !root.inside && !root.over;
+    out property <string> lies: (root.shows >= 0 && root.shot-count > 1) || (root.reads == "news" && root.news-count > 1) ? "next" : "over";
+    /// the keys are in the right side
+    out property <bool> inside: false;
+
+    // ---- what there is
+    property <bool> known: root.key != "" && GamePage.game-key == root.key;
+    property <bool> picked: Library.selected.game.key == root.key;
+    property <bool> mine: root.known && Online.game-key == root.key;
+    property <int> news-count: root.mine ? Online.news.length : 0;
+    property <bool> consent: root.known && Online.available && !Online.allowed;
+    property <int> shot-count: root.mine && root.picked ? Library.selected.shots.length : 0;
+    // (by the key: the name of a capture is that of its folder, without the signs a folder cannot have)
+    pure function capture(i: int) -> bool { return Gallery.latest.length > i && Gallery.latest[i].key == root.key && Gallery.latest[i].has-thumb; }
+    property <int> c0: root.capture(0) ? 1 : 0;
+    property <int> c1: root.capture(1) ? 1 : 0;
+    property <int> c2: root.capture(2) ? 1 : 0;
+    property <int> c3: root.capture(3) ? 1 : 0;
+    property <int> c4: root.capture(4) ? 1 : 0;
+    property <int> c5: root.capture(5) ? 1 : 0;
+    property <int> captures: root.c0 + root.c1 + root.c2 + root.c3 + root.c4 + root.c5;
+    /// the place in Gallery.latest of the game's j-th capture
+    pure function cap-at(j: int) -> int {
+        return j < root.c0 ? 0 : j < root.c0 + root.c1 ? 1 : j < root.c0 + root.c1 + root.c2 ? 2 : j < root.c0 + root.c1 + root.c2 + root.c3 ? 3
+            : j < root.captures - root.c5 ? 4 : 5;
+    }
+    property <int> pictures: root.shot-count + root.captures;
+    property <Field> kin: GamePage.details[GamePage.details.length - 1];
+    property <bool> has-kin: root.known && GamePage.details.length > 0 && root.kin.key == "yours";
+
+    // ---- the list at the left: 0 Play, 1 News, 2 Pictures, 3 Mods, 4 Details, 5 Options
+    property <bool> with-news: root.known && (Online.available || root.news-count > 0);
+    property <bool> with-pictures: root.pictures > 0;
+    property <bool> with-mods: root.known && (GamePage.mods-button || GamePage.mods-state != "none");
+    property <int> at-news: 1;
+    property <int> at-pictures: root.at-news + (root.with-news ? 1 : 0);
+    property <int> at-mods: root.at-pictures + (root.with-pictures ? 1 : 0);
+    property <int> at-details: root.at-mods + (root.with-mods ? 1 : 0);
+    property <int> at-options: root.at-details + 1;
+    property <int> entries: root.at-options + 1;
+    pure function entry(i: int) -> int {
+        return i == 0 ? 0
+            : root.with-news && i == root.at-news ? 1
+            : root.with-pictures && i == root.at-pictures ? 2
+            : root.with-mods && i == root.at-mods ? 3
+            : i == root.at-details ? 4
+            : 5;
+    }
+    pure function at-of(e: int) -> int {
+        return e == 1 ? (root.with-news ? root.at-news : 0) : e == 2 ? (root.with-pictures ? root.at-pictures : 0)
+            : e == 3 ? (root.with-mods ? root.at-mods : 0) : e == 4 ? root.at-details : e == 5 ? root.at-options : 0;
+    }
+    property <int> chosen: 0;
+    property <string> word: root.known && root.picked && GamePage.play-label != "" ? GamePage.play-label : root.game.running ? Lco.tr("Back to the game") : root.game.last-played-text != "" ? Lco.tr("Continue") : Lco.tr("Play");
+    pure function line-of(i: int) -> Line {
+        let e = root.entry(i);
+        return {
+            text: e == 0 ? root.word : e == 1 ? Lco.tr("News") : e == 2 ? Lco.tr("Pictures") : e == 3 ? Lco.tr("Mods") : e == 4 ? Lco.tr("Details")
+                : Lco.tr("Options"),
+            icon: e == 0 ? "play" : e == 1 ? "newspaper" : e == 2 ? "images" : e == 3 ? "extensions" : e == 4 ? "info" : "dots",
+            mark: e == 1 && GamePage.fresh > 0,
+        };
+    }
+    changed entries => { root.settle(); }
+    changed at-mods => { root.settle(); }
+    changed at-details => { root.settle(); }
+    /// what there is has changed under the cursor: it stays on the same line
+    function settle() {
+        if (root.lent) { return; }
+        list.jump(root.at-of(root.chosen));
+        if (root.entry(list.current) != root.chosen) { root.chosen = root.entry(list.current); root.inside = false; }
+    }
+
+    // ---- the cursors of the right side
+    property <int> news-at: 0;
+    property <int> news-top: 0;
+    // large text: taller rows, one fewer in sight
+    property <float> news-pitch: Look.fs > 1.15 ? 180 : 150;
+    property <int> news-seen: Look.fs > 1.15 ? 4 : 5;
+    // the line under a headline stands this far over its row's foot (larger text needs more, or it lies on the ring)
+    property <float> news-foot: Look.fs > 1.15 ? 54 : 44;
+    property <int> picture-at: 0;
+    /// the picture to come back to: the pictures are read again after the page has come
+    property <int> wish: -1;
+    property <int> fact-at: 0;
+    property <int> fact-top: 0;
+    property <bool> news-gate: root.consent && root.news-count == 0;
+    property <bool> can-enter: root.chosen == 0 ? root.known && GamePage.about != ""
+        : root.chosen == 1 ? root.news-count > 0 || root.consent
+        : root.chosen == 2 ? root.pictures > 0
+        : root.chosen == 3 ? GamePage.mods-button
+        : root.chosen == 4 ? root.known
+        : false;
+    changed can-enter => { if (!root.can-enter && !root.lent) { root.inside = false; } }
+    changed news-count => { if (!root.lent) { root.news-at = Math.clamp(root.news-at, 0, Math.max(0, root.news-count - 1)); root.show-news(); } }
+    changed pictures => { if (!root.lent) { root.go-picture(root.wish >= 0 ? root.wish : root.picture-at); if (root.shows >= root.shot-count) { root.shut(); } } }
+    function go-picture(i: int) {
+        root.wish = i < root.pictures ? -1 : i;
+        root.picture-at = Math.clamp(i, 0, Math.max(0, root.pictures - 1));
+    }
+
+    function show-news() {
+        root.news-top = Math.clamp(root.news-top, Math.max(0, root.news-at - root.news-seen + 1), root.news-at);
+    }
+    // ---- over the sheet
+    property <string> reads: "";
+    property <bool> read-news: false;
+    changed reads => { if (root.reads != "") { root.read-news = root.reads == "news"; } }
+    property <int> shows: -1;
+
+    function read(what: string) { root.reads = what; page.top(); Lco.sound("accept"); }
+    function look(i: int) { root.shows = i; root.picture-at = i; Online.look(i); }
+    /// a screenshot as large as the screen; one of the user's own on the page of the captures, where a clip plays and can be shared or cut
+    function view(i: int) {
+        Lco.sound("accept");
+        root.picture-at = i;
+        if (i < root.shot-count) { root.look(i); } else { root.keep(); Gallery.act("show:" + Gallery.latest[root.cap-at(i - root.shot-count)].id); }
+    }
+    function shut() { if (root.shows >= 0) { root.shows = -1; Online.look(-1); } }
+
+    // ---- another game under the same page starts from the top; a menu over the page may show another game for a moment, which changes nothing
+    property <bool> lent: Nav.layer != "none" && Library.selected.game.key != Nav.params;
+    property <string> begun;
+    /// where the keys are, for the way back from a page that is opened from here
+    function keep() {
+        Nav.remember("game/" + root.key, root.chosen * 1000 + (root.inside ? 500 : 0) + (root.chosen == 1 ? root.news-at : root.chosen == 2 ? root.picture-at : 0));
+    }
+    function again(at: int) {
+        root.chosen = Math.floor(at / 1000);
+        root.settle();
+        if (root.chosen != Math.floor(at / 1000) || Math.mod(at, 1000) < 500 || !root.can-enter) { return; }
+        root.inside = true;
+        if (root.chosen == 1) { root.news-at = Math.min(Math.mod(at, 500), Math.max(0, root.news-count - 1)); root.show-news(); }
+        else if (root.chosen == 2) { root.go-picture(Math.mod(at, 500)); }
+    }
+    init => { root.begun = root.key; if (Nav.action == "pop") { root.again(Nav.recall("game/" + root.key)); } }
+    function begin() {
+        if (root.lent || root.begun == root.key) { return; }
+        root.begun = root.key;
+        root.reads = "";
+        root.shut();
+        root.inside = false;
+        root.chosen = 0;
+        list.jump(0);
+        root.news-at = 0; root.news-top = 0; root.picture-at = 0; root.wish = -1; root.fact-at = 0; root.fact-top = 0;
+    }
+    changed key => { root.begin(); }
+    changed lent => { root.begin(); root.settle(); }
+
+    // ---- keys
+    /// a key with no use here
+    public function refuse() { Lco.sound("bump"); }
+    function bump() { if (!root.held) { Lco.sound("bump"); } }
+    function options-menu() {
+        let y = 176 + root.at-of(root.chosen) * list.pitch;
+        root.keep();
+        Here.ask(172, 700, y);
+        Nav.open-layer("context-menu", root.key);
+    }
+    function enter() {
+        if (!root.can-enter) { root.bump(); return; }
+        root.inside = true;
+        root.fact-at = 0;
+        root.fact-top = 0;
+        Taps.step("move");
+    }
+    public function leave() {
+        root.inside = false;
+        Lco.sound("back");
+    }
+    function move-by(d: int) {
+        if (root.reads != "") { page.scroll(d, root.held); return; }
+        if (root.shows >= 0) { root.bump(); return; }
+        if (!root.inside) {
+            if (list.step(d, root.held)) { root.chosen = root.entry(list.current); }
+            return;
+        }
+        if (root.chosen == 1) {
+            let to = root.news-at + d;
+            if (to < 0 || to >= root.news-count) { root.bump(); return; }
+            root.news-at = to;
+            root.show-news();
+            Taps.step("scroll");
+        } else if (root.chosen == 2) {
+            root.wish = -1;
+            let to = root.below(root.picture-at, d);
+            if (to == root.picture-at) { root.bump(); return; }
+            root.picture-at = to;
+            Taps.step("move");
+        } else if (root.chosen == 4) {
+            let to = root.fact-at + d;
+            if (to < (root.facts-head ? 0 : 1) || to > root.fact-count) { root.bump(); return; }
+            root.fact-at = to;
+            root.fact-top = Math.clamp(root.fact-top, Math.max(0, to - root.fact-fit), Math.max(0, to - 1));
+            Taps.step("scroll");
+        } else { root.bump(); }
+    }
+    public function up() { root.move-by(-1); }
+    public function down() { root.move-by(1); }
+    public function side(d: int) {
+        if (root.reads != "") {
+            if (root.reads != "news") { root.bump(); return; }
+            let to = root.news-at + d;
+            if (to < 0 || to >= root.news-count) { root.bump(); return; }
+            root.news-at = to; root.show-news(); page.top(); Taps.step("move");
+        } else if (root.shows >= 0) {
+            let to = root.shows + d;
+            if (to < 0 || to >= root.shot-count) { root.bump(); return; }
+            root.look(to); Taps.step("move");
+        } else if (!root.inside) {
+            if (d > 0) { root.enter(); } else { root.bump(); }
+        } else if (root.chosen == 2) {
+            root.wish = -1;
+            let to = root.picture-at + d;
+            if (d < 0 && root.column(root.picture-at) == 0) { root.leave(); }
+            else if (to >= root.pictures || (d > 0 && root.column(root.picture-at) == 2)) { root.bump(); }
+            else { root.picture-at = to; Taps.step("move"); }
+        } else if (d < 0) { root.leave(); }
+        else { root.bump(); }
+    }
+    public function turn(d: int) {
+        if (root.reads != "") { page.scroll(d, root.held); }
+        else if (root.shows >= 0) { root.side(d); }
+        else { root.move-by(d); }
+    }
+    public function activate() {
+        if (root.over) { root.back(); return; }
+        if (!root.inside) {
+            if (root.chosen == 0) { Session.play(root.key); }
+            else if (root.chosen == 5) { root.options-menu(); }
+            else { root.enter(); }
+        } else if (root.chosen == 0) { root.read("about"); }
+        else if (root.chosen == 1) {
+            if (root.news-count == 0) { Actions.invoke("game.online", root.key); }
+            else { root.read("news"); }
+        } else if (root.chosen == 2) { root.view(root.picture-at); }
+        else if (root.chosen == 3) { root.keep(); GamePage.open-mods(); }
+        else if (root.chosen == 4 && root.fact-at == 0) {
+            if (root.asks-details) { Actions.invoke("game.online", root.key); }
+            else if (GamePage.about != "") { root.read("about"); }
+            else { root.bump(); }
+        } else { root.bump(); }
+    }
+    /// X: the options of the game where Play is, the whole text where the text is
+    public function secondary() {
+        if (!root.over && !root.inside && root.chosen == 0) { root.options-menu(); }
+        else if (!root.over && root.inside && root.chosen == 0) { root.read("about"); }
+        else { root.bump(); }
+    }
+    public function options() {
+        if (root.over) { root.bump(); } else { root.options-menu(); }
+    }
+    /// LB and RB: the line above or below in the list, from wherever the keys are
+    public function shoulder(d: int) {
+        if (root.over) { root.bump(); return; }
+        if (list.step(d, root.held)) { root.inside = false; root.chosen = root.entry(list.current); }
+    }
+    public function back() {
+        if (root.reads != "") { root.reads = ""; Lco.sound("close"); }
+        else if (root.shows >= 0) { root.shut(); Lco.sound("close"); }
+        else if (root.inside) { root.leave(); }
+    }
+
+    // ---- the wall: screenshots in rows of three, then the user's own captures in rows of three under their own word
+    property <int> shot-rows: Math.ceil(root.shot-count / 3);
+    pure function column(i: int) -> int { return i < root.shot-count ? Math.mod(i, 3) : Math.mod(i - root.shot-count, 3); }
+    pure function below(i: int, d: int) -> int {
+        if (i < root.shot-count) {
+            return i + 3 * d >= 0 && i + 3 * d < root.shot-count ? i + 3 * d
+                : d > 0 && Math.floor(i / 3) < root.shot-rows - 1 ? root.shot-count - 1
+                : d > 0 && root.captures > 0 ? root.shot-count + Math.min(Math.mod(i, 3), root.captures - 1)
+                : i;
+        }
+        let j = i - root.shot-count;
+        return j + 3 * d >= 0 && j + 3 * d < root.captures ? i + 3 * d
+            : d > 0 && Math.floor(j / 3) < Math.ceil(root.captures / 3) - 1 ? root.pictures - 1
+            : d < 0 && root.shot-count > 0 ? Math.min((root.shot-rows - 1) * 3 + Math.mod(j, 3), root.shot-count - 1)
+            : i;
+    }
+    /// where picture `i` stands in the wall, from the wall's top
+    pure function wall-y(i: int) -> float {
+        return i < root.shot-count ? Math.floor(i / 3) * 173
+            : root.shot-rows * 173 + 56 + Math.floor((i - root.shot-count) / 3) * 173;
+    }
+    property <float> wall-tall: root.pictures > 0 ? root.wall-y(root.pictures - 1) + 155 : 0;
+    property <float> wall-at: !root.inside ? 0 : Math.clamp(root.wall-y(root.picture-at) - 312, 0, Math.max(0, root.wall-tall - 779));
+
+    // ---- the facts
+    property <bool> asks-details: root.known && GamePage.about == "" && Online.available && !Online.allowed;
+    property <bool> facts-head: root.known && (GamePage.about != "" || root.asks-details);
+    property <int> fact-count;
+    property <int> fact-fit: root.facts-head ? 9 : 12;
+    pure function told-above(k: string) -> bool {
+        return k != "" && (k == GamePage.glance[0].key || k == GamePage.glance[1].key || k == GamePage.glance[2].key || k == GamePage.glance[3].key
+            || k == GamePage.glance[4].key || k == GamePage.glance[5].key || k == GamePage.glance[6].key);
+    }
+
+    // ---- the pictures behind and in the sheet
+    property <bool> own-art: Scenery.has-art && Scenery.key == "game:" + root.key;
+    property <bool> has-wide: root.own-art || (root.picked && (Library.selected.media.has-hero || (Library.selected.shots.length > 0 && Library.selected.shots[0].has))) || root.captures > 0;
+    property <image> wide: root.own-art ? Scenery.art
+        : root.picked && Library.selected.media.has-hero ? Library.selected.media.hero
+        : root.picked && Library.selected.shots.length > 0 && Library.selected.shots[0].has ? Library.selected.shots[0].image
+        : Gallery.latest[root.cap-at(0)].thumb;
+    property <bool> behind: Params.text("game-art") != "none" && root.has-wide;
+    property <bool> plays: root.picked && Video.active && Video.slot != "attract" && Video.game-key == root.key;
+
+    background: Look.night;
+    if root.behind : Image { width: 100%; height: 100%; source: root.wide; image-fit: cover; }
+    Rectangle { background: Look.scrim; opacity: 0.42; }
+
+    // ---- the sheet
+    Rectangle {
+        x: Look.ox + 136.5 * Look.u;
+        width: 1647.5 * Look.u;
+        height: parent.height;
+        background: Look.panel-flat;
+        TouchArea { scroll-event(e) => { root.turn(e.delta-y > 0 ? -1 : 1); return accept; } }
+    }
+
+    // ---- the head
+    GameCover { x: Look.ox + 215 * Look.u; y: Look.oy + 27 * Look.u; width: 106 * Look.u; height: 106 * Look.u; game: root.game; corner: 12; sharp: true; }
+    Marquee {
+        x: Look.ox + 351 * Look.u;
+        y: Look.oy + 31 * Look.u;
+        width: (root.game.running ? 1100 : 1361) * Look.u;
+        height: 58 * Look.u;
+        text: root.game.name;
+        size: 44.5;
+        ink: Look.ink;
+        ground: Look.panel-flat;
+        on: root.keys;
+        middle: false;
+    }
+    T { x: Look.ox + 351 * Look.u; y: Look.oy + 90 * Look.u; width: 1361 * Look.u; height: 40 * Look.u; text: root.known ? GamePage.line : ""; size: 27.5; color: Look.ink-2; }
+    if root.game.running : T { x: Look.ox + 1472 * Look.u; y: Look.oy + 40 * Look.u; width: 240 * Look.u; height: 40 * Look.u; horizontal-alignment: right; text: Lco.tr("Playing"); size: 27.5; color: Look.accent; }
+    Rectangle { x: Look.ox + 180 * Look.u; y: Look.oy + 160 * Look.u; width: 1561 * Look.u; height: 1px; background: Look.line; }
+
+    Rectangle { x: Look.ox + 180 * Look.u; y: Look.oy + 987 * Look.u; width: 1561 * Look.u; height: 1px; background: Look.line; }
+
+    // ---- the list
+    list := RowList {
+        x: Look.ox + 172 * Look.u;
+        y: Look.oy + 176 * Look.u;
+        width: 528 * Look.u;
+        height: 791 * Look.u;
+        side: true;
+        rules: false;
+        pitch: root.entries > 6 ? 112 : 118;
+        size: 32;
+        count: root.entries;
+        line(i) => { return root.line-of(i); }
+        on: root.keys && !root.inside && !root.over;
+        rest: root.inside || root.over;
+        chosen => { root.inside = false; root.chosen = root.entry(self.current); root.activate(); }
+        options => { root.options(); }
+        moved(i) => { if (root.entry(i) != root.chosen) { root.chosen = root.entry(i); root.inside = false; } }
+    }
+    Rectangle {
+        x: Look.ox + 727 * Look.u;
+        y: Look.oy + 160 * Look.u;
+        width: 1px;
+        height: 807 * Look.u;
+        background: @linear-gradient(180deg, Look.line 0%, Look.line 70%, Look.line.transparentize(1) 100%);
+    }
+
+    // ---- the right side, from 792 to 1656, from 176 down
+    Rectangle {
+        x: Look.ox + 792 * Look.u;
+        y: Look.oy + 176 * Look.u;
+        width: 864 * Look.u;
+        height: 804 * Look.u;
+
+        // ---- Play: the wide picture, what has been played, what it is about
+        if root.chosen == 0 || root.chosen == 5 : play := Rectangle {
+            wide := Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: 486 * Look.u;
+                border-radius: 16 * Look.u;
+                clip: true;
+                // without a wide picture the cover stands alone on the sheet
+                background: root.has-wide || root.plays ? Look.slot : transparent;
+                if root.has-wide : Image { width: 100%; height: 100%; source: root.wide; image-fit: cover; }
+                if root.plays : Image { width: 100%; height: 100%; source: Video.frame; image-fit: cover; opacity: Video.fade; }
+                if !root.has-wide : GameCover { x: (parent.width - self.width) / 2; y: 0px; width: parent.height; height: parent.height; game: root.game; corner: 16; sharp: true; }
+                if root.has-wide : Rectangle {
+                    y: parent.height - self.height;
+                    height: 240 * Look.u;
+                    background: @linear-gradient(180deg, Look.soot.with-alpha(0) 0%, Look.soot.with-alpha(0.62) 100%);
+                }
+                // the logo lies where the logo editor put it, else at the lower left
+                if root.has-logo && root.has-wide : Image {
+                    property <LogoPlace> spot: LogoPlaces.place-of(!LogoEditor.open && Scenery.logo-place.x > -99 && Lco.revision >= 0 ? root.key : "");
+                    property <float> lw: Math.max(1, self.source.width - 120);
+                    property <float> lh: Math.max(1, self.source.height - 120);
+                    property <bool> placed: self.spot.set && self.spot.pin == 0;
+                    property <float> usual: Math.min(380 / self.lw, 120 / self.lh);
+                    property <float> s: !self.placed ? self.usual : self.usual * Math.min(self.spot.size, Math.min(0.96 * 864 / (self.lw * self.usual), 0.96 * 470 / (self.lh * self.usual)));
+                    property <length> sw: self.lw * self.s * Look.u;
+                    property <length> sh: self.lh * self.s * Look.u;
+                    x: (self.placed ? Math.clamp(self.spot.x * parent.width - self.sw * self.spot.ax, 0px, parent.width - self.sw) : 32 * Look.u) - 60 * self.s * Look.u;
+                    y: (self.placed ? Math.clamp(self.spot.y * parent.height - self.sh * self.spot.ay, 0px, 470 * Look.u - self.sh) : 458 * Look.u - self.sh) - 60 * self.s * Look.u;
+                    width: (self.lw + 120) * self.s * Look.u;
+                    height: (self.lh + 120) * self.s * Look.u;
+                    source: root.logo;
+                    image-fit: fill;
+                }
+                if !root.has-logo && root.has-wide : Lines {
+                    x: 32 * Look.u;
+                    y: parent.height - self.height - 24 * Look.u;
+                    width: parent.width - 64 * Look.u;
+                    height: Math.min(self.preferred-height, 2.8 * self.font-size);
+                    overflow: elide;
+                    text: root.game.name;
+                    size: 44.5;
+                    color: Look.snow;
+                }
+                if Look.contrast && root.has-wide : Rectangle { border-radius: 16 * Look.u; border-width: Look.edge-w; border-color: Look.edge; }
+            }
+            // with large text the time to beat has a line of its own
+            property <bool> beat: root.known && GamePage.beat-main > 0;
+            property <bool> beat-below: self.beat && Look.fs > 1.15;
+            property <float> shift: self.beat-below ? 44 : 0;
+            property <string> beat-line: GamePage.played-text == "" ? Lco.tr("About") + " " + GamePage.beat-main-text + " " + Lco.tr("to finish") : GamePage.played-text + " " + Lco.tr("of about") + " " + GamePage.beat-main-text;
+            if play.beat-below : T { x: 0px; y: 546 * Look.u; width: parent.width; height: 44 * Look.u; text: play.beat-line; size: 26; color: Look.ink-2; }
+            facts := HorizontalLayout {
+                x: 0px;
+                y: 500 * Look.u;
+                width: parent.width;
+                height: 44 * Look.u;
+                spacing: (Look.fs > 1.15 ? 24 : 36) * Look.u;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 10 * Look.u;
+                    VerticalLayout { alignment: center; Icon { name: "clock"; size: 26; ink: Look.ink-3; } }
+                    T { text: root.game.playtime-text != "" ? root.game.playtime-text : Lco.tr("Not played yet"); size: 26; color: Look.ink-2; }
+                }
+                if root.game.last-played-text != "" : HorizontalLayout {
+                    spacing: 10 * Look.u;
+                    VerticalLayout { alignment: center; Icon { name: "calendar"; size: 26; ink: Look.ink-3; } }
+                    T { text: root.game.last-played-text; size: 26; color: Look.ink-2; }
+                }
+                if play.beat && !play.beat-below : HorizontalLayout {
+                    spacing: 16 * Look.u;
+                    VerticalLayout { alignment: center; Bar { width: 120 * Look.u; value: Math.min(1, GamePage.played-hours / Math.max(0.1, GamePage.beat-main)); ink: Look.accent; } }
+                    T { text: play.beat-line; size: 26; color: Look.ink-2; }
+                }
+            }
+            probe := Lines { visible: false; width: 100px; text: "x"; size: 28; }
+            Beam {
+                x: -16 * Look.u;
+                y: (556 + play.shift) * Look.u;
+                width: parent.width + 32 * Look.u;
+                height: about.height + 28 * Look.u;
+                on: root.keys && root.inside && !root.over;
+                corner: 16;
+            }
+            about := Lines {
+                x: 0px;
+                y: (570 + play.shift) * Look.u;
+                width: parent.width;
+                height: Math.min(self.preferred-height, (Look.fs > 1.15 ? 3 : 5) * probe.preferred-height);
+                overflow: elide;
+                text: !root.known ? "" : GamePage.about != "" ? GamePage.about : GamePage.empty-note;
+                size: 28;
+                color: Look.ink-2;
+            }
+            Touch { y: (556 + play.shift) * Look.u; height: about.height + 28 * Look.u; clicked => { if (GamePage.about != "") { root.inside = true; root.read("about"); } } }
+        }
+
+        // ---- News
+        if root.chosen == 1 : Rectangle {
+            if root.news-count == 0 && Online.busy && !root.consent : Busy { x: (parent.width - self.width) / 2; y: 240 * Look.u; size: 56; }
+            if root.news-count == 0 && !(Online.busy && !root.consent) : VerticalLayout {
+                x: 72 * Look.u;
+                y: 180 * Look.u;
+                width: 720 * Look.u;
+                height: self.preferred-height;
+                spacing: 20 * Look.u;
+                Rectangle { height: 80 * Look.u; Icon { x: (parent.width - self.width) / 2; name: "newspaper"; size: 72; ink: Look.ink-3; } }
+                Lines { text: root.consent ? Lco.tr("News and pictures are not fetched yet") : Lco.tr("No news about this game"); size: 35; horizontal-alignment: center; }
+                Lines { text: root.consent ? Lco.tr("What it is about, news, pictures and who plays it now.") : Lco.tr("What its makers write shows up here."); size: 27; color: Look.ink-2; horizontal-alignment: center; }
+                if root.consent : HorizontalLayout {
+                    alignment: center;
+                    padding-top: 16 * Look.u;
+                    Pill { text: Lco.tr("Get news and pictures"); on: root.keys && root.inside && !root.over; main: true; pressed => { Actions.invoke("game.online", root.key); } }
+                }
+            }
+            if root.news-count > 0 : Rectangle {
+                y: 0px;
+                height: 750 * Look.u;
+                clip: false;
+                Beam {
+                    x: -12 * Look.u;
+                    y: (root.news-at - root.news-top) * root.news-pitch * Look.u + 4 * Look.u;
+                    width: parent.width + 24 * Look.u;
+                    height: (root.news-pitch - 8) * Look.u;
+                    on: root.keys && root.inside && !root.over;
+                    corner: 16;
+                }
+                Rectangle {
+                    clip: true;
+                    for n[i] in Online.news : Rectangle {
+                        x: 0px;
+                        y: (i - root.news-top) * root.news-pitch * Look.u;
+                        width: 864 * Look.u;
+                        height: root.news-pitch * Look.u;
+                        visible: i >= root.news-top && i < root.news-top + root.news-seen;
+                        if i > root.news-top : Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Look.line; }
+                        Rectangle {
+                            x: 0px;
+                            y: (root.news-pitch - 124) / 2 * Look.u;
+                            width: 220 * Look.u;
+                            height: 124 * Look.u;
+                            border-radius: 12 * Look.u;
+                            clip: true;
+                            background: Look.slot;
+                            if n.has-image : Image { width: 100%; height: 100%; source: n.image; image-fit: cover; }
+                            if !n.has-image : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "newspaper"; size: 44; ink: Look.ink-4; }
+                        }
+                        head := Lines {
+                            x: 244 * Look.u;
+                            y: 12 * Look.u;
+                            width: parent.width - self.x - 16 * Look.u;
+                            height: Math.min(self.preferred-height, 2.8 * self.font-size);
+                            overflow: elide;
+                            text: n.title;
+                            size: 28;
+                        }
+                        if n.is-new : Rectangle { x: 244 * Look.u; y: (root.news-pitch - root.news-foot + 13) * Look.u; width: 10 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.accent; }
+                        T { x: (n.is-new ? 264 : 244) * Look.u; y: (root.news-pitch - root.news-foot) * Look.u; width: parent.width - self.x - 16 * Look.u; height: 36 * Look.u; text: n.flag-text != "" ? n.flag-text + "  ·  " + n.byline : n.byline; size: 24; color: Look.ink-3; }
+                        Touch { clicked => { root.inside = true; root.news-at = i; root.read("news"); } }
+                    }
+                }
+            }
+        }
+
+        // ---- Pictures
+        if root.chosen == 2 : Rectangle {
+            clip: false;
+            Rectangle {
+                x: -12 * Look.u;
+                y: -12 * Look.u;
+                width: parent.width + 24 * Look.u;
+                height: 803 * Look.u;
+                clip: true;
+                Rectangle {
+                    x: 12 * Look.u;
+                    y: (12 - root.wall-at) * Look.u;
+                    for s[i] in Library.selected.shots : Snap {
+                        x: Math.mod(i, 3) * 294 * Look.u;
+                        y: root.wall-y(i) * Look.u;
+                        visible: i < root.shot-count;
+                        picture: s.image;
+                        has: s.has;
+                        on: root.keys && root.inside && !root.over && root.picture-at == i;
+                        pressed => { root.inside = true; root.view(i); }
+                    }
+                    if root.captures > 0 : T { x: 0px; y: (root.shot-rows * 173 + 6) * Look.u; width: 864 * Look.u; height: 40 * Look.u; text: Lco.tr("Your captures"); size: 27; color: Look.ink-2; }
+                    for j in root.captures : Snap {
+                        x: Math.mod(j, 3) * 294 * Look.u;
+                        y: root.wall-y(root.shot-count + j) * Look.u;
+                        picture: Gallery.latest[root.cap-at(j)].thumb;
+                        length: Gallery.latest[root.cap-at(j)].length-text;
+                        has: true;
+                        on: root.keys && root.inside && !root.over && root.picture-at == root.shot-count + j;
+                        pressed => { root.inside = true; root.view(root.shot-count + j); }
+                    }
+                }
+            }
+        }
+
+        // ---- Mods
+        if root.chosen == 3 : VerticalLayout {
+            x: 0px;
+            y: 24 * Look.u;
+            width: parent.width;
+            height: self.preferred-height;
+            spacing: 18 * Look.u;
+            Lines { text: GamePage.mods-text != "" ? GamePage.mods-text : Lco.tr("Mods"); size: 35; }
+            if GamePage.mods-detail != "" : Lines { text: GamePage.mods-detail; size: 27; color: Look.ink-2; }
+            if GamePage.mods-button : HorizontalLayout {
+                alignment: start;
+                padding-top: 24 * Look.u;
+                Pill { text: Lco.tr("Open mods"); on: root.keys && root.inside && !root.over; main: true; pressed => { root.keep(); GamePage.open-mods(); } }
+            }
+        }
+
+        // ---- Details
+        if root.chosen == 4 : d := Rectangle {
+            short := Lines { visible: false; width: 100px; text: "x"; size: 27; }
+            told := Lines { visible: false; width: 832 * Look.u; height: Math.min(self.preferred-height, 3 * short.preferred-height); overflow: elide; text: GamePage.about; size: 27; }
+            property <length> head: !root.facts-head ? 0px : root.asks-details ? 100 * Look.u : told.height + 80 * Look.u;
+            property <int> fit: Math.max(1, Math.floor((779 * Look.u - self.head) / (62 * Look.u)));
+            changed fit => { root.fact-fit = self.fit; }
+            init => { root.fact-fit = self.fit; }
+            if root.facts-head : Beam {
+                x: -16 * Look.u;
+                y: 0px;
+                width: parent.width + 32 * Look.u;
+                height: d.head - 16 * Look.u;
+                on: root.keys && root.inside && !root.over && root.fact-at == 0;
+                corner: 16;
+            }
+            if root.facts-head && !root.asks-details : Rectangle {
+                y: 0px;
+                height: d.head;
+                Lines { x: 16 * Look.u; y: 12 * Look.u; width: parent.width - 32 * Look.u; height: told.height; overflow: elide; text: GamePage.about; size: 27; color: Look.ink-2; }
+                T { x: 0px; y: d.head - 62 * Look.u; width: parent.width - 16 * Look.u; height: 36 * Look.u; horizontal-alignment: right; text: Lco.tr("Read all"); size: 26; color: Look.accent; }
+                Touch { clicked => { root.inside = true; root.fact-at = 0; root.read("about"); } }
+            }
+            if root.asks-details : Rectangle {
+                y: 0px;
+                height: 84 * Look.u;
+                Icon { x: 16 * Look.u; y: (parent.height - self.height) / 2; name: "cloud"; size: 30; ink: Look.ink-2; }
+                T { x: 62 * Look.u; width: parent.width - self.x - 16 * Look.u; height: parent.height; text: Lco.tr("Get details online"); size: 30; }
+                Touch { clicked => { Actions.invoke("game.online", root.key); } }
+            }
+            if Online.busy : Busy { x: parent.width - 40 * Look.u; y: -52 * Look.u; size: 28; ink: Look.ink-3; }
+            Rectangle {
+                y: d.head;
+                height: d.fit * 62 * Look.u;
+                Beam {
+                    x: -16 * Look.u;
+                    y: (root.fact-at - 1 - root.fact-top) * 62 * Look.u;
+                    width: parent.width + 32 * Look.u;
+                    height: 62 * Look.u;
+                    on: root.keys && root.inside && !root.over && root.fact-at > 0;
+                    corner: 12;
+                }
+                Rectangle {
+                    clip: true;
+                    table := VerticalLayout {
+                        x: 0px;
+                        y: -(root.inside ? root.fact-top : 0) * 62 * Look.u;
+                        width: parent.width;
+                        height: self.preferred-height;
+                        property <length> tall: self.preferred-height;
+                        changed tall => { root.fact-count = Math.round(self.tall / (62 * Look.u)); }
+                        init => { root.fact-count = Math.round(self.tall / (62 * Look.u)); }
+                        for f in GamePage.glance : FactRow {
+                            height: 62 * Look.u;
+                            label: f.label;
+                            value: f.state == "loading" ? "\u{2026}" : f.text != "" ? f.text : "\u{2014}";
+                            ink: f.has-color ? f.color : Look.ink-2;
+                        }
+                        for f in GamePage.details : FactRow {
+                            property <bool> shown: f.key != "yours" && !root.told-above(f.key);
+                            height: self.shown ? 62 * Look.u : 0px;
+                            visible: self.shown;
+                            label: f.label;
+                            value: f.text;
+                            ink: f.has-color ? f.color : Look.ink-2;
+                        }
+                        // the user's other games of the series, each on its own line under one word
+                        for n[i] in root.has-kin ? root.kin.items : [] : FactRow {
+                            height: 62 * Look.u;
+                            line: i == 0;
+                            label: i == 0 ? root.kin.label : "";
+                            value: n;
+                            ink: Look.ink-2;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Viewer {
+        width: root.width;
+        height: root.height;
+        at: root.shows;
+        count: root.shot-count;
+        side(d) => { root.side(d); }
+        closed => { root.back(); }
+    }
+    page := Reader {
+        open: root.reads != "";
+        news: root.reads == "news" || (root.reads == "" && root.read-news);
+        n: Online.news[root.news-at];
+        about: GamePage.about != "" ? GamePage.about : GamePage.empty-note;
+        name: root.game.name;
+        closed => { root.back(); }
+    }
+}

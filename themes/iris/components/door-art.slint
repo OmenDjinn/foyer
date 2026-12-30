@@ -1,0 +1,31 @@
+// What a page or a program of the console looks like as a thing: its colour, its sign, and the plain pictures made of both.
+import { ChannelItem } from "@lco/api.slint";
+
+export global DoorArt {
+    public pure function has(id: string) -> bool { return id == "app:youtube" || id == "app:browser" || id == "spotify" || id == "page:gallery" || id == "page:downloads" || self.tool(id); }
+    pure function tool(id: string) -> bool { return id == "page:extensions" || id == "page:presentmon" || id == "page:shaders" || id == "page:saves"; }
+    /// the sign of a program the desktop has no icon for
+    public pure function sign(id: string) -> string { return id == "app:youtube" ? "door-video" : id == "app:browser" ? "door-web" : ""; }
+    /// a plain square of that colour with a quiet shape in it: for the start of a program and for what lies over a game, which shows pictures only
+    public pure function tile(id: string) -> image { return id == "app:youtube" ? @image-url("../assets/art/tile-youtube.png") : id == "app:browser" ? @image-url("../assets/art/tile-browser.png") : id == "spotify" ? @image-url("../assets/art/tile-spotify.png") : id == "page:gallery" ? @image-url("../assets/art/tile-gallery.png") : id == "page:extensions" ? @image-url("../assets/art/tile-extensions.png") : id == "page:presentmon" ? @image-url("../assets/art/tile-performance.png") : id == "page:shaders" ? @image-url("../assets/art/tile-shaders.png") : id == "page:saves" ? @image-url("../assets/art/tile-saves.png") : @image-url("../assets/art/tile-downloads.png"); }
+    /// the colour of a page or a program, on its tile and of its round button; white signs can be read on every one of them
+    public pure function ground(id: string) -> color {
+        return id == "app:youtube" ? #cf3b48 : id == "app:browser" ? #2a72d4 : id == "spotify" ? #1c8a4c : id == "page:gallery" ? #7450e6 : id == "page:downloads" ? #0f8f80
+            : id == "page:extensions" ? #2b8f43 : id == "page:presentmon" ? #b8690a : id == "page:shaders" ? #a043c4 : id == "page:saves" ? #3b62c9 : id == "group:categories" ? #cc4473
+            : id == "search" || id == "tip:find" ? #c26a00 : id == "tip:apps" ? #0b86ad : id == "tip:welcome" ? #1561d6 : id == "themes" ? #b8408f : #6a6c73;
+    }
+    /// the same as a sign on the bar: lighter in the black set
+    public pure function hue(id: string, pale: bool) -> color {
+        return id == "settings" || id == "power" || id == "tip:pads" || id == "" ? (pale ? #7b7c80 : #b4b5b9) : pale ? self.ground(id) : self.ground(id).mix(#ffffff, 0.68);
+    }
+    /// the sign of anything that can stand on Home: a solid one of ours (icons/door-*.svg) for what we know, else what the app gives
+    public pure function emblem(it: ChannelItem) -> string {
+        return it.id == "tip:welcome" ? "door-welcome" : it.id == "search" || it.id == "tip:find" ? "door-search" : it.id == "group:categories" ? "door-collections"
+            : it.id == "page:gallery" ? "door-captures" : it.id == "page:downloads" ? "door-downloads" : it.id == "tip:apps" ? "door-apps"
+            : it.id == "page:extensions" || it.id == "extensions" ? "door-extensions" : it.id == "tip:pads" ? "door-controllers" : it.id == "settings" ? "door-settings"
+            : it.id == "power" ? "door-power" : it.id == "page:library" ? "door-library" : it.id == "themes" ? "door-themes" : it.id == "profile" ? "door-profile"
+            : it.id == "hidden" ? "door-hidden" : it.id == "tip:center" ? "door-guide" : it.id == "tip:away" ? "door-pause" : it.id == "tip:files" ? "door-files"
+            : it.id == "tip:launch" ? "door-sliders" : it.id == "app:youtube" ? "door-video" : it.id == "app:browser" ? "door-web" : it.id == "spotify" || it.id == "page:spotify" ? "door-music"
+            : it.id == "page:presentmon" ? "door-speed" : it.id == "page:shaders" ? "door-shaders" : it.id == "page:saves" ? "door-saves" : it.icon != "" ? it.icon : it.sign;
+    }
+}

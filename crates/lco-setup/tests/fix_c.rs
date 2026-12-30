@@ -88,11 +88,13 @@ fn a_program_that_does_not_start_is_not_ready() {
     pc.answer(&format!("{RECORDER} --version"), 127, "");
     pc.answer("aria2c --version", 127, "");
     pc.answer("presentmon --version", 1, "");
+    pc.answer("ludusavi-smartsync --version", 127, "");
     let mut walk = Walk::new(pc);
     for (page, id) in [
         (PageId::Recording, "record.ours"),
         (PageId::Extras, "x.aria2"),
         (PageId::PresentMon, "pm.ours"),
+        (PageId::Saves, "saves.ludusavi"),
     ] {
         let row = walk.row(page, id);
         assert_eq!(row.word, "Does not start", "{row:?}");
@@ -108,6 +110,7 @@ fn programs_that_start_are_ready() {
         (PageId::Recording, "record.ours"),
         (PageId::Extras, "x.aria2"),
         (PageId::PresentMon, "pm.ours"),
+        (PageId::Saves, "saves.ludusavi"),
     ] {
         assert_eq!(walk.row(page, id).state, State::Ready, "{id}");
     }

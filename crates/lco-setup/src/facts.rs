@@ -20,6 +20,9 @@ pub use programs::{Addon, Lutris, Pads, Programs, Scsk, Steam};
 pub(crate) use programs::{controllers, game_running, processes};
 pub use system::{Gpu, Lock, Sudo, System, Updates};
 
+/// The oldest Lutris that Foyer works with.
+pub(crate) const LUTRIS_MIN: &str = "0.5.17";
+
 /// What is on the PC. Keys are only "there or not": their values are never read into here.
 #[derive(Debug, Clone, Default)]
 pub struct Facts {
@@ -213,6 +216,15 @@ impl Facts {
     /// The installed Lutris is a newer one than ours is built from: it is never replaced by an older one.
     pub fn lutris_newer(&self) -> bool {
         self.newer(&["lutris", "lutris-git"], "foyer-lutris")
+    }
+
+    /// A Lutris is there that Foyer works with, ours or not.
+    pub fn lutris_works(&self) -> bool {
+        ["foyer-lutris", "lutris", "lutris-git"].iter().any(|p| {
+            self.installed
+                .get(*p)
+                .is_some_and(|v| bundle::vercmp(v, LUTRIS_MIN) != std::cmp::Ordering::Less)
+        })
     }
 
     /// The same for InputPlumber.

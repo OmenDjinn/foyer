@@ -1279,12 +1279,13 @@ impl Live {
     fn share_quick_say(self: &Rc<Live>, text: &str, ok: bool) {
         self.share_quick_sound(ok);
         self.toast(text);
-        self.notice(&lco_core::guide::Notice::new(
+        // (heard above, so not once more)
+        self.notice_waiting(&self.as_over(&lco_core::guide::Notice::new(
             text,
             "",
             if ok { "ok" } else { "error" },
             QUICK_NOTICE_MS,
-        ));
+        )));
     }
 
     /// Over the game in front it is heard, too, in a theme with a list of notices (1.49), and a capture in every theme

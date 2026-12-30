@@ -75,6 +75,8 @@ pub struct ThemeCfg {
     pub dim: bool,
     /// `[overlay] cards` (1.49): the guide draws `GuideMenu.cards`.
     pub cards: bool,
+    /// `[overlay] close_ms` (1.57): how long the guide takes to go; the wrapper waits so long before the game goes on.
+    pub close_ms: u32,
     /// `[overlay.pictures]` (1.49): how large the guide draws each kind of picture, in pixels of the design.
     pub pictures: Sizes,
     /// `[guide]` (1.53): what the theme wants of the guide's rows.
@@ -82,6 +84,9 @@ pub struct ThemeCfg {
     /// `[notices]` (1.49): the theme has a list for what came by itself.
     pub notices: bool,
 }
+
+/// How long a guide takes to go when its theme says nothing (`[overlay] close_ms`), and the longest it may take.
+pub const CLOSE_MS: u32 = 400;
 
 impl ThemeCfg {
     /// The theme a `--style` file belongs to: the nearest folder above it with a `theme.toml`, and
@@ -167,6 +172,10 @@ impl ThemeCfg {
                 .to_string(),
             dim: yes("dim", true),
             cards: yes("cards", false),
+            close_ms: overlay
+                .get("close_ms")
+                .and_then(|v| v.as_integer())
+                .map_or(CLOSE_MS, |n| n.clamp(0, i64::from(CLOSE_MS)) as u32),
             pictures: Sizes::of_theme(&t),
             wishes: Wishes::of_theme(&t),
             notices: t.get("notices").is_some_and(|v| v.is_table()),
@@ -1373,7 +1382,7 @@ pub fn refresh_guide_menu(ui: &ComponentInstance) {
     let hot = HOT.get();
     let (hot_player, hot_system) = (
         lco_core::hot::player_rows(&hot),
-        lco_core::hot::system_top(&hot, MENUS.get()),
+        WISHES.with_borrow(|w| w.system_top(&hot, MENUS.get())),
     );
     let (mt, pt) = (Words::of(&main), Words::of(&power));
     let l = WISHES.with_borrow(|w| {
@@ -1850,6 +1859,15 @@ pub fn set_power(ui: &ComponentInstance, rows: &[(&str, &str, bool)]) {
         .collect();
     set(ui, "Actions", "power", model(v));
     refresh_guide_menu(ui);
+}
+
+/// `System`'s battery and network (Theme API 1.57).
+pub fn set_machine(ui: &ComponentInstance, m: &lco_desktop::machine::Machine) {
+    set(ui, "System", "battery-pct", num(f64::from(m.battery_pct)));
+    set(ui, "System", "charging", Value::Bool(m.charging));
+    set(ui, "System", "net-ok", Value::Bool(m.net_ok()));
+    set(ui, "System", "net-kind", s(m.net_kind));
+    set(ui, "System", "net-level", num(f64::from(m.net_level)));
 }
 
 pub fn set_time(ui: &ComponentInstance, time: &str) {

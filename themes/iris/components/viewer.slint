@@ -1,0 +1,51 @@
+// A picture of the game in front, as large as the screen, over the page it was opened from. The mouse goes on at its sides and with the
+// wheel, and shuts it anywhere else; the keys belong to the page.
+import { Library, Motion, Online } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+import { Icon } from "icon.slint";
+import { Here } from "state.slint";
+import { Say } from "caps.slint";
+
+export component Viewer inherits Rectangle {
+    /// the picture in front, -1 none
+    in property <int> at: -1;
+    in property <int> count;
+    callback side(int);
+    callback closed();
+    opacity: root.at >= 0 ? 1 : 0;
+    visible: self.opacity > 0;
+    background: black;
+    animate opacity { duration: Motion.dur(180); }
+    // the last one stays while it fades out
+    property <int> last: 0;
+    changed at => { if (root.at >= 0) { root.last = root.at; } Here.viewing = root.at >= 0; }
+    init => { Here.viewing = root.at >= 0; }
+    if root.count > 0 : Image { width: 100%; height: 100%; source: Online.has-shot && Online.shot-index == root.last ? Online.shot : Library.selected.shots[root.last].image; image-fit: contain; }
+    Rectangle {
+        x: Look.ox + 76 * Look.u;
+        // at the top: the dark foot under the prompts lies over the bottom of the screen
+        y: Look.oy + 40 * Look.u;
+        width: said.preferred-width + 40 * Look.u;
+        height: 48 * Look.u;
+        border-radius: self.height / 2;
+        background: #00000080;
+        said := T { x: 20 * Look.u; width: self.preferred-width; height: 100%; text: Say.place(root.last + 1, root.count); size: 26; color: Look.snow; }
+    }
+    TouchArea { clicked => { root.closed(); } }
+    for k in root.count > 1 ? 2 : 0 : Rectangle {
+        x: k == 0 ? 0px : parent.width - self.width;
+        width: 320 * Look.u;
+        height: parent.height;
+        press := TouchArea { mouse-cursor: pointer; clicked => { root.side(k == 0 ? -1 : 1); } }
+        Rectangle {
+            x: k == 0 ? 48 * Look.u : parent.width - self.width - 48 * Look.u;
+            y: (parent.height - self.height) / 2;
+            width: 72 * Look.u;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: press.has-hover ? #000000b3 : #00000066;
+            Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: k == 0 ? "chevron-left" : "chevron-right"; size: 34; ink: Look.snow; opacity: press.has-hover ? 1 : 0.7; }
+        }
+    }
+}

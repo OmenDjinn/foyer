@@ -1,0 +1,188 @@
+// The store of start films: four parts of it, three films in a row. A takes the film in front, Y plays it once, X removes one that is here.
+import { Lco, Nav, Intros, IntroItem } from "@lco/api.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Look, Taps } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Cells } from "../components/cells.slint";
+import { Tabs } from "../components/tabs.slint";
+import { Bar, Busy, Touch } from "../components/parts.slint";
+import { Say } from "../components/caps.slint";
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "intros";
+    property <[IntroItem]> items: Intros.items;
+    property <int> section: Intros.section;
+    property <bool> loading: Intros.loading;
+    property <bool> busy: Intros.busy;
+    property <string> note: Intros.note;
+    property <int> count: root.items.length;
+    // the height of a card's picture: with much larger text it gives the two lines under it more room
+    property <length> shot-h: (Look.fs > 1.15 ? 262 : 284) * Look.u;
+    property <IntroItem> now: root.items[grid.current];
+    // the card A was pressed on: the bar stands on it while the host takes a film in
+    property <int> taking: -1;
+    zone: root.count == 0 ? "empty" : root.now.have ? "have" : "list";
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+    title: Lco.tr("Startup intro");
+    // (a host that gives no reason must not leave the page blank)
+    nothing: root.count > 0 || root.loading ? "" : root.note != "" ? root.note : Lco.tr("No intros here yet");
+    nothing-sign: "film";
+    sign: "film";
+
+    function name-of(i: int) -> string {
+        return i == 0 ? Lco.tr("Popular") : i == 1 ? Lco.tr("Newest") : i == 2 ? Lco.tr("Most liked") : Lco.tr("Mine");
+    }
+    function open(i: int) {
+        if (i == root.section) { return; }
+        Lco.sound("tab");
+        Intros.open-section(i);
+    }
+    function seen() { if (root.count > 0) { Intros.seen(grid.current); } }
+    function bump() { if (!root.repeating) { Lco.sound("bump"); } }
+    function use() {
+        if (root.count == 0) { root.bump(); return; }
+        if (root.busy) { Lco.sound("bump"); return; }
+        root.taking = grid.current;
+        Intros.use(grid.current);
+    }
+    function watch() { if (root.count > 0) { Intros.watch(grid.current); } else { root.bump(); } }
+    function drop() { if (root.count > 0 && root.now.have) { Intros.remove(grid.current); } else { root.bump(); } }
+    function go(dx: int, dy: int) {
+        if (root.count == 0) { root.bump(); return; }
+        if (!grid.step(dx, dy) && !root.repeating) { Lco.sound("bump"); }
+    }
+
+    Tabs {
+        at-end: true;
+        x: Look.ox + 700 * Look.u;
+        y: Look.oy + 42 * Look.u;
+        width: 1147 * Look.u;
+        count: 4;
+        name(i) => { return root.name-of(i); }
+        current: root.section;
+        pressed(i) => { root.open(i); }
+    }
+
+    grid := Cells {
+        y: Look.oy + 144 * Look.u;
+        height: 768 * Look.u;
+        width: root.width;
+        count: root.count;
+        columns: 3;
+        cell-w: 504;
+        cell-h: 356;
+        gap: 32;
+        gap-y: 22;
+        pad: 10;
+        // (two lines of films are 744 high: with the usual 10 under them only one would count as fitting)
+        foot: 4;
+        peek: 60;
+        moved => { root.seen(); }
+        for k in grid.slots : card := Rectangle {
+            property <int> i: grid.base + k;
+            property <IntroItem> d: root.items[self.i];
+            property <bool> here: self.i == grid.current;
+            visible: self.i < root.items.length;
+            x: grid.left-of(self.i);
+            y: grid.top-of(self.i);
+            width: 504 * Look.u;
+            height: 356 * Look.u;
+            Rectangle {
+                y: 0px;
+                height: root.shot-h;
+                border-radius: Look.corner * Look.u;
+                background: Look.card;
+                clip: true;
+                if card.d.has-image : Image { width: 100%; height: 100%; source: card.d.image; image-fit: cover; }
+                if !card.d.has-image : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "film"; size: 80; ink: Look.ink-3; }
+                if root.busy && card.i == root.taking : Rectangle {
+                    y: parent.height - self.height;
+                    height: 48 * Look.u;
+                    background: Look.soot.with-alpha(0.8);
+                    Bar { ink: Look.glow; x: 20 * Look.u; y: (parent.height - self.height) / 2; width: parent.width - 40 * Look.u; value: -1; }
+                }
+            }
+            Rectangle {
+                y: 0px;
+                height: root.shot-h;
+                Ring { on: card.here; corner: Look.corner; }
+            }
+            // it plays at the start, or it is on this computer
+            if card.d.on || card.d.have : Rectangle {
+                x: 14 * Look.u;
+                y: 14 * Look.u;
+                width: mark.preferred-width + 62 * Look.u;
+                height: 38 * Look.u;
+                border-radius: 4 * Look.u;
+                background: card.d.on ? Look.accent : Look.soot.with-alpha(0.85);
+                Icon { x: 10 * Look.u; y: (parent.height - self.height) / 2; name: card.d.on ? "check" : "download"; size: 28; ink: card.d.on ? Look.on-accent : Look.snow; }
+                mark := T { x: 48 * Look.u; width: self.preferred-width; height: parent.height; text: card.d.on ? Lco.tr("In use") : Lco.tr("Yours"); size: 24; bold: 500; color: card.d.on ? Look.on-accent : Look.snow; }
+            }
+            T { x: 4 * Look.u; y: root.shot-h + (Look.fs > 1.15 ? 12 : 6) * Look.u; width: parent.width - 8 * Look.u; height: 40 * Look.u; text: card.d.title; size: 28; color: card.here ? Look.ink : Look.ink-2; }
+            T {
+                x: 4 * Look.u; y: root.shot-h + (Look.fs > 1.15 ? 50 : 39) * Look.u; width: parent.width - 8 * Look.u; height: 34 * Look.u;
+                text: card.d.by != "" && card.d.detail != "" ? card.d.by + "  ·  " + card.d.detail : card.d.by + card.d.detail;
+                size: 24;
+                color: Look.ink-3;
+            }
+            Touch {
+                came => { if (grid.current != card.i) { grid.current = card.i; root.seen(); } }
+                clicked => { if (grid.current != card.i) { grid.current = card.i; root.seen(); } root.use(); }
+                pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { grid.current = card.i; root.drop(); } }
+            }
+        }
+    }
+
+    if root.loading && root.count == 0 : VerticalLayout {
+        x: Look.ox + 460 * Look.u; y: Look.oy + 440 * Look.u; width: 1000 * Look.u; height: self.preferred-height;
+        spacing: 22 * Look.u;
+        HorizontalLayout { alignment: center; Busy { size: 64; } }
+        T { text: Lco.tr("Loading"); size: 30; color: Look.ink-2; horizontal-alignment: center; }
+    }
+    if (root.busy || root.loading) && root.count > 0 : Busy { x: Look.ox + 1700 * Look.u; y: Look.oy + 916 * Look.u; size: 40; }
+
+    // what the film in front is, and how far along the list it is
+    if root.count > 0 : Rectangle {
+        x: Look.ox + 172 * Look.u;
+        y: Look.oy + 918 * Look.u;
+        width: 1000 * Look.u;
+        height: 40 * Look.u;
+        place := T { x: 0px; width: self.preferred-width; height: parent.height; text: Say.place(grid.current + 1, root.count); size: 24; color: Look.ink-3; }
+        T {
+            x: place.width + 28 * Look.u;
+            width: parent.width - self.x;
+            height: parent.height;
+            // (the host's note says why there are none: with films listed it is not said)
+            text: root.now.line;
+            size: 24;
+            color: Look.ink-2;
+        }
+    }
+
+    left => { root.go(-1, 0); }
+    right => { root.go(1, 0); }
+    up => { root.go(0, -1); }
+    down => { root.go(0, 1); }
+    wheel(d) => { if (root.count > 0) { grid.step(0, d); } }
+    shoulder(d) => { root.open(Math.mod(root.section + d, 4)); }
+    trigger(d) => {
+        if (root.count == 0) { root.bump(); return; }
+        let to = d > 0 ? root.count - 1 : 0;
+        if (to == grid.current) { Lco.sound("bump"); return; }
+        grid.jump(to);
+        root.seen();
+        Taps.step("move");
+    }
+    activate => { root.use(); }
+    secondary => { root.drop(); }
+    tertiary => { root.watch(); }
+    back => { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+    changed section => { root.taking = -1; grid.jump(0); root.seen(); }
+    changed count => { root.seen(); }
+    init => { root.seen(); }
+}

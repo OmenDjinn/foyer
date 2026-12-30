@@ -63,7 +63,7 @@ After an update, whichever way:
 - `usr/share/foyer-setup`: the GTK settings schemas, an empty folder for GIO modules and the image loader list. The wizard
   points `GSETTINGS_SCHEMA_DIR`, `GIO_MODULE_DIR` and `GDK_PIXBUF_MODULE_FILE` there; without the last it shows no SVG.
 - With `PARTS`: the fork packages in `usr/share/foyer-setup/packages` (`foyer-lutris`, `foyer-recorder`, `foyer-aria2`,
-  `foyer-steamgrid`, `foyer-inputplumber`, `foyer-presentmon`, built by `../arch`) and
+  `foyer-steamgrid`, `foyer-inputplumber`, `foyer-presentmon`, `foyer-ludusavi`, built by `../arch`) and
   `usr/share/foyer-setup/SCSKiller-x86_64.AppImage`.
 - The licences of the bundled libraries in `usr/share/licenses/foyer/bundled`, with their Ubuntu package and version.
 

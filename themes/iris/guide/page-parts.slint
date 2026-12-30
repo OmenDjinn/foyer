@@ -1,0 +1,85 @@
+// What the pages inside the panel of the guide share: the row that can be chosen, the word over a group, the soft ends of a column that is
+// longer than the panel.
+import { ActionItem, Lco } from "@lco/api.slint";
+import { Look, Dusk } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Beam } from "../components/list.slint";
+import { Touch } from "../components/parts.slint";
+
+/// A row 104.5 high and 612 wide: a sign, its words, at the right what it stands at. The chosen one is black with the ring round it, 14 past
+/// the row on both sides.
+export component PanelRow inherits Rectangle {
+    in property <string> text;
+    in property <string> worth;
+    in property <string> icon;
+    in property <bool> here;
+    in property <bool> off;
+    in property <bool> danger;
+    /// a hairline stands over it
+    in property <bool> ruled;
+    /// A opens more from it
+    in property <bool> opens;
+    callback came();
+    callback pressed();
+    property <color> ink: root.off ? Dusk.ink-4 : root.danger ? Dusk.danger : Dusk.ink;
+    width: 612 * Look.u;
+    height: 104.5 * Look.u;
+    accessible-role: button;
+    accessible-label: root.worth == "" ? root.text : root.text + ", " + root.worth;
+    accessible-item-selected: root.here;
+    accessible-action-default => { root.pressed(); }
+    if root.ruled && !root.here : Rectangle { x: 26 * Look.u; y: 0px; width: parent.width - 52 * Look.u; height: Look.hair; background: Dusk.line; }
+    Beam { dusk: true; corner: 15.5; on: root.here; x: -14 * Look.u; y: (parent.height - self.height) / 2; width: parent.width + 28 * Look.u; height: 117 * Look.u; }
+    if root.icon != "" : Icon { x: 26 * Look.u; y: (parent.height - self.height) / 2; name: root.icon; size: 38; ink: root.ink; }
+    said := T { visible: false; text: root.text; size: 32; }
+    worth-probe := T { visible: false; text: root.worth; size: 28; }
+    property <length> left: (root.icon != "" ? 86 : 26) * Look.u;
+    property <length> end: (root.opens ? 62 : 26) * Look.u;
+    property <length> room: root.width - root.left - root.end;
+    // the worth stands at the right; where the two do not fit beside each other it goes under the words
+    property <bool> under: root.worth != "" && said.preferred-width + worth-probe.preferred-width + 24 * Look.u > root.room;
+    property <bool> long: said.preferred-width > root.room;
+    if !root.under : T {
+        x: root.left;
+        width: root.room - (root.worth == "" ? 0px : worth-probe.preferred-width + 24 * Look.u);
+        height: root.long ? Math.min(parent.height - 6 * Look.u, 2.74 * self.font-size) : parent.height;
+        y: (parent.height - self.height) / 2;
+        wrap: root.long ? word-wrap : no-wrap;
+        text: root.text; size: root.long ? 28 : 32; color: root.ink;
+    }
+    if root.under : T { x: root.left; y: 14 * Look.u; width: root.room; height: 42 * Look.u; text: root.text; size: 30; color: root.ink; }
+    if root.worth != "" : T {
+        x: root.under ? root.left : parent.width - root.end - self.width;
+        y: root.under ? 58 * Look.u : 0px;
+        width: root.under ? root.room : worth-probe.preferred-width;
+        height: root.under ? 34 * Look.u : parent.height;
+        text: root.worth; size: root.under ? 23 : 28; color: root.off ? (root.under ? Dusk.ink-3 : Dusk.ink-4) : Dusk.accent;
+    }
+    if root.opens : Icon { x: parent.width - self.width - 20 * Look.u; y: (parent.height - self.height) / 2; name: "chevron-right"; size: 30; ink: root.off ? Dusk.ink-4 : Dusk.ink-3; }
+    Touch { came => { root.came(); } clicked => { root.pressed(); } }
+}
+
+/// The word over a group, with the white bar before it: 76 high.
+export component PanelHead inherits Rectangle {
+    in property <string> text;
+    in property <string> worth;
+    width: 612 * Look.u;
+    height: 76 * Look.u;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    Rectangle { x: 26 * Look.u; y: 28 * Look.u; width: 6 * Look.u; height: 30 * Look.u; background: Dusk.ink; }
+    head := T { x: 48 * Look.u; y: 22 * Look.u; width: Math.min(self.preferred-width, root.width - self.x - 26 * Look.u); height: 42 * Look.u; text: root.text; size: 27; color: Dusk.ink-2; }
+    if root.worth != "" : T {
+        x: parent.width - self.width - 26 * Look.u; y: 22 * Look.u; height: 42 * Look.u;
+        width: Math.max(0px, Math.min(self.preferred-width, root.width - head.x - head.width - 46 * Look.u));
+        text: root.worth; size: 24; color: Dusk.ink-3; horizontal-alignment: right;
+    }
+}
+
+/// A soft edge at the top or the bottom of a column: there is more beyond it.
+export component SoftEnd inherits Rectangle {
+    in property <bool> below: true;
+    height: 34 * Look.u;
+    background: root.below ? @linear-gradient(180deg, #00000000 0%, #000000c0 100%) : @linear-gradient(180deg, #000000c0 0%, #00000000 100%);
+}

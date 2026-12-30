@@ -1,0 +1,238 @@
+// The mods of one game, in the order they are loaded: on or off, and a row can be picked up and carried. NXE pages/mods.slint. Every word is
+// the host's. The rows are drawn here and not by RowList, for the number before them and for the way they make room while one is carried.
+import { Lco, ModItem, ModList, Motion, Nav } from "@lco/api.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Look, Taps } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Beam } from "../components/list.slint";
+import { Bar, Switch, Touch } from "../components/parts.slint";
+import { Cover, Working } from "../components/transfer.slint";
+import { Timeline } from "@lco/motion.slint";
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "mods";
+    own-back: true;
+    own-search: true;
+    zone: ModList.moving ? "move" : root.count == 0 ? "empty" : ModList.move-text == "" ? "fixed" : "list";
+
+    property <[ModItem]> items: ModList.items;
+    property <int> count: root.items.length;
+    property <bool> live: (ModList.state != "" && ModList.state != "starting") || root.count > 0;
+    property <ModItem> front: root.items[root.current];
+
+    sign: "puzzle";
+    line-end: 1150;
+    title: ModList.title != "" ? ModList.title : Lco.tr("Mods");
+    line: !root.live ? "" : ModList.busy ? ModList.busy-text : ModList.summary-line;
+    nothing: root.live && root.count == 0 ? ModList.state-text : "";
+    nothing-line: ModList.notice;
+    nothing-sign: ModList.state == "failed" ? "warning" : "puzzle";
+
+    // ---- the cursor: the host's row, shown as soon as a key names it
+    property <int> current: 0;
+    property <int> cursor: ModList.cursor;
+    /// the row that gave way to the carried one, and the way it came (1 from below, -1 from above). While a row is only held, nothing moves
+    property <int> swapped: -1;
+    property <int> way: 0;
+    giving := Timeline { length: 180ms; scale: Motion.scale; }
+    property <float> slide: ModList.moving && giving.running ? 1 - giving.t / 180ms : 0;
+    changed cursor => {
+        let to = Math.clamp(root.cursor, 0, Math.max(0, root.count - 1));
+        if (ModList.moving && Math.abs(to - root.current) == 1) {
+            root.way = to > root.current ? 1 : -1;
+            root.swapped = root.current;
+            giving.play();
+        }
+        root.current = to;
+        root.place(Motion.dur(180));
+    }
+    changed count => { root.current = Math.clamp(root.current, 0, Math.max(0, root.count - 1)); root.place(0ms); }
+
+    // ---- the rows slide under the cursor
+    property <float> pitch: 98;
+    // (what is under it says where the row in front stands)
+    property <int> fit: 7;
+    property <int> top: 0;
+    property <duration> glide;
+    property <float> scroll: root.top;
+    animate scroll { duration: root.glide; easing: ease-out; }
+    property <int> slots: Math.min(root.count, root.fit + 2);
+    property <int> base: Math.clamp(Math.floor(root.scroll + 0.001), 0, Math.max(0, root.count - root.slots));
+    function place(time: duration) {
+        let last = Math.max(0, root.count - root.fit);
+        root.glide = time;
+        if (root.current - 1 < root.top) { root.top = Math.clamp(root.current - 1, 0, last); }
+        else if (root.current + 2 > root.top + root.fit) { root.top = Math.clamp(root.current + 2 - root.fit, 0, last); }
+        else if (root.top > last) { root.top = last; }
+    }
+    function to(i: int) {
+        root.current = i;
+        root.place(Motion.dur(180));
+        ModList.select(i);
+    }
+    function step(d: int) {
+        if (ModList.moving) { ModList.act(d < 0 ? "up" : "down"); return; }
+        let a = root.current + d;
+        if (a < 0 || a >= root.count) {
+            if (!root.repeating) { Lco.sound("bump"); }
+            return;
+        }
+        Taps.step("scroll");
+        root.to(a);
+    }
+    function end(last: bool) {
+        let a = last ? root.count - 1 : 0;
+        if (ModList.moving || root.count == 0) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        if (a == root.current) { Lco.sound("bump"); return; }
+        Taps.step("scroll");
+        root.to(a);
+    }
+    /// what a sign says; a key without one has no use now
+    function send(what: string, words: string) { if (words != "") { ModList.act(what); } else if (!root.repeating) { Lco.sound("bump"); } }
+
+    property <bool> fed: false;
+    focused => {
+        if (!root.fed) {
+            root.fed = true;
+            root.current = Math.max(0, ModList.cursor);
+            root.place(0ms);
+            ModList.refresh();
+        }
+    }
+    up => { root.step(-1); }
+    down => { root.step(1); }
+    trigger(d) => { root.end(d > 0); }
+    wheel(d) => { root.step(d); }
+    activate => { root.send(ModList.moving ? "drop" : "toggle", ModList.act-text); }
+    secondary => {
+        if (ModList.moving) { ModList.act("drop"); } else { root.send("move", ModList.move-text); }
+    }
+    tertiary => { root.send("add", ModList.add-text); }
+    options => { root.send("more", ModList.more-text); }
+    back => {
+        if (ModList.moving) { ModList.act("cancel"); }
+        else if (Nav.can-back) { Nav.back(); }
+        else { Nav.go("home", ""); }
+    }
+
+    if !root.live : Working { x: Look.ox + 460 * Look.u; y: Look.oy + 450 * Look.u; width: 1000 * Look.u; }
+    if !root.live && ModList.state-text != "" : T {
+        x: Look.ox + 460 * Look.u; y: Look.oy + 620 * Look.u; width: 1000 * Look.u; height: 40 * Look.u;
+        text: ModList.state-text; size: 28; color: Look.ink-2; horizontal-alignment: center;
+    }
+
+    // what the manager has to say about the list
+    if root.count > 0 && ModList.notice != "" : HorizontalLayout {
+        x: Look.ox + 172 * Look.u; y: Look.oy + 146 * Look.u; width: 1576 * Look.u; height: 36 * Look.u;
+        alignment: start;
+        spacing: 12 * Look.u;
+        VerticalLayout { alignment: center; Icon { name: "info"; size: 26; ink: Look.warn; } }
+        T { text: ModList.notice; size: 24; color: Look.warn; }
+    }
+
+    // ======== the list
+    if root.count > 0 : Rectangle {
+        x: Look.ox + 160 * Look.u; y: Look.oy + 192 * Look.u; width: 980 * Look.u; height: root.fit * root.pitch * Look.u;
+        clip: true;
+        // the light on the row in front
+        Rectangle {
+            y: (root.current - root.scroll) * root.pitch * Look.u;
+            height: root.pitch * Look.u;
+            animate y { duration: Motion.dur(180); easing: ease-out; }
+            Beam { on: !ModList.moving; corner: 12; }
+        }
+        for k in root.slots : r := Rectangle {
+            property <int> i: root.base + k;
+            property <ModItem> m: root.items[self.i];
+            property <bool> here: self.i == root.current;
+            y: (self.i - root.scroll + (self.i == root.swapped ? root.way * root.slide : 0)) * root.pitch * Look.u;
+            height: root.pitch * Look.u;
+            // the carried row is drawn again on top, where the rows that make room pass under it
+            opacity: ModList.moving && self.here ? 0 : 1;
+            // a line between the rows, and a brighter one where the ones with a place in the order end
+            if r.i > 0 && !r.here && r.i - 1 != root.current : Rectangle {
+                x: 24 * Look.u; y: 0px; width: parent.width - 48 * Look.u; height: 2 * Look.u;
+                background: root.items[r.i - 1].movable != r.m.movable ? Look.ink.with-alpha(0.4) : Look.line;
+            }
+            T {
+                x: 16 * Look.u; width: 56 * Look.u; height: parent.height;
+                // the rows with a place come first, so a row's place is where it stands
+                text: r.m.movable ? r.i + 1 : "";
+                size: 26; color: Look.ink-3; horizontal-alignment: center;
+            }
+            T {
+                x: 92 * Look.u; width: (r.m.version != "" ? 560 : 730) * Look.u; height: parent.height;
+                text: r.m.name; size: 30; color: r.m.on ? Look.ink : Look.ink-3;
+            }
+            T {
+                x: 672 * Look.u; width: 150 * Look.u; height: parent.height;
+                text: r.m.version; size: 24; color: Look.ink-3; horizontal-alignment: right;
+            }
+            Switch {
+                x: 860 * Look.u; y: (parent.height - self.height) / 2; on: r.m.on;
+            }
+            Touch {
+                came => { if (!ModList.moving && r.i != root.current) { root.to(r.i); } }
+                clicked => {
+                    if (!ModList.moving && r.i != root.current) { root.to(r.i); }
+                    root.activate();
+                }
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                        if (!ModList.moving && r.i != root.current) { root.to(r.i); }
+                        root.secondary();
+                    }
+                }
+                scroll-event(e) => { root.step(e.delta-y > 0 ? -1 : 1); return accept; }
+            }
+        }
+        // the carried row, lifted
+        if ModList.moving : Rectangle {
+            y: (root.current - root.scroll) * root.pitch * Look.u;
+            height: root.pitch * Look.u;
+            animate y { duration: Motion.dur(180); easing: ease-out; }
+            border-radius: 12 * Look.u;
+            background: Look.panel-flat;
+            border-width: 2 * Look.u;
+            border-color: Look.ink.with-alpha(0.2);
+            T {
+                x: 16 * Look.u; width: 56 * Look.u; height: parent.height;
+                text: root.front.movable ? root.current + 1 : "";
+                size: 26; color: Look.ink-2; horizontal-alignment: center;
+            }
+            T { x: 92 * Look.u; width: 730 * Look.u; height: parent.height; text: root.front.name; size: 30; }
+            Icon { x: parent.width - 52 * Look.u; y: parent.height / 2 - self.height + 2 * Look.u; name: "chevron-up"; size: 30; }
+            Icon { x: parent.width - 52 * Look.u; y: parent.height / 2 - 2 * Look.u; name: "chevron-down"; size: 30; }
+        }
+    }
+    if root.count > 0 && root.scroll > 0.05 : Icon { x: Look.ox + 634 * Look.u; y: Look.oy + 172 * Look.u; name: "chevron-up"; size: 24; ink: Look.ink-3; }
+    if root.count > root.fit && root.scroll + root.fit < root.count - 0.05 : Icon { x: Look.ox + 634 * Look.u; y: Look.oy + (192 + root.fit * root.pitch + 4) * Look.u; name: "chevron-down"; size: 24; ink: Look.ink-3; }
+
+    // ======== the one in front
+    if root.count > 0 : Rectangle {
+        x: Look.ox + 1220 * Look.u; y: Look.oy + 200 * Look.u; width: 528 * Look.u; height: 780 * Look.u;
+        // the api gives no picture of a mod: the sign stands for it
+        Cover { x: 0px; y: 0px; width: parent.width; height: 297 * Look.u; corner: 12; sign-size: 96; has: false; }
+        VerticalLayout {
+            x: 0px; y: 321 * Look.u; width: parent.width; height: 459 * Look.u;
+            spacing: 14 * Look.u;
+            alignment: start;
+            Lines { text: root.front.name; size: 36; max-height: 100 * Look.u; overflow: elide; }
+            if root.front.version != "" : T { text: root.front.version; size: 24; color: Look.ink-3; height: 34 * Look.u; }
+            if root.front.detail != "" : Lines { text: root.front.detail; size: 26; color: Look.ink-2; max-height: 150 * Look.u; overflow: elide; }
+            if root.front.order-text != "" : T { text: root.front.order-text; size: 24; color: Look.ink-3; height: 34 * Look.u; }
+            if root.front.note != "" : HorizontalLayout {
+                spacing: 12 * Look.u;
+                VerticalLayout { alignment: start; Icon { name: "warning"; size: 30; ink: Look.warn; } }
+                Lines { horizontal-stretch: 1; text: root.front.note; size: 26; color: Look.warn; max-height: 150 * Look.u; overflow: elide; }
+            }
+            if ModList.busy : Bar { value: ModList.progress; }
+        }
+    }
+    if root.count > 0 && ModList.position-text != "" : T {
+        x: Look.ox + 180 * Look.u; y: Look.oy + 918 * Look.u; width: 560 * Look.u; height: 34 * Look.u;
+        text: ModList.position-text; size: 24; color: Look.ink-3;
+    }
+}

@@ -1,0 +1,190 @@
+// The calibration of a stick (Calibration), over the whole panel of a form, 1722 x 820 design px. The words, the buttons, the cursor, the
+// turns, the edge and the verdicts all come from the host, and the form sends it the keys; this only lays them out: the words and the chart
+// at the left, the stick in a big field in the middle, what was measured at the right, the buttons and the hint below.
+import { Calibration, Lco } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T, Lines } from "type.slint";
+import { Icon } from "icon.slint";
+import { Pill, Bar } from "parts.slint";
+
+/// A line of the chart: the mark (a tick for good, a bang for bad, an empty ring while not judged), the word and the note under it.
+component Verdict inherits Rectangle {
+    in property <string> verdict;
+    in property <string> word;
+    in property <string> note;
+    width: 420 * Look.u;
+    height: 82 * Look.u;
+    Rectangle {
+        x: 0px;
+        y: 4 * Look.u;
+        width: 36 * Look.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.verdict == "good" ? Look.good : root.verdict == "bad" ? Look.warn : transparent;
+        border-width: root.verdict == "" ? 3 * Look.u : 0px;
+        border-color: Look.ink-4;
+        if root.verdict == "good" : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "check"; size: 26; ink: Look.dark; }
+        if root.verdict == "bad" : T { text: "!"; size: 26; bold: 700; color: Look.dark; horizontal-alignment: center; }
+    }
+    T { x: 56 * Look.u; y: 0px; width: parent.width - self.x; height: 44 * Look.u; text: root.word; size: 30; }
+    T { x: 56 * Look.u; y: 42 * Look.u; width: parent.width - self.x; height: 36 * Look.u; text: root.note; size: 24; color: Look.ink-3; }
+}
+
+/// The stick in a big round field: the ring it is judged against, how far it reached in each direction, the dot and the lead to it.
+component BigStick inherits Rectangle {
+    property <bool> chart: Calibration.step == "test" || Calibration.step == "done";
+    property <length> c: root.width / 2;
+    property <length> ring: root.c - 30 * Look.u;
+    property <float> mag: Math.sqrt(Calibration.x * Calibration.x + Calibration.y * Calibration.y);
+    property <float> k: root.mag > 1 ? 1 / root.mag : 1;
+    property <length> dx: Calibration.x * root.k * root.ring;
+    property <length> dy: Calibration.y * root.k * root.ring;
+    height: self.width;
+
+    Rectangle { border-radius: self.width / 2; background: Look.glass; }
+    Rectangle { x: root.c - 0.5 * Look.u; y: 30 * Look.u; width: Math.max(1px, Look.u); height: parent.height - 60 * Look.u; background: Look.line; }
+    Rectangle { x: 30 * Look.u; y: root.c - 0.5 * Look.u; width: parent.width - 60 * Look.u; height: Math.max(1px, Look.u); background: Look.line; }
+    Rectangle {
+        x: root.c - root.ring;
+        y: self.x;
+        width: 2 * root.ring;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 3 * Look.u;
+        border-color: Look.ink-2;
+    }
+    // a mark where the stick went farthest in each direction: green once the host counts it, amber while it fell short
+    for v[i] in Calibration.rim : Rectangle {
+        property <angle> a: i * 360deg / Calibration.rim.length;
+        property <length> far: Math.clamp(v, 0, 1) * root.ring;
+        x: root.c + Math.cos(self.a) * self.far - self.width / 2;
+        y: root.c + Math.sin(self.a) * self.far - self.height / 2;
+        width: 16 * Look.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: i < Calibration.rim-reached.length && Calibration.rim-reached[i] ? Look.good : Look.warn;
+        visible: v > 0;
+    }
+    if root.mag > 0.02 : Rectangle {
+        x: root.c;
+        y: root.c - 2 * Look.u;
+        width: Math.min(1, root.mag) * root.ring;
+        height: 4 * Look.u;
+        background: Look.ink-2;
+        transform-origin: { x: 0px, y: 2 * Look.u };
+        transform-rotation: Math.atan2(root.dy / 1px, root.dx / 1px);
+    }
+    Rectangle {
+        x: root.c + root.dx - self.width / 2;
+        y: root.c + root.dy - self.height / 2;
+        width: 36 * Look.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.chart && Calibration.centre-verdict == "good" ? Look.good : root.chart && Calibration.centre-verdict == "bad" ? Look.warn : Look.ink;
+    }
+}
+
+export component CalibrationPanel inherits Rectangle {
+    property <string> step: Calibration.step;
+    property <bool> chart: root.step == "test" || root.step == "done";
+
+    // ---- the words and what the step is measuring, at the left
+    heading := T {
+        x: 73 * Look.u;
+        y: 0px;
+        width: 500 * Look.u;
+        height: 130 * Look.u;
+        text: Calibration.heading;
+        size: 45;
+        wrap: word-wrap;
+        vertical-alignment: bottom;
+    }
+    Lines {
+        x: 73 * Look.u;
+        y: 142 * Look.u;
+        width: 520 * Look.u;
+        height: 184 * Look.u;
+        text: Calibration.body;
+        size: 26;
+        color: Look.ink-2;
+    }
+    if root.chart && Calibration.legend.length >= 4 : Verdict { x: 73 * Look.u; y: 330 * Look.u; verdict: Calibration.centre-verdict; word: Calibration.legend[0]; note: Calibration.legend[1]; }
+    if root.chart && Calibration.legend.length >= 4 : Verdict { x: 73 * Look.u; y: 426 * Look.u; verdict: Calibration.range-verdict; word: Calibration.legend[2]; note: Calibration.legend[3]; }
+    if root.step == "rotate" : T {
+        x: 73 * Look.u;
+        y: 330 * Look.u;
+        width: 500 * Look.u;
+        height: 72 * Look.u;
+        text: Calibration.turns + " / " + Calibration.turns-total;
+        size: 54;
+    }
+    if root.step == "rotate" || root.step == "centre" : Bar {
+        x: 73 * Look.u;
+        y: 420 * Look.u;
+        width: 440 * Look.u;
+        height: 10 * Look.u;
+        tall: 10;
+        value: Calibration.progress;
+        ink: Look.ink;
+    }
+    if root.step == "help" : Rectangle {
+        x: 73 * Look.u;
+        y: 310 * Look.u;
+        width: 500 * Look.u;
+        height: 390 * Look.u;
+        clip: true;
+        VerticalLayout {
+            alignment: start;
+            spacing: 18 * Look.u;
+            for l in Calibration.lines : HorizontalLayout {
+                spacing: 18 * Look.u;
+                Rectangle { width: 10 * Look.u; Rectangle { y: 12 * Look.u; height: 10 * Look.u; border-radius: 5 * Look.u; background: Look.ink-2; } }
+                Lines { text: l; size: 24; color: Look.ink-2; horizontal-stretch: 1; }
+            }
+        }
+    }
+
+    // ---- the stick
+    BigStick { x: 621 * Look.u; y: 40 * Look.u; width: 640 * Look.u; }
+
+    // ---- what was measured, at the right
+    VerticalLayout {
+        x: 1310 * Look.u;
+        y: 144 * Look.u;
+        width: 390 * Look.u;
+        height: self.preferred-height;
+        spacing: 14 * Look.u;
+        T { text: (Calibration.stick == "right" ? "R   " : "L   ") + Calibration.x.to-fixed(2) + " / " + Calibration.y.to-fixed(2); size: 30; color: Look.ink-2; }
+        if root.step == "done" && Calibration.written-text != "" : Lines { text: Calibration.written-text; size: 30; bold: 500; }
+        if root.step == "done" : VerticalLayout {
+            spacing: 8 * Look.u;
+            for l in Calibration.lines : Lines { text: l; size: 24; color: Look.ink-2; }
+        }
+    }
+
+    // ---- the buttons (none while a step measures) and the hint
+    HorizontalLayout {
+        // under the stick's field
+        x: 941 * Look.u - self.width / 2;
+        y: 704 * Look.u;
+        width: self.preferred-width;
+        height: 72 * Look.u;
+        spacing: 28 * Look.u;
+        for b[i] in Calibration.buttons : Pill {
+            text: b;
+            on: i == Calibration.current;
+            pressed => { Calibration.activate(i); }
+            came => { Calibration.pointed(i); }
+        }
+    }
+    T {
+        x: 441 * Look.u;
+        y: Calibration.buttons.length > 0 ? 786 * Look.u : 724 * Look.u;
+        width: 1000 * Look.u;
+        height: 36 * Look.u;
+        text: Calibration.hint;
+        size: 24;
+        color: Look.ink-3;
+        horizontal-alignment: center;
+    }
+}

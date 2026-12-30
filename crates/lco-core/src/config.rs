@@ -61,6 +61,10 @@ pub struct Config {
     /// front (hold), `+`-separated names of [`crate::pad_combo::PadButton`]: `guide` (default),
     /// `back+start`, ...
     pub overlay_buttons: String,
+    /// What the overlay button does in a game: `menu` (default; a tap opens the overlay, holding it
+    /// brings the console to the front) or `home` (the other way round). With the overlay off both
+    /// bring the console to the front.
+    pub home_button: String,
     /// The theme's Welcome channel (its text cards) is shown. The last of its cards turns it off;
     /// the NXE look turns it on again in Settings, Customization, Dashboard.
     pub welcome: bool,
@@ -149,6 +153,7 @@ impl Default for Config {
             xbox_trailers: false,
             idle_after_s: 60,
             overlay_buttons: crate::pad_combo::DEFAULT_COMBO.into(),
+            home_button: "menu".into(),
             welcome: true,
             game_while_away: "pause".into(),
             game_while_away_for: Default::default(),

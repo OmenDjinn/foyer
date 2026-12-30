@@ -8,18 +8,23 @@ use lco_api::mirror::{BackupCopy, BackupDay, BackupFact, BackupPart, BackupRow};
 use lco_api::services::BackupsState;
 use lco_core::ui_words::tr;
 use lco_media::facts::Desk;
+use lco_media::facts::disk::{Place as Where, Roots};
 use lco_media::facts::text::plain;
 use lco_media::ludusavi::Config as Ludu;
+use lco_media::save_rule::Rule;
 use lco_media::save_shelf::{self, Kept};
-use lco_media::saves::{Cfg, Game, Job, Said, safety};
+use lco_media::saves::{Cfg, Game, Job, Said, Settings, Which, out_with, safety, to_the_stores};
 use lco_services::saves_page::{
-    self as words, CopyLine, Entry as Played, Fact, Known, Line, Memory, Seen, Stand, Work, key_of,
+    self as words, CopyLine, Entry as Played, Fact, Going, Known, Left, Line, Memory, Seen, Stand,
+    Work, key_of,
 };
 use slint::{Rgb8Pixel, SharedPixelBuffer};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// The id of the question before a backup is put back.
 pub(super) const ASK: &str = "saves-page";
+/// The question before backups are deleted.
+pub(super) const DELETE: &str = "saves-delete";
 /// Who asked for the text of a note.
 pub(super) const NOTE: &str = "saves-note";
 const TABS: [&str; 2] = ["Overview", "Games"];
@@ -53,8 +58,9 @@ pub(super) struct SavesPage {
     entered: Cell<bool>,
     front: Cell<bool>,
     known: RefCell<Known>,
-    /// all backups as they were read, those of hidden games among them, and what these go by
+    /// all backups as they were read, and the copies made before a restore, those of hidden games among them, and what these go by
     shelf: RefCell<Vec<Kept>>,
+    safe: RefCell<Vec<Kept>>,
     hidden: RefCell<BTreeSet<String>>,
     /// the folders were read since the console started; a read is under way; and one more is wanted after it
     read: Cell<bool>,
@@ -80,6 +86,8 @@ pub(super) struct SavesPage {
     copy: RefCell<(String, String, usize)>,
     /// what was asked about: the game, the kind and the id
     asked: RefCell<Option<(Game, String, String)>>,
+    /// what may be deleted: the game, what Ludusavi calls it, whether it is one of the copies made before a restore, and which
+    going: RefCell<Option<(Game, String, bool, Going)>>,
     /// the backup a note is typed for: the title of its game, and its id
     noted: RefCell<(String, String)>,
     shot: RefCell<Shot>,
@@ -97,6 +105,12 @@ struct Read {
     shelf: Vec<Kept>,
     safe: Vec<Kept>,
     out: BTreeSet<String>,
+    /// the platforms that are left out as a whole, and the games that are left to the cloud of their store
+    rule: Rule,
+    clouds: BTreeSet<String>,
+    /// all that is left out by its place, and the games whose Windows folder lies there
+    places_out: String,
+    far: BTreeMap<String, PathBuf>,
     free: Option<u64>,
     same_drive: (usize, usize),
     list: i64,
@@ -109,8 +123,18 @@ struct Ask {
     /// the file of the memory, the first time
     memory: Option<PathBuf>,
     folders: Vec<PathBuf>,
+    /// where the games of the library are, and what Ludusavi calls them, by their keys
+    games: Vec<Where>,
+    titles: BTreeMap<String, String>,
+    set: Settings,
     /// a trial shows nothing that is another thing on every computer
     trial: bool,
+}
+
+/// The games whose Windows folder lies in a folder that is left out, each with that one.
+fn far(out: &[String], games: &[Where], roots: &Roots) -> BTreeMap<String, PathBuf> {
+    let one = |g: &Where| Some((g.key.clone(), out_with(out, g, roots)?));
+    games.iter().filter_map(one).collect()
 }
 
 fn read(a: Ask) -> Read {
@@ -134,13 +158,20 @@ fn read(a: Ask) -> Read {
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs() as i64);
+    let own = ludu.and_then(|d| Ludu::read(d).ok());
+    let out = own.as_ref().map(Ludu::ignored_paths).unwrap_or_default();
+    let shelf = save_shelf::shelf(&dir);
+    let titles = memory.as_ref().map_or(&a.titles, |m| &m.titles);
     Read {
-        shelf: save_shelf::shelf(&dir),
-        safe: save_shelf::shelf(&safety(&a.cfg.data)),
-        out: ludu
-            .and_then(|d| Ludu::read(d).ok())
-            .map(|c| c.ignored_games().into_iter().collect())
+        rule: a.cfg.rule(&a.set, own.as_ref()),
+        clouds: (own.as_ref())
+            .map(|c| to_the_stores(&a.cfg, c, &a.games, titles, &shelf))
             .unwrap_or_default(),
+        shelf,
+        safe: save_shelf::shelf(&safety(&a.cfg.data)),
+        out: (own.iter().flat_map(Ludu::ignored_games)).collect(),
+        places_out: own.as_ref().map(Ludu::places_out).unwrap_or_default(),
+        far: far(&out, &a.games, &a.cfg.roots),
         free: (!a.trial)
             .then(|| dir.ancestors().find_map(lco_core::trim::free))
             .flatten(),
@@ -221,12 +252,17 @@ impl Live {
         let c = self.saves_cfg()?;
         Some(c.data.join("saves-page.json"))
     }
+    /// What Ludusavi calls the games, as this page kept it.
+    pub(super) fn backups_titles(&self) -> BTreeMap<String, String> {
+        let m = self.backups_memory().map(|f| words::Memory::read(&f));
+        m.unwrap_or_default().titles
+    }
     /// The games as the library has them now. The hidden ones are left out, and so are their backups.
     fn backups_games(&self) {
         let p = &self.backups;
         let mut k = p.known.borrow_mut();
         k.now = lco_base::clock::now();
-        k.set = self.saves_settings();
+        k.set = (self.saves_counted()).unwrap_or_else(|_| self.saves_settings());
         k.games.clear();
         // What a game goes by: its title, or, while that is not known, its name. A backup of a game that Ludusavi does not know
         // now, but knew when it was made, goes by that too.
@@ -236,17 +272,30 @@ impl Live {
         };
         // the hidden ones by that, and whether they are backed up with the others
         let mut hidden: BTreeMap<String, bool> = BTreeMap::new();
-        for r in self.rows.borrow().iter() {
+        let l: Vec<(Game, String)> = (self.rows.borrow().iter().map(super::saves::game_of))
+            .map(|g| (self.saves_from(&g), g))
+            .map(|(from, g)| (g, from))
+            .collect();
+        k.stays = l
+            .iter()
+            .filter(|(g, from)| {
+                let t = k.memory.titles.get(&g.key).map_or("", String::as_str);
+                !k.rule.takes(from, g, t, &k.set)
+            })
+            .map(|(g, _)| by(&k, &g.key, &g.name))
+            .collect();
+        for (r, (game, from)) in self.rows.borrow().iter().zip(l) {
             if !r.hidden {
                 k.games.push(Played {
-                    game: super::saves::game_of(r),
+                    game,
+                    from,
                     last: r.last.unwrap_or(0),
                     seconds: r.seconds,
                 });
             } else {
                 let t = by(&k, &r.key, &r.name);
                 let unknown = k.memory.titles.get(&r.key).is_some_and(String::is_empty);
-                let with = !unknown && !k.out.contains(&t);
+                let with = !unknown && k.whole_out(&game, &from).is_none();
                 *hidden.entry(plain(&t)).or_default() |= with;
             }
         }
@@ -257,14 +306,19 @@ impl Live {
         k.hidden = hidden.values().filter(|with| **with).count();
         let hidden: BTreeSet<String> = hidden.into_keys().collect();
         if *p.hidden.borrow() != hidden {
-            let l = p.shelf.borrow();
-            k.shelf = l
-                .iter()
-                .filter(|x| !hidden.contains(&plain(&x.title)))
-                .cloned()
-                .collect();
+            let shown = |l: &[Kept]| -> Vec<Kept> {
+                let l = l.iter().filter(|x| !hidden.contains(&plain(&x.title)));
+                l.cloned().collect()
+            };
+            k.shelf = shown(&p.shelf.borrow());
+            k.safe = shown(&p.safe.borrow());
             *p.hidden.borrow_mut() = hidden;
         }
+    }
+    /// Where the games of the library are.
+    fn backups_places(&self) -> Vec<Where> {
+        let l = self.rows.borrow();
+        l.iter().map(|r| super::saves::game_of(r).place).collect()
     }
     /// The folders are read in a thread of their own; what was asked for meanwhile is one more read after it.
     fn backups_read(&self) {
@@ -289,6 +343,9 @@ impl Live {
             dir: self.saves_dir(&set),
             memory: self.backups_memory().filter(|_| first),
             folders,
+            games: self.backups_places(),
+            titles: p.known.borrow().memory.titles.clone(),
+            set,
             trial: self.trial,
             cfg,
         };
@@ -306,20 +363,33 @@ impl Live {
             if let Some(m) = r.memory {
                 k.memory = m;
             }
-            if k.memory.folder != r.dir {
-                // the looks were beside the backups of another folder
+            if k.memory.folder != r.dir || k.memory.out != r.places_out {
+                // the looks were beside the backups of another folder, or passed other saves over
                 k.memory.folder = r.dir;
+                k.memory.out = r.places_out;
                 k.memory.seen.clear();
             }
             k.shelf = r.shelf.clone();
-            k.safe = r.safe;
+            k.safe = r.safe.clone();
             k.out = r.out;
+            k.rule = r.rule;
+            k.clouds = r.clouds;
+            k.far = r.far;
             k.free = r.free;
             k.same_drive = r.same_drive;
             k.list = r.list;
         }
         *p.shelf.borrow_mut() = r.shelf;
+        *p.safe.borrow_mut() = r.safe;
         p.hidden.borrow_mut().clear();
+        // a game that is not in the library any more goes from the page with its last backup
+        let nothing = {
+            let open = p.open.borrow();
+            open.starts_with("gone:") && words::copies(&p.known.borrow(), &open).is_empty()
+        };
+        if nothing {
+            p.open.borrow_mut().clear();
+        }
         if p.again.take() {
             self.backups_read();
         }
@@ -397,13 +467,19 @@ impl Live {
             ..Default::default()
         };
         match x {
+            // The settings asked. What is kept of the last time was not read yet, and would be written over: this page asks itself.
+            Said::Names(_) if !p.read.get() => return,
             Said::Names(r) => {
                 p.naming.set(false);
                 *p.trouble.borrow_mut() = match r {
                     Ok(l) => {
-                        let l: BTreeMap<String, String> = l.clone();
-                        p.known.borrow_mut().memory.titles = l;
+                        let was =
+                            std::mem::replace(&mut p.known.borrow_mut().memory.titles, l.clone());
                         self.backups_keep();
+                        if was != *l {
+                            // what its list says of a game goes by the title
+                            self.backups_read();
+                        }
                         String::new()
                     }
                     Err(e) => e.clone(),
@@ -437,11 +513,17 @@ impl Live {
             }
             Said::Began(j) => {
                 *p.work.borrow_mut() = match j {
-                    Job::BackUp(g, _) => one(format!("Backing up {}", named(&g.name))),
+                    Job::BackUp(g) | Job::After(g, _) => {
+                        one(format!("Backing up {}", named(&g.name)))
+                    }
                     Job::Restore(g, _) | Job::Undo(g, _) => {
                         one(format!("Restoring the saves of {}", named(&g.name)))
                     }
-                    Job::All => one("Backing up every game Ludusavi finds".into()),
+                    Job::Delete { game, ids, .. } => one(match ids.len() {
+                        1 => format!("Deleting a backup of {}", named(&game.name)),
+                        n => format!("Deleting {n} backups of {}", named(&game.name)),
+                    }),
+                    Job::All(_) => one("Backing up every game Ludusavi finds".into()),
                     Job::Update => one("Fetching Ludusavi's list of games".into()),
                     _ => return,
                 };
@@ -461,14 +543,26 @@ impl Live {
                 match j {
                     // what was seen of its saves before is not so any more
                     Job::Restore(g, _) | Job::Undo(g, _) => {
-                        p.known.borrow_mut().memory.seen.remove(&g.key);
+                        let mut k = p.known.borrow_mut();
+                        let t = k.title(&g.key).unwrap_or("").to_string();
+                        k.forget(&g.key, &t);
+                    }
+                    Job::Delete {
+                        game: g,
+                        title,
+                        safe,
+                        ..
+                    } => {
+                        if !safe {
+                            p.known.borrow_mut().forget(&g.key, title);
+                        }
                     }
                     Job::Update if out.is_ok() => {
                         // it may know games now that it did not
                         p.named.borrow_mut().clear();
                         p.failed.borrow_mut().clear();
                     }
-                    Job::Several(_) | Job::All => p.failed.borrow_mut().clear(),
+                    Job::Several(_) | Job::All(_) => p.failed.borrow_mut().clear(),
                     _ => {}
                 }
                 self.backups_keep();
@@ -673,8 +767,9 @@ impl Live {
             o.progress_text = trouble.clone();
         }
 
-        // the game in front, or the one that has its page open
-        let front = at.map(|i| &l[i]).filter(|l| l.kind == "game");
+        // the game in front, or all of a platform that is left out, or the one that has its page open
+        let group = |l: &Line| l.id.starts_with("from:");
+        let front = at.map(|i| &l[i]).filter(|l| l.kind == "game" || group(l));
         let about = match open.is_empty() {
             true => front.map(|l| l.id.clone()),
             false => Some(open.clone()),
@@ -698,6 +793,20 @@ impl Live {
         }
         let mut prompts = match front {
             _ if !open.is_empty() => vec![],
+            Some(l) if group(l) => {
+                let shown = k.open.contains(&l.id);
+                vec![
+                    (
+                        "a",
+                        if shown {
+                            "Hide the games"
+                        } else {
+                            "Show the games"
+                        },
+                    ),
+                    ("b", "Back"),
+                ]
+            }
             Some(l) => vec![
                 ("a", "Open"),
                 ("y", back_up_word(&k, key_of(&l.id))),
@@ -740,6 +849,9 @@ impl Live {
             prompts.push(("y", back_up_word(&k, key_of(&open))));
             if i.is_some_and(|i| c[i].kind == "backup") {
                 prompts.push(("start", "Note"));
+            }
+            if i.is_some() {
+                prompts.push(("select", "Delete"));
             }
             prompts.push(("b", "Back"));
             if c.is_empty() {
@@ -928,6 +1040,7 @@ impl Live {
                 self.backups_row(&id);
             }
             "open" => self.backups_ask(),
+            "delete" => self.backups_drop(),
             "close" => {
                 p.open.borrow_mut().clear();
                 self.backups_show();
@@ -1014,11 +1127,14 @@ impl Live {
                             e.game.clone()
                         })
                         .collect();
-                    // the hidden ones too: they are hidden, not left out
+                    // the hidden ones too: they are hidden, not left out. (Nobody looks at their saves before: that one of
+                    // them is left out by its folder turns out when its turn comes.)
                     for r in self.rows.borrow().iter().filter(|r| r.hidden) {
+                        let g = super::saves::game_of(r);
                         let t = k.title(&r.key).filter(|t| !t.is_empty());
-                        if t.is_some_and(|t| !k.out.contains(t) && had.insert(t)) {
-                            l.push(super::saves::game_of(r));
+                        let out = k.whole_out(&g, &self.saves_from(&g)).is_some();
+                        if t.is_some_and(|t| !out && had.insert(t)) {
+                            l.push(g);
                         }
                     }
                     l
@@ -1029,7 +1145,11 @@ impl Live {
                         kind: "all",
                         at: 0,
                         of: l.len(),
-                        name: l[0].name.clone(),
+                        name: if l[0].hidden {
+                            HIDDEN.into()
+                        } else {
+                            l[0].name.clone()
+                        },
                     };
                     self.saves_ask(Job::Several(l));
                     self.backups_show();
@@ -1054,6 +1174,17 @@ impl Live {
                 self.accept();
                 self.go("settings", "saves-home", "");
             }
+            // the games of a platform that is left out are shown, or not any more
+            w if w.starts_with("from:") => {
+                self.accept();
+                {
+                    let open = &mut p.known.borrow_mut().open;
+                    if !open.remove(w) {
+                        open.insert(w.into());
+                    }
+                }
+                self.backups_show();
+            }
             _ => {}
         }
     }
@@ -1076,7 +1207,7 @@ impl Live {
         };
         if p.waiting.borrow_mut().insert(g.key.clone()) {
             self.accept();
-            self.saves_ask(Job::BackUp(g, false));
+            self.saves_ask(Job::BackUp(g));
         }
     }
     /// The question before the backup in front is put back.
@@ -1121,6 +1252,86 @@ impl Live {
             _ => Job::Restore(g, id),
         });
     }
+    /// The question before the backup in front is deleted, or all of its game. Unlike a restore it does not mind that the game runs.
+    fn backups_drop(self: &Rc<Live>) {
+        let p = &self.backups;
+        let (open, copy) = (p.open.borrow().clone(), p.copy.borrow().clone());
+        let set = self.saves_settings();
+        let cloud = self.saves_cfg().is_some_and(|c| c.in_cloud(&set));
+        let (title, going) = {
+            let k = p.known.borrow();
+            let Some((x, c)) = words::copy_of(&k, &open, &copy.0, &copy.1) else {
+                return;
+            };
+            let name = k.entry(key_of(&open)).map(|e| &e.game.name);
+            let name = name.unwrap_or(&x.title);
+            let g = words::going(name, x, c, &copy.0, cloud, k.now);
+            (x.title.clone(), g)
+        };
+        let going = match (self.saves_busy(), going) {
+            (None, Ok(g)) => g,
+            (Some(why), _) | (_, Err(why)) => {
+                self.refuse(why);
+                return;
+            }
+        };
+        let Some(g) = self.backups_asked(&open) else {
+            return;
+        };
+        self.accept();
+        let mut l = match going.all.len() {
+            0 => vec![tr("Delete")],
+            n => vec![tr("Delete this one"), format!("Delete all {n}")],
+        };
+        l.push(tr("Cancel"));
+        let last = n(l.len() as f64 - 1.0);
+        self.dialog_shows(
+            DELETE,
+            &[
+                ("kind", s("confirm")),
+                ("title", s(&going.title)),
+                ("body", s(&going.text)),
+                ("buttons", rows(l.iter().map(|t| s(t)).collect())),
+                ("default-index", last.clone()),
+                ("danger-index", n(CONFIRM_YES as f64)),
+                ("cancel-index", last),
+                ("progress", n(-1.0)),
+            ],
+        );
+        *p.going.borrow_mut() = Some((g, title, copy.0 == "safety", going));
+    }
+    /// What the button `i` of that question deletes.
+    fn backups_going(&self, i: i64) -> Vec<Which> {
+        let g = self.backups.going.borrow();
+        match (g.as_ref(), i) {
+            (Some(g), CONFIRM_YES) => g.3.one.clone(),
+            (Some(g), 1) => g.3.all.clone(),
+            _ => vec![],
+        }
+    }
+    pub(super) fn backups_goes(&self, i: i64) -> bool {
+        !self.backups_going(i).is_empty()
+    }
+    /// It was answered.
+    pub(super) fn backups_dropped(self: &Rc<Live>, i: i64) {
+        let ids = self.backups_going(i);
+        let Some((game, title, safe, _)) = self.backups.going.take() else {
+            return;
+        };
+        if ids.is_empty() {
+            return;
+        }
+        if let Some(why) = self.saves_busy() {
+            self.refuse(why);
+            return;
+        }
+        self.saves_ask(Job::Delete {
+            game,
+            title,
+            ids,
+            safe,
+        });
+    }
     /// The note was typed.
     pub(super) fn backups_noted(&self, text: &str) {
         let (title, id) = self.backups.noted.take();
@@ -1141,9 +1352,12 @@ fn id_of(l: &Line) -> Option<&str> {
 
 /// The word of the button that backs a game up; "": there is nothing to back up.
 fn back_up_word(k: &Known, id: &str) -> &'static str {
-    match k.entry(id).map(|e| k.stand(e)) {
-        None | Some(Stand::Unknown | Stand::Open) => "",
+    let Some(e) = k.entry(id) else { return "" };
+    match k.stand(e) {
+        _ if k.title(id).is_none_or(str::is_empty) => "",
         _ if !k.set.on || k.nowhere() => "",
+        // (a game that is left out is backed up when it is asked for by name; what is left out by its place never is)
+        Stand::Out if matches!(k.left(e), Some(Left::Folder(_) | Left::Files)) => "",
         _ => "Back up now",
     }
 }

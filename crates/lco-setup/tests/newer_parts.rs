@@ -139,7 +139,8 @@ fn lutris_and_inputplumber_have_pages_of_their_own_for_it() {
     let mut walk = Walk::new(behind(&[LUTRIS, PADS]));
     assert!(walk.row(PageId::YourPc, "pc.parts").is_none());
     let row = walk.row(PageId::Lutris, "lutris.ours").unwrap();
-    assert_eq!((row.state, row.word.as_str()), (State::Missing, "Update"));
+    // the older one works, too
+    assert_eq!((row.state, row.word.as_str()), (State::Optional, "Update"));
     let row = walk.row(PageId::Controllers, "pads.inputplumber").unwrap();
     assert_eq!((row.state, row.word.as_str()), (State::Optional, "Update"));
 }

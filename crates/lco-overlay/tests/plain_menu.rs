@@ -1,6 +1,5 @@
-//! The buttons in the legend of Lumen's plain menu (`themes/lumen/overlay/overlay.slint`, drawn when the guide of the theme
-//! cannot be): each look the host names shows what is printed on the button that does the thing.
-//! `OVERLAY_RENDER_DIR` keeps a picture of each look.
+//! The plain menu of Lumen and of Iris (`themes/<look>/overlay/overlay.slint`, drawn when the guide of the theme cannot be): each pad the
+//! host names shows what is printed on the button that does the thing. `OVERLAY_RENDER_DIR` keeps a picture of each pad.
 
 use lco_themes::loader::block_on;
 use slint::platform::software_renderer::{
@@ -14,8 +13,8 @@ use std::rc::Rc;
 
 const W: u32 = 1280;
 const H: u32 = 720;
-/// Every look the host sets (`lco_desktop::inputplumber::prompt_family`).
-const LOOKS: [&str; 5] = [
+/// Every kind of pad the host names (`lco_desktop::inputplumber::prompt_family`).
+const PADS: [&str; 5] = [
     "xbox",
     "nintendo",
     "playstation",
@@ -45,6 +44,20 @@ struct Stage {
     ui: ComponentInstance,
 }
 
+/// A picture for `OVERLAY_RENDER_DIR`, over a flat ground, so that the shade shows.
+fn keep(drawn: &[[u8; 4]], name: &str) {
+    let Some(d) = std::env::var_os("OVERLAY_RENDER_DIR").map(PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&d).unwrap();
+    let img = image::RgbImage::from_fn(W, H, |x, y| {
+        let p = drawn[(y * W + x) as usize];
+        let over = |c: u8, bg: u32| (c as u32 + bg * (255 - p[3] as u32) / 255).min(255) as u8;
+        image::Rgb([over(p[0], 70), over(p[1], 90), over(p[2], 60)])
+    });
+    img.save(d.join(format!("{name}.png"))).unwrap();
+}
+
 fn list(v: Vec<Value>) -> Value {
     Value::Model(ModelRc::from(Rc::new(VecModel::from(v))))
 }
@@ -54,12 +67,12 @@ fn text(s: &str) -> Value {
 }
 
 impl Stage {
-    fn new() -> Stage {
+    fn new(look: &str) -> Stage {
         let win = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
         slint::platform::set_platform(Box::new(Mock(win.clone()))).unwrap();
         win.set_size(slint::PhysicalSize::new(W, H));
-        let path =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/lumen/overlay/overlay.slint");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../themes/{look}/overlay/overlay.slint"));
         let r = block_on(Compiler::default().build_from_path(&path));
         assert!(
             !r.has_errors(),
@@ -96,6 +109,26 @@ impl Stage {
             .unwrap();
     }
 
+    /// The page of the menu itself: rows of words, with the cursor on the one `at`.
+    fn rows(&self, words: &[(&str, &str)], at: usize) {
+        let rows = words
+            .iter()
+            .map(|(label, detail)| {
+                Value::Struct(Struct::from_iter([
+                    ("id".to_string(), text(label)),
+                    ("label".to_string(), text(label)),
+                    ("enabled".to_string(), Value::Bool(true)),
+                    ("detail".to_string(), text(detail)),
+                ]))
+            })
+            .collect();
+        self.ui.set_property("page", text("main")).unwrap();
+        self.ui.set_property("items", list(rows)).unwrap();
+        self.ui
+            .set_property("current", Value::Number(at as f64))
+            .unwrap();
+    }
+
     fn draw(&self, keys: &[(&str, &str)], look: &str) -> Vec<[u8; 4]> {
         let legend = keys
             .iter()
@@ -128,9 +161,8 @@ impl Stage {
     }
 }
 
-#[test]
-fn the_plain_menu_names_the_button_that_does_the_thing() {
-    let s = Stage::new();
+fn the_plain_menu_names_the_button_that_does_the_thing(look: &str) {
+    let s = Stage::new(look);
     let swap = [("a", "b"), ("b", "a"), ("x", "y"), ("y", "x")];
     for (exchanged, plain) in [("nintendo", "xbox"), ("playstation-swapped", "playstation")] {
         for (does, printed) in swap {
@@ -152,7 +184,7 @@ fn the_plain_menu_names_the_button_that_does_the_thing() {
     assert!(s.key("pages", "xbox") != s.key("pages", "playstation"));
     // within a look no two buttons are alike, and start is the same on every pad
     let start = s.key("start", "xbox");
-    for look in LOOKS {
+    for look in PADS {
         let faces: Vec<_> = ["a", "b", "x", "y", "pages", "start"]
             .iter()
             .map(|k| (k, s.key(k, look)))
@@ -166,7 +198,7 @@ fn the_plain_menu_names_the_button_that_does_the_thing() {
     }
     // four dots, no letter
     for k in ["a", "b", "x", "y"] {
-        for other in &LOOKS[..4] {
+        for other in &PADS[..4] {
             for l in ["a", "b", "x", "y"] {
                 assert!(
                     s.key(k, "universal") != s.key(l, other),
@@ -178,9 +210,8 @@ fn the_plain_menu_names_the_button_that_does_the_thing() {
 }
 
 /// The legend goes by the pad in hand (`glyphs`), not by the make of the pad whose row the cursor is on.
-#[test]
-fn the_legend_goes_by_the_pad_in_hand() {
-    let s = Stage::new();
+fn the_legend_goes_by_the_pad_in_hand(theme: &str) {
+    let s = Stage::new(theme);
     let keys = [
         ("a", "Ignore"),
         ("pages", "Move"),
@@ -189,7 +220,7 @@ fn the_legend_goes_by_the_pad_in_hand() {
         ("start", "Settings"),
         ("b", "Back"),
     ];
-    for look in LOOKS {
+    for look in PADS {
         s.row_of("");
         let want = s.draw(&keys, look);
         for make in ["xbox", "playstation"] {
@@ -199,16 +230,77 @@ fn the_legend_goes_by_the_pad_in_hand() {
                 "{look}: other buttons on the row of a pad of the make {make}"
             );
         }
-        if let Some(d) = std::env::var_os("OVERLAY_RENDER_DIR").map(PathBuf::from) {
-            std::fs::create_dir_all(&d).unwrap();
-            // over a flat ground, so that the shade shows
-            let img = image::RgbImage::from_fn(W, H, |x, y| {
-                let p = want[(y * W + x) as usize];
-                let over =
-                    |c: u8, bg: u32| (c as u32 + bg * (255 - p[3] as u32) / 255).min(255) as u8;
-                image::Rgb([over(p[0], 70), over(p[1], 90), over(p[2], 60)])
-            });
-            img.save(d.join(format!("lumen-plain-{look}.png"))).unwrap();
+        keep(&want, &format!("{theme}-plain-{look}"));
+    }
+}
+
+/// However many rows there are, each has its place: the cursor on the last one lights up what no other row does, and nothing of the
+/// list runs into the line of the keys (the lowest part of the window does not change with the row).
+fn every_row_has_its_place(theme: &str) {
+    let s = Stage::new(theme);
+    s.ui.set_property(
+        "game-title",
+        text("A game with a name that is too long for the head of the menu beside the clock"),
+    )
+    .unwrap();
+    s.ui.set_property("clock", text("21:47")).unwrap();
+    let keys = [("a", "Select"), ("b", "Back")];
+    for many in [1usize, 5, 14] {
+        let words: Vec<(String, String)> = (0..many)
+            .map(|i| {
+                (
+                    format!("Row {}", i + 1),
+                    if i % 3 == 1 {
+                        "On".into()
+                    } else {
+                        String::new()
+                    },
+                )
+            })
+            .collect();
+        let words: Vec<(&str, &str)> = words
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        let mut seen: Vec<Vec<[u8; 4]>> = Vec::new();
+        for at in 0..many {
+            s.rows(&words, at);
+            let now = s.draw(&keys, "xbox");
+            for (i, before) in seen.iter().enumerate() {
+                assert!(before != &now, "{many} rows: {at} looks like {i}");
+                let foot = ((H - H / 12) * W) as usize;
+                assert!(
+                    before[foot..] == now[foot..],
+                    "{many} rows: row {at} or {i} reaches into the foot"
+                );
+            }
+            if at == many - 1 {
+                keep(&now, &format!("{theme}-plain-{many}-rows"));
+            }
+            seen.push(now);
         }
     }
 }
+
+/// Each check in a thread of its own, which Slint wants, for each look.
+macro_rules! looks {
+    ($($look:ident)+) => { $(
+        mod $look {
+            #[test]
+            fn the_plain_menu_names_the_button_that_does_the_thing() {
+                super::the_plain_menu_names_the_button_that_does_the_thing(stringify!($look));
+            }
+
+            #[test]
+            fn the_legend_goes_by_the_pad_in_hand() {
+                super::the_legend_goes_by_the_pad_in_hand(stringify!($look));
+            }
+
+            #[test]
+            fn every_row_has_its_place() {
+                super::every_row_has_its_place(stringify!($look));
+            }
+        }
+    )+ };
+}
+looks! { lumen iris }

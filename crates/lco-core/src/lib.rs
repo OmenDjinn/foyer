@@ -80,6 +80,7 @@ pub mod steam_hidden;
 pub mod steam_login;
 pub mod steam_names;
 pub mod steam_reclaim;
+pub mod steam_shortcuts;
 pub mod steam_start;
 pub mod stop;
 pub mod tracker;

@@ -1,8 +1,8 @@
 # Maintainer: OmenDjinn
-# Foyer: the console, its themes NXE and Lumen, the theme checker, the Steam launch wrapper and the Steam add-on.
+# Foyer: the console, its themes NXE, Lumen and Iris, the theme checker, the Steam launch wrapper and the Steam add-on.
 # The program finds these files by where it runs from (crates/lco-base/src/installed.rs).
 pkgname=foyer
-pkgver=0.2.2
+pkgver=0.2.3
 pkgrel=1
 pkgdesc='Console-style dashboard for your Lutris and Steam games, driven by a controller'
 arch=(x86_64)
@@ -40,12 +40,13 @@ depends=(
 )
 makedepends=(cargo clang make pkgconf)
 optdepends=(
-  'brave-bin: the web browser and YouTube TV'
+  'brave-origin-bin: the web browser and YouTube TV'
   'flatpak: save backups with the Flatpak version of Ludusavi'
+  'foyer-ludusavi: save backups, with smart sync between several PCs'
   'foyer-inputplumber: button layouts, action sets, radial menus, gyro, stick calibration, player order'
   'foyer-presentmon: frame limits, recordings of frame times, the readout over games'
   'jq: to install the Steam add-on'
-  'ludusavi: save backups'
+  'ludusavi: save backups, without smart sync'
   'millennium: loads the Steam add-on (AUR)'
   'spectacle: the screenshot button'
   'steam: Steam games'
@@ -59,6 +60,9 @@ sha256sums=('SKIP') # the local source of build.sh; a release names its tag and 
 
 build() {
   cd "$pkgname-$pkgver"
+  # makepkg gives every file of the source one old date, and cargo goes by dates: in a work folder that was kept (build.sh) it would take
+  # a changed file for one it has compiled already
+  find . -path ./target -prune -o -type f -exec touch {} +
   export CARGO_TARGET_DIR=target
   # no path of the building PC in the program
   RUSTFLAGS+=" --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
@@ -81,6 +85,7 @@ package() {
   cp -r themes/lco "$share/themes/lco"
   # the themes that come with the app, beside NXE
   cp -r themes/lumen "$share/themes/lumen"
+  cp -r themes/iris "$share/themes/iris"
   install -Dm644 -t "$share/helper" helper/lco_lutris_helper.py
   install -Dm644 -t "$share/helper/lco_helper" helper/lco_helper/*.py
   # the Steam add-on and the script that puts it into Millennium for one user

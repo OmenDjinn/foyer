@@ -112,13 +112,45 @@ fn scalar(v: &str) -> String {
     out
 }
 
-/// The program (or the one file) of a game, as Lutris' file of it says.
-pub fn program(p: &Place, r: &Roots) -> Option<PathBuf> {
+/// The values of the `game:` part of Lutris' file of the game.
+pub(crate) fn lutris_part(p: &Place, r: &Roots) -> Vec<(String, String)> {
     if p.config.is_empty() || p.config.contains(['/', '\\']) {
+        return vec![];
+    }
+    let t = std::fs::read_to_string(r.configs.join(format!("{}.yml", p.config)));
+    game_part(&t.unwrap_or_default())
+}
+
+pub(crate) fn number(t: &str) -> Option<u64> {
+    t.trim()
+        .trim_matches(['\'', '"'])
+        .parse()
+        .ok()
+        .filter(|n| *n > 0)
+}
+
+/// Steam's number of the game; a game Steam only starts (it was added there by hand) has a long one in Lutris' file.
+pub(crate) fn steam_number(p: &Place, r: &Roots) -> Option<u64> {
+    if p.runner != "steam" && p.service != "steam" {
         return None;
     }
-    let t = std::fs::read_to_string(r.configs.join(format!("{}.yml", p.config))).ok()?;
-    let part = game_part(&t);
+    number(&p.appid).or_else(|| {
+        let part = lutris_part(p, r);
+        part.iter()
+            .find(|x| x.0 == "appid")
+            .and_then(|x| number(&x.1))
+    })
+}
+
+/// The number its folders in Steam go by: of a long one that is the upper half.
+pub(crate) fn steam_short(p: &Place, r: &Roots) -> Option<u32> {
+    let n = steam_number(p, r)?;
+    u32::try_from(n).or_else(|_| u32::try_from(n >> 32)).ok()
+}
+
+/// The program (or the one file) of a game, as Lutris' file of it says.
+pub fn program(p: &Place, r: &Roots) -> Option<PathBuf> {
+    let part = lutris_part(p, r);
     let of = |k: &str| part.iter().find(|x| x.0 == k).map(|x| x.1.as_str());
     let home = |v: &str| match v.strip_prefix("~/") {
         Some(x) => r.home.join(x),

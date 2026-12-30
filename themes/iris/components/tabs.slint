@@ -1,0 +1,61 @@
+// Words side by side: the parts of a page. The one that is open has a line of colour under it; LB and RB turn them, and their signs stand at both ends.
+import { Motion } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+import { PadKey } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Touch } from "parts.slint";
+
+export component Tabs inherits Rectangle {
+    in property <int> count;
+    /// the word of tab `i`; the page answers
+    pure callback name(int) -> string;
+    in property <int> current;
+    /// the keys are on it: a light round the word
+    in property <bool> on: false;
+    in property <float> size: 30;
+    in property <float> apart: 68;
+    /// the signs of LB and RB
+    in property <bool> signs: true;
+    /// all of it stands in the middle of its room, not at the left
+    in property <bool> middle: false;
+    /// all of it ends at the right end of its room: in the head of a page, beside its title
+    in property <bool> at-end: false;
+    callback pressed(int);
+    height: 64 * Look.u;
+    /// where the whole row begins in its room
+    out property <length> start: root.middle ? Math.max(0px, (root.width - 2 * root.lead - all.preferred-width) / 2) : root.at-end ? Math.max(0px, root.width - 2 * root.lead - all.preferred-width - 30 * Look.u) : 0px;
+    out property <length> lead: root.signs && root.count > 1 ? 72 * Look.u : 0px;
+    // where the open word begins and ends, if all stood in one long line
+    before := HorizontalLayout { visible: false; for i in root.count : Rectangle { width: i < root.current ? m1.preferred-width + root.apart * Look.u : 0px; m1 := T { text: root.name(i); size: root.size; bold: 500; } } }
+    its := T { visible: false; text: root.name(root.current); size: root.size; bold: 500; }
+    all := HorizontalLayout { visible: false; spacing: root.apart * Look.u; for i in root.count : T { text: root.name(i); size: root.size; bold: 500; } }
+    property <length> room: Math.min(root.width - 2 * root.lead, all.preferred-width + 60 * Look.u);
+    property <length> slide: Math.min(0px, root.room - before.preferred-width - its.preferred-width - 60 * Look.u);
+    animate slide { duration: Motion.dur(200); easing: ease-out; }
+    if root.lead > 0px : PadKey { x: root.start; y: (root.height - self.height) / 2; glyph: "lb"; size: 28; plate: Look.ink-2; ink: Look.dark; }
+    win := Rectangle {
+        x: root.start + root.lead - 30 * Look.u;
+        width: root.room;
+        clip: all.preferred-width > root.width - 2 * root.lead;
+        HorizontalLayout {
+            x: 30 * Look.u + root.slide;
+            width: self.preferred-width;
+            spacing: root.apart * Look.u;
+            for i in root.count : tab := Rectangle {
+                property <bool> open: i == root.current;
+                width: wide.preferred-width;
+                // a word that has to go past an end fades out before the sign there, and is never cut through its letters
+                property <length> left: 30 * Look.u + root.slide + self.x;
+                opacity: !win.clip || tab.open ? 1 : Math.clamp(Math.min(tab.left - 6 * Look.u, win.width - 6 * Look.u - tab.left - tab.width) / (24 * Look.u), 0, 1);
+                // as wide as the bold word, so that nothing moves when it opens
+                wide := T { visible: false; text: root.name(i); size: root.size; bold: 500; }
+                T { width: parent.width; height: parent.height; text: root.name(i); size: root.size; bold: tab.open ? 500 : 400; color: tab.open ? Look.accent : Look.ink-tab; horizontal-alignment: center; overflow: clip; }
+                if tab.open : Rectangle { x: -14 * Look.u; y: parent.height - self.height; width: parent.width + 28 * Look.u; height: 5 * Look.u; border-radius: self.height / 2; background: Look.accent; visible: !root.on; }
+                Rectangle { x: -22 * Look.u; y: 4 * Look.u; width: parent.width + 44 * Look.u; height: parent.height - 8 * Look.u; Ring { on: root.on && tab.open; edge: false; } }
+                Touch { clicked => { root.pressed(i); } }
+            }
+        }
+    }
+    if root.lead > 0px : PadKey { x: root.start + root.lead + root.room - 24 * Look.u; y: (root.height - self.height) / 2; glyph: "rb"; size: 28; plate: Look.ink-2; ink: Look.dark; }
+}

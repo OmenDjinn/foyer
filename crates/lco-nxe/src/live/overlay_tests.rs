@@ -639,6 +639,47 @@ fn with_the_overlay_off_a_tap_goes_to_the_console_and_nothing_opens() {
 }
 
 #[test]
+fn home_first_turns_the_tap_into_home() {
+    let r = crate::live::captures::tests::rig_on("_golden-api134");
+    let live = &r.live;
+    *live.running.borrow_mut() = vec![a_game()];
+    live.focused.set(false);
+    let tap = || {
+        live.overlay.page.set(lco_core::guide::PAGE_BROWSER);
+        live.buttons_held(&[Btn::Guide], false, false);
+        live.buttons_held(&[], false, false);
+        live.overlay.page.get()
+    };
+    // the default is what it always was: the tap asks for the guide
+    assert!(!live.shared.home_first());
+    assert_eq!(live.home_choices().1, 0);
+    let page = live.overlay_page();
+    assert_eq!(field(row_of(&page, "home-button"), "selected"), n(0.0));
+    assert_eq!(tap(), "");
+    assert_eq!(live.overlay.asked_front.get(), 0);
+
+    live.home_choose(1);
+    assert!(live.shared.home_first());
+    assert_eq!(
+        said(row_of(&live.overlay_page(), "home-button"), "text"),
+        "Home, hold for the menu"
+    );
+    assert_eq!(tap(), lco_core::guide::PAGE_BROWSER);
+    assert_eq!(live.overlay.asked_front.get(), 1);
+    // with the overlay off there is nothing to choose
+    live.in_game_flag(false);
+    assert!(
+        !live
+            .overlay_page()
+            .iter()
+            .any(|r| said(r, "id") == "home-button")
+    );
+    live.in_game_flag(true);
+    live.home_choose(0);
+    assert!(!live.shared.home_first());
+}
+
+#[test]
 fn the_waiting_overlay_ends_and_starts_with_the_switch() {
     let mut life = Life::default();
     let args = a(&["--overlay"]);

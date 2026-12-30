@@ -1,0 +1,97 @@
+// Notifications: the switch "Do not disturb", then what came by itself, the newest first. A opens what a notice is about.
+// One that opens nothing is read whole with A: its row has room for one line, and nothing runs over a game.
+// (guide-view.slint places the page and passes the keys on; it is drawn only while open.)
+import { Actions, GuideCard, Lco, ToastItem, Toasts } from "@lco/api.slint";
+import { Look, Dusk, Taps } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Line, RowList } from "../components/list.slint";
+import { Signs } from "bits.slint";
+
+export component NoticesPage inherits Rectangle {
+    in property <bool> on;
+    in property <bool> repeating;
+    out property <string> title: Lco.tr("Notifications");
+    out property <string> zone: root.read ? "notices-read" : "notices";
+    out property <bool> own-back: root.read;
+    /// one notice stands alone, as it was when A was pressed
+    property <bool> read: false;
+    property <ToastItem> shown;
+    out property <bool> large: false;
+    visible: root.on;
+
+    property <int> n-told: Toasts.history.length;
+    /// the rows before the list: the switch, and with something to clear "Clear"
+    property <int> n-lead: root.n-told > 0 ? 2 : 1;
+    property <int> count: root.n-lead + root.n-told;
+    pure function told(i: int) -> ToastItem { return Toasts.history[i - root.n-lead]; }
+    pure function line-of(i: int) -> Line {
+        if (i == 0) { return { text: Lco.tr("Do not disturb"), icon: "moon", kind: "switch", on: Toasts.quiet }; }
+        if (i < root.n-lead) { return { text: Lco.tr("Clear"), icon: "trash" }; }
+        let t = root.told(i);
+        return { text: t.head != "" ? t.head : t.text, under: t.head != "" ? t.text : "", value: t.when-text, picture: t.picture,
+            has-picture: t.has-picture, icon: Signs.told(t.kind) };
+    }
+    // ---- another notice may come while the page is open: the cursor stays on its row
+    pure function id-of(i: int) -> string { return i < 0 || i >= root.count ? "" : i == 0 ? "#quiet" : i < root.n-lead ? "#clear" : root.told(i).id; }
+    pure function of-eight(id: string, i: int) -> int {
+        return root.id-of(i) == id ? i : root.id-of(i + 1) == id ? i + 1 : root.id-of(i + 2) == id ? i + 2 : root.id-of(i + 3) == id ? i + 3
+            : root.id-of(i + 4) == id ? i + 4 : root.id-of(i + 5) == id ? i + 5 : root.id-of(i + 6) == id ? i + 6 : root.id-of(i + 7) == id ? i + 7 : -1;
+    }
+    property <string> list-id;
+    property <string> list-now: root.on ? root.id-of(list.current) : "";
+    function note() { root.list-id = root.id-of(list.current); }
+    changed list-now => {
+        if (!root.on || root.list-now == root.list-id) { return; }
+        let i = list.current;
+        let at = root.list-id == "" ? -1 : Math.max(root.of-eight(root.list-id, i - 3), root.of-eight(root.list-id, 0), root.of-eight(root.list-id, 8),
+            root.of-eight(root.list-id, 16), root.of-eight(root.list-id, 24));
+        if (at >= 0) { list.jump(at); } else { root.note(); }
+    }
+    changed n-told => { if (root.on) { Toasts.seen(); } }
+
+    function take(i: int) {
+        if (root.read) { root.none(); return; }
+        if (Lco.overlay) { Lco.sound("accept-layer"); }
+        if (i == 0) { Toasts.set-quiet(!Toasts.quiet); }
+        else if (i < root.n-lead) { Toasts.forget(); list.jump(0); root.note(); }
+        else if (root.told(i).action != "") { Actions.invoke(root.told(i).action, root.told(i).key); }
+        else { root.shown = root.told(i); root.read = true; }
+    }
+    function none() { if (!root.repeating) { Lco.sound("bump"); } }
+
+    public function enter() { root.read = false; Toasts.seen(); list.jump(root.n-told > 0 ? root.n-lead : 0); root.note(); }
+    public function up() { if (root.read) { root.none(); } else if (list.step(-1, root.repeating)) { root.note(); } }
+    public function down() { if (root.read) { root.none(); } else if (list.step(1, root.repeating)) { root.note(); } }
+    public function left() { root.none(); }
+    public function right() { root.none(); }
+    public function activate() { root.take(list.current); }
+    public function secondary() { root.none(); }
+    public function tertiary() { root.none(); }
+    public function options() { root.none(); }
+    public function view() { root.none(); }
+    public function back() { root.read = false; }
+    public function shoulder(d: int) { if (!root.read) { list.page(d); root.note(); } }
+    public function trigger(d: int) { if (!root.read) { list.end(d > 0); root.note(); } }
+    public function wheel(d: int) { if (!root.read && list.step(d > 0 ? 1 : -1, true)) { root.note(); } }
+
+    list := RowList {
+        x: -14 * Look.u; y: 0px; width: root.width + 28 * Look.u; height: root.height;
+        visible: !root.read;
+        dusk: true; pitch: 104.5; inset: 40; worth-size: 24; runs: true;
+        count: root.count;
+        line(i) => { return root.line-of(i); }
+        on: root.on && !root.read;
+        moved(i) => { root.note(); }
+        chosen => { root.take(self.current); }
+    }
+    if root.read : VerticalLayout {
+        x: 26 * Look.u; y: 16 * Look.u; width: root.width - 52 * Look.u; height: self.preferred-height; spacing: 14 * Look.u;
+        Lines { text: root.shown.head != "" ? root.shown.head : root.shown.text; size: 35; color: Dusk.ink; }
+        Lines { text: root.shown.when-text; size: 26; color: Dusk.ink-3; }
+        if root.shown.head != "" : Lines { text: root.shown.text; size: 28; color: Dusk.ink-2; }
+    }
+    if root.n-told == 0 : T {
+        x: 26 * Look.u; y: 150 * Look.u; width: parent.width - 52 * Look.u; height: 50 * Look.u;
+        text: Lco.tr("Nothing new"); size: 30; color: Dusk.ink-2; horizontal-alignment: center;
+    }
+}

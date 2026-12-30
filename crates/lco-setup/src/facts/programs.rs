@@ -3,11 +3,16 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 
 use crate::host::Host;
+use lco_core::apps::{self, swap};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 type Installed = BTreeMap<String, String>;
+
+const LUDUSAVI_FLATHUB: &str = "com.github.mtkennerly.ludusavi";
+/// What our build of it is called (`lco_media::saves::find_program`).
+const LUDUSAVI_OURS: &str = "ludusavi-smartsync";
 
 #[derive(Debug, Clone, Default)]
 pub struct Lutris {
@@ -81,11 +86,28 @@ pub struct Programs {
     pub presentmon_layer: bool,
     pub vkcube: bool,
     pub spotify: bool,
+    /// A Ludusavi from anywhere else, and whether it is the one from Flathub.
     pub ludusavi: bool,
+    pub ludusavi_flathub: bool,
+    /// the distribution's
+    pub ludusavi_plain: bool,
+    /// Our own build of it, the one with smart sync, which Foyer asks before any other.
+    pub ludusavi_ours: bool,
+    /// Save backups are switched on in Foyer.
+    pub saves_on: bool,
+    /// Foyer keeps them elsewhere than Ludusavi keeps its own: no cloud and no smart sync takes them along.
+    pub saves_apart: bool,
+    /// Foyer was started since our Ludusavi is here, and took over what was set in the one before it.
+    pub saves_over: bool,
     pub flatpak: bool,
     /// Where flathub is set up: `user` or `system`.
     pub flathub: Option<&'static str>,
+    /// Brave Origin, which Foyer's web browser and YouTube run in.
     pub brave: bool,
+    /// The regular Brave is there, which they ran in until 0.2.2.
+    pub old_brave: bool,
+    /// The user has a profile of their own in the regular Brave.
+    pub own_brave: bool,
     pub aria2: bool,
     pub steamgrid: bool,
     /// Files of the last tests, when they hold something.
@@ -95,6 +117,7 @@ pub struct Programs {
     pub recorder_broken: bool,
     pub aria2_broken: bool,
     pub presentmon_broken: bool,
+    pub ludusavi_broken: bool,
     /// Intel's video driver for VA-API, either of the two.
     pub intel_video: bool,
     /// Seen as programs, so that it counts where there is no package database. Filled in by `Facts::gather`.
@@ -449,9 +472,24 @@ pub(super) fn others(host: &dyn Host, installed: &Installed) -> Programs {
     } else {
         host.exists(&ours).then(|| ours.display().to_string())
     };
+    // (Foyer finds one that the user built there too)
+    let ludusavi = has(LUDUSAVI_OURS)
+        .then(|| LUDUSAVI_OURS.into())
+        .or_else(|| {
+            let own = home.join(".local/bin").join(LUDUSAVI_OURS);
+            host.exists(&own).then(|| own.display().to_string())
+        });
+    let saves = crate::settings::Paths::of(host)
+        .config
+        .join("lutris-console/saves.toml");
+    let saves = (host.read(&saves)).and_then(|t| t.parse::<toml_edit::DocumentMut>().ok());
+    let said = |k: &str| {
+        let v = saves.as_ref().and_then(|t| t.get(k));
+        v.and_then(toml_edit::Item::as_bool) == Some(true)
+    };
     // side by side, so that the look at the PC is no slower for it
-    let [recorder, aria2, presentmon] = std::thread::scope(|s| {
-        [recorder, aria2, presentmon]
+    let [recorder, aria2, presentmon, ludusavi] = std::thread::scope(|s| {
+        [recorder, aria2, presentmon, ludusavi]
             .map(|p| s.spawn(move || starts(host, p.as_deref())))
             .map(|t| t.join().unwrap_or(None))
     });
@@ -463,6 +501,9 @@ pub(super) fn others(host: &dyn Host, installed: &Installed) -> Programs {
         ]
         .iter()
         .any(|d| host.exists(&Path::new(d).join(name)))
+    };
+    let browser = |names: &[&str], places: &[&str]| {
+        names.iter().any(|p| has(p)) || places.iter().any(|p| host.exists(Path::new(p)))
     };
     Programs {
         wine: has("wine"),
@@ -479,15 +520,21 @@ pub(super) fn others(host: &dyn Host, installed: &Installed) -> Programs {
         spotify: has("spotify")
             || has("spotify-launcher")
             || flatpak_app(host, "com.spotify.Client"),
-        ludusavi: has("ludusavi") || flatpak_app(host, "com.github.mtkennerly.ludusavi"),
+        ludusavi: has("ludusavi") || flatpak_app(host, LUDUSAVI_FLATHUB),
+        ludusavi_flathub: flatpak_app(host, LUDUSAVI_FLATHUB),
+        ludusavi_plain: has("ludusavi"),
+        ludusavi_ours: ludusavi == Some(true),
+        ludusavi_broken: ludusavi == Some(false),
+        saves_on: said("on"),
+        saves_over: said("own-build"),
+        // (without the file Foyer has never been asked to, and begins with Ludusavi's own place)
+        saves_apart: (saves.as_ref())
+            .is_some_and(|t| t.get("place").and_then(toml_edit::Item::as_str) != Some("ludusavi")),
         flatpak: has("flatpak"),
         flathub: flathub(host),
-        brave: ["brave", "brave-browser", "brave-browser-stable"]
-            .iter()
-            .any(|p| has(p))
-            || ["/opt/brave-bin/brave", "/opt/brave.com/brave/brave"]
-                .iter()
-                .any(|p| host.exists(Path::new(p))),
+        brave: browser(apps::BROWSER_NAMES, apps::BROWSER_FALLBACKS),
+        old_brave: browser(swap::OLD_NAMES, swap::OLD_FALLBACKS),
+        own_brave: host.exists(&home.join(".config").join(swap::OWN_PROFILE)),
         aria2: aria2 == Some(true),
         aria2_broken: aria2 == Some(false),
         steamgrid: installed.contains_key("foyer-steamgrid") || has("lutris-steamgrid-heroes"),

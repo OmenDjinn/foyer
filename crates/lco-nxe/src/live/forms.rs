@@ -324,6 +324,15 @@ impl Live {
         }
         l
     }
+    /// The settings a theme wants at the top of their page (`first`, 1.57), such as its dark mode.
+    fn first_rows(&self, id: &str) -> Vec<String> {
+        let first = |p: &&toml::Table| p.get("first").and_then(|v| v.as_bool()) == Some(true);
+        (self.list("param").iter())
+            .filter(|p| page_of(p) == id)
+            .filter(first)
+            .map(|p| str_of(p, "key"))
+            .collect()
+    }
     /// How fast everything moves.
     pub(super) fn motion_row(&self) -> Value {
         let m = self.motion();
@@ -620,6 +629,9 @@ impl Live {
         // the controller pages come in that order already (their first row was picked from it)
         if !id.starts_with("controllers-") && !pads::is_page(id) {
             l = lco_core::form_order::switches_last(l, |r| text(&field(r, "kind")));
+            let first = self.first_rows(id);
+            // (a stable sort: nothing else changes its place)
+            l.sort_by_key(|r| !first.contains(&text(&field(r, "id"))));
         }
         self.form_current(self.made(
             "form",
@@ -1062,6 +1074,7 @@ impl Live {
             "captures" => self.captures_choose(id, i),
             "downloads" => self.downloads_choose(id, i),
             "overlay" if id == "overlay-button" => self.overlay_choose(i),
+            "overlay" if id == "home-button" => self.home_choose(i),
             "overlay" if id == "game-while-away" => self.away_choose(i),
             "overlay" if id == "game-while-away-game" => self.away_game_choose(i),
             "intro" => self.intro_choose_row(id, i),

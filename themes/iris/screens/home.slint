@@ -1,0 +1,147 @@
+// Home: the user's picture and the clock above, the row of games, the bar of round buttons. Nothing else: a game has its own page (X), everything
+// else lies behind a round button.
+import { Channel, ChannelItem, Channels, Downloads, GamePage, Lco, Library, Motion, Nav } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Look, Test } from "../components/look.slint";
+import { Here } from "../components/state.slint";
+import { TopBar } from "../components/topbar.slint";
+import { Row } from "../components/row.slint";
+import { Dock } from "../components/dock.slint";
+import { PadsCorner } from "../components/pads-corner.slint";
+
+export component Screen inherits Page {
+    route: "home";
+    zone: Here.place == "user" ? "user" : Here.place == "dock" ? (dock.editing ? "carry" : "dock") : root.key != "" ? (!Here.starts ? "shelf-page" : root.front.game.running ? "shelf-runs" : "shelf") : "more";
+    own-back: true;
+    own-shoulder: true;
+    // Y is the search, but for the buttons that are put in order
+    own-search: dock.editing;
+    // (a game starts: the door it stands in fades it alone; with movement off it is there from its first frame on)
+    opacity: Nav.route == "splash" || (Motion.scale <= 0 && !self.leaving) ? 1 : self.shown;
+
+    /// how much of it has come: the start of the console, and the way here out of a game (theme.slint)
+    in property <float> row-in: 1;
+    in property <float> words-in: 1;
+    in property <float> dock-in: 1;
+
+    property <Channel> here: Channels.list[0];
+    out property <ChannelItem> front: root.here.items[root.here.at];
+    out property <string> key: root.front.has-game ? root.front.game.key : "";
+
+    asks := Timer { interval: 480ms; running: false; triggered => { self.running = false; GamePage.look(root.key); } }
+    changed key => { asks.start(); asks.restart(); }
+    function to(i: int) -> bool {
+        if (i < 0 || i >= root.here.count || i == root.here.at) { return false; }
+        Channels.front(i);
+        return true;
+    }
+    pure function rounded(i: int) -> bool { return root.here.items[i].id == "page:library"; }
+    function step(d: int) {
+        let i = root.here.at + d;
+        if (root.to(i)) { Lco.sound(root.rounded(i) ? (root.repeating ? "dock-step-held" : "dock-step") : root.repeating ? "row-step-held" : "row-step"); }
+        else if (!root.repeating) { Lco.sound("bump"); row.bump(d); }
+    }
+    property <int> count: root.here.count;
+    function begin() {
+        if (!Here.begun && root.count > 0) {
+            Here.begun = true;
+            Here.tab = 0;
+            Channels.select(0, -1);
+            Channels.front(0);
+        }
+        asks.start(); asks.restart();
+    }
+    changed count => { root.begin(); }
+    // ---- a game: it stands at the front of the row while it runs and after it (the app sees to that), and the way back out of it leads
+    // there, from wherever it was started
+    property <bool> plays: root.here.items[0].has-game && root.here.items[0].game.running;
+    function land() {
+        Here.place = "row"; Here.tab = 0; Here.lead = 0;
+        Channels.select(0, -1);
+        Channels.front(0);
+        row.settle();
+    }
+    property <bool> returns: Lco.returning;
+    changed returns => { if (root.returns) { root.land(); } }
+    init => {
+        // a game is over, or the app went back to its beginning; or a game has just come to the front, and this is what stands behind it
+        if (Here.begun && (Nav.action == "root" || (Nav.action == "none" && Nav.previous-route == "splash" && root.plays))) { root.land(); }
+        // the page that was in front had chosen a game of its own: its pictures and its actions are not those of the game that stands here
+        else if (Here.begun && root.key != "" && Library.selected.game.key != root.key) { Channels.front(root.here.at); }
+        root.begin();
+    }
+
+    // ---- the keys
+    function miss() { if (!root.repeating) { Lco.sound("bump"); } }
+    function goes(place: string) { if (root.repeating) { return; } Here.place = place; Lco.sound(place == "dock" ? "dock-step" : place == "row" && root.key == "" ? "dock-step" : "row-step"); }
+    up => { if (dock.editing) { root.miss(); } else if (Here.place == "dock") { root.goes("row"); } else if (Here.place == "row") { root.goes("user"); } else { root.miss(); } }
+    down => { if (dock.editing) { root.miss(); } else if (Here.place == "user") { root.goes("row"); } else if (Here.place == "row") { root.goes("dock"); } else { root.miss(); } }
+    function side(d: int) {
+        if (Here.place == "row") { root.step(d); }
+        else if (Here.place == "dock") { dock.step(d, root.repeating); }
+        else { root.miss(); }
+    }
+    left => { root.side(-1); }
+    right => { root.side(1); }
+    // the shoulders walk four games at once, the triggers go to the ends
+    function leap(i: int) { if (Here.place == "row" && root.to(Math.clamp(i, 0, root.here.count - 1))) { Lco.sound("row-step"); } else { root.miss(); } }
+    shoulder(d) => { if (!root.repeating) { root.leap(root.here.at + d * 4); } }
+    trigger(d) => { root.leap(d < 0 ? 0 : root.here.count - 1); }
+    wheel(d) => { root.side(d); }
+    function press-tile() {
+        if (root.key != "") { Here.press-game(root.key, row.front-x, 300, row.front-w); }
+        else if (root.front.id != "") { Channels.activate(root.front.id); }
+    }
+    activate => {
+        if (Here.place == "user") { Nav.open-page("profile"); }
+        else if (Here.place == "row") { root.press-tile(); }
+        else { dock.activate(); }
+    }
+    secondary => {
+        if (dock.editing) { dock.take-off(); }
+        else if (Here.place == "row" && root.key != "") { Nav.go("game", root.key); }
+        else { root.miss(); }
+    }
+    tertiary => { if (dock.editing) { dock.put-back(); } }
+    options => {
+        if (Here.place == "dock") { dock.edit(); }
+        else if (Here.place == "row" && root.key != "") { root.menu(); }
+        else { Nav.open-layer("main-menu", ""); }
+    }
+    function menu() { Here.ask(row.front-x, row.front-x + row.front-w, 300); Nav.open-layer("context-menu", root.key); }
+    view => { root.miss(); }
+    back => {
+        if (dock.editing) { dock.done(); }
+        else if (Here.place != "row") { Here.place = "row"; Lco.sound("back"); }
+        else if (root.to(0)) { Lco.sound("back"); }
+        else { Lco.sound("bump"); row.bump(-1); }
+    }
+
+    // one thing has the light: while a menu or the guide lies over the page nothing under it is lit
+    property <string> lit: root.on-top || Nav.layer == "context-menu" ? Here.place : "";
+    TopBar {
+        width: root.width; height: root.height;
+        opacity: root.words-in;
+        keys: root.lit == "user";
+        pressed => { Here.place = "user"; Nav.open-page("profile"); }
+    }
+    PadsCorner { width: root.width; height: root.height; opacity: root.words-in; visible: Nav.route != "splash"; }
+    row := Row {
+        width: root.width; height: root.height;
+        dropped: root.row-in;
+        channel: root.here;
+        keys: root.lit == "row";
+        held: root.repeating;
+        pressed(i) => {
+            if (i == root.here.at) { Here.place = "row"; root.press-tile(); }
+            else { Here.place = "row"; root.to(i); Lco.sound("row-step"); }
+        }
+        options(i) => { Here.place = "row"; root.to(i); root.menu(); }
+    }
+    dock := Dock {
+        width: root.width; height: root.height;
+        grown: root.dock-in;
+        keys: root.lit == "dock";
+        progress: Downloads.paused-all ? -1 : Downloads.total-progress;
+    }
+}

@@ -108,6 +108,9 @@ pub struct Wishes {
     /// the player's tab has no hot rows of that game then. A theme that names no size for the card's picture has no card
     /// ([`Sizes::foot`]), so it has no such menu either
     pub card_menu: bool,
+    /// `levels = "rows"` (1.57): the volume and the brightness are two hot rows of the System tab, not the one row that opens
+    /// the menu of both
+    pub levels_rows: bool,
     /// `leave_out`: the ids of the rows this guide does not have ([`Wishes::has`])
     pub leave_out: Vec<String>,
     /// `[guide.names]`: what this guide calls a row, by its id
@@ -125,6 +128,7 @@ impl Wishes {
         Wishes {
             power_menu: menu("power"),
             card_menu: menu("card") && Sizes::of_theme(theme).foot.is_some(),
+            levels_rows: t.get("levels").and_then(|v| v.as_str()) == Some("rows"),
             leave_out: t
                 .get("leave_out")
                 .and_then(|v| v.as_array())
@@ -140,6 +144,12 @@ impl Wishes {
                 })
                 .unwrap_or_default(),
         }
+    }
+
+    /// What stands on the System tab above Settings, as this guide has it (`hot::system_top`). `menus`: the theme draws small
+    /// menus. The place of a [`Slot::HotSystem`] is one in this list.
+    pub fn system_top(&self, state: &hot::State, menus: bool) -> Vec<hot::Row> {
+        hot::system_top(state, menus && !self.levels_rows)
     }
 
     /// The guide has the row `id`, where that row has a place: in a tab or in a small menu.
@@ -181,7 +191,7 @@ impl HotRows {
                 true => Vec::new(),
                 false => ids(hot::player_rows(state)),
             },
-            system: ids(hot::system_top(state, menus)),
+            system: ids(w.system_top(state, menus)),
         }
     }
 }

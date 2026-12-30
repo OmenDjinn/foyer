@@ -1,0 +1,76 @@
+// Our own line drawing of a game pad, no maker's shape and no signs on its
+// buttons.  lit: the bits of PadTest.buttons, plus lt = 15 and rt = 16.
+import { Look } from "look.slint";
+
+component Key inherits Rectangle {
+    in property <bool> on;
+    in property <length> pen;
+    in property <color> ink: Look.ink;
+    in property <float> strength: 0.28;
+    background: root.on ? root.ink : transparent;
+    border-width: root.pen;
+    border-color: root.on ? root.ink : root.ink.with-alpha(root.strength);
+    border-radius: Math.min(self.width, self.height) / 2;
+}
+
+export component PadPic inherits Rectangle {
+    in property <string> model;
+    in property <int> lit;
+    /// the colour of its lines
+    in property <color> ink: Look.ink;
+    /// how strong the lines are
+    in property <float> strength: 0.28;
+    // the d-pad and sticks move places with the family of the pad
+    property <bool> level: root.model.starts-with("ps") || root.model.starts-with("ds") || root.model.starts-with("dual");
+    property <length> k: self.width / 640;
+    property <length> pen: Math.max(1.5px, 3 * self.k);
+    property <float> ls-x: root.level ? 232 : 160;
+    property <float> ls-y: root.level ? 262 : 168;
+    property <float> pad-x: root.level ? 160 : 232;
+    property <float> pad-y: root.level ? 168 : 262;
+    height: self.width * 420 / 640;
+
+    pure function on(bit: int) -> bool { return Math.mod(Math.floor(root.lit / bit), 2) >= 1; }
+
+    Path {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 640;
+        viewbox-height: 420;
+        commands: "M 160 92 L 480 92 C 548 92 586 128 601 196 C 616 268 634 362 592 392 C 552 420 516 374 474 314 L 166 314 C 124 374 88 420 48 392 C 6 362 24 268 39 196 C 54 128 92 92 160 92 Z";
+        stroke: root.ink.with-alpha(root.strength);
+        stroke-width: root.pen;
+        fill: transparent;
+    }
+
+    // triggers and shoulders
+    Key { ink: root.ink; strength: root.strength; x: 118 * k; y: 4 * k; width: 104 * k; height: 46 * k; border-radius: 16 * k; pen: root.pen; on: root.on(32768); }
+    Key { ink: root.ink; strength: root.strength; x: 418 * k; y: 4 * k; width: 104 * k; height: 46 * k; border-radius: 16 * k; pen: root.pen; on: root.on(65536); }
+    Key { ink: root.ink; strength: root.strength; x: 106 * k; y: 60 * k; width: 128 * k; height: 22 * k; pen: root.pen; on: root.on(16); }
+    Key { ink: root.ink; strength: root.strength; x: 406 * k; y: 60 * k; width: 128 * k; height: 22 * k; pen: root.pen; on: root.on(32); }
+
+    // sticks
+    Key { ink: root.ink; strength: root.strength; x: (root.ls-x - 38) * k; y: (root.ls-y - 38) * k; width: 76 * k; height: self.width; pen: root.pen; background: transparent; on: root.on(4096); }
+    Key { ink: root.ink; strength: root.strength; x: (root.ls-x - 22) * k; y: (root.ls-y - 22) * k; width: 44 * k; height: self.width; pen: root.pen; on: root.on(4096); }
+    Key { ink: root.ink; strength: root.strength; x: (408 - 38) * k; y: (262 - 38) * k; width: 76 * k; height: self.width; pen: root.pen; background: transparent; on: root.on(8192); }
+    Key { ink: root.ink; strength: root.strength; x: (408 - 22) * k; y: (262 - 22) * k; width: 44 * k; height: self.width; pen: root.pen; on: root.on(8192); }
+
+    // d-pad: up, down, left, right
+    Key { ink: root.ink; strength: root.strength; x: (root.pad-x - 14) * k; y: (root.pad-y - 44) * k; width: 28 * k; height: 31 * k; border-radius: 7 * k; pen: root.pen; on: root.on(256); }
+    Key { ink: root.ink; strength: root.strength; x: (root.pad-x - 14) * k; y: (root.pad-y + 13) * k; width: 28 * k; height: 31 * k; border-radius: 7 * k; pen: root.pen; on: root.on(512); }
+    Key { ink: root.ink; strength: root.strength; x: (root.pad-x - 44) * k; y: (root.pad-y - 14) * k; width: 31 * k; height: 28 * k; border-radius: 7 * k; pen: root.pen; on: root.on(1024); }
+    Key { ink: root.ink; strength: root.strength; x: (root.pad-x + 13) * k; y: (root.pad-y - 14) * k; width: 31 * k; height: 28 * k; border-radius: 7 * k; pen: root.pen; on: root.on(2048); }
+
+    // the four face buttons: a below, b right, x left, y above
+    Key { ink: root.ink; strength: root.strength; x: (480 - 19) * k; y: (168 + 20) * k; width: 38 * k; height: self.width; pen: root.pen; on: root.on(1); }
+    Key { ink: root.ink; strength: root.strength; x: (480 + 20) * k; y: (168 - 19) * k; width: 38 * k; height: self.width; pen: root.pen; on: root.on(2); }
+    Key { ink: root.ink; strength: root.strength; x: (480 - 58) * k; y: (168 - 19) * k; width: 38 * k; height: self.width; pen: root.pen; on: root.on(4); }
+    Key { ink: root.ink; strength: root.strength; x: (480 - 19) * k; y: (168 - 58) * k; width: 38 * k; height: self.width; pen: root.pen; on: root.on(8); }
+
+    // two small middle buttons and the round one
+    Key { ink: root.ink; strength: root.strength; x: 262 * k; y: 138 * k; width: 36 * k; height: 18 * k; pen: root.pen; on: root.on(128); }
+    Key { ink: root.ink; strength: root.strength; x: 342 * k; y: 138 * k; width: 36 * k; height: 18 * k; pen: root.pen; on: root.on(64); }
+    Key { ink: root.ink; strength: root.strength; x: 303 * k; y: 180 * k; width: 34 * k; height: self.width; pen: root.pen; on: root.on(16384); }
+}

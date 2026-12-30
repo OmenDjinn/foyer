@@ -1,0 +1,261 @@
+// Questions, notices, errors and the progress of a job: one plate in the middle over the dimmed page, its answers side by side along its foot,
+// parted by thin lines. The answers stand as the host ordered them; which of them says yes is never guessed.
+import { Dialog, DialogSpec, Input, Lco, Motion, Nav, Session } from "@lco/api.slint";
+import { Look, Taps } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Bar, Busy } from "../components/parts.slint";
+import { Over, Panel } from "../components/sheet.slint";
+import { DoorArt } from "../components/door-art.slint";
+import { Answer } from "../components/quit-ask.slint";
+
+export component Screen inherits Over {
+    layer: "dialog";
+    zone: "dialog";
+    own-back: true;
+    own-shoulder: true;
+    shade: 0.34;
+
+    // a copy of our own: it stays drawn while the layer goes
+    property <DialogSpec> d;
+    /// the app it asks about, when it is the one that runs: its tile is known, and its sign where the desktop has no icon
+    property <string> app;
+    property <int> cur: 0;
+    property <length> off: 0px;
+    property <DialogSpec> incoming: Dialog.spec;
+    property <int> count: root.d.buttons.length;
+    property <bool> job: root.d.kind == "progress" || root.d.progress >= 0;
+    property <bool> pictured: root.d.subject-has-picture || root.d.subject-initial != "";
+    property <length> u: Look.u;
+
+    // more than six lines at the narrow width: the wide panel, words at the left
+    measure := Lines { x: -4000px; y: 0px; width: 912 * root.u; text: root.d.body; size: 30; opacity: 0; }
+    property <bool> long: measure.preferred-height > 232 * root.u;
+    property <length> wide: (root.long ? 1240 : 1072) * root.u;
+    property <length> inner: root.wide - 160 * root.u;
+
+    // side by side when the words of all fit in their part of the foot, else one under the other
+    w0 := T { x: -4000px; text: root.count > 0 ? root.d.buttons[0] : ""; size: 33; opacity: 0; }
+    w1 := T { x: -4000px; text: root.count > 1 ? root.d.buttons[1] : ""; size: 33; opacity: 0; }
+    w2 := T { x: -4000px; text: root.count > 2 ? root.d.buttons[2] : ""; size: 33; opacity: 0; }
+    property <length> widest: Math.max(w0.preferred-width, Math.max(w1.preferred-width, w2.preferred-width)) + 60 * root.u;
+    property <bool> side: root.count <= 3 && root.count * root.widest <= root.wide;
+    property <length> answer: root.side ? root.wide / Math.max(1, root.count) : root.wide;
+    property <length> answer-h: (root.side ? 112 : 96) * root.u;
+
+    // an error or a dangerous question carries its sign when there is no picture
+    property <bool> signed: !root.pictured && (root.d.kind == "error" || root.d.danger-index >= 0);
+    // a short question about one thing: its picture stands left of its name and the words, as over a game
+    property <bool> beside-picture: root.pictured && root.d.confirm && root.d.subject-name != "" && !root.job && !root.long;
+    n-wide := T { x: -4000px; text: root.d.subject-name; size: 33; bold: 500; opacity: 0; }
+    b-wide := T { x: -4000px; text: root.d.body; size: 30; opacity: 0; }
+    property <length> room: root.inner - 184 * root.u;
+    // a sentence too long for one line is shared between two of like length, so no word is left alone under it
+    property <length> body-w: b-wide.preferred-width <= root.room ? b-wide.preferred-width : Math.min(root.room, b-wide.preferred-width * 0.6);
+    property <length> words-w: Math.min(root.room, Math.max(n-wide.preferred-width, root.body-w) + 4 * root.u);
+    property <length> words-x: (root.wide - root.words-w + 184 * root.u) / 2;
+    name-probe := Lines { x: -4000px; width: root.words-w; text: root.d.subject-name; size: 33; bold: 500; opacity: 0; }
+    property <length> name-h: root.beside-picture ? name-probe.preferred-height + 8 * root.u : 0px;
+    // the same sharing for a short text that stands in the middle
+    property <bool> halved: !root.long && !root.beside-picture && root.d.body != "" && b-wide.preferred-width > root.inner;
+    property <length> centred-w: root.halved ? Math.min(root.inner, b-wide.preferred-width * 0.6) : root.inner;
+    property <length> pic-h: root.beside-picture ? 0px : root.pictured ? 136 * root.u : root.signed ? 80 * root.u : 0px;
+    property <length> title-h: title.preferred-height;
+    property <length> job-h: root.job ? 76 * root.u : 0px;
+    property <length> buttons-h: root.count == 0 ? 0px : root.side ? root.answer-h : root.count * root.answer-h;
+    property <length> words-h: root.pic-h + root.title-h + root.job-h + (root.beside-picture ? 40 * root.u : root.d.body != "" ? 24 * root.u : 0px);
+    property <length> fixed: 120 * root.u + root.words-h + root.buttons-h;
+    property <length> full: root.d.body != "" ? body.preferred-height : 0px;
+    property <length> body-h: Math.min(root.full, Math.max(120 * root.u, root.height - 270 * root.u - root.fixed));
+    // beside its picture: the height of name and words together, and what that is more than the words alone
+    property <length> mid-h: Math.max(148 * root.u, root.name-h + root.full);
+    property <length> extra: root.beside-picture ? root.mid-h - root.full : 0px;
+    property <length> most: Math.max(0px, root.full - root.body-h);
+    /// a short question is as tall as every other, its words in the middle of what is over the answers
+    property <length> tall: Math.max(root.fixed + root.body-h + root.extra, 548 * root.u);
+    property <length> top: Math.max(56 * root.u, (root.tall - root.buttons-h - root.words-h - root.body-h - root.extra) / 2);
+    property <length> mid-y: root.top + root.title-h + 40 * root.u;
+
+    pure function of-app() -> string {
+        return Dialog.spec.subject-kind == "app" && Dialog.spec.subject-name == Session.primary.name && DoorArt.has(Session.primary.key) ? Session.primary.key : "";
+    }
+    function take() {
+        let same = Dialog.spec.id == root.d.id && Dialog.spec.kind == root.d.kind && Dialog.spec.title == root.d.title
+            && Dialog.spec.buttons.length == root.d.buttons.length;
+        root.d = Dialog.spec;
+        root.app = self.of-app();
+        if (!same) { root.cur = Math.max(0, Math.min(root.d.buttons.length - 1, root.d.default-index)); root.off = 0px; }
+    }
+    changed incoming => { if (root.on-top) { root.take(); } }
+    init => { root.d = Dialog.spec; root.app = root.of-app(); root.cur = Math.max(0, Math.min(root.d.buttons.length - 1, root.d.default-index)); }
+    focused => { root.take(); }
+
+    function scroll(by: length) -> bool {
+        let to = Math.max(0px, Math.min(root.most, root.off + by));
+        if (to == root.off) { return false; }
+        root.off = to;
+        return true;
+    }
+    // the scroll keys: one bump at the end, silent while held
+    function roll(by: length) {
+        if (root.scroll(by)) { Taps.step("scroll"); } else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    function move(by: int) {
+        let to = root.cur + by;
+        if (to < 0 || to >= root.count) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        root.cur = to;
+        Taps.step("move");
+    }
+    function turn(by: int) {
+        if (root.most > 0px) {
+            root.roll(by * 114 * root.u);
+        } else if (root.count > 1) {
+            root.move(by);
+        } else if (!root.repeating) {
+            Lco.sound("bump");
+        }
+    }
+    left => { root.move(-1); }
+    right => { root.move(1); }
+    up => { root.turn(-1); }
+    down => { root.turn(1); }
+    wheel(n) => { root.scroll(n * 80 * root.u); }
+    shoulder(n) => { if (root.most > 0px) { root.roll(n * (root.body-h - 40 * root.u)); } else if (!root.repeating) { Lco.sound("bump"); } }
+    trigger(n) => { if (root.most > 0px) { root.roll(n * 100000 * root.u); } else if (!root.repeating) { Lco.sound("bump"); } }
+    activate => { if (root.cur >= 0 && root.cur < root.count) { Dialog.respond(root.cur); } }
+    back => { Dialog.cancel(); }
+    beside => { if (root.on-top) { Dialog.cancel(); } }
+
+    // it only fades, in ten frames
+    property <float> up-to: root.on-top && root.age > 0 ? 1 : 0;
+    animate up-to { duration: Motion.dur(root.on-top ? 167 : 117); easing: ease-out; }
+
+    Panel {
+        width: root.wide;
+        height: root.tall;
+        border-radius: 16 * root.u;
+        background: Look.panel-flat;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        // over a menu again, or under another layer: gone at once, never both at half strength
+        opacity: !root.on-top && Nav.layer != "none" ? 0 : root.on-top && root.covered ? 1 : root.up-to;
+
+        if root.pictured : Rectangle {
+            x: root.beside-picture ? root.words-x - 184 * root.u : (parent.width - self.width) / 2;
+            y: root.beside-picture ? root.mid-y + (root.mid-h - self.height) / 2 : root.top;
+            width: (root.beside-picture ? 148 : 112) * root.u;
+            height: self.width;
+            border-radius: root.d.subject-has-picture || root.app != "" ? 16 * root.u : self.width / 2;
+            background: Look.hollow;
+            clip: true;
+            if root.app != "" : Image { width: parent.width; height: parent.height; source: DoorArt.tile(root.app); image-fit: cover; }
+            // (the icon of an app stands whole on its plate)
+            if root.d.subject-has-picture : Image {
+                property <float> part: root.app != "" ? 0.6 : root.d.subject-kind == "app" ? 0.7 : 1;
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                width: parent.width * self.part; height: parent.height * self.part;
+                source: root.d.subject-picture; image-fit: root.d.subject-kind == "app" ? contain : cover;
+            }
+            if !root.d.subject-has-picture && root.app != "" : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: DoorArt.sign(root.app); size: 60; }
+            if !root.d.subject-has-picture && root.app == "" : T { width: parent.width; height: parent.height; text: root.d.subject-initial; size: 54; horizontal-alignment: center; }
+        }
+        if root.beside-picture : Lines {
+            x: root.words-x;
+            y: root.mid-y + (root.mid-h - root.name-h - root.full) / 2;
+            width: root.words-w;
+            height: root.name-h;
+            text: root.d.subject-name;
+            size: 33;
+            bold: 500;
+        }
+        if root.signed : Icon {
+            x: root.long ? 80 * root.u : (parent.width - self.width) / 2;
+            y: root.top - 4 * root.u;
+            name: root.d.kind == "error" ? "error" : "warning";
+            ink: root.d.kind == "error" ? Look.danger : Look.warn;
+            size: 56;
+        }
+        title := Lines {
+            x: 80 * root.u;
+            y: root.top + root.pic-h;
+            width: root.inner;
+            height: self.preferred-height;
+            text: root.d.title;
+            size: 36;
+            horizontal-alignment: root.long ? left : center;
+        }
+        view := Rectangle {
+            x: root.beside-picture ? root.words-x : root.long ? 80 * root.u : (root.wide - self.width) / 2;
+            y: root.beside-picture ? root.mid-y + (root.mid-h - root.name-h - root.full) / 2 + root.name-h : title.y + root.title-h + (root.d.body != "" ? 24 * root.u : 0px);
+            width: root.beside-picture ? root.words-w : root.centred-w;
+            height: root.body-h;
+            clip: true;
+            body := Lines {
+                x: 0px;
+                y: -Math.min(root.off, root.most);
+                width: parent.width - (root.long ? 24 * root.u : 0px);
+                height: self.preferred-height;
+                text: root.d.body;
+                size: 30;
+                color: Look.ink-2;
+                horizontal-alignment: root.long || root.beside-picture ? left : center;
+            }
+            // words that go on above or below fade out instead of being cut through
+            if root.most > 0px && root.off > 0px : Rectangle {
+                x: 0px; y: 0px;
+                width: parent.width - 24 * root.u;
+                height: 44 * root.u;
+                background: @linear-gradient(180deg, Look.panel-flat 0%, Look.panel-flat.with-alpha(0) 100%);
+            }
+            if root.most > 0px && root.off < root.most : Rectangle {
+                x: 0px; y: parent.height - self.height;
+                width: parent.width - 24 * root.u;
+                height: 44 * root.u;
+                background: @linear-gradient(0deg, Look.panel-flat 0%, Look.panel-flat.with-alpha(0) 100%);
+            }
+            if root.most > 0px : Rectangle {
+                x: parent.width - self.width;
+                width: 6 * root.u;
+                border-radius: self.width / 2;
+                background: Look.glass;
+                Rectangle {
+                    width: parent.width;
+                    border-radius: self.width / 2;
+                    background: Look.ink-3;
+                    height: Math.max(40 * root.u, parent.height * (root.body-h / root.full));
+                    y: (parent.height - self.height) * (Math.min(root.off, root.most) / root.most);
+                }
+            }
+        }
+        if root.job : Rectangle {
+            x: 80 * root.u;
+            y: view.y + root.body-h + 24 * root.u;
+            width: root.inner;
+            height: 52 * root.u;
+            if root.d.progress < 0 : Busy { x: (parent.width - self.width) / 2; y: 0px; size: 44; }
+            if root.d.progress >= 0 : Bar { x: 0px; y: 8 * root.u; width: parent.width; value: root.d.progress; }
+            if root.d.progress >= 0 : T { x: 0px; y: 22 * root.u; width: parent.width; height: 32 * root.u; text: root.d.progress-text; size: 24; color: Look.ink-3; horizontal-alignment: center; }
+        }
+        // the answers, over a thin line, a thin line between two
+        for label[i] in root.d.buttons : Answer {
+            property <length> top: parent.height - root.buttons-h + (root.side ? 0px : i * root.answer-h);
+            x: root.side ? i * root.answer : 0px;
+            y: self.top;
+            width: root.answer;
+            height: root.answer-h;
+            text: label;
+            on: root.cur == i;
+            danger: root.d.danger-index == i;
+            came => { root.cur = i; }
+            pressed => { root.cur = i; Dialog.respond(i); }
+        }
+        if root.count > 0 : Rectangle { x: 0px; y: parent.height - root.buttons-h; width: parent.width; height: Look.hair; background: Look.line; }
+        for i in Math.max(0, root.count - 1) : Rectangle {
+            x: root.side ? (i + 1) * root.answer : 0px;
+            y: parent.height - root.buttons-h + (root.side ? 0px : (i + 1) * root.answer-h);
+            width: root.side ? Look.hair : parent.width;
+            height: root.side ? root.buttons-h : Look.hair;
+            background: Look.line;
+        }
+    }
+}

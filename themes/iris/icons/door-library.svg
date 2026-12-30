@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+<!-- door-library: drawn for Iris by scripts/make-iris-icons.py, GPL-3.0-only -->
+<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect x="2.8" y="2.8" width="5.4" height="5.4" rx="1.7" fill="#fff"/><rect x="9.3" y="2.8" width="5.4" height="5.4" rx="1.7" fill="#fff"/><rect x="15.8" y="2.8" width="5.4" height="5.4" rx="1.7" fill="#fff"/><rect x="2.8" y="9.3" width="5.4" height="5.4" rx="1.7" fill="#fff"/><rect x="9.3" y="9.3" width="5.4" height="5.4" rx="1.7" fill="#fff"/><rect x="15.8" y="9.3" width="5.4" height="5.4" rx="1.7" fill="#fff"/><rect x="2.8" y="15.8" width="5.4" height="5.4" rx="1.7" fill="#fff"/><rect x="9.3" y="15.8" width="5.4" height="5.4" rx="1.7" fill="#fff"/><rect x="15.8" y="15.8" width="5.4" height="5.4" rx="1.7" fill="#fff"/></mask>
+<rect width="24" height="24" fill="#fff" mask="url(#m)"/>
+</svg>

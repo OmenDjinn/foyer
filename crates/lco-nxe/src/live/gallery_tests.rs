@@ -224,6 +224,84 @@ fn a_delete_is_asked_and_the_cursor_stays_at_its_place() {
     assert_ne!(w.word("count-text"), before);
 }
 
+/// 1.57: `Gallery.act("show:<id>")` from another page: the captures page over it, on that card and grown; closing it leads back there.
+#[test]
+fn a_capture_shown_on_another_page_opens_grown_on_its_own() {
+    let w = wall();
+    w.r.live.gallery.tab.borrow_mut().as_mut().unwrap().peek();
+    let tally = |w: &Wall| {
+        w.r.live
+            .gallery_tile()
+            .is_some_and(|t| t.0.contains("videos"))
+    };
+    w.until("the folders", tally);
+    w.r.live.step_go("home", "", "downloads");
+    // the third newest video, by the id that `Gallery.latest` and `items` have in common
+    let id = {
+        let t = w.r.live.gallery.tab.borrow();
+        t.as_ref().unwrap().ids()[2].clone()
+    };
+    w.r.live.gallery_act("show:gone");
+    assert_eq!(
+        w.r.live.top().page,
+        "downloads",
+        "nothing of that id: nothing happens"
+    );
+
+    w.r.live.gallery_act(&format!("show:{id}"));
+    let top = w.r.live.top();
+    assert_eq!((top.route.as_str(), top.page.as_str()), ("home", "gallery"));
+    assert_eq!(w.word("preview-id"), id);
+    assert_eq!((w.number("kind"), w.number("cursor")), (2.0, 2.0));
+    assert_eq!(w.word("game-text"), "Beta");
+    w.until("the player", |w| w.script.alive() == 1);
+    // another one of the game, and a menu over it: B closes the menu first
+    w.r.live.gallery_nudge(1);
+    assert_ne!(w.word("preview-id"), id);
+    w.r.live.gallery_act("menu");
+    w.r.live.gallery_act("close");
+    assert_eq!(w.r.live.top().page, "gallery");
+    w.r.live.gallery_act("close");
+    assert_eq!(w.r.live.top().page, "downloads", "never on the wall");
+    w.until("no player", |w| w.script.alive() == 0);
+
+    // the one that was opened is deleted: the page stays, with what there is left
+    w.r.live.gallery_act(&format!("show:{id}"));
+    w.r.live.gallery_act("menu");
+    w.r.live.gallery_act("menu:delete");
+    w.r.live.answered(CONFIRM_YES);
+    w.until("the trash", |w| w.number("count") == 8.0);
+    assert_eq!(w.word("preview-id"), "");
+    assert_eq!(w.r.live.top().page, "gallery");
+    w.r.live.back_pressed();
+    assert_eq!(w.r.live.top().page, "downloads");
+}
+
+/// The wall itself asks for a capture by its id: there closing it is only closing it.
+#[test]
+fn a_capture_shown_on_the_wall_itself_closes_into_the_wall() {
+    let w = wall();
+    w.open();
+    let id = {
+        let t = w.r.live.gallery.tab.borrow();
+        t.as_ref().unwrap().ids()[2].clone()
+    };
+    w.r.live.gallery_act(&format!("show:{id}"));
+    assert_eq!(w.word("preview-id"), id);
+    w.r.live.gallery_act("close");
+    assert_eq!(w.word("preview-id"), "");
+    assert_eq!(w.r.live.top().page, "gallery");
+    // from another page, and the window lost the focus: it is closed already, and the page is like any other
+    w.r.live.back_pressed();
+    w.r.live.step_go("home", "", "downloads");
+    w.r.live.gallery_act(&format!("show:{id}"));
+    w.r.live.gallery_unfocused();
+    assert_eq!(w.word("preview-id"), "");
+    w.r.live.gallery_act("open");
+    w.r.live.gallery_act("close");
+    assert_eq!(w.r.live.top().page, "gallery");
+}
+
 #[test]
 fn the_menu_opens_the_folder() {
     let w = wall();

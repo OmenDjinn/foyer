@@ -220,7 +220,7 @@ family!(MotionWords, MotionPart, push_motion_part, push_motion_words, MOTION_MEM
 
 // ---- System (part 2)
 
-/// The members of `System` Live puts (battery, charging, net and volume are not Live's).
+/// The members of `System` Live puts (volume is not Live's).
 #[derive(Clone, PartialEq, Debug)]
 pub struct SystemWords {
     /// `System.user-name`
@@ -233,6 +233,16 @@ pub struct SystemWords {
     pub date_text: String,
     /// `System.clock-24h` (put on every clock tick; `set` sends nothing when it did not change)
     pub clock_24h: bool,
+    /// `System.battery-pct`, -1 without a battery
+    pub battery_pct: i32,
+    /// `System.charging`
+    pub charging: bool,
+    /// `System.net-ok`
+    pub net_ok: bool,
+    /// `System.net-kind` (1.57)
+    pub net_kind: String,
+    /// `System.net-level` (1.57)
+    pub net_level: i32,
 }
 
 impl Default for SystemWords {
@@ -243,6 +253,11 @@ impl Default for SystemWords {
             time_text: String::new(),
             date_text: String::new(),
             clock_24h: true,
+            battery_pct: -1,
+            charging: false,
+            net_ok: true,
+            net_kind: String::new(),
+            net_level: 0,
         }
     }
 }
@@ -253,6 +268,11 @@ family!(SystemWords, SystemPart, push_system_part, push_system_words, SYSTEM_MEM
     TimeText(String) set time_text "time-text",
     DateText(String) set date_text "date-text",
     Clock24h(bool) set clock_24h "clock-24h",
+    BatteryPct(i32) set battery_pct "battery-pct",
+    Charging(bool) set charging "charging",
+    NetOk(bool) set net_ok "net-ok",
+    NetKind(String) set net_kind "net-kind",
+    NetLevel(i32) set net_level "net-level",
 );
 
 // ---- Session (part 2)

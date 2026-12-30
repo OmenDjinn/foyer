@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Ludusavi Smart Sync
+GenericName=Game save backup
+Comment=Backs up the saves of your games, and keeps the backups the same on all your PCs
+Exec=ludusavi-smartsync gui
+Icon=org.lutrisconsole.Ludusavi
+Terminal=false
+Categories=Game;GameTool;
+Keywords=game;games;save;saves;backup;backups;cloud;ludusavi;
+StartupWMClass=org.lutrisconsole.Ludusavi

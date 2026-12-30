@@ -21,6 +21,7 @@ holds the build file (`PKGBUILD`) of the Arch package Foyer installs.
 | SCSKiller 1.4.10 | <https://github.com/BlueHeisenberg/SCSKiller>, commit 70aa79d | runs better under Proton, sync of recordings, output for other programs | `foyer-source-scskiller-1.4.10.tar.gz` |
 | presentmon-linux 0.2.1 | our own, <https://github.com/OmenDjinn/presentmon-linux>, around <https://github.com/GameTechDev/PresentMon> | (ours) | `foyer-source-presentmon-linux-0.2.1.tar.gz` |
 | lutris-steamgrid 0.3.0 | our own, a mod for Lutris | (ours) | `foyer-source-lutris-steamgrid-0.3.0.tar.gz` |
+| Ludusavi 0.32.2 | <https://github.com/mtkennerly/ludusavi>, commit b35d1a6 | smart sync between several PCs; backups can be deleted; the games of whole stores can be left out; finds the saves of games added to Steam by hand; takes over the settings of the Flatpak | `foyer-source-ludusavi-0.32.2.tar.gz` |
 
 The aria2 and the recorder in the update package are the ones of the two Arch packages.
 

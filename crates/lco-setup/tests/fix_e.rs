@@ -247,6 +247,12 @@ fn an_older_package_of_ours_is_offered_again() {
             "6.2.2-3",
         ),
         (PageId::Extras, "x.aria2", "foyer-aria2", "1.37.0-2"),
+        (
+            PageId::Saves,
+            "saves.ludusavi",
+            "foyer-ludusavi",
+            "0.32.2-1",
+        ),
         (PageId::Extras, "x.covers", "foyer-steamgrid", "0.3.0-4"),
         (PageId::PresentMon, "pm.ours", "foyer-presentmon", "0.1.0-2"),
         (PageId::Lutris, "lutris.ours", "foyer-lutris", "0.5.23-3"),

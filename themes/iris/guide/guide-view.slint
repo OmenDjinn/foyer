@@ -1,0 +1,929 @@
+// The guide: one black panel at the right, over a game and in the console (screens/main-menu.slint). Beside it the game or the page stays as it is.
+// The panel holds one list, what is needed most first, and pages inside it; the pages of the host (controllers, order, layouts) stand in it too.
+//
+// The list is made of fixed places ("spots"), 0 to 79; a spot is there only while there is something behind it. The cursor is a spot, and it
+// follows its row by its id when rows come and go:
+//   0 the game     1 volume (or "Volume and brightness")   2 game volume   3 brightness   4 captures   5 games   6 controllers   7 notices
+//   8 the song     9 MangoHud   10 PresentMon   11..18 downloads and news (GuideMenu.cards)   19 Home   20 settings
+//   21..44 what else the player's rows hold   45..60 what else the system rows hold   61 close the game   62..77 power
+import { DoorArt } from "../components/door-art.slint";
+import { ActionItem, Actions, Browser, Captures, GuideCard, GuideMenu, Hint, Input, Lco, Motion, Nav, Pads, Params, Session, TextEntry, Toasts } from "@lco/api.slint";
+import { Look, Dusk, Taps } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Status } from "../components/topbar.slint";
+import { Row, Plain, Slider, Pictured, Section, Foot } from "list.slint";
+import { GuidePage, PageRow } from "pages.slint";
+import { Hand } from "bits.slint";
+import { Song } from "player.slint";
+import { TabStrip, WebBar } from "web.slint";
+import { CapturesPage } from "captures.slint";
+import { GamesPane } from "games.slint";
+import { NoticesPage } from "notices.slint";
+import { ReadPage } from "reading.slint";
+
+export { PageRow }
+
+export component GuideView inherits Rectangle {
+    // ---- what the hosts give
+    /// it lies on top: the keys are its own
+    in property <bool> on-top: true;
+    /// something lies over it (a question): it stays drawn
+    in property <bool> held: false;
+    in property <bool> built: true;
+    in property <bool> repeating: false;
+    /// the host's own page inside the panel ("" none), and what it holds
+    in property <string> sub: "";
+    in property <[PageRow]> page-items;
+    in property <int> page-current;
+    in property <int> page-cell;
+    in property <int> page-pressed: -1;
+    in property <string> page-heading;
+    in property <string> page-note;
+    in property <string> page-family: "xbox";
+    in property <[image]> word-images;
+    in property <[image]> side-words;
+    callback page-activate(int);
+    callback page-activate-cell(int, int);
+    callback page-pointed(int);
+
+    // ---- what the hosts ask
+    out property <[string]> names: [];
+    out property <int> tab: Math.max(0, root.tab-of(root.spot == 1 || root.spot == 3 || root.spot == 20 || (root.spot >= 45 && root.spot != 61) ? "system" : "player"));
+    out property <int> cur-row: root.page != "main" ? -1
+        : root.spot == 0 ? root.i-resume : root.spot == 1 ? (root.i-volume >= 0 ? root.i-volume : root.i-levels) : root.spot == 2 ? root.i-gvolume : root.spot == 3 ? root.i-bright
+        : root.spot == 6 ? root.i-pads : root.spot == 9 ? root.i-mango : root.spot == 10 ? root.i-present : root.spot == 19 ? root.i-home : root.spot == 20 ? root.i-settings
+        : root.spot >= 21 && root.spot < 45 ? root.spot - 21 : root.spot >= 45 && root.spot < 61 ? root.spot - 45 : root.spot == 61 ? root.i-quit
+        : root.spot >= 62 ? root.spot - 62 : -1;
+    /// the id of what the cursor is on (a game's own rows, a hot setting): the host words its prompts after it
+    out property <string> cur-id: root.page == "menu" ? root.menu-item.id : root.page == "main" ? root.id-of(root.spot) : "";
+    out property <string> zone-name: Browser.open ? web.zone : root.zone-of();
+    out property <bool> own-back: root.page != "main" || Browser.open || root.small-id != "";
+    out property <bool> there: root.part > 0;
+
+    // ---- where one is
+    /// "main" | "captures" | "games" | "notices" | "reading" | "menu"
+    property <string> page: "main";
+    /// the spot the user went to; -1: nowhere yet, the first one (or the notices, when one stands on the screen)
+    property <int> sel: -1;
+    property <string> sel-id;
+    property <bool> told;
+    property <int> spot: root.sel >= 0 && root.live(root.sel) ? root.sel : root.told ? 7 : root.fwd(0);
+    property <float> scroll;
+    property <duration> glide: 0ms;
+    property <int> msel;
+    property <string> read-id;
+    /// the menu of the list or of a page was asked for from here: B leads back where one was
+    property <string> from-page: "main";
+    property <bool> known;
+    property <bool> bumped;
+
+    // ---- rows of the host
+    pure function player-id(i: int) -> string { return i >= 0 && i < GuideMenu.player.length ? GuideMenu.player[i].id : ""; }
+    pure function system-id(i: int) -> string { return i >= 0 && i < GuideMenu.system.length ? GuideMenu.system[i].id : ""; }
+    pure function p8(id: string, b: int) -> int {
+        return root.player-id(b) == id ? b : root.player-id(b + 1) == id ? b + 1 : root.player-id(b + 2) == id ? b + 2 : root.player-id(b + 3) == id ? b + 3
+            : root.player-id(b + 4) == id ? b + 4 : root.player-id(b + 5) == id ? b + 5 : root.player-id(b + 6) == id ? b + 6 : root.player-id(b + 7) == id ? b + 7 : -1;
+    }
+    pure function s8(id: string, b: int) -> int {
+        return root.system-id(b) == id ? b : root.system-id(b + 1) == id ? b + 1 : root.system-id(b + 2) == id ? b + 2 : root.system-id(b + 3) == id ? b + 3
+            : root.system-id(b + 4) == id ? b + 4 : root.system-id(b + 5) == id ? b + 5 : root.system-id(b + 6) == id ? b + 6 : root.system-id(b + 7) == id ? b + 7 : -1;
+    }
+    pure function find-player(id: string) -> int { return self.p8(id, 0) >= 0 ? self.p8(id, 0) : self.p8(id, 8) >= 0 ? self.p8(id, 8) : self.p8(id, 16); }
+    pure function find-system(id: string) -> int { return self.s8(id, 0) >= 0 ? self.s8(id, 0) : self.s8(id, 8); }
+    property <int> i-volume: root.find-system("hot.volume");
+    property <int> i-levels: root.find-system("hot.levels");
+    property <int> i-bright: root.find-system("hot.brightness");
+    property <int> i-gvolume: root.find-player("hot.game-volume");
+    property <int> i-mango: root.find-player("hot.mangohud");
+    property <int> i-present: root.find-player("hot.presentmon");
+    property <int> i-home: root.find-player("nav.home");
+    property <int> i-settings: root.find-system("nav.settings");
+    property <int> i-pads: root.find-player("nav.controllers");
+    property <int> i-resume: root.find-player("nav.resume");
+    property <int> i-quit: root.find-player("nav.quit-game");
+    property <bool> running: Session.has-running && root.i-resume >= 0;
+    // (a program that runs, not a game: it has its own tile and its own word for quitting)
+    property <bool> app: root.running && DoorArt.has(Session.primary.key);
+    property <string> quit-word: root.app ? Lco.tr("Close app") : Lco.tr("Quit game");
+
+    // ---- the sliders' tracks begin at one place, right of the longest of their words
+    w-volume := T { visible: false; text: root.i-volume >= 0 ? GuideMenu.system[root.i-volume].label : ""; size: 32; }
+    w-game := T { visible: false; text: root.i-gvolume >= 0 ? GuideMenu.player[root.i-gvolume].label : ""; size: 32; }
+    w-bright := T { visible: false; text: root.i-bright >= 0 ? GuideMenu.system[root.i-bright].label : ""; size: 32; }
+    property <float> slide-from: Math.clamp(26 + 22 + Math.max(w-volume.preferred-width, Math.max(w-game.preferred-width, w-bright.preferred-width)) / Look.u, 214, 320);
+
+    // ---- the cards: what goes on
+    pure function card-kind(i: int) -> string { return i >= 0 && i < GuideMenu.cards.length ? GuideMenu.cards[i].kind : ""; }
+    pure function card-of(kind: string) -> int {
+        return self.card-kind(0) == kind ? 0 : self.card-kind(1) == kind ? 1 : self.card-kind(2) == kind ? 2 : self.card-kind(3) == kind ? 3
+            : self.card-kind(4) == kind ? 4 : self.card-kind(5) == kind ? 5 : self.card-kind(6) == kind ? 6 : self.card-kind(7) == kind ? 7 : -1;
+    }
+    property <int> i-playing: root.card-of("playing");
+    property <int> i-game: root.i-playing >= 0 ? root.i-playing : root.card-of("game");
+    property <int> i-song: root.card-of("music");
+    property <GuideCard> game-card: root.i-game >= 0 ? GuideMenu.cards[root.i-game] : {};
+    property <GuideCard> song-card: root.i-song >= 0 ? GuideMenu.cards[root.i-song] : {};
+    pure function news(i: int) -> bool { let k = self.card-kind(i); return k == "download" || k == "news"; }
+    pure function opens(c: GuideCard) -> bool { return c.rows.length > 0 || c.text != ""; }
+
+    // ---- which spots are there
+    pure function own(id: string) -> bool {
+        return id == "nav.resume" || id == "nav.playing" || id == "nav.controllers" || id == "nav.home" || id == "nav.quit-game" || id == "nav.settings"
+            || id == "nav.captures" || id == "quick" || id.starts-with("hot.");
+    }
+    pure function powers(a: ActionItem) -> bool { return a.group == "power" || a.quit || a.id == "power.menu"; }
+    pure function live(c: int) -> bool {
+        return c == 0 ? root.running || root.i-game >= 0
+            : c == 1 ? root.i-volume >= 0 || root.i-levels >= 0
+            : c == 2 ? root.i-gvolume >= 0
+            : c == 3 ? root.i-bright >= 0
+            : c == 4 ? GuideMenu.share.length > 0 || Captures.count > 0
+            : c == 5 ? true
+            : c == 6 ? root.i-pads >= 0
+            : c == 7 ? true
+            : c == 8 ? root.i-song >= 0
+            : c == 9 ? root.i-mango >= 0
+            : c == 10 ? root.i-present >= 0
+            : c < 19 ? self.news(c - 11)
+            : c == 19 ? root.i-home >= 0
+            : c == 20 ? root.i-settings >= 0
+            : c < 45 ? c - 21 < GuideMenu.player.length && !self.own(self.player-id(c - 21)) && GuideMenu.player[c - 21].group != "quick"
+            : c < 61 ? c - 45 < GuideMenu.system.length && !self.own(self.system-id(c - 45)) && !self.powers(GuideMenu.system[c - 45])
+            : c == 61 ? root.i-quit >= 0
+            : c < 78 ? c - 62 < GuideMenu.system.length && self.powers(GuideMenu.system[c - 62])
+            : false;
+    }
+    pure function id-of(c: int) -> string {
+        return c == 0 ? (root.running ? "nav.resume" : "game") : c == 1 ? (root.i-volume >= 0 ? "hot.volume" : "hot.levels") : c == 2 ? "hot.game-volume"
+            : c == 3 ? "hot.brightness" : c == 4 ? "nav.captures" : c == 5 ? "games" : c == 6 ? "nav.controllers" : c == 7 ? "notices" : c == 8 ? "song"
+            : c == 9 ? "hot.mangohud" : c == 10 ? "hot.presentmon" : c < 19 ? (self.news(c - 11) ? "card:" + GuideMenu.cards[c - 11].id : "")
+            : c == 19 ? "nav.home" : c == 20 ? "nav.settings" : c < 45 ? self.player-id(c - 21) : c < 61 ? self.system-id(c - 45)
+            : c == 61 ? "nav.quit-game" : c < 78 ? self.system-id(c - 62) : "";
+    }
+    // the first spot that is there from `c` on, and from `c` back; -1 without one
+    pure function f8(c: int) -> int {
+        return self.live(c) ? c : self.live(c + 1) ? c + 1 : self.live(c + 2) ? c + 2 : self.live(c + 3) ? c + 3
+            : self.live(c + 4) ? c + 4 : self.live(c + 5) ? c + 5 : self.live(c + 6) ? c + 6 : self.live(c + 7) ? c + 7 : -1;
+    }
+    pure function b8(c: int) -> int {
+        return c >= 0 && self.live(c) ? c : c >= 1 && self.live(c - 1) ? c - 1 : c >= 2 && self.live(c - 2) ? c - 2 : c >= 3 && self.live(c - 3) ? c - 3
+            : c >= 4 && self.live(c - 4) ? c - 4 : c >= 5 && self.live(c - 5) ? c - 5 : c >= 6 && self.live(c - 6) ? c - 6 : c >= 7 && self.live(c - 7) ? c - 7 : -1;
+    }
+    pure function fwd(c: int) -> int {
+        return self.f8(c) >= 0 ? self.f8(c) : self.f8(c + 8) >= 0 ? self.f8(c + 8) : self.f8(c + 16) >= 0 ? self.f8(c + 16) : self.f8(c + 24) >= 0 ? self.f8(c + 24)
+            : self.f8(c + 32) >= 0 ? self.f8(c + 32) : self.f8(c + 40) >= 0 ? self.f8(c + 40) : self.f8(c + 48) >= 0 ? self.f8(c + 48) : self.f8(c + 56) >= 0 ? self.f8(c + 56)
+            : self.f8(c + 64) >= 0 ? self.f8(c + 64) : self.f8(c + 72);
+    }
+    pure function rev(c: int) -> int {
+        return self.b8(c) >= 0 ? self.b8(c) : self.b8(c - 8) >= 0 ? self.b8(c - 8) : self.b8(c - 16) >= 0 ? self.b8(c - 16) : self.b8(c - 24) >= 0 ? self.b8(c - 24)
+            : self.b8(c - 32) >= 0 ? self.b8(c - 32) : self.b8(c - 40) >= 0 ? self.b8(c - 40) : self.b8(c - 48) >= 0 ? self.b8(c - 48) : self.b8(c - 56) >= 0 ? self.b8(c - 56)
+            : self.b8(c - 64) >= 0 ? self.b8(c - 64) : self.b8(c - 72);
+    }
+
+    // ---- where the spots lie (design pixels from the head of the list). Three of them begin a section and have its title above
+    pure function tall-of(c: int) -> float { return !self.live(c) ? 0 : c == 0 || c == 8 || (c >= 11 && c < 19) ? 128 : 104.5; }
+    pure function sum8(c: int) -> float {
+        return self.tall-of(c) + self.tall-of(c + 1) + self.tall-of(c + 2) + self.tall-of(c + 3) + self.tall-of(c + 4) + self.tall-of(c + 5) + self.tall-of(c + 6) + self.tall-of(c + 7);
+    }
+    pure function part8(b: int, c: int) -> float {
+        return (c > b ? self.tall-of(b) : 0) + (c > b + 1 ? self.tall-of(b + 1) : 0) + (c > b + 2 ? self.tall-of(b + 2) : 0) + (c > b + 3 ? self.tall-of(b + 3) : 0)
+            + (c > b + 4 ? self.tall-of(b + 4) : 0) + (c > b + 5 ? self.tall-of(b + 5) : 0) + (c > b + 6 ? self.tall-of(b + 6) : 0);
+    }
+    property <float> b1: root.sum8(0);
+    property <float> b2: root.b1 + root.sum8(8);
+    property <float> b3: root.b2 + root.sum8(16);
+    property <float> b4: root.b3 + root.sum8(24);
+    property <float> b5: root.b4 + root.sum8(32);
+    property <float> b6: root.b5 + root.sum8(40);
+    property <float> b7: root.b6 + root.sum8(48);
+    property <float> b8s: root.b7 + root.sum8(56);
+    property <float> b9: root.b8s + root.sum8(64);
+    property <float> b10: root.b9 + root.sum8(72);
+    property <bool> sec-perf: root.live(9) || root.live(10);
+    property <bool> sec-new: root.f8(11) >= 0;
+    property <bool> sec-console: root.fwd(19) >= 0;
+    pure function titles(c: int) -> float { return (root.sec-perf && c >= 9 ? 76 : 0) + (root.sec-new && c >= 11 ? 76 : 0) + (root.sec-console && c >= 19 ? 76 : 0); }
+    pure function top-of(c: int) -> float {
+        return (c < 8 ? self.part8(0, c) : c < 16 ? root.b1 + self.part8(8, c) : c < 24 ? root.b2 + self.part8(16, c) : c < 32 ? root.b3 + self.part8(24, c)
+            : c < 40 ? root.b4 + self.part8(32, c) : c < 48 ? root.b5 + self.part8(40, c) : c < 56 ? root.b6 + self.part8(48, c) : c < 64 ? root.b7 + self.part8(56, c)
+            : c < 72 ? root.b8s + self.part8(64, c) : root.b9 + self.part8(72, c)) + self.titles(c);
+    }
+    property <float> total: root.b10 + root.titles(79);
+    /// the room of the list
+    property <float> room: 787;
+
+    // ---- the cursor
+    /// the row with the cursor is seen whole, and one stays ahead of it
+    function follow() {
+        let c = root.spot;
+        let n = root.fwd(c + 1);
+        let p = root.rev(c - 1);
+        let low = n >= 0 ? root.top-of(n) + root.tall-of(n) : root.top-of(c) + root.tall-of(c);
+        let high = p >= 0 ? root.start-of(p) : 0;
+        let lifted = low - root.scroll > root.room ? low - root.room : root.scroll;
+        let to = Math.clamp(high < lifted ? high : lifted, 0, Math.max(0, root.total - root.room));
+        if (p < 0 || to <= 0) { root.scroll = 0; return; }
+        // the list starts at a row: a row cut under the head would leave a hole there
+        root.edge = p;
+        root.edge-back(to); root.edge-back(to); root.edge-back(to); root.edge-back(to);
+        root.edge-back(to); root.edge-back(to); root.edge-back(to); root.edge-back(to);
+        root.scroll = root.start-of(root.edge);
+    }
+    property <int> edge;
+    pure function start-of(c: int) -> float { return self.top-of(c) - (self.titles(c) > self.titles(c - 1) ? 76 : 0); }
+    function edge-back(to: float) {
+        let q = root.rev(root.edge - 1);
+        if (q >= 0 && root.start-of(q) >= to) { root.edge = q; }
+    }
+    function go(c: int) {
+        root.sel = c;
+        root.sel-id = root.id-of(c);
+        root.follow();
+    }
+    // rows came or went: the cursor stays on its row
+    property <string> under: root.sel >= 0 && root.live(root.sel) ? root.id-of(root.sel) : "";
+    pure function seek8(c: int) -> int {
+        return self.live(c) && self.id-of(c) == root.sel-id ? c : self.live(c + 1) && self.id-of(c + 1) == root.sel-id ? c + 1
+            : self.live(c + 2) && self.id-of(c + 2) == root.sel-id ? c + 2 : self.live(c + 3) && self.id-of(c + 3) == root.sel-id ? c + 3
+            : self.live(c + 4) && self.id-of(c + 4) == root.sel-id ? c + 4 : self.live(c + 5) && self.id-of(c + 5) == root.sel-id ? c + 5
+            : self.live(c + 6) && self.id-of(c + 6) == root.sel-id ? c + 6 : self.live(c + 7) && self.id-of(c + 7) == root.sel-id ? c + 7 : -1;
+    }
+    pure function seek() -> int {
+        return self.seek8(0) >= 0 ? self.seek8(0) : self.seek8(8) >= 0 ? self.seek8(8) : self.seek8(16) >= 0 ? self.seek8(16) : self.seek8(24) >= 0 ? self.seek8(24)
+            : self.seek8(32) >= 0 ? self.seek8(32) : self.seek8(40) >= 0 ? self.seek8(40) : self.seek8(48) >= 0 ? self.seek8(48) : self.seek8(56) >= 0 ? self.seek8(56)
+            : self.seek8(64) >= 0 ? self.seek8(64) : self.seek8(72);
+    }
+    changed under => {
+        if (root.sel >= 0 && root.under != root.sel-id) {
+            let c = root.seek();
+            if (c >= 0) { root.sel = c; } else { let n = root.rev(root.sel); root.go(n >= 0 ? n : root.fwd(0)); }
+            root.follow();
+        }
+    }
+    changed total => { if (root.sel >= 0) { root.follow(); } }
+
+    /// the sound of having come to the spot `c`
+    function arrived(c: int) { Taps.step(c == 9 || c == 10 ? "switch-step" : "scroll"); }
+    function move(c: int) {
+        root.glide = Motion.dur(root.repeating ? 66 : 117);
+        root.go(c);
+        root.bumped = false;
+    }
+    /// one up or down: past an end it goes on at the other one, but only by a new press
+    function step(d: int) {
+        let next = d > 0 ? root.fwd(root.spot + 1) : root.rev(root.spot - 1);
+        let n = next >= 0 || root.repeating ? next : d > 0 ? root.fwd(0) : root.rev(79);
+        if (n >= 0 && n != root.spot) { root.move(n); root.arrived(n); return; }
+        if (!root.bumped) { root.bumped = true; Lco.sound("bump"); }
+    }
+    /// to the head of the next section, or of this one or the one before
+    function section(d: int) {
+        let c = root.spot;
+        let heads0 = 0;
+        let heads1 = root.fwd(9);
+        let heads2 = root.fwd(11);
+        let heads3 = root.fwd(19);
+        let n = d > 0 ? (heads1 > c ? heads1 : heads2 > c ? heads2 : heads3 > c ? heads3 : root.rev(79))
+            : (heads3 >= 0 && heads3 < c ? heads3 : heads2 >= 0 && heads2 < c ? heads2 : heads1 >= 0 && heads1 < c ? heads1 : root.fwd(0));
+        if (n >= 0 && n != c) { root.move(n); Lco.sound("tab"); } else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    function end(d: int) {
+        let n = d < 0 ? root.fwd(0) : root.rev(79);
+        if (n >= 0 && n != root.spot) { root.move(n); Lco.sound("tab"); } else if (!root.repeating) { Lco.sound("bump"); }
+    }
+
+    // ---- doing
+    function accept-sound() { if (Lco.overlay) { Lco.sound("accept-layer"); } }
+    function back-sound() { if (Lco.overlay) { Lco.sound("back-layer"); } }
+    function invoke(id: string, key: string) { root.accept-sound(); Actions.invoke(id, key); }
+    function open(p: string) {
+        root.from-page = root.page;
+        root.page = p;
+        if (!Lco.overlay) { Lco.sound("page-in"); } else { Lco.sound("accept-layer"); }
+        if (p == "captures") { captures.enter(); }
+        else if (p == "games") { games.enter(); }
+        else if (p == "notices") { notices.enter(); }
+        else if (p == "reading") { reading.enter(); }
+    }
+    function shut-page() {
+        root.page = "main";
+        root.back-sound();
+    }
+    function play-game() {
+        root.accept-sound();
+        if (root.running) { Actions.invoke("nav.resume", ""); return; }
+        let c = root.game-card;
+        if (c.key != "") { Session.launch(c.key, ""); } else if (c.action != "") { Actions.invoke(c.action, c.key); }
+        if (!Lco.overlay) { Nav.close-layer(); }
+    }
+    function song(p: int) {
+        let r = Song.row(root.song-card, p);
+        if (r >= 0 && root.song-card.rows[r].enabled) { root.invoke(root.song-card.rows[r].id, root.song-card.key); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    /// a hot row of the host: A mutes where that is offered, "Volume and brightness" opens its menu
+    function hot(a: ActionItem) {
+        if (!a.enabled || (a.group == "hot" && a.glyph != "a")) { Lco.sound("bump"); return; }
+        if (a.has-submenu) { if (!Lco.overlay) { Lco.sound("page-in"); } else { Lco.sound("accept-layer"); } } else { root.accept-sound(); }
+        Actions.invoke(a.id, "");
+    }
+    property <bool> hold;
+    function nudge(a: ActionItem, d: int) {
+        if (!a.enabled || (root.repeating && !root.hold)) { return; }
+        root.hold = true;
+        GuideMenu.nudge(a.id, d);
+        Lco.sound("row-step");
+    }
+    function row-act(a: ActionItem) {
+        if (!a.enabled) { Lco.sound("bump"); return; }
+        if (a.has-submenu && Lco.overlay) { Lco.sound("accept-layer"); } else if (a.has-submenu) { Lco.sound("page-in"); } else { root.accept-sound(); }
+        Actions.invoke(a.id, "");
+    }
+    function take() {
+        let c = root.spot;
+        root.hold = false;
+        if (c < 0) { return; }
+        Taps.n += 1;
+        if (c == 0) { root.play-game(); }
+        else if (c == 1) { root.hot(GuideMenu.system[root.i-volume >= 0 ? root.i-volume : root.i-levels]); }
+        else if (c == 2) { root.hot(GuideMenu.player[root.i-gvolume]); }
+        else if (c == 3) { root.hot(GuideMenu.system[root.i-bright]); }
+        else if (c == 4) { root.open("captures"); }
+        else if (c == 5) { root.open("games"); }
+        else if (c == 6) { root.row-act(GuideMenu.player[root.i-pads]); }
+        else if (c == 7) { root.open("notices"); }
+        else if (c == 8) { root.song(1); }
+        else if (c == 9) { root.row-act(GuideMenu.player[root.i-mango]); }
+        else if (c == 10) { root.row-act(GuideMenu.player[root.i-present]); }
+        else if (c < 19) {
+            let k = GuideMenu.cards[c - 11];
+            if (root.opens(k)) { root.read-id = k.id; root.open("reading"); }
+            else if (k.action != "") { root.invoke(k.action, k.key); }
+            else { Lco.sound("bump"); }
+        }
+        else if (c == 19) { root.row-act(GuideMenu.player[root.i-home]); }
+        else if (c == 20) { root.row-act(GuideMenu.system[root.i-settings]); }
+        else if (c < 45) { root.row-act(GuideMenu.player[c - 21]); }
+        else if (c < 61) { root.row-act(GuideMenu.system[c - 45]); }
+        else if (c == 61) { root.row-act(GuideMenu.player[root.i-quit]); }
+        else { root.row-act(GuideMenu.system[c - 62]); }
+    }
+    function sideways(d: int) {
+        let c = root.spot;
+        if (c == 1 && root.i-volume >= 0) { root.nudge(GuideMenu.system[root.i-volume], d); }
+        else if (c == 2) { root.nudge(GuideMenu.player[root.i-gvolume], d); }
+        else if (c == 3) { root.nudge(GuideMenu.system[root.i-bright], d); }
+        else if (c == 8) { root.song(1 + d); }
+    }
+
+    // ---- the small menu of the host, as a page inside (power; "Volume and brightness" where it is one row)
+    property <string> small-id: GuideMenu.menu-id;
+    property <ActionItem> menu-item: root.msel >= 0 && root.msel < GuideMenu.menu-items.length ? GuideMenu.menu-items[root.msel] : {};
+    property <string> menu-title;
+    changed small-id => {
+        if (root.small-id == "") {
+            if (root.page == "menu") { root.page = "main"; }
+            return;
+        }
+        if (!root.on-top || root.page == "captures" || root.page == "games") { return; }
+        if (root.small-id == "share.save") { root.open("captures"); return; }
+        root.menu-title = root.small-id == "power.menu" ? Lco.tr("Power") : root.small-id == "hot.levels" ? Lco.tr("Volume and brightness") : Lco.tr("Options");
+        root.msel = 0;
+        root.page = "menu";
+    }
+    function menu-step(d: int) {
+        let n = GuideMenu.menu-items.length;
+        if (n == 0) { return; }
+        let t = (root.msel + d >= 0 && root.msel + d < n) || root.repeating ? root.msel + d : Math.mod(root.msel + d + n, n);
+        if (t >= 0 && t < n && t != root.msel) { root.msel = t; root.bumped = false; Taps.step("scroll"); }
+        else if (!root.bumped) { root.bumped = true; Lco.sound("bump"); }
+    }
+
+    // ---- the keys
+    /// the guide comes up anew
+    function begin() {
+        root.glide = 0ms;
+        root.page = "main";
+        root.sel = -1;
+        root.sel-id = "";
+        root.scroll = 0;
+        root.hold = false;
+        root.told = Toasts.items.length > 0 && Toasts.history.length > 0 && Toasts.items[0].head == Toasts.history[0].head && Toasts.items[0].text == Toasts.history[0].text;
+        Hand.forget();
+    }
+    public function enter() {
+        if (Lco.overlay || !root.known) { root.begin(); }
+        root.known = true;
+    }
+    /// the hosts open it on a row of one of their lists: the games, a row of the player's or of the system's
+    public function open-on(t: int, r: int) {
+        let kind = t >= 0 && t < GuideMenu.tab-kinds.length ? GuideMenu.tab-kinds[t] : "";
+        if (kind == "share") {
+            if (root.page != "captures") { root.begin(); root.known = true; root.page = "captures"; captures.enter(); }
+            return;
+        }
+        root.begin();
+        root.known = true;
+        if (kind == "games" || kind == "favourites") { root.page = "games"; games.enter(); return; }
+        let id = kind == "player" ? root.player-id(r) : kind == "system" ? root.system-id(r) : "";
+        if (kind == "system" && (r < 0 || id == "" || root.powers(GuideMenu.system[r]))) {
+            if (root.find-system("power.menu") >= 0) { Actions.invoke("power.menu", ""); }
+            return;
+        }
+        if (id == "" || (kind == "player" && r <= 0)) { return; }
+        root.sel-id = id;
+        let c = root.seek();
+        if (c >= 0) { root.go(c); } else { root.sel-id = ""; }
+    }
+    public pure function id-at(t: int, i: int) -> string {
+        let kind = t >= 0 && t < GuideMenu.tab-kinds.length ? GuideMenu.tab-kinds[t] : "";
+        return i < 0 ? "" : kind == "player" ? self.player-id(i) : kind == "system" ? self.system-id(i)
+            : kind == "share" && i < GuideMenu.share.length ? GuideMenu.share[i].id : "";
+    }
+    public pure function row-id(t: int, i: int) -> string {
+        let kind = t >= 0 && t < GuideMenu.tab-kinds.length ? GuideMenu.tab-kinds[t] : "";
+        return kind == "favourites" || kind == "games" ? "" : self.id-at(t, i);
+    }
+    pure function tab-of(kind: string) -> int {
+        let k = GuideMenu.tab-kinds;
+        return k.length > 0 && k[0] == kind ? 0 : k.length > 1 && k[1] == kind ? 1 : k.length > 2 && k[2] == kind ? 2 : k.length > 3 && k[3] == kind ? 3
+            : k.length > 4 && k[4] == kind ? 4 : k.length > 5 && k[5] == kind ? 5 : 0;
+    }
+    public function key-up() {
+        root.hold = false;
+        if (Browser.open) { web.key-up(); return; }
+        if (root.page == "main") { root.step(-1); }
+        else if (root.page == "menu") { root.menu-step(-1); }
+        else if (root.page == "captures") { captures.up(); }
+        else if (root.page == "games") { games.up(); }
+        else if (root.page == "notices") { notices.up(); }
+        else { reading.up(); }
+    }
+    public function key-down() {
+        root.hold = false;
+        if (Browser.open) { web.key-down(); return; }
+        if (root.page == "main") { root.step(1); }
+        else if (root.page == "menu") { root.menu-step(1); }
+        else if (root.page == "captures") { captures.down(); }
+        else if (root.page == "games") { games.down(); }
+        else if (root.page == "notices") { notices.down(); }
+        else { reading.down(); }
+    }
+    public function key-left() {
+        if (Browser.open) { web.key-left(); return; }
+        if (root.page == "main") { root.sideways(-1); }
+        else if (root.page == "menu") { if (root.menu-item.group == "hot") { root.nudge(root.menu-item, -1); } }
+        else if (root.page == "captures") { captures.left(); }
+        else if (root.page == "games") { games.left(); }
+        else if (root.page == "notices") { notices.left(); }
+        else { reading.left(); }
+    }
+    public function key-right() {
+        if (Browser.open) { web.key-right(); return; }
+        if (root.page == "main") { root.sideways(1); }
+        else if (root.page == "menu") { if (root.menu-item.group == "hot") { root.nudge(root.menu-item, 1); } }
+        else if (root.page == "captures") { captures.right(); }
+        else if (root.page == "games") { games.right(); }
+        else if (root.page == "notices") { notices.right(); }
+        else { reading.right(); }
+    }
+    public function key-shoulder(d: int) {
+        if (Browser.open) { return; }
+        if (root.page == "main") { root.section(d); }
+        else if (root.page == "captures") { captures.shoulder(d); }
+        else if (root.page == "games") { games.shoulder(d); }
+        else if (root.page == "notices") { notices.shoulder(d); }
+        else if (root.page == "reading") { reading.shoulder(d); }
+    }
+    public function key-trigger(d: int) {
+        if (Browser.open) { return; }
+        if (root.page == "main") { root.end(d); }
+        else if (root.page == "captures") { captures.trigger(d); }
+        else if (root.page == "games") { games.trigger(d); }
+        else if (root.page == "notices") { notices.trigger(d); }
+        else if (root.page == "reading") { reading.trigger(d); }
+    }
+    public function key-wheel(d: int) {
+        if (Browser.open) { return; }
+        if (root.page == "main") { root.step(d); }
+        else if (root.page == "menu") { root.menu-step(d); }
+        else if (root.page == "captures") { captures.wheel(d); }
+        else if (root.page == "games") { games.wheel(d); }
+        else if (root.page == "notices") { notices.wheel(d); }
+        else { reading.wheel(d); }
+    }
+    public function key-activate() {
+        if (Browser.open) { web.key-activate(); return; }
+        if (root.page == "main") { root.take(); }
+        else if (root.page == "menu") {
+            Taps.n += 1;
+            if (root.menu-item.group == "hot") { root.hot(root.menu-item); } else { root.row-act(root.menu-item); }
+        }
+        else if (root.page == "captures") { captures.activate(); }
+        else if (root.page == "games") { games.activate(); }
+        else if (root.page == "notices") { notices.activate(); }
+        else { reading.activate(); }
+    }
+    public function key-secondary() {
+        if (Browser.open) { web.key-close-tab(); return; }
+        if (root.page == "main") {
+            if (root.spot == 0 && root.running && root.i-quit >= 0) { root.invoke("nav.quit-game", ""); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+        }
+        else if (root.page == "captures") { captures.secondary(); }
+        else if (root.page == "games") { games.secondary(); }
+        else if (root.page == "notices") { notices.secondary(); }
+        else if (root.page == "reading") { reading.secondary(); }
+    }
+    public function key-tertiary() {
+        if (root.page == "captures") { captures.tertiary(); }
+        else if (root.page == "games") { games.tertiary(); }
+        else if (root.page == "notices") { notices.tertiary(); }
+        else if (root.page == "reading") { reading.tertiary(); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    public function key-back() {
+        if (Browser.open) { Browser.close(); return; }
+        if (root.page == "captures" && captures.own-back) { captures.back(); return; }
+        if (root.page == "games" && games.own-back) { games.back(); return; }
+        if (root.page == "notices" && notices.own-back) { notices.back(); return; }
+        if (root.page == "reading" && reading.own-back) { reading.back(); return; }
+        // at the top the host closes the guide
+        if (root.page == "main" && root.small-id == "") { return; }
+        root.back-sound();
+        if (root.small-id != "") { GuideMenu.menu-close(); if (root.page == "menu") { root.page = "main"; return; } }
+        root.page = "main";
+    }
+    /// Select: the captures, and back where one was
+    public function key-view() {
+        if (Browser.open) { return; }
+        if (root.page == "captures" && captures.large) { captures.view(); return; }
+        if (!root.live(4)) { Lco.sound("bump"); return; }
+        if (root.page == "captures") {
+            root.back-sound();
+            if (root.small-id != "") { GuideMenu.menu-close(); }
+            root.page = root.from-page == "captures" ? "main" : root.from-page;
+            return;
+        }
+        if (root.small-id != "") { GuideMenu.menu-close(); }
+        root.open("captures");
+    }
+    /// Start: the page's own menu, else the guide goes
+    public function key-options() {
+        if (root.page == "captures" && captures.large) { captures.options(); return; }
+        if (root.page == "games") { games.options(); return; }
+        if (Browser.open) { Browser.close(); } else { Nav.close-layer(); }
+    }
+
+    // ---- hints over a game, where the host words only those of its own rows
+    pure function hint(g: string, l: string) -> Hint { return { glyph: g, label: l, enabled: true }; }
+    pure function own-hints(z: string) -> [Hint] {
+        return z == "guide-list-now" ? [self.hint("x", root.quit-word), self.hint("b", Lco.tr("Close")), self.hint("a", Lco.tr("Resume"))]
+            : z == "guide-song" ? [self.hint("dpad-h", Lco.tr("Song")), self.hint("b", Lco.tr("Close")), self.hint("a", Lco.tr("Play or pause"))]
+            : z == "guide" ? [self.hint("b", Lco.tr("Close")), self.hint("a", Lco.tr("Select"))]
+            : z == "guide-menu-level" ? [self.hint("dpad-h", Lco.tr("Adjust")), self.hint("b", Lco.tr("Close"))]
+            : z == "guide-menu-switch" ? [self.hint("dpad-h", Lco.tr("Adjust")), self.hint("b", Lco.tr("Close")), self.hint("a", Lco.tr("Mute"))]
+            : z == "guide-menu-unmute" ? [self.hint("dpad-h", Lco.tr("Adjust")), self.hint("b", Lco.tr("Close")), self.hint("a", Lco.tr("Unmute"))]
+            : z == "games-now" ? [self.hint("x", root.quit-word), self.hint("b", Lco.tr("Back")), self.hint("a", Lco.tr("Play"))]
+            : z == "games-over" ? [self.hint("b", Lco.tr("Back")), self.hint("a", Lco.tr("Play"))]
+            : z == "notices-read" || z == "reading" ? [self.hint("b", Lco.tr("Back"))]
+            : [self.hint("b", Lco.tr("Back")), self.hint("a", Lco.tr("Select"))];
+    }
+    // over a game the host does not word these prompts for this list
+    property <[Hint]> foot: Lco.overlay && root.sub == "" ? root.own-hints(root.zone-name) : Input.hints;
+    pure function zone-of() -> string {
+        if (root.page == "captures") { return captures.zone; }
+        if (root.page == "games") { return games.zone; }
+        if (root.page == "notices") { return notices.zone; }
+        if (root.page == "reading") { return reading.zone; }
+        let a = root.page == "menu" ? root.menu-item
+            : root.spot == 1 && root.i-volume >= 0 ? GuideMenu.system[root.i-volume]
+            : root.spot == 2 ? GuideMenu.player[root.i-gvolume]
+            : root.spot == 3 ? GuideMenu.system[root.i-bright]
+            : {};
+        if (a.group == "hot") { return a.glyph != "a" ? "guide-menu-level" : a.checked ? "guide-menu-unmute" : "guide-menu-switch"; }
+        if (root.page == "menu") { return "guide-menu"; }
+        return root.spot == 0 && root.running ? "guide-list-now" : root.spot == 8 ? "guide-song" : "guide";
+    }
+
+    // ---- drawing
+    property <bool> up: root.built && (root.on-top || root.held) && !Browser.open;
+    property <float> part: root.up ? 1 : 0;
+    // there in one frame; it goes where it stands
+    animate part { duration: root.up ? 0ms : Motion.dur(130); easing: linear; }
+    property <float> words: root.up ? 1 : 0;
+    animate words { duration: root.up ? 0ms : Motion.dur(60); easing: linear; }
+    property <length> u: Look.u;
+    property <bool> big: (root.page == "captures" && captures.large) || (root.page == "games" && games.large)
+        || (root.page == "notices" && notices.large) || (root.page == "reading" && reading.large);
+    property <float> wide: 724;
+    property <length> pane-x: Look.ox + (1920 - root.wide) * Look.u;
+    property <length> list-x: root.pane-x + 40 * Look.u;
+
+    // beside the panel: the way back, one step at a time
+    TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: root.up && root.on-top;
+        clicked => { if (root.page != "main") { root.key-back(); } else { Nav.close-layer(); } }
+    }
+
+    if root.part > 0 : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        opacity: root.part;
+        if !root.big : Rectangle {
+            x: root.pane-x; y: 0px; width: parent.width - self.x; height: parent.height;
+            // (in the console the page's clock and signs lie right under the words: there it lets nothing through)
+            background: Lco.overlay || Look.contrast ? Dusk.pane : #000000;
+            TouchArea { }
+        }
+        Rectangle {
+            width: parent.width; height: parent.height;
+            opacity: root.words;
+            // ---- the head
+            status := Status { visible: !root.big; width: 100%; height: 100%; dusk: true; right: 1848; mid: 114; }
+            if !root.big && (root.page != "main" || root.sub != "") : Rectangle {
+                x: root.list-x; y: Look.oy + 68 * root.u; height: 92 * root.u;
+                width: Look.ox + (status-from - 28) * root.u - self.x;
+                property <float> status-from: (status.from - Look.ox) / root.u;
+                property <string> said: root.sub != "" ? root.page-heading : root.page == "captures" ? captures.title : root.page == "games" ? games.title
+                    : root.page == "notices" ? notices.title : root.page == "reading" ? reading.title : root.menu-title;
+                // a name too long for one line beside the clock takes two smaller ones
+                probe := T { visible: false; text: parent.said; size: 35; }
+                property <bool> long: probe.preferred-width > self.width - 44 * root.u;
+                Icon { x: 0px; y: (parent.height - self.height) / 2; name: "chevron-left"; size: 34; ink: Dusk.ink-2; }
+                T {
+                    x: 44 * root.u; width: parent.width - self.x; height: parent.height; size: !parent.long ? 35 : Look.fs > 1.15 ? 23 : 27; color: Dusk.ink;
+                    wrap: parent.long ? word-wrap : no-wrap;
+                    text: parent.said;
+                }
+                TouchArea { clicked => { if (root.sub == "") { root.key-back(); } } }
+            }
+
+            // ---- the list
+            if root.sub == "" && root.page == "main" : Rectangle {
+                width: parent.width; height: parent.height;
+                Rectangle {
+                    x: 0px; y: Look.oy + 162 * root.u; width: parent.width; height: 801 * root.u;
+                    clip: true;
+                    property <length> down: (6 - root.scroll) * root.u;
+                    animate down { duration: root.glide; easing: ease-out; }
+                    property <length> at-y: root.top-of(root.spot) * root.u;
+                    property <length> at-h: root.tall-of(root.spot) * root.u;
+                    animate at-y { duration: root.glide; easing: ease-out; }
+                    // under the chosen row
+                    if root.spot >= 0 : Rectangle {
+                        x: root.list-x - 8 * root.u; y: parent.down + parent.at-y; width: 628 * root.u; height: parent.at-h;
+                        background: Dusk.lit; border-radius: 9.5 * root.u;
+                    }
+                    holder := Rectangle {
+                        x: root.list-x; y: parent.down; width: 612 * root.u; height: root.total * root.u;
+                        property <int> next: root.fwd(root.spot + 1);
+                        // the list is cut softly below (a row whose words are cut is faint: there is more), and nothing stands where words would be cut above
+                        pure function fade(top: float, tall: float) -> float {
+                            return top - root.scroll < -10 ? 0 : top + tall / 2 + 22 - root.scroll > root.room ? 0.35 : 1;
+                        }
+                        pure function seen(c: int) -> float { return self.fade(root.top-of(c), root.tall-of(c)); }
+                        // (a title is never cut, nor left standing without its first row)
+                        pure function titled(y: float) -> float { return y - root.scroll + 38 < 16 || y + 150 - root.scroll > root.room ? 0 : 1; }
+                        // no hairline beside the chosen row, after the last one, or close above the line of the foot (two lines side by side)
+                        pure function ruled(c: int) -> bool {
+                            return c != root.spot && root.fwd(c + 1) != root.spot && root.fwd(c + 1) >= 0 && root.top-of(c) + root.tall-of(c) - root.scroll < root.room - 62;
+                        }
+
+                        if root.live(0) : Pictured {
+                            y: root.top-of(0) * root.u; here: root.spot == 0; line: holder.ruled(0); opacity: holder.seen(0);
+                            title: root.game-card.title != "" ? root.game-card.title : Session.primary.name;
+                            under: root.game-card.line;
+                            // (the card of the game that runs may come without a picture: then the game's own tile)
+                            property <bool> tiled: !(root.i-game >= 0 && root.game-card.has-picture) && root.running && Session.primary.tile.width > 0 && !Session.primary.tile-generated;
+                            property <bool> doored: root.app && !self.tiled && !(root.i-game >= 0 && root.game-card.has-picture);
+                            picture: self.doored ? DoorArt.tile(Session.primary.key) : self.tiled ? Session.primary.tile : root.game-card.picture; has-picture: self.doored || self.tiled || (root.i-game >= 0 && root.game-card.has-picture);
+                            chosen => { root.go(0); root.take(); }
+                            came => { root.go(0); }
+                        }
+                        if root.live(1) && root.i-volume >= 0 : Slider {
+                            property <ActionItem> a: GuideMenu.system[root.i-volume];
+                            y: root.top-of(1) * root.u; here: root.spot == 1; line: holder.ruled(1); opacity: holder.seen(1);
+                            label: self.a.label; level: self.a.level; words: self.a.hint; muted: self.a.checked; enabled: self.a.enabled; from: root.slide-from;
+                            chosen => { root.go(1); root.take(); }
+                            came => { root.go(1); }
+                        }
+                        if root.live(1) && root.i-volume < 0 : Plain {
+                            y: root.top-of(1) * root.u; here: root.spot == 1; line: holder.ruled(1); opacity: holder.seen(1);
+                            label: root.i-levels >= 0 ? GuideMenu.system[root.i-levels].label : ""; page: true;
+                            chosen => { root.go(1); root.take(); }
+                            came => { root.go(1); }
+                        }
+                        if root.live(2) : Slider {
+                            property <ActionItem> a: GuideMenu.player[root.i-gvolume];
+                            y: root.top-of(2) * root.u; here: root.spot == 2; line: holder.ruled(2); opacity: holder.seen(2);
+                            label: self.a.label; level: self.a.level; words: self.a.hint; muted: self.a.checked; enabled: self.a.enabled; from: root.slide-from;
+                            chosen => { root.go(2); root.take(); }
+                            came => { root.go(2); }
+                        }
+                        if root.live(3) : Slider {
+                            property <ActionItem> a: GuideMenu.system[root.i-bright];
+                            y: root.top-of(3) * root.u; here: root.spot == 3; line: holder.ruled(3); opacity: holder.seen(3);
+                            label: self.a.label; level: self.a.level; words: self.a.hint; enabled: self.a.enabled; from: root.slide-from;
+                            chosen => { root.go(3); root.take(); }
+                            came => { root.go(3); }
+                        }
+                        if root.live(4) : Plain {
+                            y: root.top-of(4) * root.u; here: root.spot == 4; line: holder.ruled(4); opacity: holder.seen(4);
+                            label: Lco.tr("Captures"); page: true;
+                            value: GuideMenu.share.length > 1 && GuideMenu.share[1].hint != "" ? GuideMenu.share[1].hint : Captures.count > 0 ? Captures.count : "";
+                            chosen => { root.go(4); root.take(); }
+                            came => { root.go(4); }
+                        }
+                        if root.live(5) : Plain {
+                            y: root.top-of(5) * root.u; here: root.spot == 5; line: holder.ruled(5); opacity: holder.seen(5);
+                            label: Lco.tr("Games"); page: true;
+                            chosen => { root.go(5); root.take(); }
+                            came => { root.go(5); }
+                        }
+                        if root.live(6) : Plain {
+                            property <ActionItem> a: GuideMenu.player[root.i-pads];
+                            y: root.top-of(6) * root.u; here: root.spot == 6; line: holder.ruled(6); opacity: holder.seen(6);
+                            label: self.a.label; page: true; enabled: self.a.enabled;
+                            value: self.a.hint != "" ? self.a.hint : root.pads-said;
+                            chosen => { root.go(6); root.take(); }
+                            came => { root.go(6); }
+                        }
+                        if root.live(7) : Plain {
+                            y: root.top-of(7) * root.u; here: root.spot == 7; line: holder.ruled(7); opacity: holder.seen(7);
+                            label: Lco.tr("Notifications"); page: true;
+                            value: Toasts.quiet ? Lco.tr("Quiet") : Toasts.unseen > 0 ? Toasts.unseen + " " + Lco.tr("new") : "";
+                            chosen => { root.go(7); root.take(); }
+                            came => { root.go(7); }
+                        }
+                        if root.live(8) : Pictured {
+                            y: root.top-of(8) * root.u; here: root.spot == 8; line: holder.ruled(8); opacity: holder.seen(8);
+                            title: root.song-card.title; under: root.song-card.line;
+                            picture: root.song-card.picture; has-picture: root.song-card.has-picture; sign: "music";
+                            property <int> t: Song.row(root.song-card, 1);
+                            // the button says what A would do: a pause sign while it plays
+                            end-sign: self.t >= 0 && root.song-card.rows[self.t].label != "Play" ? "pause" : "play";
+                            progress: root.song-card.progress; thread: true;
+                            chosen => { root.go(8); root.take(); }
+                            came => { root.go(8); }
+                        }
+                        if root.sec-perf : Section { y: (root.top-of(9) - 76) * root.u; text: Lco.tr("Performance"); opacity: holder.titled(root.top-of(9) - 76); }
+                        for c in [9, 10] : Rectangle {
+                            x: 0px; y: root.top-of(c) * root.u; width: parent.width; height: root.tall-of(c) * root.u;
+                            property <int> i: c == 9 ? root.i-mango : root.i-present;
+                            if root.live(c) : Plain {
+                                property <ActionItem> a: GuideMenu.player[parent.i];
+                                y: 0px; here: root.spot == c; line: holder.ruled(c); opacity: holder.seen(c);
+                                label: self.a.label; toggle: true; on: self.a.checked; enabled: self.a.enabled;
+                                chosen => { root.go(c); root.take(); }
+                                came => { root.go(c); }
+                            }
+                        }
+                        if root.sec-new : Section { y: (root.top-of(11) - 76) * root.u; text: Lco.tr("New"); opacity: holder.titled(root.top-of(11) - 76); }
+                        for k[i] in GuideMenu.cards : Rectangle {
+                            x: 0px; y: root.top-of(11 + i) * root.u; width: parent.width; height: root.tall-of(11 + i) * root.u;
+                            if i < 8 && root.news(i) : Pictured {
+                                y: 0px; here: root.spot == 11 + i; line: holder.ruled(11 + i); opacity: holder.seen(11 + i);
+                                title: k.title; under: k.kind == "download" ? "" : k.line;
+                                picture: k.picture; has-picture: k.has-picture; sign: k.kind == "download" ? "download" : "newspaper";
+                                progress: k.kind == "download" ? k.progress : -1;
+                                chosen => { root.go(11 + i); root.take(); }
+                                came => { root.go(11 + i); }
+                            }
+                        }
+                        if root.sec-console : Section { y: (root.top-of(root.fwd(19)) - 76) * root.u; text: Lco.tr("Console"); opacity: holder.titled(root.top-of(root.fwd(19)) - 76); }
+                        for c in [19, 20, 61] : Rectangle {
+                            x: 0px; y: root.top-of(c) * root.u; width: parent.width; height: root.tall-of(c) * root.u;
+                            property <int> i: c == 19 ? root.i-home : c == 20 ? root.i-settings : root.i-quit;
+                            if root.live(c) : Plain {
+                                property <ActionItem> a: c == 20 ? GuideMenu.system[parent.i] : GuideMenu.player[parent.i];
+                                y: 0px; here: root.spot == c; line: holder.ruled(c); opacity: holder.seen(c);
+                                label: self.a.label; value: self.a.hint; enabled: self.a.enabled; danger: c == 61;
+                                chosen => { root.go(c); root.take(); }
+                                came => { root.go(c); }
+                            }
+                        }
+                        for a[i] in GuideMenu.player : Rectangle {
+                            x: 0px; y: root.top-of(21 + i) * root.u; width: parent.width; height: root.tall-of(21 + i) * root.u;
+                            if i < 24 && root.live(21 + i) : Plain {
+                                y: 0px; here: root.spot == 21 + i; line: holder.ruled(21 + i); opacity: holder.seen(21 + i);
+                                label: a.label; value: a.hint; enabled: a.enabled; danger: a.danger; page: a.has-submenu;
+                                toggle: a.group == "toggle"; on: a.checked;
+                                chosen => { root.go(21 + i); root.take(); }
+                                came => { root.go(21 + i); }
+                            }
+                        }
+                        for a[i] in GuideMenu.system : Rectangle {
+                            x: 0px; y: root.top-of((root.powers(a) ? 62 : 45) + i) * root.u; width: parent.width; height: root.tall-of((root.powers(a) ? 62 : 45) + i) * root.u;
+                            property <int> c: (root.powers(a) ? 62 : 45) + i;
+                            if i < 16 && root.live(self.c) : Plain {
+                                y: 0px; here: root.spot == parent.c; line: holder.ruled(parent.c); opacity: holder.seen(parent.c);
+                                label: a.label; value: a.hint; enabled: a.enabled; danger: a.danger; page: a.has-submenu;
+                                chosen => { root.go(parent.c); root.take(); }
+                                came => { root.go(parent.c); }
+                            }
+                        }
+                    }
+                    // round the chosen row
+                    if root.spot >= 0 : Rectangle {
+                        x: root.list-x - 8 * root.u; y: parent.down + parent.at-y; width: 628 * root.u; height: parent.at-h;
+                        Ring { dusk: true; corner: 9.5; on: root.on-top; blinks: true; }
+                    }
+                }
+            }
+
+            // ---- the small menu of the host as a page inside
+            if root.sub == "" && root.page == "menu" : Rectangle {
+                width: parent.width; height: parent.height;
+                Rectangle { x: root.list-x - 8 * root.u; y: Look.oy + (168 + root.msel * 104.5) * root.u; width: 628 * root.u; height: 104.5 * root.u; background: Dusk.lit; border-radius: 9.5 * root.u; }
+                for a[i] in GuideMenu.menu-items : Rectangle {
+                    x: root.list-x; y: Look.oy + (168 + i * 104.5) * root.u; width: 612 * root.u; height: 104.5 * root.u;
+                    if a.group == "hot" : Slider {
+                        x: 0px; y: 0px; here: i == root.msel; line: i != root.msel && i + 1 != root.msel && i + 1 < GuideMenu.menu-items.length;
+                        label: a.label; level: a.level; words: a.hint; muted: a.checked; enabled: a.enabled; from: root.slide-from;
+                        chosen => { root.msel = i; root.key-activate(); }
+                        came => { root.msel = i; }
+                    }
+                    if a.group != "hot" : Plain {
+                        x: 0px; y: 0px; here: i == root.msel; line: i != root.msel && i + 1 != root.msel && i + 1 < GuideMenu.menu-items.length;
+                        label: a.label; value: a.hint; enabled: a.enabled; danger: a.danger; page: a.has-submenu; toggle: a.group == "toggle"; on: a.checked;
+                        chosen => { root.msel = i; root.key-activate(); }
+                        came => { root.msel = i; }
+                    }
+                }
+                Rectangle { x: root.list-x - 8 * root.u; y: Look.oy + (168 + root.msel * 104.5) * root.u; width: 628 * root.u; height: 104.5 * root.u; Ring { dusk: true; corner: 9.5; on: root.on-top; } }
+            }
+
+            // ---- the host's own pages
+            if root.sub != "" : GuidePage {
+                x: root.list-x;
+                y: Look.oy + 168 * root.u;
+                width: 612 * root.u;
+                height: 787 * root.u;
+                items: root.page-items;
+                current: root.page-current;
+                cell: root.page-cell;
+                pressed: root.page-pressed;
+                on: root.on-top;
+                note: root.page-note;
+                keys: root.on-top && (Lco.overlay || Params.text("prompts") != "never");
+                activate(i) => { root.page-activate(i); }
+                activate-cell(i, c) => { root.page-activate-cell(i, c); }
+                pointed(i) => { root.page-pointed(i); }
+            }
+
+            // ---- the foot
+            if !root.big : Rectangle { x: root.list-x; y: Look.oy + 968 * root.u; width: 612 * root.u; height: Look.hair; background: Dusk.line; }
+            if !root.big && (root.on-top || root.held) && (Lco.overlay || Params.text("prompts") != "never") : Foot { width: 100%; height: 100%; pairs: root.sub != ""; hints: root.foot; }
+        }
+    }
+    // ---- the pages of the panel (GUIDE-B)
+    captures := CapturesPage {
+        x: root.list-x; y: Look.oy + 168 * root.u; width: 612 * root.u; height: 787 * root.u;
+        on: root.page == "captures" && root.sub == ""; repeating: root.repeating; opacity: root.words * root.part; visible: root.page == "captures" && root.sub == "" && root.part > 0;
+    }
+    games := GamesPane {
+        x: root.list-x; y: Look.oy + 168 * root.u; width: 612 * root.u; height: 787 * root.u;
+        on: root.page == "games" && root.sub == ""; repeating: root.repeating; opacity: root.words * root.part; visible: root.page == "games" && root.sub == "" && root.part > 0;
+    }
+    notices := NoticesPage {
+        x: root.list-x; y: Look.oy + 168 * root.u; width: 612 * root.u; height: 787 * root.u;
+        on: root.page == "notices" && root.sub == ""; repeating: root.repeating; opacity: root.words * root.part; visible: root.page == "notices" && root.sub == "" && root.part > 0;
+    }
+    reading := ReadPage {
+        x: root.list-x; y: Look.oy + 168 * root.u; width: 612 * root.u; height: 787 * root.u;
+        on: root.page == "reading" && root.sub == ""; repeating: root.repeating; opacity: root.words * root.part; visible: root.page == "reading" && root.sub == "" && root.part > 0;
+        card: root.page != "reading" ? {} : root.read-at >= 0 ? GuideMenu.cards[root.read-at] : {};
+    }
+    pure function card-id(i: int) -> string { return i < GuideMenu.cards.length ? GuideMenu.cards[i].id : ""; }
+    property <int> read-at: root.card-id(0) == root.read-id ? 0 : root.card-id(1) == root.read-id ? 1 : root.card-id(2) == root.read-id ? 2 : root.card-id(3) == root.read-id ? 3
+        : root.card-id(4) == root.read-id ? 4 : root.card-id(5) == root.read-id ? 5 : root.card-id(6) == root.read-id ? 6 : root.card-id(7) == root.read-id ? 7 : -1;
+    // the card that is read is gone (the download ended)
+    changed read-at => { if (root.read-at < 0 && root.page == "reading") { root.page = "main"; } }
+
+    // ---- the controllers in a word
+    pure function pad-on(i: int) -> bool { return i < Pads.items.length && Pads.items[i].connected; }
+    property <int> pads-n: (root.pad-on(0) ? 1 : 0) + (root.pad-on(1) ? 1 : 0) + (root.pad-on(2) ? 1 : 0) + (root.pad-on(3) ? 1 : 0);
+    pure function charge(i: int) -> int { return self.pad-on(i) && Pads.items[i].battery >= 0 ? Pads.items[i].battery : 1000; }
+    property <int> low: Math.min(root.charge(0), Math.min(root.charge(1), Math.min(root.charge(2), root.charge(3))));
+    property <string> pads-said: root.pads-n == 0 ? Input.pad-battery-text
+        : (root.pads-n == 1 ? (root.pad-on(0) ? Pads.items[0].name : root.pad-on(1) ? Pads.items[1].name : root.pad-on(2) ? Pads.items[2].name : Pads.items[3].name) : root.pads-n + " connected")
+            + (root.low <= 100 ? " \u{b7} " + root.low + "%" : "");
+
+    web := WebBar {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        open: root.on-top && Browser.open && !TextEntry.active;
+        repeating: root.repeating;
+    }
+    TabStrip {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        shown: Browser.strip && !Browser.open;
+        held: Browser.strip-held;
+    }
+}

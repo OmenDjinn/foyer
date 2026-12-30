@@ -1,5 +1,6 @@
 //! Lumen comes out of the black when the user goes from a running game to it (`Lco.arriving`, theme API 1.51): the row, the
-//! picture, then the words; any other page as one. Drawn without a window, by a clock that only this test moves.
+//! picture, then the words; any other page as one. Iris comes as one on every page. Drawn without a window, by a clock that
+//! only this test moves.
 //! `LCO_ARRIVAL_PNG_DIR` keeps the pictures.
 
 use lco_themes::headless;
@@ -151,10 +152,39 @@ fn home_comes_in_parts_and_a_page_as_one() {
     assert!(row.abs_diff(words) <= 20, "one piece: {row} and {words} ms");
     assert!((100..=260).contains(&words), "{words} ms");
 
-    // back in the game before it came: nothing of the black stays
-    arriving(&r, "dark");
+    back_before_it_came(&r, whole);
+}
+
+/// Back in the game before the page came: nothing of the black stays.
+fn back_before_it_came(r: &MockRig, whole: Light) {
+    arriving(r, "dark");
     headless::advance(16);
-    arriving(&r, "");
+    arriving(r, "");
     headless::advance(16);
-    assert!((look(&r, "settings-back").row - whole.row).abs() < 1.5);
+    assert!((look(r, "back").row - whole.row).abs() < 1.5);
+}
+
+#[test]
+fn iris_comes_as_one() {
+    headless::init_skia();
+    let r = MockRig::open(&themes(), "iris", MockCase::Normal).unwrap();
+    r.set("Toasts", "items", ApiSchema::model(vec![]));
+    // (its opening is over)
+    headless::advance(3000);
+    for page in ["home", "settings"] {
+        r.page(page, "", "none", "");
+        headless::advance(600);
+        let (whole, s) = film(&r, &format!("iris-{page}"));
+        let row = at(&s, whole.row, 0.9, |l| l.row);
+        let words = at(&s, whole.words, 0.9, |l| l.words);
+        assert!(row.abs_diff(words) <= 20, "one piece: {row} and {words} ms");
+        assert!((80..=220).contains(&words), "{page}: {words} ms");
+        for (a, b) in s.iter().zip(&s[1..]) {
+            assert!(
+                b.row >= a.row - 1.5 && b.words >= a.words - 1.5,
+                "it only gets lighter: {a:?} {b:?}"
+            );
+        }
+        back_before_it_came(&r, whole);
+    }
 }

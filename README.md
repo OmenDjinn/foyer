@@ -12,21 +12,21 @@
 
 # Foyer *(formerly Lutris Console)*
 
-Foyer is a full-screen, **controller-first console** for the PC games in your **Lutris** library on Linux, **Steam** games included. It has **two complete looks**, a **guide that opens over your game**, **clips and screenshots**, and settings for **controllers, graphics and launch options**, all from the couch.
+Foyer is a full-screen, **controller-first console** for the PC games in your **Lutris** library on Linux, **Steam** games included. It has **three complete looks**, a **guide that opens over your game**, **clips and screenshots**, and settings for **controllers, graphics and launch options**, all from the couch.
 
 ## Features
 
 | Feature | What you get |
 |---|---|
 | **Your library** | Reads Lutris's list of games and starts them through Lutris, so your runners, Proton or Wine versions and launch options apply. Games you hide in Steam are hidden here too. |
-| **Two looks** | **NXE**: a 3D dashboard with rows of channels, avatar figures, and game pages with details, trailers and collections. **Lumen**: one calm row of tiles over full-screen art, with the page of each game under it. |
+| **Three looks** | **NXE**: a 3D dashboard with rows of channels, avatar figures, and game pages with details, trailers and collections. **Lumen**: one calm row of tiles over full-screen art, with the page of each game under it. **Iris**: one row of large square games and one bar of round buttons on plain white, or on black in dark mode. |
 | **Cinema mode** | A game's page with its trailer playing over the whole screen behind it. |
-| **Your own pictures** | Covers, backgrounds and logos from SteamGridDB, with your own key. Each look keeps its own choice, and Lumen has square covers in its rows and a portrait one beside the game in front. |
+| **Your own pictures** | Covers, backgrounds and logos from SteamGridDB, with your own key. Each look keeps its own choice. Lumen has square covers in its rows and a portrait one beside the game in front, Iris has square covers. |
 | **Guide over the game** | Tap the guide button while a game runs to open it. Hold it and the game fades out to the dashboard. Pause or mute the game while you are away, or quit it. |
 | **Controllers** | Controller order, button layouts per game and per player, gyro aim and stick calibration, through InputPlumber. |
 | **Clips and screenshots** | Save screenshots and recordings. With background recording switched on (it is off at first), the last minutes of a game are kept, so you can save a clip afterwards. |
 | **Performance** | Launch options for all games or one, graphics modes, frame limits and frame-time recordings with PresentMon, and shader compiling with SCSKiller. |
-| **Save backups** | One page shows which games are backed up and which are not, and puts an older save back. Ludusavi does the copying. |
+| **Save backups** | One page shows which games are backed up and which are not, and puts an older save back. Ludusavi does the copying. On Arch-based systems the wizard installs our version of it, with smart sync: your backups are the same on several PCs, through your own cloud. |
 | **Extras** | Downloads, theme music and your own songs, boot intros, extensions and themes. |
 | **Careful with your data** | Of Lutris's files it writes only `pga.db` (with dated backups) and a game's own settings file when you save it (with a backup). No telemetry, no account. |
 
@@ -59,6 +59,12 @@ Trailers are off until you switch on **Online details** under Settings › Custo
 | ![Collections in NXE: folders with covers in them, and a wall of posters behind](docs/pictures/collections.jpg) | ![The profile in NXE: recent games with their hours, and the player's avatar](docs/pictures/profile.jpg) |
 | **Collections (NXE)** | **Profile and avatar (NXE)** |
 
+| Iris | Iris, dark mode |
+|:---:|:---:|
+| ![Home in Iris: a row of large square games, the chosen one in a ring of colour, and a bar of round buttons under it](docs/pictures/iris-home.jpg) | ![The same page on black](docs/pictures/iris-dark.jpg) |
+
+*Home in Iris, with games that do not exist.*
+
 Game names, art and trailers in these pictures belong to their publishers. Foyer comes without any games.
 
 ## Requirements and compatibility
@@ -78,17 +84,17 @@ Foyer has been used on Arch-based Linux with an NVIDIA card. Other set-ups are u
 
 ## Download
 
-1. Take **`Foyer-0.2.2-x86_64.AppImage`** from [**Releases**](https://github.com/OmenDjinn/foyer/releases/latest). You do not need the other files there: Foyer reads some of them when it updates itself. You can check the download against `SHA256SUMS`.
+1. Take **`Foyer-0.2.3-x86_64.AppImage`** from [**Releases**](https://github.com/OmenDjinn/foyer/releases/latest). You do not need the other files there: Foyer reads some of them when it updates itself. You can check the download against `SHA256SUMS`.
 2. Make it runnable (or right click it, Properties, Permissions):
    ```sh
-   chmod +x Foyer-0.2.2-x86_64.AppImage
+   chmod +x Foyer-0.2.3-x86_64.AppImage
    ```
 3. Start it. The first start opens **Foyer Setup**, a wizard that explains the rest. It shows what it will run before you run it. If you close it before the end, the next start opens it again where you stopped, with **Open Foyer anyway** to stop that.
 
 To keep a copy in `~/Applications` and add Foyer to the app menu:
 
 ```sh
-./Foyer-0.2.2-x86_64.AppImage --install
+./Foyer-0.2.3-x86_64.AppImage --install
 ```
 
 If it does not start and the message names FUSE, install your distribution's `fuse3` package.
@@ -141,7 +147,7 @@ Read the log before you post it. It can hold the names of your games and folders
 
 ## Themes and extensions
 
-NXE and Lumen are themes, and you can make your own: a theme is a folder of [Slint](https://slint.dev) files. An extension is a small program in any language.
+NXE, Lumen and Iris are themes, and you can make your own: a theme is a folder of [Slint](https://slint.dev) files. An extension is a small program in any language.
 
 * **[Writing a theme](docs/themes/README.md)** and the [Theme API reference](docs/themes/api-reference.md)
 * **[Writing an extension](docs/extensions/README.md)**
@@ -176,5 +182,7 @@ Foyer is GPL-3.0-only ([LICENSE](LICENSE)), with additional terms under section 
 on keeps this credit, marks a changed version as changed, and does not present it as the original:
 
 > **Based on Foyer by OmenDjinn — https://github.com/OmenDjinn/foyer**
+
+You may fork Foyer and give your version to others, but under a name and a logo of its own: [TRADEMARK.md](TRADEMARK.md).
 
 Copyright (C) 2026 OmenDjinn. Not affiliated with Lutris, Valve, Microsoft or any console maker.

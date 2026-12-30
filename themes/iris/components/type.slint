@@ -1,0 +1,24 @@
+// Words. `size` is in design pixels; nothing is ever smaller than the app's floor.
+import { Lco } from "@lco/api.slint";
+import { Look } from "look.slint";
+
+/// One line (or, with `wrap`, several), in the plain weight; cut off with three dots.
+export component T inherits Text {
+    in property <float> size: 30;
+    in property <int> bold: 400;
+    font-family: "Noto Sans";
+    font-size: Math.max(Lco.min-text(), root.size * Look.u * Look.fs);
+    font-weight: !Look.heavy ? root.bold : root.bold < 500 ? 500 : 700;
+    color: Look.ink;
+    overflow: elide;
+    // a box too low for the letters (Larger text in a row of a fixed height): they stand on the floor of the box, where the tails
+    // of g and p are whole, and reach up instead. 1.28 of the size is what a centred line needs for that.
+    vertical-alignment: self.wrap == TextWrap.no-wrap && self.height < 1.28 * self.font-size ? bottom : center;
+}
+
+/// Several lines, `pitch` design pixels from line to line. Slint has no line height: the lines are spread by the font's own, 1.36 of its
+/// size, which is what the design asks for at every size used here (30 on 41, 26 on 35, 24 on 33).
+export component Lines inherits T {
+    wrap: word-wrap;
+    vertical-alignment: top;
+}

@@ -21,6 +21,7 @@ source of each lies.
 | SCSKiller 1.4.10, the shader builder | GPL-3.0-or-later with an exception | the SCSKiller authors | changed | the AppImage |
 | presentmon-linux, frame limits and recordings | MIT; it is based on Intel's PresentMon (MIT) | OmenDjinn, Intel | ours | the AppImage |
 | lutris-steamgrid, the picture chooser | GPL-3.0-only | OmenDjinn | ours | the AppImage |
+| Ludusavi 0.32.2, which backs up the saves | MIT | Matthew T. Kennerly (mtkennerly) and others | changed | the AppImage |
 | GTK 4, VTE and the libraries they need, for the setup wizard | mostly LGPL-2.1-or-later | their authors, as built by Ubuntu 24.04 | code unchanged, symbols stripped | the AppImage |
 | SDL 3.4.20, controllers | Zlib | Sam Lantinga | unchanged | the AppImage |
 | the AppImage runtime 20251108, the start of the file | MIT; it holds musl (MIT), libfuse (LGPL-2.1), squashfuse (BSD-2-Clause), Zstandard (BSD-3-Clause), zlib and mimalloc (MIT) | the AppImage project | unchanged | the AppImage |

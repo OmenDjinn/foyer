@@ -81,11 +81,15 @@ pub const API_MAJOR: u32 = 1;
 /// of the route "home"), the panel `page:saves` of a channel with the sign "saves", `ActionItem.sign` of the rows of `Actions.power`, and in a
 /// theme.toml the table `[entrance]`: what the screen shows while the console changes to this theme, and `enabled = false` at a
 /// `[[channel]]`, a `[[tip]]` or a `[[slot]]`: it stays in the file and is nowhere to be seen.
-/// 1.55 was never published.
 /// 1.56 adds, never changes: `Scenery.cover-key`, `cover` and `has-cover` (the upright cover of the game in front, for a theme that names a
 /// size for it: `front` in the table `[pictures]` of its theme.toml), the `Artwork` kind "cover" in such a theme with square covers, and a
 /// `[[param]]` that begins with what the theme kept in `ThemeStore` under the same key.
-pub const API_MINOR: u32 = 56;
+/// 1.57 adds, never changes: `System.net-kind` and `net-level`, `System.battery-pct`, `charging` and `net-ok` filled; a sound `[[slot]]` whose
+/// id begins with "voice-" is the whole sound of its press, the app's own `accept` is silent after it; `[screens] pages` holds up to 32 names,
+/// not 16; and in a theme.toml `[guide] levels`, `[overlay] close_ms`, `[notices] seconds` and `sound`, `entrance` at an option of a
+/// select and at a toggle, and `first` at a `[[param]]`; `Params.set` of a toggle; and the word "show:<id>" of `Gallery.act`.
+/// 1.58 adds, never changes: the word "delete" of `Backups.act`.
+pub const API_MINOR: u32 = 58;
 
 /// The settings of the console itself that stand on the settings pages in every theme, by key: a theme may declare a `[[param]]` of
 /// that key (its own value then), or leave one out with `[settings] without` (1.49).

@@ -1,0 +1,42 @@
+// The controllers that are on, quiet in the lower left corner of Home: a small pad for each, under it four lights of which the one of its number
+// is lit. A battery that is low turns the pad red and says how much is left.
+import { PadItem, Pads } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+import { Icon } from "icon.slint";
+
+component One inherits Rectangle {
+    in property <PadItem> pad;
+    in property <int> number;
+    property <bool> low: root.pad.battery-bars == 0 && !root.pad.charging;
+    width: (root.low ? 138 : 62) * Look.u;
+    height: 67 * Look.u;
+    Icon { x: 0px; y: 0px; name: "pad"; size: 44; ink: root.low ? Look.danger : Look.ink-2; }
+    for i in 4 : Rectangle {
+        x: (4 + i * 10) * Look.u;
+        y: 52 * Look.u;
+        width: 6 * Look.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: i == root.number ? Look.good : Look.line;
+    }
+    if root.low : T { x: 54 * Look.u; y: 8 * Look.u; height: 32 * Look.u; width: 80 * Look.u; text: root.pad.battery-text; size: 24; color: Look.danger; }
+}
+
+export component PadsCorner inherits Rectangle {
+    HorizontalLayout {
+        x: Look.ox + 76 * Look.u;
+        y: Look.oy + 987 * Look.u;
+        width: self.preferred-width;
+        height: 67 * Look.u;
+        spacing: 14 * Look.u;
+        property <int> first: 0;
+        for p[i] in Pads.items : HorizontalLayout {
+            // the number of a pad is its place among the ones that are on
+            property <int> number: (i > 0 && Pads.items[0].connected ? 1 : 0) + (i > 1 && Pads.items[1].connected ? 1 : 0)
+                + (i > 2 && Pads.items[2].connected ? 1 : 0) + (i > 3 && Pads.items[3].connected ? 1 : 0)
+                + (i > 4 && Pads.items[4].connected ? 1 : 0) + (i > 5 && Pads.items[5].connected ? 1 : 0);
+            if p.connected && self.number < 4 : One { pad: p; number: parent.number; }
+        }
+    }
+}

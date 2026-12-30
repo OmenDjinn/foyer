@@ -1,0 +1,131 @@
+// What every page but Home stands on (Sheet) and every layer over a page (Over): how they come and go, the title, the dark behind a layer.
+import { Lco, Motion, Nav } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Look } from "look.slint";
+import { T, Lines } from "type.slint";
+import { Icon } from "icon.slint";
+import { Foot, Rule } from "parts.slint";
+
+/// A page. It fades in where it stands; when it goes it fades and draws back a little. `title` stands at the left above, a grey `line` beside it;
+/// a page with a head of its own leaves both "". What it holds keeps to the column (Look.left, Look.wide) between its two thin lines.
+export component Sheet inherits Page {
+    in property <string> title;
+    in property <string> line;
+    in property <string> sign;
+    /// where the grey line has to end, in design pixels from the left (tabs stand at the right of the head); 0: the page's edge
+    in property <float> line-end: 0;
+    /// the page has nothing to show: a sign, a word and a line about it stand in the middle
+    in property <string> nothing;
+    in property <string> nothing-line;
+    in property <string> nothing-sign: "info";
+    /// how far right of the middle it stands, in design pixels: beside a panel that lies over the page
+    in property <float> nothing-by: 0;
+    /// what runs to the window's lower edge ends at the lower line
+    in property <bool> foot-shade: false;
+    /// the two lines; where the upper one lies, 0: there is none
+    in property <bool> foot-rule: true;
+    /// something of the page's own lies over it (a menu, a text): the strip under the lower line is as dark as the rest
+    in property <float> foot-dim: 0;
+    in property <float> head-rule: root.title != "" ? Look.head-y : 0;
+    // Two pages are never read together: the one that goes is gone in nine frames, the one that comes begins as the last of it goes.
+    // (with movement off it is there from its first frame on)
+    property <float> way: (root.age > 0 || Motion.scale <= 0) && !root.leaving ? 1 : 0;
+    animate way { duration: root.leaving ? Motion.leave : Motion.page; delay: root.leaving ? 0ms : Motion.dur(120); easing: cubic-bezier(0.3, 0.35, 0.6, 1); }
+    opacity: root.way;
+    // a key the page has no use for is refused, once for each press: what stands on this one says what its keys do
+    function no-use() { if (!root.repeating) { Lco.sound("bump"); } }
+    left => { root.no-use(); }
+    right => { root.no-use(); }
+    up => { root.no-use(); }
+    down => { root.no-use(); }
+    activate => { root.no-use(); }
+    secondary => { root.no-use(); }
+    tertiary => { root.no-use(); }
+    view => { root.no-use(); }
+    options => { root.no-use(); }
+    trigger(d) => { root.no-use(); }
+    shoulder(d) => { root.no-use(); }
+    // read it before the first tick of `age` can: a value nobody has read yet does not travel, it is simply there
+    property <float> first-way;
+    init => { root.first-way = root.way; }
+    Rectangle {
+        transform-scale: root.leaving && !Motion.reduced ? 1 - 0.03 * (1 - root.way) : 1;
+        if root.head-rule > 0 : Rule { y: Look.oy + root.head-rule * Look.u; }
+        if root.sign != "" : Icon { x: Look.ox + 99 * Look.u; y: Look.oy + 51 * Look.u; name: root.sign; size: 46; }
+        if root.title != "" : head := T {
+            x: Look.ox + (root.sign != "" ? 166 : 99) * Look.u;
+            y: Look.oy + 40 * Look.u;
+            width: Math.min(self.preferred-width, 1200 * Look.u);
+            height: 68 * Look.u;
+            text: root.title;
+            size: 44.5;
+            if root.line != "" : T { x: parent.width + 32 * Look.u; y: 8 * Look.u; width: Math.max(0px, root.line-end > 0 ? Look.ox + root.line-end * Look.u - head.x - parent.width - 32 * Look.u : 1700 * Look.u - parent.width); height: 60 * Look.u; text: root.line; size: 26; color: Look.ink-3; }
+        }
+        if root.nothing != "" : VerticalLayout {
+            x: Look.ox + (460 + root.nothing-by) * Look.u;
+            y: Look.oy + 380 * Look.u;
+            width: 1000 * Look.u;
+            height: self.preferred-height;
+            spacing: 18 * Look.u;
+            Rectangle { height: 96 * Look.u; Icon { x: (parent.width - self.width) / 2; name: root.nothing-sign; size: 88; ink: Look.ink-3; } }
+            Lines { text: root.nothing; size: 36; horizontal-alignment: center; }
+            if root.nothing-line != "" : Lines { text: root.nothing-line; size: 26; color: Look.ink-2; horizontal-alignment: center; }
+        }
+        @children
+        if root.foot-rule || root.foot-shade : Foot { width: root.width; height: root.height; on: true; }
+        if root.foot-dim > 0 && (root.foot-rule || root.foot-shade) : Rectangle { y: Look.oy + Look.foot-y * Look.u; height: root.height - self.y; background: Look.scrim.with-alpha(root.foot-dim); }
+    }
+}
+
+// how dark the layer in front has made the page
+global Dim { in-out property <float> now; }
+
+/// A layer over a page: it lays a shade over what is behind it, and a press beside it closes it. What it holds uses `shown` (0 to 1) to come.
+export component Over inherits Page {
+    in property <float> shade: 0.34;
+    // a key the page has no use for is refused, once for each press: what stands on this one says what its keys do
+    function no-use() { if (!root.repeating) { Lco.sound("bump"); } }
+    left => { root.no-use(); }
+    right => { root.no-use(); }
+    up => { root.no-use(); }
+    down => { root.no-use(); }
+    activate => { root.no-use(); }
+    secondary => { root.no-use(); }
+    tertiary => { root.no-use(); }
+    view => { root.no-use(); }
+    options => { root.no-use(); }
+    trigger(d) => { root.no-use(); }
+    shoulder(d) => { root.no-use(); }
+    callback beside();
+    beside => { if (root.on-top) { Nav.close-layer(); } }
+    // it has had another layer over it: when it comes back to the front it is simply there (`in-front`), only its shade crosses with the
+    // one that goes
+    property <bool> top: root.on-top;
+    out property <bool> covered: false;
+    changed top => { if (!root.top && Nav.layer != "none") { root.covered = true; } root.take(); }
+    /// what it holds shows by this: `shown`, but at once for a layer that comes back
+    out property <float> in-front: root.on-top && root.covered ? 1 : root.shown;
+    // a layer that is covered, or gone, takes no press
+    visible: root.on-top || root.shown > 0.001;
+    // a question over a menu darkens on from where the menu's shade stands, and that one goes at once: two shades crossing would
+    // light the page up in between
+    property <float> from;
+    function take() {
+        if (root.top) { root.from = Nav.layer == "dialog" ? Dim.now : 0; Dim.now = root.shade; }
+        else if (Nav.layer == "none") { Dim.now = 0; }
+    }
+    init => { root.take(); }
+    Rectangle { background: Look.scrim; opacity: root.on-top ? root.from * (1 - root.shown) + root.shown * root.shade : Nav.layer == "dialog" ? 0 : root.shown * root.shade; }
+    TouchArea { clicked => { root.beside(); } }
+    @children
+}
+
+/// The plate of a menu, a question, a panel. No border but in high contrast.
+export component Panel inherits Rectangle {
+    border-radius: Look.corner * Look.u;
+    background: Look.panel;
+    border-width: Look.edge-w; border-color: Look.edge;
+    // a press on it is not a press beside it
+    TouchArea { }
+    @children
+}

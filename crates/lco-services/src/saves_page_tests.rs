@@ -19,6 +19,7 @@ fn entry(key: &str, name: &str, last: i64) -> Entry {
             name: name.into(),
             place: Place::default(),
         },
+        from: "wine".into(),
         last,
         seconds: 60,
     }
@@ -52,6 +53,15 @@ fn seen(e: &Entry, at: i64, change: &str) -> Seen {
         other: 2,
         saved: at - H,
         folder: "/p/pfx/drive_c/users/me/Saved Games/X".into(),
+        ..Default::default()
+    }
+}
+/// A look that found no saves to back up.
+fn none(e: &Entry, at: i64) -> Seen {
+    Seen {
+        files: 0,
+        folder: PathBuf::new(),
+        ..seen(e, at, "")
     }
 }
 
@@ -168,6 +178,384 @@ fn who_is_looked_at_and_who_is_backed_up() {
     k.games.push(entry("9", "Beta, the second part", 0));
     k.memory.titles.insert("9".into(), "Beta".into());
     assert_eq!(names(k.to_back_up()), ["Beta", "Alpha", "Gamma", "Delta"]);
+}
+
+/// "No saves were found" is for a game that has none, not for one whose folder the user left out.
+#[test]
+fn a_game_is_left_out_by_the_folder_of_its_saves_too() {
+    let mut k = known();
+    let home = Path::new("/home/me");
+    let names = |l: Vec<&Entry>| -> Vec<String> {
+        l.iter().map(|e| e.game.name.clone()).collect::<Vec<_>>()
+    };
+    let e = k.entry("3").unwrap().clone();
+    k.memory.seen.insert(
+        "3".into(),
+        Seen {
+            left: "/p/Gamma".into(),
+            ..none(&e, k.now)
+        },
+    );
+    assert_eq!(k.stand(&e), Stand::Out);
+    let d = detail(&k, "3", home).unwrap();
+    assert_eq!(
+        d.verdict,
+        "You left the folder of its saves out, in Settings, Left out of backups."
+    );
+    assert_eq!(d.text, "Left out: /p/Gamma");
+    // time does not change that, and it is not looked at again
+    let gamma = "Gamma".to_string();
+    k.now += 9 * D;
+    assert_eq!(k.stand(&k.games[2]), Stand::Out);
+    for l in [k.to_look(), k.to_back_up()] {
+        assert!(!names(l).contains(&gamma));
+    }
+    assert!(!overview(&k).lines[0].contains("Gamma"));
+    // it is played: it may have saved something elsewhere. That is looked for last, and until then it is left out
+    k.games[2].last = k.now - H;
+    assert_eq!(k.stand(&k.games[2]), Stand::Out);
+    assert_eq!(names(k.to_look()).last(), Some(&gamma));
+    assert!(!names(k.to_back_up()).contains(&gamma));
+    let mut had = k.clone();
+    let new = seen(&k.games[2], k.now, "new");
+    had.memory.seen.insert("3".into(), new);
+    assert_eq!(had.stand(&had.games[2]), Stand::Never);
+    assert!(names(had.to_back_up()).contains(&gamma));
+    // it did not: that was the look
+    k.memory.seen.insert(
+        "3".into(),
+        Seen {
+            left: "/p/Gamma".into(),
+            ..none(&k.games[2], k.now)
+        },
+    );
+    assert!(!names(k.to_look()).contains(&gamma));
+    assert_eq!(k.stand(&k.games[2]), Stand::Out);
+
+    // or its files were unticked
+    k.memory.seen.insert(
+        "3".into(),
+        Seen {
+            unticked: true,
+            ..none(&e, k.now)
+        },
+    );
+    assert_eq!(k.stand(&k.games[2]), Stand::Out);
+    let d = detail(&k, "3", home).unwrap();
+    assert!(
+        d.verdict.contains("in Ludusavi") && d.text.is_empty(),
+        "{d:?}"
+    );
+
+    // a game Ludusavi does not know is left out too; there is nothing to look for
+    assert_eq!(k.stand(&k.games[4]), Stand::Unknown);
+    k.far.insert("5".into(), "/p".into());
+    assert_eq!(k.stand(&k.games[4]), Stand::Out);
+    assert_eq!(detail(&k, "5", home).unwrap().text, "Left out: /p");
+    let name = k.games[4].game.name.clone();
+    for l in [k.to_look(), k.to_back_up()] {
+        assert!(!names(l).contains(&name));
+    }
+}
+
+/// An older Foyer left games out by the name they have in the library. That counts until the user says what Ludusavi calls it.
+#[test]
+fn a_game_is_left_out_by_either_of_its_names() {
+    let out = |k: &Known, g: &Game| k.whole_out(g, "wine") == Some(Left::Game);
+    let mut k = known();
+    let g = k.games[0].game.clone();
+    assert!(!out(&k, &g));
+    k.out = ["Alpha".to_string()].into();
+    assert!(out(&k, &g));
+    k.set.titles.insert(g.slug.clone(), "Alpha (2020)".into());
+    assert!(!out(&k, &g));
+    k.out = ["Alpha (2020)".to_string()].into();
+    assert!(out(&k, &g));
+    // one that is not on the page (it is hidden) and whose title is not known yet
+    let mut other = entry("77", "Hid", 0).game;
+    assert!(!out(&k, &other));
+    k.out.insert("Hid".into());
+    assert!(out(&k, &other));
+    other.name = "Else".into();
+    assert!(!out(&k, &other));
+}
+
+/// "Leave out all games from Steam": they are not counted, not looked at and not backed up, and one row stands for all of them.
+#[test]
+fn games_of_a_platform_that_is_left_out_stand_in_one_row() {
+    let home = Path::new("");
+    let mut k = known();
+    // Alpha (with two backups), Beta (played since its last one), Delta and Eps are from Steam, Gamma is from GOG
+    for (i, from) in [
+        (0, "steam"),
+        (1, "steam"),
+        (2, "gog"),
+        (3, "steam"),
+        (4, "steam"),
+    ] {
+        k.games[i].from = from.into();
+    }
+    let rows = |k: &Known| -> Vec<(String, String, bool)> {
+        let l = game_rows(k).into_iter();
+        l.map(|x| (x.name, x.side, x.dim)).collect()
+    };
+    let before = overview(&k);
+    k.rule.out = ["steam".to_string()].into();
+    k.rule.but = ["Beta".to_string()].into();
+    use Stand::*;
+    // also what Ludusavi does not know: nothing is asked about these games
+    assert_eq!(stands(&k), [Out, Changed, Never, Out, Out, Out]);
+    let row = |n: &str, side: &str, dim: bool| (n.to_string(), side.to_string(), dim);
+    let l = rows(&k);
+    let at = l.iter().position(|x| x.0 == "Left out").expect("a heading");
+    // Zeta is left out by itself; the backups of a game that is gone come after them as before
+    let zeta = l[at + 1].clone();
+    assert_eq!((l[at].1.as_str(), zeta.0.as_str()), ("4", "Zeta"));
+    assert_eq!(l[at + 2], row("Steam games", "3 games", true));
+    assert_eq!(l[at + 3].0, "Not in the library any more");
+    assert!(
+        !l.iter()
+            .any(|x| ["Alpha", "Delta", "Eps"].contains(&x.0.as_str()))
+    );
+    let names = |l: Vec<&Entry>| -> Vec<String> {
+        l.iter().map(|e| e.game.name.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(names(k.to_look()), ["Gamma", "Beta"]);
+    assert_eq!(names(k.to_back_up()), ["Gamma", "Beta"]);
+    assert_ne!(overview(&k).ring_text, before.ring_text);
+
+    // what is said of all of them, and that older backups are still there
+    let d = detail(&k, "from:steam", home).expect("a group");
+    assert_eq!(d.name, "Steam games");
+    assert_eq!(d.lines, ["3 games in your library"]);
+    assert!(d.verdict.contains("Left out of backups"), "{d:?}");
+    let facts: Vec<(&str, &str)> = (d.facts.iter())
+        .map(|f| (f.label.as_str(), f.value.as_str()))
+        .collect();
+    assert_eq!(facts, [("With a backup", "1"), ("Size", "1000 MB")]);
+    assert!(d.text.contains("until you delete them"), "{d:?}");
+    let d = detail(&k, "1", home).expect("a game");
+    assert_eq!(
+        d.verdict,
+        "Steam games are left out, in Settings, Left out of backups."
+    );
+    // opened, its games come after it, each as itself
+    k.open.insert("from:steam".into());
+    let l = rows(&k);
+    let l: Vec<&str> = l[at + 2..at + 6].iter().map(|x| x.0.as_str()).collect();
+    assert_eq!(l, ["Steam games", "Alpha", "Delta", "Eps"]);
+    assert!(id_ends(&k, "from:steam", "1"));
+
+    // two platforms: the larger one first. Without games there is no row
+    k.rule.out.extend(["gog".to_string(), "egs".to_string()]);
+    let l = rows(&k);
+    let gog = l.iter().position(|x| x.0 == "GOG games").expect("a row");
+    assert_eq!((gog, l[gog].1.as_str()), (at + 5, "1 game"));
+    assert!(!l.iter().any(|x| x.0 == "Epic games"));
+    assert!(detail(&k, "from:egs", home).is_none());
+    let d = detail(&k, "from:gog", home).expect("a group");
+    assert!(d.facts.is_empty() && d.text.is_empty(), "{d:?}");
+    assert!(d.verdict.starts_with("It is not backed up."), "{d:?}");
+
+    // Alpha is there from elsewhere too, by its title; Eps, which Ludusavi does not know, by its name
+    k.stays = ["Alpha (2020)".to_string(), "Eps".to_string()].into();
+    assert_eq!(stands(&k), [Safe, Changed, Out, Out, Unknown, Out]);
+    k.stays = ["Alpha".to_string()].into();
+    assert_eq!(stands(&k)[0], Out, "that is another game");
+}
+
+/// One press leaves all games of a store out. Then nobody is told to play, and that a backup shows up after it.
+#[test]
+fn it_is_said_that_every_game_is_left_out() {
+    let mut k = known();
+    k.shelf.clear();
+    for e in &mut k.games {
+        e.from = "steam".into();
+    }
+    k.rule.out = ["steam".to_string()].into();
+    let o = overview(&k);
+    assert_eq!(
+        (o.verdict.as_str(), o.tone),
+        ("Every game is left out", "warn")
+    );
+    assert_eq!(o.lines[0], "Nothing is backed up.");
+    assert_eq!(o.lines.len(), 2);
+    assert!(!o.lines[1].contains("when you close it"), "{o:?}");
+    // a hidden one is backed up, or a game is not left out
+    k.hidden = 1;
+    assert_eq!(overview(&k).verdict, "No saves yet");
+    k.hidden = 0;
+    k.games[2].from = "gog".into();
+    assert_ne!(overview(&k).verdict, "Every game is left out");
+    // an empty library
+    k.games.clear();
+    assert_eq!(overview(&k).verdict, "No saves yet");
+}
+/// The row with this id has that one right after it.
+fn id_ends(k: &Known, id: &str, next: &str) -> bool {
+    let l = game_rows(k);
+    let at = l.iter().position(|x| x.id == id).expect("a row");
+    l[at + 1].id == next
+}
+
+/// "Leave them to the store": the store has these saves, so there is nothing to back up here.
+#[test]
+fn games_whose_saves_a_store_keeps_have_a_row_of_their_own() {
+    let mut k = known();
+    k.clouds = ["3".to_string(), "4".to_string()].into();
+    assert_eq!(k.stand(&k.games[2]), Stand::Out);
+    assert_eq!(k.left(&k.games[2]), Some(Left::Cloud));
+    let l = game_rows(&k);
+    let row = l.iter().find(|x| x.id == "from:cloud").expect("a row");
+    assert_eq!(
+        (row.name.as_str(), row.side.as_str()),
+        ("Saves in a store's cloud", "2 games")
+    );
+    let d = detail(&k, "from:cloud", Path::new("")).expect("a group");
+    assert!(d.verdict.starts_with("Their stores keep"), "{d:?}");
+    let one = Known {
+        clouds: ["3".to_string()].into(),
+        ..k.clone()
+    };
+    let d = detail(&one, "from:cloud", Path::new("")).expect("a group");
+    assert!(d.verdict.starts_with("Its store keeps its saves"), "{d:?}");
+    let d = detail(&k, "3", Path::new("")).expect("a game");
+    assert!(d.verdict.contains("cloud of its store"), "{d:?}");
+    // with its platform first: that is what holds it back in any case
+    k.rule.out = ["wine".to_string()].into();
+    assert_eq!(k.left(&k.games[2]), Some(Left::From("wine")));
+}
+
+/// The backups are of a title, and two games of the library can have the same one.
+#[test]
+fn what_was_seen_of_a_game_is_forgotten_for_all_that_are_it() {
+    let mut k = known();
+    k.games.push(entry("9", "Beta, the second part", 0));
+    k.memory.titles.insert("9".into(), "Beta".into());
+    for key in ["1", "2", "5", "9"] {
+        let s = seen(k.entry(key).unwrap(), k.now, "same");
+        k.memory.seen.insert(key.into(), s);
+    }
+    k.forget("2", "Beta");
+    assert_eq!(k.memory.seen.keys().collect::<Vec<_>>(), ["1", "5"]);
+    // one that is in no list any more, and one without a title: no other one goes
+    k.forget("gone:Old", "Old");
+    k.forget("77", "");
+    assert_eq!(k.memory.seen.len(), 2);
+    k.forget("5", "");
+    assert_eq!(k.memory.seen.keys().collect::<Vec<_>>(), ["1"]);
+}
+
+/// The backups of a game that is not in the library any more are deleted, and copies of before a restore are left: they can still be
+/// opened, and it is said what they are.
+#[test]
+fn copies_of_a_game_that_is_gone_can_still_be_opened() {
+    let mut k = known();
+    let now = k.now;
+    k.safe = vec![
+        kept("Old", vec![copy("s2", now - H, 5), copy("s1", now - D, 5)]),
+        kept("Beta", vec![copy("s3", now - H, 5)]),
+    ];
+    let row = |k: &Known| -> Vec<Line> {
+        let l = game_rows(k).into_iter();
+        l.filter(|x| x.id.starts_with("gone:")).collect()
+    };
+    // while there is a backup, that is the row
+    let l = row(&k);
+    assert_eq!((l.len(), l[0].note.as_str()), (1, "1 backup \u{b7} 1 MB"));
+    let d = detail(&k, "gone:Old", Path::new("")).expect("a game");
+    assert!(d.verdict.contains("until you delete them"), "{d:?}");
+    assert_eq!(
+        (d.few[0].kind, d.facts[0].label.as_str()),
+        ("backup", "Backups")
+    );
+    k.shelf.retain(|x| x.title != "Old");
+    let l = row(&k);
+    assert_eq!((l.len(), l[0].id.as_str()), (1, "gone:Old"));
+    assert!(l[0].note.starts_with("2 copies"), "{l:?}");
+    let d = detail(&k, "gone:Old", Path::new("")).expect("a game");
+    assert_eq!(
+        (d.name.as_str(), d.few.len(), d.few[0].kind),
+        ("Old", 2, "safety")
+    );
+    assert!(d.verdict.contains("before a restore"), "{d:?}");
+    assert_eq!(
+        (d.facts[0].label.as_str(), d.facts[0].value.as_str()),
+        ("Copies", "2")
+    );
+    k.safe.remove(0);
+    assert!(row(&k).is_empty() && detail(&k, "gone:Old", Path::new("")).is_none());
+}
+
+/// A game leaves the library while its title is still known from before: its backups are listed, to be put back or deleted.
+#[test]
+fn the_backups_of_a_game_that_left_a_moment_ago_are_listed() {
+    let mut k = known();
+    k.safe = vec![kept("Gamma", vec![copy("s1", k.now - H, 5)])];
+    let gone = |k: &Known| -> Vec<String> {
+        let l = game_rows(k).into_iter().map(|x| x.id);
+        l.filter(|i| i.starts_with("gone:")).collect()
+    };
+    assert_eq!(gone(&k), ["gone:Old"]);
+    k.games.retain(|e| e.game.key == "1");
+    assert_eq!(k.memory.titles.len(), 6);
+    assert_eq!(gone(&k), ["gone:Beta", "gone:Old", "gone:Gamma"]);
+    let d = detail(&k, "gone:Beta", Path::new("")).expect("a game");
+    assert_eq!((d.name.as_str(), d.few.len()), ("Beta", 1));
+}
+
+/// Every game with a backup was left out since: its saves are there, and nobody lost them.
+#[test]
+fn left_out_saves_are_not_told_as_lost() {
+    let mut k = known();
+    k.shelf.retain(|x| x.title != "Old");
+    k.out = ["Alpha (2020)", "Beta", "Gamma", "Zeta"]
+        .map(String::from)
+        .into();
+    let o = overview(&k);
+    assert_eq!(o.verdict, "Backups of 2 games");
+    assert_eq!(o.lines[0], "Alpha and Beta are left out of the backups.");
+    assert!(!o.lines[1].contains("put its backup back"), "{:?}", o.lines);
+    // one of them has none here, and that one can be put back
+    k.out.remove("Beta");
+    let e = k.entry("2").unwrap().clone();
+    k.memory.seen.insert("2".into(), none(&e, k.now));
+    let o = overview(&k);
+    assert_eq!(
+        o.lines,
+        [
+            "Beta has a backup, but no saves here.",
+            "Open a game to put its backup back."
+        ]
+    );
+}
+
+/// Before the first look: a game whose Windows folder is left out needs no backup, as far as one can say.
+#[test]
+fn a_windows_folder_that_is_left_out_is_known_before_the_first_look() {
+    let mut k = known();
+    let names = |l: Vec<&Entry>| -> Vec<String> {
+        l.iter().map(|e| e.game.name.clone()).collect::<Vec<_>>()
+    };
+    k.far.insert("3".into(), "/p/Gamma".into());
+    let e = k.entry("3").unwrap().clone();
+    assert_eq!(k.stand(&e), Stand::Out);
+    assert_eq!(
+        detail(&k, "3", Path::new("/home/me")).unwrap().text,
+        "Left out: /p/Gamma"
+    );
+    // it is looked at once, after the others: it may have saves elsewhere
+    assert_eq!(names(k.to_look()), ["Beta", "Alpha", "Delta", "Gamma"]);
+    assert!(!names(k.to_back_up()).contains(&"Gamma".to_string()));
+    let mut had = k.clone();
+    had.memory.seen.insert("3".into(), seen(&e, k.now, "new"));
+    assert_eq!(had.stand(&e), Stand::Never);
+    assert!(names(had.to_back_up()).contains(&"Gamma".to_string()));
+    // it has none: it stays left out, and that was the look
+    k.memory.seen.insert("3".into(), none(&e, k.now));
+    assert_eq!(k.stand(&e), Stand::Out);
+    k.now += 2 * D;
+    assert!(!names(k.to_look()).contains(&"Gamma".to_string()));
 }
 
 #[test]
@@ -337,7 +725,7 @@ fn backups_without_saves_can_be_put_back() {
     assert_eq!(
         o.lines,
         [
-            "No saves of them were found here.",
+            "None of them belongs to a game in your library.",
             "Foyer backs up a game when you close it."
         ]
     );
@@ -573,6 +961,88 @@ fn a_game_s_page_lists_its_backups_and_the_way_back() {
     assert!(
         text.starts_with("They go back to how they were on "),
         "{text}"
+    );
+}
+
+/// Before backups are deleted it is said what goes with them and what stays, and a small one never goes unasked.
+#[test]
+fn what_would_be_deleted_is_told_before() {
+    let k = known();
+    let c = |id: &str, on: &str, locked: bool| Copy {
+        on: on.into(),
+        locked,
+        ..copy(id, k.now - H, 5)
+    };
+    let ask = |x: &Kept, id: &str, cloud: bool| {
+        let c = x.copies.iter().find(|c| c.id == id).expect("a backup");
+        going("Alpha", x, c, "backup", cloud, k.now)
+    };
+    let l = |g: &Going| {
+        let names = |l: &[Which]| -> String {
+            // each goes with the time it was made: the name alone may be that of a newer one by then
+            assert!(l.iter().all(|w| w.1 == k.now - H));
+            let l: Vec<&str> = l.iter().map(|w| w.0.as_str()).collect();
+            l.join(" ")
+        };
+        (names(&g.one), names(&g.all))
+    };
+
+    // the only one there is: there is nothing to choose
+    let x = kept("Alpha (2020)", vec![c("a", "", false)]);
+    let g = ask(&x, "a", false).expect("may go");
+    assert_eq!(g.title, "Delete a backup of Alpha?");
+    assert_eq!(l(&g), ("a".into(), "".into()));
+    assert!(g.text.contains("no other backup"), "{}", g.text);
+    assert!(g.text.ends_with("This cannot be undone."), "{}", g.text);
+    assert!(!g.text.contains("cloud"), "{}", g.text);
+
+    // a whole one takes the small ones along, one of them goes alone
+    let x = kept(
+        "Alpha (2020)",
+        vec![
+            c("d", "", false),
+            c("c", "a", false),
+            c("b", "a", false),
+            c("a", "", false),
+        ],
+    );
+    let g = ask(&x, "a", true).expect("may go");
+    assert_eq!(l(&g), ("a c b".into(), "d c b a".into()));
+    assert!(g.text.contains("2 smaller ones"), "{}", g.text);
+    // whether the cloud has the same is not known yet
+    assert!(
+        g.text.contains("cloud loses it too, if it has the same"),
+        "{}",
+        g.text
+    );
+    let g = ask(&x, "b", false).expect("may go");
+    assert_eq!(l(&g), ("b".into(), "d c b a".into()));
+    assert!(!g.text.contains("smaller"), "{}", g.text);
+
+    // what is kept for good stays, and so does what it was made on top of
+    let x = kept(
+        "Alpha (2020)",
+        vec![
+            c("e", "", true),
+            c("d", "", false),
+            c("c", "a", true),
+            c("b", "a", false),
+            c("a", "", false),
+        ],
+    );
+    assert!(ask(&x, "e", false).is_err_and(|t| t.contains("Let it go first")));
+    assert!(ask(&x, "a", false).is_err_and(|t| t.contains("Let that one go first")));
+    let g = ask(&x, "d", false).expect("may go");
+    assert_eq!(l(&g), ("d".into(), "d b".into()));
+    assert!(g.text.contains("stays in any case"), "{}", g.text);
+
+    // the copies made before a restore are in no cloud, and are no backups to be missed
+    let x = kept("Alpha (2020)", vec![c("s", "", false)]);
+    let g = going("Alpha", &x, &x.copies[0], "safety", true, k.now).expect("may go");
+    assert!(
+        !g.text.contains("cloud") && !g.text.contains("no other"),
+        "{}",
+        g.text
     );
 }
 

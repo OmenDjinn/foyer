@@ -1,0 +1,274 @@
+// Save backups (Ludusavi): how the saves of all games stand, the games, and over them one game's backups. Every word and number is the host's.
+import { Lco, Nav, Backups, BackupRow, BackupFact, BackupDay, BackupPart, BackupCopy } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Bar, Busy } from "../components/parts.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Tabs } from "../components/tabs.slint";
+import { RowList, Line } from "../components/list.slint";
+import { MachineRows, Square, Row } from "../components/machine-rows.slint";
+import { Card } from "shaders-game.slint";
+
+global Ink {
+    pure public function tone(t: string) -> color { return t == "good" ? Look.good : t == "warn" ? Look.warn : t == "bad" ? Look.danger : Look.ink-3; }
+    pure public function state(s: string) -> color { return s == "safe" ? Look.good : s == "changed" ? Look.warn : s == "never" ? Look.danger : Look.ink-4; }
+    /// the parts of the space keep their distance for every kind of colour vision in this order; the games that are not named are grey
+    pure public function part(i: int, rest: bool) -> color {
+        return rest ? Look.track : i == 0 ? #338ced : i == 1 ? #00a888 : i == 2 ? #9887ef : i == 3 ? #e24d8b : #d28e05;
+    }
+    /// the host's sign words by the names of this look's signs
+    pure public function sign(s: string) -> string { return s == "saves" ? "save" : s; }
+}
+
+/// how it stands, in words, with a line of its colour at the left
+component Verdict inherits Rectangle {
+    in property <string> text;
+    in property <string> tone;
+    visible: root.text != "";
+    Rectangle { x: 0px; width: 6 * Look.u; border-radius: self.width / 2; background: Ink.tone(root.tone); }
+    Lines { x: 26 * Look.u; y: (parent.height - self.height) / 2; width: parent.width - 48 * Look.u; height: Math.min(self.preferred-height, parent.height); text: root.text; size: 24; overflow: elide; }
+}
+
+/// the last thirty days, a bar for each: how many backups were made
+component Days inherits Rectangle {
+    in property <[BackupDay]> days;
+    property <length> step: root.width / Math.max(1, root.days.length);
+    // a line of words over the bars and one under them
+    property <length> word: (Look.fs > 1.05 ? 36 : 28) * Look.u;
+    property <length> tall: root.height - 2 * root.word;
+    for d[i] in root.days : Rectangle {
+        x: i * root.step; width: root.step; height: root.height;
+        Rectangle {
+            property <length> h: d.count > 0 ? Math.max(8 * Look.u, d.share * root.tall) : 3 * Look.u;
+            x: (parent.width - self.width) / 2; y: root.word - 2 * Look.u + root.tall - self.h; width: 20 * Look.u; height: self.h; border-radius: Math.min(4 * Look.u, self.h / 2);
+            background: d.count > 0 ? Look.accent : Look.track;
+        }
+        if d.top != "" : T { x: (parent.width - self.width) / 2; y: root.word - 2 * Look.u + root.tall - d.share * root.tall - self.height; width: 60 * Look.u; height: root.word; horizontal-alignment: center; text: d.top; size: 24; }
+        if d.label != "" : T {
+            // the first and the last keep inside
+            x: i == 0 ? 0px : i == root.days.length - 1 ? parent.width - self.width : (parent.width - self.width) / 2;
+            y: root.height - self.height; width: 120 * Look.u; height: root.word; text: d.label; size: 24; color: Look.ink-3;
+            horizontal-alignment: i == 0 ? left : i == root.days.length - 1 ? right : center;
+        }
+    }
+}
+
+/// what takes the space: a bar whose parts share the whole, and under it each with its size
+component Parts inherits Rectangle {
+    in property <[BackupPart]> parts;
+    property <length> gap: 3 * Look.u;
+    // Larger text: two names to a line, so that a name stays whole
+    property <int> across: Look.fs > 1.05 ? 2 : 3;
+    property <length> third: root.width / root.across;
+    Rectangle {
+        y: 0px; height: 16 * Look.u; border-radius: 4 * Look.u; clip: true;
+        HorizontalLayout {
+            alignment: start; spacing: root.gap;
+            for p[i] in root.parts : Rectangle {
+                width: Math.max(4 * Look.u, (root.width - root.gap * Math.max(0, root.parts.length - 1)) * Math.clamp(p.share, 0, 1)); background: Ink.part(i, p.rest);
+            }
+        }
+    }
+    for p[i] in root.parts : Rectangle {
+        x: Math.mod(i, root.across) * root.third; y: (26 + Math.floor(i / root.across) * (Look.fs > 1.05 ? 36 : 32)) * Look.u; width: root.third - 20 * Look.u; height: 30 * Look.u;
+        Rectangle { x: 0px; y: (parent.height - self.height) / 2; width: 14 * Look.u; height: self.width; border-radius: 3 * Look.u; background: Ink.part(i, p.rest); }
+        n := T { x: 24 * Look.u; width: Math.min(self.preferred-width, parent.width - v.width - 36 * Look.u); height: 100%; text: p.label; size: 24; color: Look.ink-2; }
+        v := T { x: n.x + n.width + 12 * Look.u; width: self.preferred-width; height: 100%; text: p.value; size: 24; }
+    }
+}
+
+/// a fact of a backup: its label, a small note beside it, its value at the right
+component Fact inherits Rectangle {
+    in property <BackupFact> f;
+    height: 46 * Look.u;
+    l := T { x: 0px; width: Math.min(self.preferred-width, root.width * 0.5); height: 100%; text: root.f.label; size: 24; color: Look.ink-3; }
+    v := T { x: root.width - self.width; width: Math.min(self.preferred-width, root.width * 0.6); height: 100%; text: root.f.value; size: 24; color: root.f.tone == "warn" ? Look.warn : Look.ink; horizontal-alignment: right; }
+    if root.f.note != "" : T { x: l.width + 14 * Look.u; width: Math.max(0px, v.x - self.x - 14 * Look.u); height: 100%; text: root.f.note; size: 24; color: Look.ink-3; }
+    Rectangle { y: root.height - self.height; height: 2 * Look.u; background: Look.line; }
+}
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "saves";
+    /// Ludusavi was not found: the host's feature word "saves" is off, and the page says only that
+    property <bool> missing: Lco.revision >= 0 && !Lco.has("saves");
+    property <bool> read: !root.missing && Backups.state != "";
+    /// a game's own page stands over the tabs
+    property <bool> game: root.read && Backups.game-open;
+    property <bool> over: root.read && !root.game && Backups.tab == 0;
+    property <bool> games: root.read && !root.game && Backups.tab == 1;
+    property <bool> doing: root.read && Backups.progress-text != "";
+    property <bool> big: Look.fs > 1.05;
+    zone: root.game ? "page" : root.over ? "list" : "grid";
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+    title: Lco.tr("Save backups");
+    sign: "save";
+    // while something is being done the line beside the title says what, and the line under the head fills
+    line: root.doing ? (root.game ? Backups.detail-name + " \u{b7} " : "") + Backups.progress-text : root.game ? Backups.detail-name : root.read ? Backups.line : "";
+    nothing: root.missing ? Lco.tr("Ludusavi was not found") : "";
+    nothing-line: root.missing ? Lco.tr("Foyer backs up the saves of your games with Ludusavi. Install it with Foyer Setup, page Save backups, or take the one from Flathub. Then start Foyer again.") : "";
+    nothing-sign: "save";
+
+    property <int> cursor: Backups.cursor;
+    property <int> copy: Backups.copy-cursor;
+    property <int> tab: Backups.tab;
+    function land() {
+        if (root.game) { if (root.copy >= 0 && root.copy != copies.current) { copies.jump(root.copy); } }
+        else if (root.cursor >= 0 && root.cursor != list.current) { list.jump(root.cursor); }
+    }
+    changed cursor => { root.land(); }
+    changed copy => { root.land(); }
+    changed tab => { list.jump(Math.max(0, root.cursor)); }
+    changed game => { root.land(); }
+    focused => { Backups.refresh(); if (root.cursor >= 0) { list.jump(root.cursor); } root.land(); }
+
+    function bump() { if (!root.repeating) { Lco.sound("bump"); } }
+    function to-tab(i: int) {
+        if (i >= 0 && i < Backups.tabs.length && i != Backups.tab) { Lco.sound("tab"); Backups.set-tab(i); } else { root.bump(); }
+    }
+    function press() { if (root.read) { Lco.sound("accept"); Backups.act("open"); } else { root.bump(); } }
+    function move(d: int) {
+        if (!root.read) { root.bump(); }
+        else if (root.game) { copies.step(d, root.repeating); }
+        else { list.step(d, root.repeating); }
+    }
+    up => { root.move(-1); }
+    down => { root.move(1); }
+    wheel(d) => { root.move(d); }
+    activate => { root.press(); }
+    back => {
+        Lco.sound("back");
+        if (root.game) { Backups.act("close"); } else if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); }
+    }
+    shoulder(d) => { if (root.read && !root.game) { root.to-tab(Backups.tab + d); } else { root.bump(); } }
+    trigger(d) => { if (root.game) { copies.end(d > 0); } else if (root.read) { list.end(d > 0); } else { root.bump(); } }
+    // Y backs the game in front up, on every tab and on its page; X keeps the backup in front for good or lets it go; Start types a note for it
+    tertiary => { if (root.read) { Lco.sound("accept"); Backups.act("back-up"); } else { root.bump(); } }
+    secondary => { if (root.game) { Lco.sound("accept"); Backups.act("lock"); } else { root.bump(); } }
+    options => { if (root.game) { Lco.sound("accept"); Backups.act("note"); } else { root.bump(); } }
+    // Select deletes the backup in front
+    view => { if (root.game) { Lco.sound("accept"); Backups.act("delete"); } else { root.bump(); } }
+
+    if !root.missing && !root.read : Busy { x: (root.width - self.width) / 2; y: Look.oy + 500 * Look.u; size: 56; }
+
+    Tabs {
+        visible: root.read && !root.game;
+        at-end: true;
+        x: Look.ox + 700 * Look.u;
+        y: Look.oy + 42 * Look.u;
+        width: 1147 * Look.u;
+        count: Backups.tabs.length;
+        name(i) => { return Backups.tabs[i]; }
+        current: Backups.tab;
+        pressed(i) => { root.to-tab(i); }
+    }
+    if root.doing && Backups.progress >= 0 : Bar { x: Look.ox + Look.rule-x * Look.u; y: Look.oy + 125 * Look.u; width: Look.rule-w * Look.u; value: Backups.progress; ink: Look.accent; tall: 5; }
+    if root.over || root.games : Rectangle {
+        x: Look.ox + 790 * Look.u; y: Look.oy + 160 * Look.u; width: Look.hair; height: 807 * Look.u;
+        background: @linear-gradient(180deg, Look.line.with-alpha(0) 0%, Look.line 7%, Look.line 93%, Look.line.with-alpha(0) 100%);
+    }
+
+    // ---- the list of both tabs, at the left
+    list := MachineRows {
+        visible: root.over || root.games;
+        x: Look.ox + 160 * Look.u; y: Look.oy + 154 * Look.u; width: 600 * Look.u; height: (8 * 92 + 22) * Look.u;
+        pitch: 92; cover: 64; count: root.over || root.games ? Backups.rows.length : 0;
+        on: !root.game;
+        line(i) => {
+            let r = Backups.rows[i];
+            return { head: r.kind == "head", title: r.name, side: r.side-text, side-ink: Look.ink-3, art: r.art, has-art: r.has-art, initial: r.initial, generated: r.tile-generated,
+                // a game that stands back can be opened all the same: in front it looks like any other
+                dim: r.dim && i != Backups.cursor, has-dot: r.kind == "game" && r.state != "", dot: Ink.state(r.state), icon: r.kind == "action" ? Ink.sign(r.sign) : "" };
+        }
+        moved(i) => { Backups.select(i); }
+        chosen => { root.press(); }
+    }
+    T { visible: list.visible && Backups.rows.length > 0; x: Look.ox + 180 * Look.u; y: Look.oy + 918 * Look.u; width: 560 * Look.u; height: 34 * Look.u; text: Backups.position-text; size: 24; color: Look.ink-3; }
+    if root.games && Backups.rows.length == 0 : Lines { x: Look.ox + 460 * Look.u; y: Look.oy + 480 * Look.u; width: 1000 * Look.u; text: Backups.empty-text; size: 30; color: Look.ink-2; horizontal-alignment: center; }
+
+    // ---- Overview: how things stand
+    if root.over : Rectangle {
+        x: Look.ox + 832 * Look.u; y: Look.oy + 174 * Look.u; width: 916 * Look.u; height: 760 * Look.u;
+        T { x: 0px; y: (root.big ? -10 : 0) * Look.u; width: parent.width - 240 * Look.u; height: (root.big ? 68 : 58) * Look.u; text: Backups.verdict; size: 45; bold: 500; }
+        if Backups.ring >= 0 : T { x: parent.width - self.width; y: 14 * Look.u; width: 230 * Look.u; height: 44 * Look.u; text: Backups.ring-text + "  " + Backups.ring-note; size: 30; color: Ink.tone(Backups.verdict-tone); horizontal-alignment: right; }
+        for l[k] in Backups.verdict-lines : T { x: 0px; y: (root.big ? 62 + k * 40 : 64 + k * 34) * Look.u; width: parent.width; height: (root.big ? 40 : 34) * Look.u; text: l; size: 24; color: Look.ink-2; }
+        if Backups.ring >= 0 : Bar { x: 0px; y: (root.big ? 148 : 144) * Look.u; width: parent.width; value: Backups.ring; ink: Ink.tone(Backups.verdict-tone); tall: 10; }
+        for f[k] in Backups.facts : Card { x: k * 232 * Look.u; y: (root.big ? 188 : 182) * Look.u; width: 208 * Look.u; d: { label: f.label, value: f.value, note: f.note }; }
+        T { x: 0px; y: (root.big ? 362 : 350) * Look.u; width: 520 * Look.u; height: 34 * Look.u; text: Backups.days-head; size: 24; color: Look.ink-3; }
+        T { x: 516 * Look.u; y: (root.big ? 362 : 350) * Look.u; width: 400 * Look.u; height: 34 * Look.u; text: Backups.days-side; size: 24; color: Look.ink-2; horizontal-alignment: right; }
+        Days { x: 0px; y: (root.big ? 398 : 384) * Look.u; width: parent.width; height: 146 * Look.u; days: Backups.days; }
+        if Backups.parts.length > 0 : T { x: 0px; y: (root.big ? 570 : 552) * Look.u; width: 520 * Look.u; height: 34 * Look.u; text: Backups.parts-head; size: 24; color: Look.ink-3; }
+        if Backups.parts.length > 0 : T { x: 516 * Look.u; y: (root.big ? 570 : 552) * Look.u; width: 400 * Look.u; height: 34 * Look.u; text: Backups.parts-side; size: 24; color: Look.ink-2; horizontal-alignment: right; }
+        if Backups.parts.length > 0 : Parts { x: 0px; y: (root.big ? 610 : 594) * Look.u; width: parent.width; height: 100 * Look.u; parts: Backups.parts; }
+        if Backups.note != "" : Lines { x: 0px; y: (Backups.parts.length > 0 ? (root.big ? 746 : 698) : 560) * Look.u; width: parent.width; height: Math.min(self.preferred-height, (Look.fs > 1.05 ? 44 : 64) * Look.u); text: Backups.note; size: 24; color: Look.ink-3; overflow: elide; }
+    }
+
+    // ---- Games: the one in front
+    if root.games && Backups.has-detail : Rectangle {
+        x: Look.ox + 832 * Look.u; y: Look.oy + 174 * Look.u; width: 916 * Look.u; height: 760 * Look.u;
+        property <bool> figures: Backups.detail-facts.length > 0;
+        property <float> kept: self.figures ? (root.big ? 548 : 530) : 356;
+        Square {
+            x: 0px; y: 8 * Look.u; width: 240 * Look.u; height: self.width; corner: Look.corner; letter: 80;
+            art: Backups.detail-art; has-art: Backups.detail-has-art; initial: Backups.detail-initial; generated: Backups.detail-tile-generated;
+        }
+        VerticalLayout {
+            x: 272 * Look.u; y: 4 * Look.u; width: 644 * Look.u; height: 244 * Look.u; alignment: start; spacing: 8 * Look.u;
+            T { height: (root.big ? 54 : 48) * Look.u; text: Backups.detail-name; size: 36; bold: 500; }
+            for l in Backups.detail-lines : T { height: 32 * Look.u; text: l; size: 24; color: Look.ink-3; }
+            if Backups.detail-text != "" : Lines { text: Backups.detail-text; size: 24; color: Look.ink-3; height: Math.min(self.preferred-height, 96 * Look.u); overflow: elide; }
+        }
+        Verdict { x: 0px; y: (root.big ? 256 : 268) * Look.u; width: parent.width; height: (root.big ? 90 : 68) * Look.u; text: Backups.detail-verdict; tone: Backups.detail-tone; }
+        for f[k] in Backups.detail-facts : Card { x: k * 232 * Look.u; y: 354 * Look.u; width: 208 * Look.u; d: { label: f.label, value: f.value, note: f.note }; }
+        if Backups.detail-copies.length > 0 : T { x: 0px; y: parent.kept * Look.u; width: parent.width; height: 34 * Look.u; text: Lco.tr("Newest backups"); size: 24; color: Look.ink-3; }
+        for c[k] in Backups.detail-copies : Rectangle {
+            x: 0px; y: (parent.kept + 38 + k * 48) * Look.u; width: parent.width; height: 48 * Look.u;
+            if k > 0 : Rectangle { y: 0px; height: 2 * Look.u; background: Look.line; }
+            T { x: 0px; width: 250 * Look.u; height: 100%; text: c.when-text; size: 24; }
+            if c.locked : Icon { x: 258 * Look.u; y: (parent.height - self.height) / 2; name: "lock"; size: 24; ink: Look.ink-3; }
+            T { x: 296 * Look.u; width: parent.width - self.x - 160 * Look.u; height: 100%; text: c.comment != "" ? c.comment : c.change-text; size: 24; color: Look.ink-3; }
+            T { x: parent.width - self.width; width: 150 * Look.u; height: 100%; text: c.size-text; size: 24; color: Look.ink-2; horizontal-alignment: right; }
+        }
+    }
+
+    // ---- a game's own page: its backups at the left; the one in front at the right
+    copies := RowList {
+        visible: root.game && Backups.copies.length > 0;
+        x: Look.ox + 160 * Look.u; y: Look.oy + 148 * Look.u; width: 860 * Look.u; height: (8 * 98 + 22) * Look.u;
+        count: root.game ? Backups.copies.length : 0; on: root.game;
+        line(i) => {
+            let c = Backups.copies[i];
+            return { kind: c.kind == "head" ? "head" : "", text: c.kind == "head" ? c.when-text + "  " + c.size-text : c.when-text, value: c.kind == "head" ? "" : c.size-text,
+                under: c.comment != "" ? c.change-text + "  \u{00b7}  " + c.comment : c.change-text, icon: c.kind == "head" ? "" : c.locked ? "lock" : c.kind == "safety" ? "undo" : "save" };
+        }
+        moved(i) => { Backups.select(i); }
+        chosen => { root.press(); }
+    }
+    if root.game && Backups.copies.length == 0 : Lines { x: Look.ox + 180 * Look.u; y: Look.oy + 440 * Look.u; width: 820 * Look.u; text: Backups.copies-empty-text; size: 30; color: Look.ink-2; horizontal-alignment: center; }
+    if root.game : Rectangle {
+        x: Look.ox + 1090 * Look.u; y: Look.oy + 156 * Look.u; width: 658 * Look.u; height: 800 * Look.u;
+        // room for three lines of a long verdict with larger text
+        property <float> said: root.big ? 130 : 72;
+        // the picture is shown whole: a wide one takes less height, and what follows it moves up
+        property <float> pic: Backups.has-shot && Backups.shot.width > 0 ? Math.min(442 - self.said, 658 * Backups.shot.height / Backups.shot.width) : 442 - self.said;
+        property <float> foot: self.said + 30 + self.pic;
+        Verdict { x: 0px; y: 0px; width: parent.width; height: parent.said * Look.u; text: Backups.detail-verdict; tone: Backups.detail-tone; }
+        Rectangle {
+            x: 0px; y: (parent.said + 16) * Look.u; width: parent.width; height: parent.pic * Look.u; border-radius: Look.corner * Look.u; clip: true;
+            if Backups.has-shot : Image { width: 100%; height: 100%; source: Backups.shot; image-fit: cover; }
+            if !Backups.has-shot : Square {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 200 * Look.u; height: self.width; corner: Look.corner; letter: 72;
+                art: Backups.detail-art; has-art: Backups.detail-has-art; initial: Backups.detail-initial; generated: Backups.detail-tile-generated;
+            }
+            if Backups.has-shot && Backups.shot-text != "" : Rectangle {
+                y: parent.height - self.height; height: 50 * Look.u; background: Look.soot.with-alpha(0.75);
+                T { x: 20 * Look.u; y: 8 * Look.u; width: parent.width - 40 * Look.u; height: 34 * Look.u; text: Backups.shot-text; size: 24; color: Look.snow; }
+            }
+        }
+        for f[k] in Backups.copy-facts : Fact { x: 0px; y: (parent.foot + k * 46) * Look.u; width: parent.width; f: f; }
+        if Backups.detail-text != "" : Lines { x: 0px; y: (parent.foot + 12 + Backups.copy-facts.length * 46) * Look.u; width: parent.width; height: Math.min(self.preferred-height, 96 * Look.u); text: Backups.detail-text; size: 24; color: Look.ink-3; overflow: elide; }
+    }
+}

@@ -87,7 +87,12 @@ fn power_is_one_row_at_the_very_end_and_opens_its_menu() {
     assert_eq!(open(&r), "power.menu");
     let rows = list(&r, "menu-items");
     let of = |k: &str| -> Vec<String> { rows.iter().map(|v| text(&field(v, k))).collect() };
-    let quit = ["power.sleep", "power.restart", "power.shutdown", "power.quit"];
+    let quit = [
+        "power.sleep",
+        "power.restart",
+        "power.shutdown",
+        "power.quit",
+    ];
     assert_eq!(of("id"), quit);
     assert_eq!(of("label"), ["Sleep", "Restart", "Shut down", "Quit"]);
     assert_eq!(of("sign"), ["sleep", "restart", "off", "exit"]);

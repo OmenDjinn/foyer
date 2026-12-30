@@ -168,6 +168,26 @@ fn the_host_manifest_names_this_program_and_only_the_helper() {
 }
 
 #[test]
+fn the_manifest_of_the_old_browser_goes_and_nothing_else_does() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t
+        .path()
+        .join("BraveSoftware/Brave-Browser/NativeMessagingHosts");
+    write_host_manifest(&dir, Path::new("/usr/bin/lutris-console")).unwrap();
+    std::fs::write(dir.join("com.other.json"), "{}").unwrap();
+    remove_old_manifest_in(t.path());
+    assert!(dir.join("com.other.json").exists(), "somebody else's");
+    assert!(!dir.join("org.lutrisconsole.browser.json").exists());
+    // alone in it: the folder goes, too; what is around it stays
+    std::fs::remove_file(dir.join("com.other.json")).unwrap();
+    write_host_manifest(&dir, Path::new("/usr/bin/lutris-console")).unwrap();
+    remove_old_manifest_in(t.path());
+    assert!(!dir.exists());
+    assert!(dir.parent().unwrap().exists());
+    remove_old_manifest_in(t.path());
+}
+
+#[test]
 fn the_host_is_known_by_its_first_argument() {
     let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let ours = format!("chrome-extension://{EXT_ID}/");

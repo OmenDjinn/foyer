@@ -4,8 +4,9 @@
 use lco_core::captures;
 use lco_core::downloads::size_text;
 use lco_media::data::{day_number, local, played_text};
+use lco_media::save_rule::{BY_HAND, Rule, games_of, platform_name};
 use lco_media::save_shelf::{Copy, Diff, Kept};
-use lco_media::saves::{Change, Check, Game, Settings};
+use lco_media::saves::{Change, Check, Game, Settings, Which};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -28,6 +29,8 @@ const FEW: usize = 3;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Entry {
     pub game: Game,
+    /// where it is from (`save_rule::platform`)
+    pub from: String,
     /// when it was last played (seconds since 1970; 0: never) and how long in all
     pub last: i64,
     pub seconds: i64,
@@ -48,6 +51,9 @@ pub struct Seen {
     pub other: usize,
     pub saved: i64,
     pub folder: PathBuf,
+    /// it has saves, in this folder, and the user left that out; or unticked each of them in Ludusavi's own window
+    pub left: PathBuf,
+    pub unticked: bool,
 }
 
 impl Seen {
@@ -68,6 +74,8 @@ impl Seen {
             other: c.other,
             saved: c.saved,
             folder: c.folder.clone(),
+            left: c.left.clone(),
+            unticked: c.unticked,
         }
     }
 }
@@ -81,6 +89,8 @@ pub struct Memory {
     /// what Ludusavi calls the games, by their key; "": it does not know them
     pub titles: BTreeMap<String, String>,
     pub seen: BTreeMap<String, Seen>,
+    /// the folders and files that were left out when they were looked at (`ludusavi::Config::places_out`)
+    pub out: String,
 }
 
 impl Memory {
@@ -108,6 +118,16 @@ pub struct Known {
     pub safe: Vec<Kept>,
     /// the titles the user left out of the backups
     pub out: BTreeSet<String>,
+    /// the platforms that are left out as a whole, and what of them is not
+    pub rule: Rule,
+    /// The titles (or names, while those are not known) of all games that are not left out with their platform, the hidden ones too. A copy
+    /// from one that is left out is backed up as well then.
+    pub stays: BTreeSet<String>,
+    /// the games, by their key, that have no backup and whose saves are left to the cloud of their store
+    pub clouds: BTreeSet<String>,
+    /// the games, by their key, whose Windows folder lies in one that is left out, and that one: then so are its saves, as
+    /// far as can be said before the first look at them
+    pub far: BTreeMap<String, PathBuf>,
     pub set: Settings,
     /// the bytes that are free where the backups lie
     pub free: Option<u64>,
@@ -117,6 +137,8 @@ pub struct Known {
     pub list: i64,
     /// so many hidden games are backed up with the others; they are not told of here
     pub hidden: usize,
+    /// the groups of games that are left out (`group_rows`) whose games are shown
+    pub open: BTreeSet<String>,
     pub now: i64,
 }
 
@@ -157,6 +179,20 @@ impl Stand {
     }
 }
 
+/// What the user left out, so that a game is not backed up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Left<'a> {
+    /// all games from there
+    From(&'a str),
+    Game,
+    /// its store keeps its saves
+    Cloud,
+    /// the folder its saves are in
+    Folder(&'a Path),
+    /// each of its files, in Ludusavi's own window
+    Files,
+}
+
 impl Known {
     /// What Ludusavi calls a game; "": it does not know it. While it was not asked, a backup that goes by the very name of
     /// the game is taken for its own.
@@ -192,17 +228,47 @@ impl Known {
             && fits)
             .then_some(s)
     }
+    /// The user left all of the game out: with its platform, by itself, or to its store. (An older Foyer did the second by the name it has
+    /// in the library.)
+    pub fn whole_out<'a>(&self, g: &Game, from: &'a str) -> Option<Left<'a>> {
+        let title = self.title(&g.key).unwrap_or("");
+        let called = if title.is_empty() { &g.name } else { title };
+        if self.rule.takes(from, g, title, &self.set) && !self.stays.contains(called) {
+            return Some(Left::From(from));
+        }
+        let named = !self.set.titles.contains_key(&g.slug) && self.out.contains(&g.name);
+        if named || self.out.contains(title) {
+            return Some(Left::Game);
+        }
+        self.clouds.contains(&g.key).then_some(Left::Cloud)
+    }
+    /// What the user left out of a game that is not backed up for that. A look that found it counts however old it is, until
+    /// the next one says otherwise: it is another thing only when the settings are, and then all looks are made anew, or when
+    /// the game saved something elsewhere (`to_look`).
+    pub fn left<'a>(&'a self, e: &'a Entry) -> Option<Left<'a>> {
+        let g = &e.game;
+        if let Some(l) = self.whole_out(g, &e.from) {
+            return Some(l);
+        }
+        match self.memory.seen.get(&g.key) {
+            Some(s) if s.unticked => Some(Left::Files),
+            Some(s) if !s.left.as_os_str().is_empty() => Some(Left::Folder(&s.left)),
+            // some of them lie elsewhere
+            Some(s) if s.files > 0 => None,
+            _ => self.far.get(&g.key).map(|p| Left::Folder(p)),
+        }
+    }
     /// How it stands: by the last look at its saves, or, until there is one, by when it was played and backed up.
     pub fn stand(&self, e: &Entry) -> Stand {
-        let t = match self.title(&e.game.key) {
-            None => return Stand::Open,
-            Some("") => return Stand::Unknown,
-            Some(t) => t,
+        let Some(title) = self.title(&e.game.key) else {
+            return Stand::Open;
         };
-        // (an older Foyer left games out by the name they have in the library)
-        let named = !self.set.titles.contains_key(&e.game.slug) && self.out.contains(&e.game.name);
-        if self.out.contains(t) || named {
+        // (this comes first: nothing of such a game would be backed up if Ludusavi knew it)
+        if self.left(e).is_some() {
             return Stand::Out;
+        }
+        if title.is_empty() {
+            return Stand::Unknown;
         }
         if let Some(s) = self.seen(e) {
             return match s.change.as_str() {
@@ -221,12 +287,24 @@ impl Known {
     }
     /// The games a look is still owed, the likeliest to need a backup first.
     pub fn to_look(&self) -> Vec<&Entry> {
+        // whether a game has saves besides those that are left out is looked for once, and again when it was played: that look
+        // is a slow one
+        let once = |e: &Entry| {
+            let had = self.memory.seen.get(&e.game.key);
+            self.whole_out(&e.game, &e.from).is_none()
+                && had.is_none_or(|s| (s.last, s.seconds) != (e.last, e.seconds))
+                && self.title(&e.game.key) != Some("")
+        };
         let mut l: Vec<(Stand, i64, &Entry)> = self
             .games
             .iter()
             .filter(|e| self.seen(e).is_none())
             .map(|e| (self.stand(e), -e.last, e))
-            .filter(|x| !matches!(x.0, Stand::Open | Stand::Unknown | Stand::Out))
+            .filter(|x| match x.0 {
+                Stand::Open | Stand::Unknown => false,
+                Stand::Out => once(x.2),
+                _ => true,
+            })
             .collect();
         l.sort_by_key(|x| (x.0, x.1));
         l.into_iter().map(|x| x.2).collect()
@@ -256,11 +334,19 @@ impl Known {
     pub fn nowhere(&self) -> bool {
         self.set.place == "own" && self.set.folder.is_empty()
     }
-    /// The backups of games that are not in the library any more.
+    /// The backups of games that are not in the library any more; and where only copies are left that were made before one of them
+    /// was restored, those.
     fn gone(&self) -> Vec<&Kept> {
-        let known: BTreeSet<&str> = self.memory.titles.values().map(String::as_str).collect();
-        let l = self.shelf.iter();
-        l.filter(|k| !known.contains(k.title.as_str())).collect()
+        // (the title of a game that has left the library a moment ago is still there)
+        let l = self.games.iter();
+        let mut known: BTreeSet<&str> = l.filter_map(|e| self.title(&e.game.key)).collect();
+        let l = self.shelf.iter().chain(&self.safe);
+        l.filter(|k| known.insert(&k.title)).collect()
+    }
+    /// What was seen of the saves of this game counts no more, by whatever names the library has it: the backups are of its title.
+    pub fn forget(&mut self, key: &str, title: &str) {
+        let Memory { titles, seen, .. } = &mut self.memory;
+        seen.retain(|k, _| k != key && titles.get(k).is_none_or(|t| t.is_empty() || t != title));
     }
     /// Every title was asked for: before that a backup may be of a game whose title is not known yet.
     fn asked(&self) -> bool {
@@ -536,6 +622,9 @@ pub fn overview(k: &Known) -> Overview {
         (true, false) => "Foyer only backs up when you ask for it.",
         _ => "",
     };
+    // (a hidden game that is backed up is not told of, but nobody says then that none is)
+    let none = !k.games.is_empty() && k.hidden == 0;
+    let none = none && k.games.iter().all(|e| k.stand(e) == Stand::Out);
     let mut lines = vec![];
     (o.verdict, o.tone) = if !k.set.on {
         lines.push("Nothing is backed up until you turn them on.".to_string());
@@ -563,12 +652,28 @@ pub fn overview(k: &Known) -> Overview {
     } else if !k.shelf.is_empty() {
         // (before Ludusavi was asked what it calls the games, nothing is said of their saves)
         if k.asked() {
-            lines.push("No saves of them were found here.".into());
+            let left = k.games.iter().filter(|e| k.kept(&e.game.key).is_some());
+            let left = left.filter(|e| k.stand(e) == Stand::Out);
+            let left: Vec<&str> = left.map(|e| e.game.name.as_str()).collect();
+            lines.push(match (lost.len(), left.len()) {
+                (0, 0) => "None of them belongs to a game in your library.".into(),
+                (0, n) => {
+                    let is = if n == 1 { "is" } else { "are" };
+                    format!("{} {is} left out of the backups.", names(&left))
+                }
+                (_, 0) => "No saves of them were found here.".into(),
+                (1, _) => format!("{} has a backup, but no saves here.", names(&lost)),
+                _ => format!("{} have a backup, but no saves here.", names(&lost)),
+            });
         }
         if !lost.is_empty() {
             lines.push("Open a game to put its backup back.".into());
         }
         (format!("Backups of {}", count(k.shelf.len(), "game")), "")
+    } else if none {
+        lines.push("Nothing is backed up.".into());
+        lines.push("What is left out is chosen in the settings.".into());
+        ("Every game is left out".into(), "warn")
     } else {
         lines.push("Play a game and save: its backup shows up here.".into());
         ("No saves yet".into(), "")
@@ -587,10 +692,7 @@ pub fn overview(k: &Known) -> Overview {
 
     let copies: usize = k.shelf.iter().map(|x| x.copies.len()).sum();
     let most = k.set.full as usize * (1 + k.set.small as usize);
-    let each = match k.set.place.as_str() {
-        "ludusavi" => String::new(),
-        _ => format!("up to {most} each"),
-    };
+    let each = format!("up to {most} each");
     let free = k.free.map(|b| format!("{} free", size_text(b)));
     let last = k.newest();
     o.facts = vec![
@@ -727,12 +829,20 @@ fn kept_text(k: &Kept) -> String {
     format!("{n} · {}", size_text(k.disk()))
 }
 fn gone_line(k: &Known, x: &Kept) -> Line {
+    let safety = k.safe.iter().any(|s| std::ptr::eq(s, x));
     Line {
         kind: "game",
         id: format!("gone:{}", x.title),
         name: x.title.clone(),
         side: ago(x.copies[0].at, k.now),
-        note: kept_text(x),
+        note: match safety {
+            true => format!(
+                "{} · {}",
+                count(x.copies.len(), "copy"),
+                size_text(x.disk())
+            ),
+            false => kept_text(x),
+        },
         state: "safe",
         dim: true,
         ..Default::default()
@@ -817,11 +927,60 @@ pub fn game_rows(k: &Known) -> Vec<Line> {
     part("Not looked at yet", &[Stand::Open], false);
     part("No saves found", &[Stand::Nothing], false);
     part("Not known to Ludusavi", &[Stand::Unknown], false);
-    part("Left out", &[Stand::Out], false);
+    l.extend(left_rows(k, all.iter().map(|x| x.1)));
     let gone = if k.asked() { k.gone() } else { vec![] };
     if !gone.is_empty() {
         l.push(head("Not in the library any more", gone.len()));
         l.extend(gone.iter().map(|x| gone_line(k, x)));
+    }
+    l
+}
+
+/// The group a game is left out with: its platform, or those whose saves are left to their stores; none: it is left out by itself.
+fn group(l: Option<Left>) -> Option<String> {
+    match l? {
+        Left::From(p) => Some(format!("from:{p}")),
+        Left::Cloud => Some("from:cloud".into()),
+        _ => None,
+    }
+}
+fn group_name(id: &str) -> String {
+    match id.strip_prefix("from:").unwrap_or(id) {
+        "cloud" => "Saves in a store's cloud".into(),
+        // (the lists are narrow, and beside it stands how many)
+        BY_HAND => platform_name(BY_HAND),
+        p => games_of(p),
+    }
+}
+/// What is left out: the games that are by themselves, then one row for all that are with their platform. Its games come after it once it was
+/// opened.
+fn left_rows<'a>(k: &Known, all: impl Iterator<Item = &'a Entry>) -> Vec<Line> {
+    let out: Vec<(Option<String>, &Entry)> = all
+        .filter(|e| k.stand(e) == Stand::Out)
+        .map(|e| (group(k.left(e)), e))
+        .collect();
+    if out.is_empty() {
+        return vec![];
+    }
+    let mut l = vec![head("Left out", out.len())];
+    let mut groups: BTreeMap<&str, Vec<&Entry>> = BTreeMap::new();
+    for (g, e) in &out {
+        match g {
+            Some(g) => groups.entry(g).or_default().push(e),
+            None => l.push(game_line(k, e)),
+        }
+    }
+    let mut groups: Vec<_> = groups.into_iter().collect();
+    groups.sort_by_key(|x| (std::cmp::Reverse(x.1.len()), x.0));
+    for (id, games) in groups {
+        let side = count(games.len(), "game");
+        l.push(Line {
+            dim: true,
+            ..action(id, &group_name(id), side, "library")
+        });
+        if k.open.contains(id) {
+            l.extend(games.iter().map(|e| game_line(k, e)));
+        }
     }
     l
 }
@@ -860,23 +1019,39 @@ pub struct CopyLine {
 
 pub fn detail(k: &Known, id: &str, home: &Path) -> Option<Detail> {
     let id = key_of(id);
-    if let Some(t) = id.strip_prefix("gone:") {
-        let x = k.shelf.iter().find(|x| x.title == t)?;
+    if id.starts_with("gone:") {
+        let (x, kind, what, rest) = match both(k, id) {
+            (Some(x), _) => (
+                x,
+                "backup",
+                "Backups",
+                "Its backups stay until you delete them.",
+            ),
+            (_, Some(x)) => (
+                x,
+                "safety",
+                "Copies",
+                "Copies of its saves from before a restore are left.",
+            ),
+            _ => return None,
+        };
         return Some(Detail {
             name: x.title.clone(),
-            verdict:
-                "This game is not in your library any more. Its backups stay until you delete them."
-                    .into(),
+            verdict: format!("This game is not in your library any more. {rest}"),
             tone: "",
-            facts: kept_facts(k, x),
-            few: copy_lines(x, k.now, "backup", FEW),
+            facts: kept_facts(k, x, what),
+            few: copy_lines(x, k.now, kind, FEW),
             ..Default::default()
         });
+    }
+    if id.starts_with("from:") {
+        return group_detail(k, id);
     }
     let e = k.entry(id)?;
     let s = k.stand(e);
     let kept = k.kept(id);
     let seen = k.seen(e);
+    let out = k.left(e);
     let mut lines = vec![];
     if let Some(t) = k.title(id).filter(|t| !t.is_empty() && *t != e.game.name) {
         lines.push(format!("Ludusavi calls it {t}"));
@@ -916,12 +1091,28 @@ pub fn detail(k: &Known, id: &str, home: &Path) -> Option<Detail> {
             "",
         ),
         Stand::Out => (
-            "You left this game out, in Settings, Left out of backups.".into(),
+            match out {
+                Some(Left::From(p)) => {
+                    format!("{} are left out, in Settings, Left out of backups.", games_of(p))
+                }
+                Some(Left::Cloud) => {
+                    "Its saves are left to the cloud of its store, in Settings, Left out of backups.".into()
+                }
+                Some(Left::Folder(_)) => {
+                    "You left the folder of its saves out, in Settings, Left out of backups.".into()
+                }
+                Some(Left::Files) => {
+                    "You unticked its saves in Ludusavi, so they are left out.".into()
+                }
+                _ => "You left this game out, in Settings, Left out of backups.".into(),
+            },
             "",
         ),
         Stand::Open => ("Not looked at yet.".into(), ""),
     };
-    let mut facts = kept.map(|x| kept_facts(k, x)).unwrap_or_default();
+    let mut facts = kept
+        .map(|x| kept_facts(k, x, "Backups"))
+        .unwrap_or_default();
     if facts.is_empty() && s.needs() {
         facts.push(fact("Backups", "0".into(), "none yet".into()));
     }
@@ -942,6 +1133,11 @@ pub fn detail(k: &Known, id: &str, home: &Path) -> Option<Detail> {
     let at = seen
         .map(|s| &s.folder)
         .filter(|f| f.components().count() > 1);
+    let text = match (out, at) {
+        (Some(Left::Folder(f)), _) => format!("Left out: {}", folder_text(f, home)),
+        (_, Some(f)) => format!("Its saves are in {}", folder_text(f, home)),
+        _ => String::new(),
+    };
     Some(Detail {
         name: e.game.name.clone(),
         lines,
@@ -951,21 +1147,51 @@ pub fn detail(k: &Known, id: &str, home: &Path) -> Option<Detail> {
         few: kept
             .map(|x| copy_lines(x, k.now, "backup", FEW))
             .unwrap_or_default(),
-        text: at
-            .map(|f| format!("Its saves are in {}", folder_text(f, home)))
-            .unwrap_or_default(),
+        text,
     })
 }
 
-fn kept_facts(k: &Known, x: &Kept) -> Vec<Fact> {
+/// The words for all games of a platform that is left out.
+fn group_detail(k: &Known, id: &str) -> Option<Detail> {
+    let l = k.games.iter().filter(|e| k.stand(e) == Stand::Out);
+    let l: Vec<&Entry> = l
+        .filter(|e| group(k.left(e)).as_deref() == Some(id))
+        .collect();
+    if l.is_empty() {
+        return None;
+    }
+    let mut had = BTreeSet::new();
+    let kept = l.iter().filter_map(|e| k.kept(&e.game.key));
+    let kept: Vec<&Kept> = kept.filter(|x| had.insert(&x.title)).collect();
+    let mut d = Detail {
+        name: group_name(id),
+        lines: vec![format!("{} in your library", count(l.len(), "game"))],
+        verdict: match (id, l.len()) {
+            ("from:cloud", 1) => "Its store keeps its saves, so it is not backed up here.",
+            ("from:cloud", _) => "Their stores keep these saves, so they are not backed up here.",
+            (_, 1) => "It is not backed up. That is set in Settings, Left out of backups.",
+            _ => "They are not backed up. That is set in Settings, Left out of backups.",
+        }
+        .into(),
+        ..Default::default()
+    };
+    if !kept.is_empty() {
+        let bytes = kept.iter().map(|x| x.disk()).sum();
+        let of = format!("of {}", count(l.len(), "game"));
+        d.facts = vec![
+            fact("With a backup", kept.len().to_string(), of),
+            fact("Size", size_text(bytes), "all of them".into()),
+        ];
+        d.text = "Backups that were made before stay until you delete them.".into();
+    }
+    Some(d)
+}
+
+fn kept_facts(k: &Known, x: &Kept, what: &str) -> Vec<Fact> {
     let first = x.copies.last().map_or(0, |c| c.at);
     let since = captures::day_text(time(first), time(k.now));
     vec![
-        fact(
-            "Backups",
-            x.copies.len().to_string(),
-            format!("since {since}"),
-        ),
+        fact(what, x.copies.len().to_string(), format!("since {since}")),
         fact("Size", size_text(x.disk()), "all of them".into()),
     ]
 }
@@ -1034,7 +1260,7 @@ pub fn copy_facts(k: &Known, x: &Kept, c: &Copy, kind: &str) -> Vec<Fact> {
     ];
     // the oldest goes when there are as many as may be kept; one that is kept for good does not count among them
     let free: Vec<&Copy> = x.copies.iter().filter(|c| !c.locked).collect();
-    let full = k.set.small == 0 && k.set.place != "ludusavi" && free.len() >= k.set.full as usize;
+    let full = k.set.small == 0 && free.len() >= k.set.full as usize;
     let goes = full && free.last().is_some_and(|o| o.id == c.id);
     let (value, note) = match kind {
         "safety" => ("For a while", "the last 5 are kept"),
@@ -1050,6 +1276,66 @@ pub fn copy_facts(k: &Known, x: &Kept, c: &Copy, kind: &str) -> Vec<Fact> {
         l.push(fact("Made on", os.into(), String::new()));
     }
     l
+}
+
+/// Backups that may be deleted, and the question before that.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Going {
+    pub title: String,
+    pub text: String,
+    /// the one in front, and the small ones that were made on top of it
+    pub one: Vec<Which>,
+    /// all of the game that are not kept for good; empty: there are no others
+    pub all: Vec<Which>,
+}
+/// What would go with this backup; or else why it stays. `cloud`: the backups are in Ludusavi's cloud too.
+pub fn going(
+    name: &str,
+    x: &Kept,
+    c: &Copy,
+    kind: &str,
+    cloud: bool,
+    now: i64,
+) -> Result<Going, &'static str> {
+    let on = |c: &Copy| -> Vec<&Copy> { x.copies.iter().filter(|o| o.on == c.id).collect() };
+    let small = on(c);
+    if c.locked {
+        return Err("It is kept for good. Let it go first.");
+    }
+    if small.iter().any(|o| o.locked) {
+        return Err("One that was made on top of it is kept for good. Let that one go first.");
+    }
+    let ids = |l: &[&Copy]| -> Vec<Which> { l.iter().map(|c| (c.id.clone(), c.at)).collect() };
+    let one = [vec![c], small.clone()].concat();
+    let free = |c: &&Copy| !c.locked && !on(c).iter().any(|o| o.locked);
+    let all: Vec<&Copy> = x.copies.iter().filter(free).collect();
+    let more = all.len() > one.len();
+
+    let mut t = format!("It was made {}.", when_in(c.at, now));
+    match small.len() {
+        0 => {}
+        1 => t += " A smaller one was made on top of it and goes with it.",
+        n => t += &format!(" {n} smaller ones were made on top of it and go with it."),
+    }
+    if kind != "safety" {
+        if one.len() == x.copies.len() {
+            t += " There is no other backup of this game.";
+        }
+        if cloud {
+            // (whether it has is asked only after the answer: that takes a while)
+            t += " Ludusavi's cloud loses it too, if it has the same backups as this computer.";
+        }
+    }
+    if more && all.len() < x.copies.len() {
+        t += " What is kept for good stays in any case.";
+    }
+    t += " The saves in the game stay as they are. This cannot be undone.";
+    Ok(Going {
+        title: format!("Delete a backup of {name}?"),
+        text: t,
+        one: ids(&one),
+        all: if more { ids(&all) } else { vec![] },
+    })
 }
 
 /// The question before a backup is put back.

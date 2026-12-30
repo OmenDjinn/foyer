@@ -1,0 +1,557 @@
+// The cards of Welcome: what goes on in the console, and where things are. The user may put them in another order.
+import { Actions, CaptureItem, Channel, ChannelItem, Channels, DownloadItem, Downloads, Gallery, Lco, Motion, Music, Nav, PadItem, Pads, Params, Profile, Shaders, System, ThemeStore, Themes } from "@lco/api.slint";
+import { Look, Taps } from "look.slint";
+import { T, Lines } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Bar, Pill, Touch } from "parts.slint";
+import { GameCover } from "cover.slint";
+import { Cover } from "row.slint";
+import { Here } from "state.slint";
+import { DoorArt } from "door-art.slint";
+
+// ---------------------------------------------------------------- what a large card shows. All fill the card (504 x 328).
+
+component Head inherits Rectangle {
+    in property <string> text;
+    in property <string> sign;
+    in property <color> ink: Look.ink;
+    x: 24 * Look.u; y: 20 * Look.u; width: 456 * Look.u; height: 36 * Look.u;
+    Icon { x: 0px; y: (parent.height - self.height) / 2; name: root.sign; size: 26; ink: root.ink; }
+    T { x: 38 * Look.u; width: parent.width - self.x; height: parent.height; text: root.text; size: 24; bold: 500; color: root.ink; }
+}
+
+component Foot inherits T {
+    x: 24 * Look.u; y: 276 * Look.u; width: 456 * Look.u; height: 32 * Look.u; size: 24; color: Look.ink-2;
+}
+
+/// Nothing to show: a quiet sign and a friendly word
+component Nothing inherits Rectangle {
+    in property <string> sign;
+    in property <string> words;
+    width: 504 * Look.u;
+    height: 328 * Look.u;
+    Icon { x: (parent.width - self.width) / 2; y: 88 * Look.u; name: root.sign; size: 72; ink: Look.ink-4; }
+    Lines { x: 40 * Look.u; y: 184 * Look.u; width: parent.width - 80 * Look.u; text: root.words; size: 24; color: Look.ink-2; horizontal-alignment: center; }
+}
+
+component LastBig inherits Rectangle {
+    in property <ChannelItem> item;
+    width: 504 * Look.u;
+    height: 328 * Look.u;
+    Head { sign: "recent"; text: root.item.detail != "" ? root.item.detail : Lco.tr("Played last"); }
+    if !root.item.has-game : Nothing { sign: "recent"; words: Lco.tr("The game you play shows up here."); }
+    if root.item.has-game : Cover { x: 24 * Look.u; y: 76 * Look.u; width: 184 * Look.u; height: self.width; item: root.item; sharp: true; corner: 12; }
+    if root.item.has-game : VerticalLayout {
+        x: 232 * Look.u; y: 80 * Look.u; width: 248 * Look.u; height: self.preferred-height; spacing: 8 * Look.u;
+        Lines { text: root.item.game.name; size: 30; height: Math.min(self.preferred-height, 84 * Look.fs * Look.u); }
+        if root.item.game.playtime-text != "" : T { text: root.item.game.playtime-text; size: 24; color: Look.ink-2; }
+        if root.item.game.last-played-text != "" : T { text: root.item.game.last-played-text; size: 24; color: Look.ink-2; }
+    }
+    if root.item.has-game : Rectangle {
+        // large text reaches the card's corner: the button then lies on the cover, above its title
+        property <bool> aside: Look.fs <= 1.05;
+        x: self.aside ? parent.width - 96 * Look.u : 128 * Look.u; y: self.aside ? parent.height - 96 * Look.u : 84 * Look.u; width: 72 * Look.u; height: self.width; border-radius: self.width / 2;
+        background: Look.accent;
+        Icon { x: (parent.width - self.width) / 2 + 2 * Look.u; y: (parent.height - self.height) / 2; name: "play"; size: 32; ink: Look.on-accent; }
+    }
+}
+
+component Shot inherits Rectangle {
+    in property <CaptureItem> shot;
+    border-radius: 8 * Look.u;
+    clip: true;
+    background: Look.hollow;
+    if root.shot.has-thumb : Image { width: 100%; height: 100%; source: root.shot.thumb; image-fit: cover; }
+    if root.shot.kind == "video" || root.shot.kind == "clip" : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "play"; size: 32; ink: Look.snow; }
+}
+
+component CapturesBig inherits Rectangle {
+    in property <ChannelItem> item;
+    width: 504 * Look.u;
+    height: 328 * Look.u;
+    property <int> count: Gallery.latest.length;
+    Head { sign: "images"; text: root.item.label; }
+    if root.count > 0 : Shot { x: 24 * Look.u; y: 68 * Look.u; width: 456 * Look.u; height: 196 * Look.u; shot: Gallery.latest[0]; }
+    if root.count == 0 : Nothing { sign: "images"; words: Lco.tr("Your screenshots and clips gather here."); }
+    if root.count > 0 : Foot { text: root.item.detail; }
+}
+
+component Coming inherits Rectangle {
+    in property <DownloadItem> load;
+    height: 86 * Look.u;
+    T { y: 0px; width: parent.width; height: 32 * Look.u; text: root.load.name; size: 24; }
+    Bar { y: 40 * Look.u; width: parent.width; value: root.load.progress; ink: root.load.state == "active" ? Look.accent : Look.ink-3; }
+    T { y: 50 * Look.u; width: parent.width; height: 30 * Look.u; size: 22; color: Look.ink-2; text: root.load.speed-text != "" ? root.load.percent-text + "  ·  " + root.load.speed-text + (root.load.left-text != "" ? "  ·  " + root.load.left-text : "") : root.load.percent-text + (root.load.percent-text != "" && root.load.side-text != "" ? "  ·  " : "") + root.load.side-text; }
+}
+
+component DownloadsBig inherits Rectangle {
+    in property <ChannelItem> item;
+    width: 504 * Look.u;
+    height: 328 * Look.u;
+    // how many are under way (no loops in a binding: a hidden column of rows of one pixel or none)
+    marks := VerticalLayout {
+        visible: false;
+        Rectangle { height: 0px; }
+        for d in Downloads.items : Rectangle { height: d.state == "active" || d.state == "waiting" || d.state == "paused" ? 1px : 0px; }
+    }
+    property <bool> busy: marks.preferred-height > 0px;
+    Head { sign: "download"; text: root.item.label; }
+    if root.busy : Rectangle {
+        x: 24 * Look.u; y: 72 * Look.u; width: parent.width - 48 * Look.u; height: 196 * Look.u; clip: true;
+        VerticalLayout {
+            y: 0px; height: self.preferred-height; spacing: 12 * Look.u;
+            for d in Downloads.items : Rectangle {
+                height: coming.visible ? 86 * Look.u : 0px;
+                coming := Coming { visible: d.state == "active" || d.state == "waiting" || d.state == "paused"; width: parent.width; y: 0px; load: d; }
+            }
+        }
+    }
+    if !root.busy : Nothing { sign: "download"; words: Lco.tr("Nothing is downloading."); }
+    // one download under way says all of it in its own lines
+    Foot { text: marks.preferred-height == 1px ? "" : Downloads.summary-line != "" ? Downloads.summary-line : root.item.detail; }
+}
+
+component PadsBig inherits Rectangle {
+    in property <ChannelItem> item;
+    width: 504 * Look.u;
+    height: 328 * Look.u;
+    Head { sign: "gamepad"; text: root.item.label; }
+    Rectangle {
+        x: 24 * Look.u; y: 72 * Look.u; width: parent.width - 48 * Look.u; height: 208 * Look.u; clip: true;
+        VerticalLayout {
+            y: 0px; height: self.preferred-height; spacing: 8 * Look.u;
+            for p in Pads.items : Rectangle {
+                height: 60 * Look.u;
+                Icon { x: 0px; y: 10 * Look.u; name: "gamepad"; size: 40; ink: p.connected ? Look.ink : Look.ink-4; }
+                T { x: 56 * Look.u; width: parent.width - 232 * Look.u; height: parent.height; text: p.name; size: 24; color: p.connected ? Look.ink : Look.ink-3; }
+                if p.battery-bars >= 0 : Icon { x: parent.width - 160 * Look.u; y: 14 * Look.u; name: "battery-" + Math.min(3, p.battery-bars); size: 32; ink: Look.ink-2; }
+                T { x: parent.width - 120 * Look.u; width: 120 * Look.u; height: parent.height; horizontal-alignment: right; size: 22; color: Look.ink-2; text: !p.connected ? Lco.tr("Off") : p.battery-text != "" ? p.battery-text : Lco.tr("Ready"); }
+            }
+        }
+    }
+    if Pads.items.length == 0 : Nothing { sign: "gamepad"; words: Lco.tr("Turn a controller on and it shows up here."); }
+}
+
+component YouBig inherits Rectangle {
+    in property <ChannelItem> item;
+    width: 504 * Look.u;
+    height: 328 * Look.u;
+    Head { sign: "user"; text: Profile.name != "" ? Profile.name : Lco.tr("You"); }
+    HorizontalLayout {
+        x: 24 * Look.u; y: 90 * Look.u; width: parent.width - 48 * Look.u; height: 120 * Look.u; spacing: 12 * Look.u;
+        for f in Profile.card : one := Rectangle {
+            // already large: it does not grow with Larger text past the third of the card it has
+            width: (504 - 48 - 12 * (Profile.card.length - 1)) / Math.max(1, Profile.card.length) * Look.u;
+            probe := T { visible: false; text: f.text; size: 54; }
+            property <float> fits: Math.min(1, self.width / Math.max(1px, probe.preferred-width));
+            property <string> under: f.label != "" ? f.label : f.key == "games" ? Lco.tr("Games") : f.key == "playtime" ? Lco.tr("Played") : f.key == "favourites" ? Lco.tr("Favourites") : "";
+            under-probe := T { visible: false; text: one.under; size: 24; }
+            VerticalLayout {
+                alignment: center; spacing: 4 * Look.u;
+                T { text: f.text; size: Math.min(54 * one.fits, 58 / Look.fs); horizontal-alignment: center; }
+                T { text: one.under; size: 24 * Math.min(1, one.width / Math.max(1px, under-probe.preferred-width)); color: Look.ink-2; horizontal-alignment: center; }
+            }
+        }
+    }
+    Foot { text: Profile.last-line; }
+}
+
+component MusicBig inherits Rectangle {
+    in property <ChannelItem> item;
+    width: 504 * Look.u;
+    height: 328 * Look.u;
+    property <bool> plays: Music.there && Music.song;
+    Head { sign: "music"; text: root.item.label; }
+    if root.plays : Rectangle {
+        x: 24 * Look.u; y: 72 * Look.u; width: 184 * Look.u; height: self.width; border-radius: 8 * Look.u; clip: true; background: Look.hollow;
+        if Music.has-cover : Image { width: 100%; height: 100%; source: Music.cover; image-fit: cover; }
+        if !Music.has-cover : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "music"; size: 64; ink: Look.ink-3; }
+    }
+    if root.plays : VerticalLayout {
+        x: 232 * Look.u; y: 72 * Look.u; width: parent.width - 256 * Look.u; height: 184 * Look.u; alignment: center; spacing: 8 * Look.u;
+        Lines { text: Music.title; size: 26; height: Math.min(self.preferred-height, 74 * Look.fs * Look.u); }
+        T { text: Music.artist; size: 22; color: Look.ink-2; }
+    }
+    if root.plays : Bar { x: 24 * Look.u; y: 280 * Look.u; width: parent.width - 48 * Look.u; value: Music.part; }
+    if root.plays : T { x: 24 * Look.u; y: 290 * Look.u; width: 200 * Look.u; height: 28 * Look.u; size: 22; color: Look.ink-3; text: Music.at + (Music.full != "" ? "  /  " + Music.full : ""); }
+    if !root.plays : Nothing { sign: "music"; words: Lco.tr("Nothing is playing. Open to choose some music."); }
+}
+
+component DoorBig inherits Rectangle {
+    in property <ChannelItem> item;
+    in property <string> sign;
+    in property <string> title: item.title != "" ? item.title : item.label;
+    in property <string> words: item.detail;
+    /// how far the work behind it is; below 0: there is none
+    in property <float> part: -1;
+    width: 504 * Look.u;
+    height: 328 * Look.u;
+    Rectangle {
+        x: 28 * Look.u; y: 32 * Look.u; width: 96 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.hollow;
+        Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.sign; size: 48; ink: DoorArt.hue(root.item.id, Look.pale); }
+    }
+    VerticalLayout {
+        x: 28 * Look.u; width: parent.width - 56 * Look.u; y: parent.height - self.height - 24 * Look.u; height: self.preferred-height; spacing: 8 * Look.u;
+        T { text: root.title; size: 30; bold: 500; }
+        if root.words != "" : Lines { text: root.words; size: 24; color: Look.ink-2; height: Math.min(self.preferred-height, 100 * Look.fs * Look.u); }
+        if root.part >= 0 : Rectangle { height: 14 * Look.u; Bar { y: 5 * Look.u; width: parent.width; tall: 4; value: root.part; ink: Shaders.paused ? Look.ink-3 : Look.accent; } }
+    }
+}
+
+// ---------------------------------------------------------------- the short card (504 x 152): a picture or a sign, a title, two lines of facts
+
+component Fact inherits T {
+    size: 22; color: Look.ink-2;
+}
+
+component Short inherits Rectangle {
+    in property <ChannelItem> item;
+    in property <string> what;
+    in property <string> sign;
+    in property <[ChannelItem]> games;
+    width: 504 * Look.u;
+    height: 152 * Look.u;
+    property <bool> song: what == "music" && Music.there && Music.song;
+    // the first row of the queue (heads lie between the rows), if it is under way
+    property <DownloadItem> load: Downloads.items[0].state == "head" ? Downloads.items[1] : Downloads.items[0];
+    property <bool> loads: what == "downloads" && (load.state == "active" || load.state == "waiting" || load.state == "paused");
+    // shaders are compiled: how far, and what comes after it
+    property <bool> brews: what == "shaders" && Shaders.blade-progress >= 0;
+    property <PadItem> pad: Pads.items[0];
+    property <bool> shot: what == "captures" && Gallery.latest.length > 0;
+    property <bool> face: what == "you" && Profile.has-picture;
+    property <bool> shelf: what == "library" && games.length > 0;
+    property <bool> art: loads ? load.has-art && !load.tile-generated : what == "captures" ? !shot && item.has-art
+        : what == "door" && item.has-art && item.kind != "page" && item.kind != "tip" && item.face != "icon";
+    property <bool> pictured: item.has-game || song || shot || face || shelf || art;
+    // a tip's whole text is for its page or a large card: here a few words
+    property <string> word: item.id == "tip:find" ? Lco.tr("Press Y on Home, then type.")
+        : item.id == "tip:center" ? Lco.tr("The Home button, over a game.")
+        : item.id == "tip:away" ? Lco.tr("What a game does meanwhile.")
+        : item.id == "tip:files" ? Lco.tr("Make this look your own.")
+        : item.id == "tip:launch" ? Lco.tr("Wine, Gamescope and more.")
+        : item.detail;
+    property <string> title: what == "you" ? (Profile.name != "" ? Profile.name : Lco.tr("You")) : item.has-game ? item.game.name : song ? Music.title
+        : item.id == "tip:files" ? Lco.tr("Your own files") : item.title != "" ? item.title : item.label;
+    property <string> first: item.has-game ? item.game.last-played-text
+        : what == "shaders" && Shaders.blade-line != "" ? Shaders.blade-line
+        : song ? Music.artist
+        : loads ? load.name
+        : what == "downloads" ? (item.detail != "" ? item.detail : Lco.tr("Nothing is downloading."))
+        : what == "music" ? Lco.tr("Nothing is playing.")
+        : what == "pads" ? (Pads.items.length > 0 ? pad.name : Lco.tr("No controller connected."))
+        : what == "you" ? Profile.games-line
+        : item.id == "themes" && Themes.installed.length > 0 ? Themes.installed[Themes.active-index].name + " " + Lco.tr("in use")
+        : word;
+    property <string> rate: load.speed-text != "" ? load.speed-text : load.side-text;
+    property <string> played: Profile.card[0].key == "playtime" ? Profile.card[0].text : Profile.card[1].key == "playtime" ? Profile.card[1].text : "";
+    property <string> second: item.has-game ? item.game.played-line
+        : song ? (Music.playing ? Lco.tr("Playing now") : Lco.tr("Paused"))
+        : loads ? load.percent-text + (load.percent-text != "" && rate != "" ? "  ·  " : "") + rate
+        : what == "downloads" ? Downloads.summary-line
+        : brews ? Shaders.now-percent-text + (Shaders.now-percent-text != "" && Shaders.now-left-text != "" ? "  ·  " : "") + Shaders.now-left-text
+        : what == "shaders" ? Shaders.blade-detail
+        : what == "you" && played != "" ? played + " " + Lco.tr("played")
+        : shot ? Gallery.latest[0].when-text
+        : "";
+
+    if root.item.has-game : GameCover { x: 24 * Look.u; y: 24 * Look.u; width: 104 * Look.u; height: self.width; game: root.item.game; sharp: true; corner: 8; }
+    if root.shot : Shot { x: 24 * Look.u; y: 24 * Look.u; width: 104 * Look.u; height: self.width; shot: Gallery.latest[0]; }
+    if root.shelf : Cover { x: 24 * Look.u; y: 24 * Look.u; width: 104 * Look.u; height: self.width; item: root.games[0]; sharp: true; corner: 8; }
+    if root.song || root.face || root.art : Rectangle {
+        x: 24 * Look.u; y: 24 * Look.u; width: 104 * Look.u; height: self.width; border-radius: 8 * Look.u; clip: true; background: Look.hollow;
+        if root.art || root.face || Music.has-cover : Image { width: 100%; height: 100%; source: root.face ? Profile.picture : root.song ? Music.cover : root.loads ? root.load.art : root.item.art; image-fit: cover; }
+        if root.song && !Music.has-cover : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "music"; size: 40; ink: Look.ink-3; }
+    }
+    if !root.pictured : Rectangle {
+        x: 40 * Look.u; y: 40 * Look.u; width: 72 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.hollow;
+        Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.sign; size: 36; ink: DoorArt.hue(root.item.id, Look.pale); }
+    }
+    // a title a little too long becomes a little smaller before it is cut
+    probe := T { x: 0px; y: 0px; visible: false; text: root.title; size: 26; bold: 500; }
+    name := Fact { x: 0px; y: 0px; visible: false; text: root.first; }
+    VerticalLayout {
+        x: 148 * Look.u; y: 0px; width: 332 * Look.u; height: parent.height; alignment: center; spacing: 2 * Look.u;
+        T { text: root.title; size: 26 * Math.clamp(332 * Look.u / Math.max(1px, probe.preferred-width), 0.86, 1); bold: 500; }
+        // two lines where there is no second fact; Larger text leaves a pad's name one line, its battery needs the other
+        if root.first != "" && root.second == "" : Lines {
+            text: root.first; size: 22; color: Look.ink-2;
+            height: root.what == "pads" && Look.fs > 1.05 ? (30.5 * Look.fs + 2) * Look.u : Math.min(self.preferred-height, 92 * Look.u);
+            wrap: root.what == "pads" && Look.fs > 1.05 ? no-wrap : word-wrap;
+        }
+        // a long name under way becomes a little smaller too, never under 22
+        if root.first != "" && root.second != "" : Fact {
+            text: root.first;
+            size: 22 * (root.loads || root.brews ? Math.clamp(332 * Look.u / Math.max(1px, name.preferred-width), Math.max(0.86, 1 / Look.fs), 1) : 1);
+        }
+        if root.loads || root.brews : Rectangle {
+            height: 14 * Look.u;
+            Bar {
+                x: 0px; y: 5 * Look.u; width: parent.width; tall: 4; value: root.brews ? Shaders.blade-progress : root.load.progress;
+                ink: (root.brews ? !Shaders.paused : root.load.state == "active") ? Look.accent : Look.ink-3;
+            }
+        }
+        if root.second != "" : Fact { text: root.second; }
+        if root.what == "pads" && Pads.items.length > 0 : Rectangle {
+            height: 32 * Look.fs * Look.u;
+            if root.pad.connected && root.pad.battery-bars >= 0 : Icon { x: 0px; y: (parent.height - self.height) / 2; name: "battery-" + Math.min(3, root.pad.battery-bars); size: 30; ink: Look.ink-2; }
+            Fact {
+                property <length> in: root.pad.connected && root.pad.battery-bars >= 0 ? 40 * Look.u : 0px;
+                x: self.in; y: 0px; width: parent.width - self.in; height: parent.height;
+                text: !root.pad.connected ? Lco.tr("Off") : root.pad.battery-text != "" ? root.pad.battery-text : Lco.tr("Ready");
+            }
+        }
+    }
+}
+
+/// A card of Welcome. Large ones are windows with something real in them, short ones have a picture and a few facts.
+component Card inherits Rectangle {
+    in property <ChannelItem> item;
+    in property <bool> large;
+    in property <bool> on;
+    in property <bool> frame;
+    in property <[ChannelItem]> games;
+    callback pressed();
+    property <string> what: item.kind == "last" ? "last" : item.id == "page:gallery" ? "captures" : item.id == "page:downloads" ? "downloads"
+        : item.id == "spotify" || item.id == "page:spotify" ? "music" : item.id == "tip:pads" ? "pads" : item.kind == "profile" ? "you" : item.id == "page:library" ? "library" : item.id == "page:shaders" ? "shaders" : "door";
+    property <string> sign: what == "last" ? "play" : what == "captures" ? "images" : what == "downloads" ? "download" : what == "music" ? "music" : what == "pads" ? "gamepad" : what == "you" ? "stats" : what == "library" ? "library"
+        : item.id == "tip:find" ? "search" : item.id == "tip:center" ? "layers" : item.id == "tip:away" ? "pause" : item.id == "tip:files" ? "folder" : item.id == "tip:launch" ? "sliders"
+        : item.id == "group:categories" ? "categories" : item.icon != "" ? item.icon : item.sign;
+    border-radius: Look.corner * Look.u;
+    background: root.on ? Look.lit : Look.card;
+    drop-shadow-blur: Look.pale ? 8 * Look.u : 0px;
+    drop-shadow-offset-y: Look.pale ? 2 * Look.u : 0px;
+    drop-shadow-color: Look.shade;
+    Rectangle {
+        border-radius: parent.border-radius;
+        clip: true;
+        if root.large && root.what == "last" : LastBig { item: root.item; }
+        if root.large && root.what == "captures" : CapturesBig { item: root.item; }
+        if root.large && root.what == "downloads" : DownloadsBig { item: root.item; }
+        if root.large && root.what == "music" : MusicBig { item: root.item; }
+        if root.large && root.what == "pads" : PadsBig { item: root.item; }
+        if root.large && root.what == "you" : YouBig { item: root.item; }
+        if root.large && (root.what == "door" || root.what == "library") : DoorBig { item: root.item; sign: root.sign; }
+        if root.large && root.what == "shaders" : DoorBig {
+            item: root.item; sign: root.sign; part: Shaders.blade-progress;
+            words: Shaders.blade-line == "" ? root.item.detail : Shaders.blade-line + (Shaders.blade-detail != "" ? "\n" + Shaders.blade-detail : "");
+        }
+        if !root.large : Short { x: 0px; y: (parent.height - self.height) / 2; item: root.item; what: root.what; sign: root.sign; games: root.games; }
+    }
+    if root.frame && !root.on : Rectangle { border-width: Math.max(1px, 2 * Look.u); border-color: Look.line; border-radius: parent.border-radius; }
+    Ring { on: root.on; }
+    Touch { clicked => { root.pressed(); } }
+}
+
+/// The cards of the page Welcome. Start opens the state in which the user arranges them.
+export component Board inherits Rectangle {
+    in property <bool> there;
+    in property <bool> keys;
+    /// the same, and nothing lies over the page: what the cursor is on has the light
+    in property <bool> lit;
+    /// how far the page is pushed up
+    property <float> pushed: root.want;
+    animate pushed { duration: Motion.dur(117); easing: ease-out-quad; }
+    property <Channel> cards: Channels.list[3];
+    property <[ChannelItem]> games: Channels.list[4].items;
+    property <int> count: root.cards.count;
+    property <int> gone: root.editing ? root.cards.left-out.length : 0;
+    // ---- arranging
+    out property <bool> editing: false;
+    /// what the cursor is on, for the prompts
+    out property <string> lies: !root.editing ? "welcome" : root.held != "" ? "carry" : root.at < root.count ? "arrange" : "aside";
+    property <string> held: "";
+    property <int> held-from: 0;
+    property <int> held-to: 0;
+    property <int> at: Math.max(0, Math.min(root.editing ? root.count + root.gone : root.count - 1, Here.board));
+    property <int> item-lines: Math.ceil(root.count / 3);
+    property <int> gone-lines: Math.ceil(root.gone / 3);
+    /// scratch of move(): a function's own names cannot be given a second value
+    property <int> next: -1;
+    // where a line of cards stands: one line of large cards, then lines of short ones
+    pure function line-y(l: int) -> float { return l == 0 ? 176 : 528 + (l - 1) * 176; }
+    pure function tall(i: int) -> float { return i < 3 ? 328 : 152; }
+    property <float> end: root.item-lines == 0 ? 176 : root.line-y(root.item-lines - 1) + root.tall(root.count - 1) + 24;
+    property <float> gone-y: root.end + 60;
+    property <float> button-y: root.gone > 0 ? root.gone-y + root.gone-lines * 176 : root.end;
+    property <float> focus-bottom: root.at < root.count ? root.line-y(Math.floor(root.at / 3)) + root.tall(root.at)
+        : root.at < root.count + root.gone ? root.gone-y + Math.floor((root.at - root.count) / 3) * 176 + 152
+        : root.button-y + 64;
+    property <float> held-bottom: root.line-y(Math.floor(root.held-to / 3)) + root.tall(root.held-to);
+    // what the cursor is on stands whole between the two lines of the page
+    property <float> want: Math.max(0, (root.held != "" ? root.held-bottom : root.focus-bottom) - 940);
+
+
+    function watch-music() { Music.watch(root.there); }
+    changed there => { root.watch-music(); }
+    init => {
+        if (root.there) { root.watch-music(); }
+    }
+    // the page was left in the middle of arranging (another tab, the top line)
+    changed keys => { if (!root.keys) { root.stop(); } }
+
+    function stop() {
+        root.held = "";
+        if (root.editing) { Here.board = Math.min(root.at, root.count - 1); root.editing = false; }
+    }
+    /// where the card at place i of the items is drawn while one is carried
+    pure function shown-at(i: int) -> int {
+        return root.held == "" ? i : i == root.held-from ? root.held-to
+            : root.held-from < root.held-to && i > root.held-from && i <= root.held-to ? i - 1
+            : root.held-to < root.held-from && i >= root.held-to && i < root.held-from ? i + 1 : i;
+    }
+    function carry(t: int) -> bool {
+        let to = Math.max(0, Math.min(root.count - 1, t));
+        if (to == root.held-to) { return false; }
+        root.held-to = to;
+        Taps.step("move");
+        return true;
+    }
+    public function move(dx: int, dy: int) -> bool {
+        if (root.held != "") {
+            if (!root.carry(root.held-to + dx + dy * 3)) { Lco.sound("bump"); }
+            return true;
+        }
+        // the part of the page the cursor is in: the cards, the cards taken off, the button
+        let base = root.at < root.count ? 0 : root.at < root.count + root.gone ? root.count : root.count + root.gone;
+        let size = base == 0 ? root.count : base == root.count && root.gone > 0 ? root.gone : 1;
+        let k = root.at - base;
+        let col = Math.mod(k, 3);
+        let row = Math.floor(k / 3);
+        root.next = -1;
+        if (dx != 0) {
+            if (col + dx >= 0 && col + dx <= 2 && k + dx < size) { root.next = root.at + dx; }
+        } else if (dy > 0) {
+            if (row + 1 < Math.ceil(size / 3)) { root.next = base + Math.min(size - 1, k + 3); }
+            else if (root.editing && base == 0 && root.gone > 0) { root.next = root.count + Math.min(col, root.gone - 1); }
+            else if (root.editing && base < root.count + root.gone) { root.next = root.count + root.gone; }
+        } else {
+            if (row > 0) { root.next = root.at - 3; }
+            else if (base == root.count + root.gone && root.gone > 0) { root.next = root.count + (root.gone-lines - 1) * 3; }
+            else if (base > 0) { root.next = Math.min(root.count - 1, (root.item-lines - 1) * 3 + col); }
+        }
+        if (root.next < 0) { return false; }
+        Here.board = root.next;
+        Taps.step("move");
+        return true;
+    }
+    public function activate() {
+        if (!root.editing) { Channels.activate(root.cards.items[root.at].id); return; }
+        if (root.held != "") {
+            let id = root.held;
+            let to = root.held-to;
+            root.held = "";
+            Here.board = to;
+            if (to != root.held-from) { Channels.place(root.cards.id, id, to); }
+            Lco.sound("accept");
+        } else if (root.at < root.count) {
+            root.held-from = root.at;
+            root.held-to = root.at;
+            root.held = root.cards.items[root.at].id;
+            Lco.sound("accept");
+        } else if (root.at < root.count + root.gone) {
+            // back to the end of the page
+            let n = root.count;
+            Channels.place(root.cards.id, root.cards.left-out[root.at - root.count].id, n);
+            Here.board = n;
+            Lco.sound("accept");
+        } else {
+            root.put-back();
+        }
+    }
+    public function put-back() {
+        root.held = "";
+        Channels.put-back(root.cards.id);
+        Here.board = 0;
+        Lco.sound("accept");
+    }
+    /// Start: the state in which the cards are arranged, and out of it
+    public function options() {
+        if (root.editing) { root.done(); }
+        else if (root.cards.arrange) { root.editing = true; Lco.sound("open"); }
+        else { Lco.sound("bump"); }
+    }
+    function done() { root.stop(); Lco.sound("close"); }
+    /// B while arranging
+    public function back() {
+        if (root.held != "") { Here.board = root.held-from; root.held = ""; Lco.sound("back"); }
+        else { root.done(); }
+    }
+    /// X: the card goes off the page
+    public function secondary() {
+        if (!root.editing) { return; }
+        if (root.held != "" || root.at >= root.count || root.count <= 1) { Lco.sound("bump"); return; }
+        Channels.leave-out(root.cards.id, root.cards.items[root.at].id);
+        Lco.sound("back");
+    }
+    /// Y: all of it as the look has it
+    public function tertiary() { if (root.editing) { root.put-back(); } }
+
+    // between the two lines of the page
+    Rectangle {
+    y: Look.oy + (Look.head-y + 1) * Look.u;
+    height: (Look.foot-y - Look.head-y - 1) * Look.u;
+    clip: true;
+    Rectangle {
+    y: -parent.y;
+    width: root.width;
+    height: root.height;
+    for it[i] in root.cards.items : Card {
+        property <bool> lifted: root.held != "" && i == root.held-from;
+        property <int> spot: root.shown-at(i);
+        property <float> px: 172 + Math.mod(self.spot, 3) * 536;
+        property <float> py: root.line-y(Math.floor(self.spot / 3)) - (self.lifted ? 16 : 0);
+        property <float> ph: root.tall(self.spot);
+        animate px, py, ph { duration: Motion.dur(200); easing: cubic-bezier(0.22, 0.8, 0.24, 1); }
+        x: Look.ox + self.px * Look.u;
+        y: Look.oy + (self.py - root.pushed) * Look.u;
+        width: 504 * Look.u;
+        height: self.ph * Look.u;
+        z: self.lifted ? 2 : 0;
+        visible: self.y < Look.h && self.y + self.height > 0px;
+        item: it;
+        games: root.games;
+        large: self.spot < 3;
+        frame: root.editing;
+        on: root.lit && (root.held != "" ? self.lifted : root.at == i);
+        drop-shadow-blur: self.lifted ? 36 * Look.u : 0px;
+        drop-shadow-color: self.lifted ? #000000a0 : transparent;
+        drop-shadow-offset-y: self.lifted ? 16 * Look.u : 0px;
+        pressed => {
+            if (root.held != "") { root.held-to = i; }
+            else { Here.board = i; }
+            root.activate();
+        }
+    }
+
+    if root.editing && root.gone > 0 : T {
+        x: Look.ox + 172 * Look.u; y: Look.oy + (root.end + 4 - root.pushed) * Look.u; width: 1300 * Look.u; height: 40 * Look.u;
+        text: Lco.tr("Taken off the page") + "  ·  " + root.gone; size: 26; color: Look.ink-2;
+    }
+    if root.editing : Rectangle {
+        x: 0px; y: 0px; width: 100%; height: 100%;
+        for it[k] in root.cards.left-out : Card {
+            x: Look.ox + (172 + Math.mod(k, 3) * 536) * Look.u;
+            y: Look.oy + (root.gone-y + Math.floor(k / 3) * 176 - root.pushed) * Look.u;
+            width: 504 * Look.u;
+            height: 152 * Look.u;
+            visible: self.y < Look.h && self.y + self.height > 0px;
+            item: it;
+            games: root.games;
+            large: false;
+            opacity: root.lit && root.at == root.count + k ? 1 : 0.5;
+            on: root.lit && root.at == root.count + k;
+            pressed => { Here.board = root.count + k; root.activate(); }
+        }
+    }
+    if root.editing : Pill {
+        x: Look.ox + 172 * Look.u;
+        y: Look.oy + (root.button-y - root.pushed) * Look.u;
+        text: Lco.tr("As it was");
+        on: root.lit && root.at == root.count + root.gone;
+        pressed => { root.put-back(); }
+    }
+    }
+    }
+}

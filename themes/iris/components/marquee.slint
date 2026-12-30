@@ -1,0 +1,44 @@
+// One line of words in a window. Words that are too long stand still for a second, then run through it and begin again; the ends of the window are
+// soft while they run. `ground` is the colour behind it.
+import { Motion } from "@lco/api.slint";
+import { Timeline } from "@lco/motion.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+
+export component Marquee inherits Rectangle {
+    in property <string> text;
+    in property <float> size: 35;
+    in property <int> bold: 400;
+    in property <color> ink: Look.accent;
+    in property <color> ground: Look.night;
+    /// it may run: the thing it names is in front
+    in property <bool> on: true;
+    /// words that fit stand in the middle, else at the left
+    in property <bool> middle: true;
+    out property <length> need: probe.preferred-width;
+    property <bool> long: probe.preferred-width > root.width + 0.5px;
+    property <length> gap: 110 * Look.u;
+    property <bool> runs: root.long && root.on && Motion.scale > 0 && !Motion.reduced;
+    property <float> way: (probe.preferred-width + root.gap) / Look.u;
+    // (147 pixels a second, whatever the setting for motion says: it is to be read)
+    line := Timeline { length: 1000ms + root.way / 147 * 1000ms; done => { if (root.runs) { again.start(); again.restart(); } } }
+    again := Timer { interval: 20ms; running: false; triggered => { self.running = false; if (root.runs) { line.play(); } } }
+    changed runs => { root.begin(); }
+    changed text => { root.begin(); }
+    function begin() { line.rewind(); if (root.runs) { again.start(); again.restart(); } }
+    init => { root.begin(); }
+    property <length> gone: line.running ? Math.max(0, (line.t - 1000ms) / 1s) * 147 * Look.u : 0px;
+    clip: root.long;
+    // (how long the words are: apart from the ones that are seen, whose overflow depends on it)
+    probe := T { visible: false; width: self.preferred-width; height: 1px; text: root.text; size: root.size; bold: root.bold; overflow: clip; }
+    a := T {
+        x: root.long ? -root.gone : root.middle ? (root.width - probe.preferred-width) / 2 : 0px;
+        width: root.long && !root.runs ? root.width : probe.preferred-width;
+        height: root.height;
+        text: root.text; size: root.size; bold: root.bold; color: root.ink;
+        overflow: root.runs ? TextOverflow.clip : TextOverflow.elide;
+    }
+    if root.gone > 0px : T { x: probe.preferred-width + root.gap - root.gone; width: self.preferred-width; height: root.height; text: root.text; size: root.size; bold: root.bold; color: root.ink; }
+    if root.gone > 0px : Rectangle { x: 0px; width: 30 * Look.u; background: @linear-gradient(90deg, root.ground 0%, root.ground.with-alpha(0) 100%); }
+    if root.runs : Rectangle { x: parent.width - self.width; width: 30 * Look.u; background: @linear-gradient(90deg, root.ground.with-alpha(0) 0%, root.ground 100%); }
+}

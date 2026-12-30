@@ -97,6 +97,7 @@ fn apply(pc: &Fake, line: &str) {
                     );
                 }
                 "foyer-aria2" => pc.file("/usr/lib/lutris-console/aria2c", ""),
+                "foyer-ludusavi" => pc.program(&["ludusavi-smartsync"]),
                 _ => {}
             }
         }
@@ -111,7 +112,7 @@ fn apply(pc: &Fake, line: &str) {
                 "mpv" => "mpv",
                 "fuse3" => "fusermount3",
                 "flatpak" => "flatpak",
-                "brave-bin" => "brave",
+                "brave-origin-bin" => "brave-origin",
                 "umu-launcher" => "umu-run",
                 "spotify-launcher" => "spotify-launcher",
                 "wine" => "wine",
@@ -235,12 +236,13 @@ fn rules_on_every_page_of_every_pc() {
     empty.strip_image();
     empty.image = None;
     empty.appimage = None;
-    let mut all: Vec<Fake> = ["fresh", "half", "done", "updated", "gnome", "ubuntu"]
+    let mut all: Vec<Fake> = demo::NAMES
         .into_iter()
         .map(|n| match n {
             "half" => demo::half(),
             "done" => demo::done(),
             "updated" => demo::updated(),
+            "normal" => demo::normal(),
             "gnome" => demo::gnome(),
             "ubuntu" => demo::ubuntu(),
             _ => demo::fresh(),

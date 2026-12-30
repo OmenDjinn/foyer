@@ -433,6 +433,8 @@ pub struct FieldData {
     pub live: bool,
     /// the words of a badge
     pub badge: String,
+    /// the parts of a list, where `text` is one
+    pub items: Vec<String>,
 }
 
 /// A fact as a `Field`'s data: `text` and `secondary` as the page shows them.
@@ -487,6 +489,7 @@ pub fn field_data(k: &Known, o: &One, text: &str, secondary: &str) -> FieldData 
         live: o.kind == "live",
         // 1.21: the words of a badge for the facts a page shows as badges
         badge: lco_core::ui_words::badge_text(ty.key, o.label, text),
+        items: vec![],
     }
 }
 
@@ -633,7 +636,7 @@ pub fn view<'a>(
             .take(3)
             .collect();
         if !yours.is_empty() {
-            details.push(fact(
+            let mut all = fact(
                 k,
                 &One {
                     key: "yours",
@@ -642,7 +645,9 @@ pub fn view<'a>(
                     note: String::new(),
                     kind: "",
                 },
-            ));
+            );
+            all.items = yours.iter().map(|n| n.to_string()).collect();
+            details.push(all);
         }
     }
     // 1.21: the three lines under the film: developer, release date, genre; a slot of a fact nobody knows stays empty
@@ -800,6 +805,7 @@ mod tests {
         // the family: the other game that carries the name, not this one
         let you = v.details.last().unwrap();
         assert_eq!((you.key, you.text.as_str()), ("yours", "The Witcher 2"));
+        assert_eq!(you.items, ["The Witcher 2"]);
         // the three lines under the film: developer, release date, genre
         assert!(v.sub_lines.iter().all(Option::is_some));
         assert_eq!(v.sub_lines[0].as_ref().unwrap().text, "Studio");

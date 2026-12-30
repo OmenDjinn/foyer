@@ -1,0 +1,267 @@
+// Games: what was played lately and the favourites as square covers, three to a row, the one that runs first among them. The name of the one in
+// front stands on its own line at the top. The last row opens every game the library shows.
+// (guide-view.slint places the page and passes the keys on; it is drawn only while open.)
+import { Actions, ActionItem, Game, GuideCard, GuideMenu, Lco, Library, Motion, Nav, Params, Session } from "@lco/api.slint";
+import { Look, Dusk, Taps } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Ring } from "../components/ring.slint";
+import { Marquee } from "../components/marquee.slint";
+import { GameCover } from "../components/cover.slint";
+import { Here } from "../components/state.slint";
+import { Press } from "bits.slint";
+import { PanelHead, PanelRow, SoftEnd } from "page-parts.slint";
+
+export component GamesPane inherits Rectangle {
+    in property <bool> on;
+    in property <bool> repeating;
+    out property <string> title: root.all ? GuideMenu.quick-head : Lco.tr("Games");
+    out property <string> zone: root.current >= 0 && root.current < root.n-games && root.is-running(root.current) && root.quit-row ? "games-now" : Lco.overlay ? "games-over" : "games";
+    out property <bool> own-back: root.all;
+    out property <bool> large: false;
+    visible: root.on;
+
+    // ---- which games
+    /// every game of the library instead of the two lists
+    property <bool> all: false;
+    pure function player-id(i: int) -> string { return i >= 0 && i < GuideMenu.player.length ? GuideMenu.player[i].id : ""; }
+    pure function has-player(id: string) -> bool {
+        return root.player-id(0) == id || root.player-id(1) == id || root.player-id(2) == id || root.player-id(3) == id || root.player-id(4) == id
+            || root.player-id(5) == id || root.player-id(6) == id || root.player-id(7) == id || root.player-id(8) == id || root.player-id(9) == id
+            || root.player-id(10) == id || root.player-id(11) == id || root.player-id(12) == id || root.player-id(13) == id || root.player-id(14) == id;
+    }
+    pure function quick-group(i: int) -> bool { return i < GuideMenu.player.length && GuideMenu.player[i].group == "quick"; }
+    property <bool> quick-row: root.quick-group(0) || root.quick-group(1) || root.quick-group(2) || root.quick-group(3) || root.quick-group(4) || root.quick-group(5)
+        || root.quick-group(6) || root.quick-group(7) || root.quick-group(8) || root.quick-group(9) || root.quick-group(10) || root.quick-group(11);
+    property <bool> quit-row: root.has-player("nav.quit-game");
+    property <string> running-key: Session.has-running && root.has-player("nav.resume") ? Session.primary.key : "";
+    // In the two lists the game that runs is shown first; the others keep the host's order.
+    pure function key-in(favourites: bool, r: int) -> string {
+        return favourites ? (r < Library.favourites.length ? Library.favourites[r].key : "") : r < Library.recent.length ? Library.recent[r].key : "";
+    }
+    pure function running-row(favourites: bool) -> int {
+        let k = root.running-key;
+        return k == "" ? -1 : root.key-in(favourites, 0) == k ? 0 : root.key-in(favourites, 1) == k ? 1 : root.key-in(favourites, 2) == k ? 2 : root.key-in(favourites, 3) == k ? 3
+            : root.key-in(favourites, 4) == k ? 4 : root.key-in(favourites, 5) == k ? 5 : root.key-in(favourites, 6) == k ? 6 : root.key-in(favourites, 7) == k ? 7
+            : root.key-in(favourites, 8) == k ? 8 : root.key-in(favourites, 9) == k ? 9 : root.key-in(favourites, 10) == k ? 10 : root.key-in(favourites, 11) == k ? 11 : -1;
+    }
+    property <int> running-recent: root.running-row(false);
+    property <int> running-favourite: root.running-row(true);
+    pure function moved-first(r: int, i: int) -> int { return r < 0 || i > r ? i : i == 0 ? r : i - 1; }
+
+    property <int> na: root.all ? Library.games.length : Library.recent.length;
+    property <int> nb: root.all ? 0 : Library.favourites.length;
+    property <int> n-games: root.na + root.nb;
+    /// the last row, "All games": where the console or the host has it
+    property <bool> more: !root.all && (!Lco.overlay || root.quick-row);
+    property <int> count: root.n-games + (root.more ? 1 : 0);
+    pure function game(i: int) -> Game {
+        if (root.all) { return Library.games[i]; }
+        return i < root.na ? Library.recent[root.moved-first(root.running-recent, i)] : Library.favourites[root.moved-first(root.running-favourite, i - root.na)];
+    }
+    pure function is-running(i: int) -> bool { return root.running-key != "" && root.game(i).key == root.running-key; }
+
+    // ---- the rows of the grid: those of the first list, those of the second, then "All games"
+    property <int> current;
+    property <int> lines-a: Math.floor((root.na + 2) / 3);
+    property <int> lines-b: Math.floor((root.nb + 2) / 3);
+    property <int> n-lines: root.lines-a + root.lines-b + (root.more ? 1 : 0);
+    pure function line-at(i: int) -> int {
+        return i < root.na ? Math.floor(i / 3) : i < root.n-games ? root.lines-a + Math.floor((i - root.na) / 3) : root.lines-a + root.lines-b;
+    }
+    pure function first-of(l: int) -> int { return l < root.lines-a ? 3 * l : l < root.lines-a + root.lines-b ? root.na + 3 * (l - root.lines-a) : root.n-games; }
+    pure function length-of(l: int) -> int {
+        return l < root.lines-a ? Math.min(3, root.na - 3 * l) : l < root.lines-a + root.lines-b ? Math.min(3, root.nb - 3 * (l - root.lines-a)) : 1;
+    }
+    // (design pixels from the top of the column)
+    property <float> head-a: root.all || root.na == 0 ? 14 : 76;
+    property <float> grid-b: root.na == 0 ? 0 : root.head-a + 210 * root.lines-a;
+    property <float> grid-end: root.nb == 0 ? root.grid-b : root.grid-b + 76 + 210 * root.lines-b;
+    pure function top-of(l: int) -> float {
+        return l < root.lines-a ? root.head-a + 210 * l : l < root.lines-a + root.lines-b ? root.grid-b + 76 + 210 * (l - root.lines-a) : root.grid-end + 12;
+    }
+    property <float> total: root.more ? root.grid-end + 12 + 117 : root.grid-end + 14;
+
+    // ---- what is seen: below the line of the name
+    property <float> view-top: 56;
+    property <float> view-h: 787 - root.view-top;
+    property <float> gone: 0;
+    animate gone { duration: Motion.dur(166); easing: ease-out; }
+    function keep() {
+        if (root.count == 0) { root.gone = 0; return; }
+        let l = root.line-at(root.current);
+        let heads = (l == 0 && !root.all) || (l == root.lines-a && root.nb > 0);
+        let y0 = root.top-of(l) - (heads ? 76 : 14);
+        let y1 = root.top-of(l) + (l == root.lines-a + root.lines-b ? 117 : 222);
+        let above = y0 < root.gone ? y0 : root.gone;
+        let to = y1 > above + root.view-h ? y1 - root.view-h : above;
+        root.gone = Math.clamp(to, 0, Math.max(0, root.total - root.view-h));
+    }
+    changed count => { if (root.current >= root.count) { root.current = Math.max(0, root.count - 1); } root.keep(); }
+    changed on => { if (!root.on) { root.all = false; } }
+
+    function set-current(i: int) { root.current = i; root.keep(); }
+    function none() { if (!root.repeating) { Lco.sound("bump"); } }
+    function go(i: int, sound: string) {
+        if (i < 0 || i >= root.count || i == root.current) { root.none(); return; }
+        root.set-current(i);
+        Taps.step(sound);
+    }
+    function vertical(d: int) {
+        if (root.count == 0) { root.none(); return; }
+        let l = root.line-at(root.current);
+        let to = l + d;
+        if (to < 0 || to >= root.n-lines) { root.none(); return; }
+        // (from "All games" up into the column that was left)
+        let back = root.more && l == root.n-lines - 1;
+        let col = back ? root.column : root.current - root.first-of(l);
+        if (!back) { root.column = col; }
+        root.go(root.first-of(to) + Math.min(col, root.length-of(to) - 1), "scroll");
+    }
+    property <int> column;
+
+    function game-menu(key: string) { Here.asked(); Nav.open-layer("context-menu", key); }
+    function take(i: int) {
+        if (i < 0 || i >= root.count) { root.none(); return; }
+        if (i >= root.n-games) {
+            Lco.sound("page-in");
+            root.all = true; root.current = 0; root.column = 0; root.gone = 0;
+            return;
+        }
+        let key = root.game(i).key;
+        if (Lco.overlay) { Lco.sound("accept-layer"); }
+        if (root.is-running(i)) { Actions.invoke("nav.resume", ""); return; }
+        if (Lco.overlay) { Nav.close-layer(); }
+        if (Params.text("tile-press") == "page") { Nav.go("game", key); } else { Session.launch(key, ""); }
+        // (the console closes the guide with either, and it is heard once; it is still there when nothing came of it)
+        if (!Lco.overlay && Nav.layer == "main-menu") { Nav.close-layer(); }
+    }
+    function leave-all() {
+        root.all = false;
+        root.current = Math.max(0, root.count - 1);
+        root.gone = 0;
+        root.keep();
+    }
+
+    public function enter() { root.all = false; root.current = 0; root.column = 0; root.gone = 0; }
+    public function up() { root.vertical(-1); }
+    public function down() { root.vertical(1); }
+    public function left() { if (root.current < root.n-games && root.current > root.first-of(root.line-at(root.current))) { root.go(root.current - 1, "move"); } else { root.none(); } }
+    public function right() {
+        if (root.current < root.n-games && root.current + 1 < root.first-of(root.line-at(root.current)) + root.length-of(root.line-at(root.current))) { root.go(root.current + 1, "move"); }
+        else { root.none(); }
+    }
+    public function activate() { root.take(root.current); }
+    public function secondary() {
+        if (root.current < root.n-games && root.is-running(root.current) && root.quit-row) {
+            if (Lco.overlay) { Lco.sound("accept-layer"); }
+            Actions.invoke("nav.quit-game", "");
+        } else { root.none(); }
+    }
+    public function tertiary() { root.none(); }
+    public function options() {
+        if (!Lco.overlay && root.current < root.n-games && root.n-games > 0) { root.game-menu(root.game(root.current).key); } else { root.none(); }
+    }
+    public function view() { root.none(); }
+    public function back() { if (root.all) { Lco.sound("back"); root.leave-all(); } }
+    /// LB and RB: from group to group; among all games a screen at a time
+    public function shoulder(d: int) {
+        if (root.count == 0) { root.none(); return; }
+        if (root.all) { root.go(Math.clamp(root.current + d * 9, 0, root.count - 1), "scroll"); return; }
+        let a = 0;
+        let b = root.nb > 0 ? root.na : -1;
+        let c = root.more ? root.n-games : -1;
+        let to = d > 0 ? (b > root.current ? b : c > root.current ? c : -1)
+            : c >= 0 && root.current >= c && b >= 0 ? b : b >= 0 && root.current > b ? b : root.current > a ? a : -1;
+        if (to < 0) { root.none(); return; }
+        root.set-current(to);
+        Lco.sound("tab");
+    }
+    public function trigger(d: int) { if (root.count > 0) { root.go(d > 0 ? root.count - 1 : 0, "scroll"); } else { root.none(); } }
+    public function wheel(d: int) { if (root.count > 0) { let l = root.line-at(root.current) + (d > 0 ? 1 : -1); if (l >= 0 && l < root.n-lines) { root.set-current(root.first-of(l)); } } }
+
+    // ---- the name of the one in front
+    Marquee {
+        x: 0px; y: 0px; width: parent.width; height: 44 * Look.u;
+        visible: root.current < root.n-games && root.n-games > 0;
+        text: root.current >= 0 && root.current < root.n-games ? root.game(root.current).name : "";
+        size: 30; ink: Dusk.accent; ground: #000000; middle: false; on: root.on;
+    }
+
+    // (wider than the page by 14 on both sides: the rings are not cut)
+    Rectangle {
+        x: -14 * Look.u; y: root.view-top * Look.u; width: parent.width + 28 * Look.u; height: root.view-h * Look.u;
+        clip: true;
+        property <float> at: root.gone;
+        property <int> first-line: Math.max(0, Math.floor((root.gone - 300) / 210));
+        if root.head-a > 14 && root.na > 0 : PanelHead { x: 14 * Look.u; y: -parent.at * Look.u; text: Lco.tr("Recently played"); }
+        if root.nb > 0 : PanelHead { x: 14 * Look.u; y: (root.grid-b - parent.at) * Look.u; text: Lco.tr("Favourites"); }
+        for k in Math.min(24, Math.max(0, root.n-games)) : one := Rectangle {
+            property <int> i: root.first-of(Math.max(0, Math.min(parent.first-line, root.lines-a + root.lines-b - 1))) + k;
+            property <bool> there: self.i < root.n-games;
+            property <Game> g: root.game(self.i);
+            property <int> gcol: self.there ? self.i - root.first-of(root.line-at(self.i)) : 0;
+            property <bool> here: root.on && self.i == root.current;
+            property <bool> live: self.there && root.is-running(self.i);
+            x: (14 + 210 * self.gcol) * Look.u;
+            y: self.there ? (root.top-of(root.line-at(self.i)) - parent.at) * Look.u : 0px;
+            z: self.here ? 2 : 1;
+            width: 192 * Look.u;
+            height: self.width;
+            visible: self.there;
+            accessible-role: button;
+            accessible-label: self.live ? self.g.name + ", " + Lco.tr("Playing now") : self.g.name;
+            accessible-item-selected: self.here;
+            accessible-action-default => { root.take(self.i); }
+            Rectangle {
+                width: parent.width; height: parent.height;
+                border-radius: 14 * Look.u;
+                clip: true;
+                background: Dusk.card;
+                // over a game the host makes the cover at this size; a game without one has its name
+                if Lco.overlay && one.g.has-cover : Image {
+                    property <float> side: Math.min(self.source.width, self.source.height);
+                    width: Math.round(parent.width / 1phx) * 1phx; height: self.width; source: one.g.cover; image-fit: fill;
+                    source-clip-x: (self.source.width - self.side) / 2; source-clip-y: (self.source.height - self.side) / 5; source-clip-width: self.side; source-clip-height: self.side;
+                }
+                if Lco.overlay && !one.g.has-cover : T {
+                    x: 12 * Look.u; y: 10 * Look.u; width: parent.width - 24 * Look.u; height: parent.height - (one.live ? 62 : 20) * Look.u;
+                    text: one.g.name; size: 24; color: Dusk.ink-2; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
+                }
+                if !Lco.overlay : GameCover { width: parent.width; height: parent.height; game: one.g; corner: 14; }
+                if one.live : Rectangle {
+                    // (at the top: a cover's own name stands at its foot)
+                    x: 8 * Look.u; y: 8 * Look.u; width: Math.min(parent.width - 16 * Look.u, probe.preferred-width + 46 * Look.u); height: 36 * Look.u;
+                    border-radius: 8 * Look.u;
+                    background: #000000e6;
+                    Rectangle { x: 14 * Look.u; y: (parent.height - self.height) / 2; width: 11 * Look.u; height: self.width; border-radius: self.width / 2; background: Dusk.good; }
+                    // at a large size of the words they stand smaller, never cut
+                    probe := T { visible: false; text: Lco.tr("Playing now"); size: 20; bold: 500; }
+                    word := T {
+                        x: 34 * Look.u; width: parent.width - self.x - 8 * Look.u; height: parent.height; text: probe.text; bold: 500; color: Dusk.ink;
+                        size: probe.preferred-width > self.width ? Math.floor(20 * self.width / probe.preferred-width) : 20;
+                    }
+                }
+            }
+            Ring { on: one.here; corner: 14; gap: 4; slot: #000000; dusk: true; }
+            Press { clicked => { root.set-current(one.i); root.take(one.i); } came => { root.set-current(one.i); } }
+        }
+        if root.more : PanelRow {
+            x: 14 * Look.u; y: (root.grid-end + 12 - parent.at + 6) * Look.u;
+            text: GuideMenu.quick-head != "" ? GuideMenu.quick-head : Lco.tr("All games"); icon: "all-games"; opens: true;
+            ruled: root.n-games > 0;
+            here: root.on && root.current == root.n-games;
+            came => { root.set-current(root.n-games); }
+            pressed => { root.set-current(root.n-games); root.take(root.n-games); }
+        }
+    }
+    if root.gone > 1 : SoftEnd { below: false; x: -40 * Look.u; y: root.view-top * Look.u; width: 724 * Look.u; height: 18 * Look.u; }
+    if root.gone < root.total - root.view-h - 1 : SoftEnd { x: -40 * Look.u; y: parent.height - self.height; width: 724 * Look.u; }
+
+    if root.count == 0 || (root.n-games == 0 && root.more) : T {
+        x: 26 * Look.u; y: (root.more ? 190 : 150) * Look.u; width: parent.width - 52 * Look.u; height: 120 * Look.u;
+        text: GuideMenu.tab-kinds.length > 0 && GuideMenu.tab-kinds[0] == "games" ? GuideMenu.tab-empty[0]
+            : GuideMenu.tab-kinds.length > 1 && GuideMenu.tab-kinds[1] == "games" ? GuideMenu.tab-empty[1]
+            : GuideMenu.tab-kinds.length > 2 && GuideMenu.tab-kinds[2] == "games" ? GuideMenu.tab-empty[2] : Lco.tr("No games yet.");
+        size: 28; color: Dusk.ink-2; horizontal-alignment: center; vertical-alignment: top; wrap: word-wrap;
+    }
+}

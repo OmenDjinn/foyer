@@ -108,6 +108,7 @@ cp -rL "$ROOT/nxe" "$S/nxe"
 cp -r "$ROOT/themes/lco" "$S/themes/lco"
 # the themes that come with the app, beside NXE
 cp -r "$ROOT/themes/lumen" "$S/themes/lumen"
+cp -r "$ROOT/themes/iris" "$S/themes/iris"
 install -Dm644 -t "$S/helper" "$ROOT/helper/lco_lutris_helper.py"
 install -Dm644 -t "$S/helper/lco_helper" "$ROOT"/helper/lco_helper/*.py
 cp -r "$ROOT"/steam-plugin/lutris-console/{backend,metadata.json,plugin.json} "$S/steam-plugin/lutris-console/"

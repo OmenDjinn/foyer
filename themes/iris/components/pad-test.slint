@@ -1,0 +1,212 @@
+// The controller test: our own drawing of a pad with the held buttons lit, the two sticks as round fields, the two triggers as bars.
+// The form mounts it at the left of its rows, 900 x 790 design px. All the data is PadTest.
+import { PadTest, Lco } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+import { PadPic } from "pad-pic.slint";
+
+/// A trigger: an upright bar filled by the pull; with the zones shown the dead start of the pull is shaded and marked.
+component Trigger inherits Rectangle {
+    in property <string> name;
+    in property <float> value;
+    in property <float> min;
+    in property <bool> zones;
+    property <float> v: Math.clamp(root.value, 0, 1);
+    property <float> start: Math.clamp(root.min, 0, 1);
+    width: 80 * Look.u;
+    height: 366 * Look.u;
+
+    Rectangle {
+        x: 24 * Look.u;
+        y: 0px;
+        width: 32 * Look.u;
+        height: 280 * Look.u;
+        border-radius: 16 * Look.u;
+        background: Look.glass;
+        clip: true;
+        Rectangle { y: parent.height - self.height; height: parent.height * root.v; background: Look.ink; }
+        if root.zones && root.start > 0.004 : Rectangle {
+            y: parent.height - self.height;
+            height: parent.height * root.start;
+            background: Look.danger.with-alpha(0.45);
+        }
+    }
+    if root.zones && root.start > 0.004 : Rectangle {
+        x: 14 * Look.u;
+        y: 280 * Look.u * (1 - root.start) - 1.5 * Look.u;
+        width: 52 * Look.u;
+        height: 3 * Look.u;
+        background: Look.danger;
+    }
+    T { y: 290 * Look.u; width: parent.width; height: 34 * Look.u; text: root.name; size: 24; color: Look.ink-2; horizontal-alignment: center; }
+    T { y: 324 * Look.u; width: parent.width; height: 34 * Look.u; text: root.v.to-fixed(2); size: 24; horizontal-alignment: center; }
+}
+
+/// A stick: a round field, the dot where the stick is (kept on the circle). With the zones shown, the dead ring and the limit ring.
+component Field inherits Rectangle {
+    in property <float> x-value;
+    in property <float> y-value;
+    in property <float> inner;
+    in property <float> outer: 1;
+    in property <bool> zones;
+    in property <bool> pushed;
+    in property <bool> marked;
+    property <float> mag: Math.sqrt(root.x-value * root.x-value + root.y-value * root.y-value);
+    property <float> k: root.mag > 1 ? 1 / root.mag : 1;
+    property <length> r: root.width / 2;
+    property <length> travel: root.r - 14 * Look.u;
+    property <bool> in-dead: root.zones && root.inner > 0.005 && root.mag < root.inner;
+    height: self.width;
+
+    Rectangle {
+        border-radius: self.width / 2;
+        background: root.pushed ? Look.ink.with-alpha(0.28) : Look.glass;
+        border-width: root.marked ? 4 * Look.u : 0px;
+        border-color: Look.ink;
+    }
+    if root.zones && root.inner > 0.005 : Rectangle {
+        x: root.r - self.width / 2;
+        y: self.x;
+        width: 2 * root.travel * root.inner;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Look.danger.with-alpha(0.3);
+        border-width: 2 * Look.u;
+        border-color: Look.danger;
+    }
+    Rectangle { x: root.r - 0.5 * Look.u; y: 16 * Look.u; width: Math.max(1px, Look.u); height: parent.height - 32 * Look.u; background: Look.line; }
+    Rectangle { x: 16 * Look.u; y: root.r - 0.5 * Look.u; width: parent.width - 32 * Look.u; height: Math.max(1px, Look.u); background: Look.line; }
+    if root.zones && root.outer < 0.995 : Rectangle {
+        x: root.r - self.width / 2;
+        y: self.x;
+        width: 2 * root.travel * root.outer;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 2 * Look.u;
+        border-color: Look.accent;
+    }
+    Rectangle {
+        x: root.r + root.x-value * root.k * root.travel - self.width / 2;
+        y: root.r + root.y-value * root.k * root.travel - self.height / 2;
+        width: 26 * Look.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.in-dead ? Look.danger : Look.ink;
+    }
+}
+
+export component PadTester inherits Rectangle {
+    // the pad's bits, with the two triggers as the drawing's bits 15 and 16
+    property <int> lit: Math.mod(PadTest.buttons, 32768)
+        + (PadTest.lt > Math.max(0.1, PadTest.dz-lt) ? 32768 : 0)
+        + (PadTest.rt > Math.max(0.1, PadTest.dz-rt) ? 65536 : 0);
+    // where the drawing has its sticks, in its own 640 x 420 units (see PadPic)
+    property <bool> level: PadTest.model.starts-with("ps") || PadTest.model.starts-with("ds") || PadTest.model.starts-with("dual");
+    // the drawing: 560 wide at (170, 66)
+    property <float> pic-x: 170;
+    property <float> pic-y: 66;
+    property <float> f: 560 / 640;
+    property <float> held: Math.clamp(PadTest.leave, 0, 0.999);
+
+    pure function bit(n: int) -> bool { return Math.mod(Math.floor(PadTest.buttons / n), 2) >= 1; }
+
+    T {
+        x: 73 * Look.u;
+        y: 0px;
+        width: parent.width - 73 * Look.u;
+        height: 50 * Look.u;
+        text: PadTest.title;
+        size: 36;
+    }
+    PadPic {
+        x: root.pic-x * Look.u;
+        y: root.pic-y * Look.u;
+        width: 560 * Look.u;
+        model: PadTest.model;
+        lit: root.lit;
+    }
+    // the stick a page is about, ringed on the drawing
+    if PadTest.highlight != "" : Rectangle {
+        property <float> cx: PadTest.highlight == "left" ? (root.level ? 232 : 160) : 408;
+        property <float> cy: PadTest.highlight == "left" ? (root.level ? 262 : 168) : 262;
+        x: (root.pic-x + self.cx * root.f) * Look.u - self.width / 2;
+        y: (root.pic-y + self.cy * root.f) * Look.u - self.height / 2;
+        width: 92 * Look.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 4 * Look.u;
+        border-color: Look.ink;
+    }
+    // B held: a ring fills round the right face button until the test is left
+    if PadTest.leave > 0.001 : Path {
+        x: (root.pic-x + 519 * root.f) * Look.u - self.width / 2;
+        y: (root.pic-y + 168 * root.f) * Look.u - self.height / 2;
+        width: 62 * Look.u;
+        height: self.width;
+        viewbox-width: 62;
+        viewbox-height: 62;
+        stroke: Look.accent;
+        stroke-width: 6 * Look.u;
+        fill: transparent;
+        MoveTo { x: 31; y: 3; }
+        ArcTo {
+            x: 31 + 28 * Math.sin(root.held * 360deg);
+            y: 31 - 28 * Math.cos(root.held * 360deg);
+            radius-x: 28;
+            radius-y: 28;
+            large-arc: root.held > 0.5;
+            sweep: true;
+        }
+    }
+
+    Trigger { x: 40 * Look.u; y: 90 * Look.u; name: "LT"; value: PadTest.lt; min: PadTest.dz-lt; zones: PadTest.show-zones; }
+    Trigger { x: 780 * Look.u; y: 90 * Look.u; name: "RT"; value: PadTest.rt; min: PadTest.dz-rt; zones: PadTest.show-zones; }
+
+    for s in [0, 1] : Rectangle {
+        property <bool> right: s == 1;
+        x: ((self.right ? 646 : 254) - 150) * Look.u;
+        y: 456 * Look.u;
+        width: 300 * Look.u;
+        height: 290 * Look.u;
+        Field {
+            x: 35 * Look.u;
+            y: 0px;
+            width: 230 * Look.u;
+            x-value: parent.right ? PadTest.rx : PadTest.lx;
+            y-value: parent.right ? PadTest.ry : PadTest.ly;
+            inner: parent.right ? PadTest.dz-r-inner : PadTest.dz-l-inner;
+            outer: parent.right ? PadTest.dz-r-outer : PadTest.dz-l-outer;
+            zones: PadTest.show-zones;
+            pushed: parent.right ? root.bit(8192) : root.bit(4096);
+            marked: PadTest.highlight == (parent.right ? "right" : "left");
+        }
+        T {
+            y: 244 * Look.u;
+            width: parent.width;
+            height: 34 * Look.u;
+            text: (parent.right ? "R   " : "L   ")
+                + (parent.right ? PadTest.rx : PadTest.lx).to-fixed(2) + " / " + (parent.right ? PadTest.ry : PadTest.ly).to-fixed(2)
+                + (PadTest.show-zones ? "   " + Math.clamp(parent.right ? PadTest.r-mag : PadTest.l-mag, 0, 1).to-fixed(2) : "");
+            size: 24;
+            color: Look.ink-2;
+            horizontal-alignment: center;
+        }
+    }
+
+    // the key to the rings
+    if PadTest.show-zones : HorizontalLayout {
+        x: (parent.width - self.width) / 2;
+        y: 752 * Look.u;
+        width: self.preferred-width;
+        height: 34 * Look.u;
+        spacing: 10 * Look.u;
+        VerticalLayout { alignment: center; Rectangle { width: 16 * Look.u; height: 16 * Look.u; border-radius: 8 * Look.u; background: Look.danger.with-alpha(0.3); border-width: 2 * Look.u; border-color: Look.danger; } }
+        T { text: Lco.tr("Dead zone"); size: 24; color: Look.ink-2; }
+        Rectangle { width: 16 * Look.u; }
+        VerticalLayout { alignment: center; Rectangle { width: 16 * Look.u; height: 16 * Look.u; border-radius: 8 * Look.u; border-width: 2 * Look.u; border-color: Look.accent; } }
+        T { text: Lco.tr("Limit"); size: 24; color: Look.ink-2; }
+        Rectangle { width: 16 * Look.u; }
+        VerticalLayout { alignment: center; Rectangle { width: 18 * Look.u; height: 3 * Look.u; background: Look.danger; } }
+        T { text: Lco.tr("Trigger start"); size: 24; color: Look.ink-2; }
+    }
+}

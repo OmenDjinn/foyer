@@ -1,0 +1,74 @@
+// The person's figures, side by side. A on the one in use opens its editor; on another one, takes it.
+import { Lco, Nav, Motion, Avatar, Profile, AvatarCard } from "@lco/api.slint";
+import { Look, Taps } from "../components/look.slint";
+import { Sheet } from "../components/sheet.slint";
+import { FigureCard } from "../components/figure-card.slint";
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "figures";
+    zone: "cards";
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+    title: Lco.tr("Your avatars");
+    sign: "avatar";
+    property <int> count: Avatar.cards.length;
+    property <int> current: 0;
+    line: root.count > 1 ? (root.current + 1) + " " + Lco.tr("of") + " " + root.count : "";
+    nothing: root.count == 0 ? Lco.tr("No avatar here") : "";
+    nothing-sign: "avatar";
+    /// the first card that stands whole at the left
+    property <int> first: 0;
+    property <float> scroll: root.first * 320;
+    animate scroll { duration: Motion.dur(220); easing: ease-out; }
+    function see() {
+        if (root.current < root.first) { root.first = root.current; }
+        if (root.current > root.first + 4) { root.first = root.current - 4; }
+        root.first = Math.max(0, Math.min(root.first, root.count - 5));
+    }
+    function go(i: int) {
+        let to = Math.clamp(i, 0, Math.max(0, root.count - 1));
+        if (to == root.current) { if (!root.repeating) { Lco.sound("bump"); } return; }
+        root.current = to;
+        root.see();
+        Nav.remember("figures/card", to);
+        Taps.step("move");
+    }
+    function take() {
+        if (root.current >= root.count) { return; }
+        // read before the host puts other cards in their place
+        let chosen = Avatar.cards[root.current].action == "choose";
+        Avatar.activate-card(Avatar.cards[root.current].id);
+        if (chosen) { root.current = 0; root.first = 0; Nav.remember("figures/card", 0); }
+    }
+    left => { root.go(root.current - 1); }
+    right => { root.go(root.current + 1); }
+    wheel(d) => { root.go(root.current + d); }
+    shoulder(d) => { root.go(root.current + 5 * d); }
+    trigger(d) => { root.go(d > 0 ? root.count - 1 : 0); }
+    activate => { root.take(); }
+    back => { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+    focused => {
+        if (Nav.action == "pop") { root.current = Math.max(0, Nav.recall("figures/card")); }
+        root.current = Math.clamp(root.current, 0, Math.max(0, root.count - 1));
+        root.see();
+    }
+    changed count => { root.current = Math.clamp(root.current, 0, Math.max(0, root.count - 1)); root.see(); }
+
+    for card[i] in Avatar.cards : FigureCard {
+        property <bool> own: card.kind == "me";
+        x: Look.ox + (172 + i * 320 - root.scroll) * Look.u;
+        y: Look.oy + 260 * Look.u;
+        place: "card " + i;
+        figure: card.kind == "me" || card.kind == "file" || card.kind == "past" ? card.figure : "";
+        mine: self.own;
+        sign: card.kind == "new" ? "add" : card.kind == "own" ? "file" : card.kind == "past" ? "history" : self.own ? "" : "avatar";
+        name: card.label != "" ? card.label : Avatar.name != "" ? Avatar.name : Profile.name != "" ? Profile.name : Lco.tr("Your avatar");
+        under: card.number != "" && card.number-key == "games" ? card.number + " " + Lco.tr("games") : card.line != "In use" && card.line != "Your file" ? Lco.tr(card.line) : "";
+        chip: self.own ? Lco.tr("In use") : "";
+        on: i == root.current && root.on-top;
+        came => { if (root.on-top) { root.current = i; root.see(); } }
+        pressed => { root.current = i; root.take(); }
+    }
+}

@@ -1356,6 +1356,7 @@ fn field_of(d: &lco_media::page::FieldData) -> Field {
         verdict: d.verdict.into(),
         live: d.live,
         badge: d.badge.clone(),
+        items: d.items.clone(),
         ..Field::default()
     }
 }
@@ -2807,6 +2808,11 @@ mod tests {
             ("System", "time-text", s("9:41 PM")),
             ("System", "date-text", s("Monday, December 8")),
             ("System", "clock-24h", b(false)),
+            ("System", "battery-pct", n(62.0)),
+            ("System", "charging", b(true)),
+            ("System", "net-ok", b(false)),
+            ("System", "net-kind", s("wifi")),
+            ("System", "net-level", n(2.0)),
             (
                 "Session",
                 "splash",
@@ -4124,10 +4130,10 @@ mod tests {
         }
         assert_eq!(
             got.len(),
-            461,
-            "the groups have 23 members, Frames 52, E3-4c 40, E3-5a 67, E3-5b.1 77 more, E3-5b.2 16 Library leftovers, E3-5b.2b part 1 23 (Nav 13, Lco 10), part 2 25 (Motion 13, System 5, Session 4, Dialog 2, Toasts 1), part 3 22 (Input 9, Themes 8, five tokens) and the guide's tabs from `push_profile`, E3-5b.2c part 1 39 more (Actions 9, GuideMenu 7, TextEntry 16, seven leftovers), part 2 Avatar 12 more, 1.25 Share 3 more (GuideMenu share, share-name, all-tabs), 2c.2b Forms.current 1 more, 2c.2c Channels list, current and start 3 more, E3-5f.5 Extensions installed, host-state and host-note 3 more, E3-5f.6 last-error 1 more, 1.26 PadTest.highlight 1 and Calibration 18 more, 1.27 GuideMenu tab-list, tab-kinds and tab-empty 3 more, 1.29 GuideMenu tab-start 1 more, 1.33 GamePage mods-state, mods-text, mods-detail and mods-id 4 more, 1.37 Calibration.written and written-text 2 more, 1.40 GamePage.mods-button 1 more, 1.41 Profile fact-line and card 2 more, 1.43 Input pad-battery-bars, pad-battery-text and pad-charging 3 more, 1.49 Library tabs and active-tab, GuideMenu.cards, Toasts history, unseen and quiet, Themes and Params font-scale, GamePage.play-label and TextEntry.type-grid 10 more, 1.51 Lco.arriving 1 more, 1.53 GuideMenu.foot and Library.side 2 more, 1.54 Lco.entering 1 more, 1.56 Scenery cover, has-cover and cover-key 3 more"
+            466,
+            "the groups have 23 members, Frames 52, E3-4c 40, E3-5a 67, E3-5b.1 77 more, E3-5b.2 16 Library leftovers, E3-5b.2b part 1 23 (Nav 13, Lco 10), part 2 30 (Motion 13, System 10, Session 4, Dialog 2, Toasts 1), part 3 22 (Input 9, Themes 8, five tokens) and the guide's tabs from `push_profile`, E3-5b.2c part 1 39 more (Actions 9, GuideMenu 7, TextEntry 16, seven leftovers), part 2 Avatar 12 more, 1.25 Share 3 more (GuideMenu share, share-name, all-tabs), 2c.2b Forms.current 1 more, 2c.2c Channels list, current and start 3 more, E3-5f.5 Extensions installed, host-state and host-note 3 more, E3-5f.6 last-error 1 more, 1.26 PadTest.highlight 1 and Calibration 18 more, 1.27 GuideMenu tab-list, tab-kinds and tab-empty 3 more, 1.29 GuideMenu tab-start 1 more, 1.33 GamePage mods-state, mods-text, mods-detail and mods-id 4 more, 1.37 Calibration.written and written-text 2 more, 1.40 GamePage.mods-button 1 more, 1.41 Profile fact-line and card 2 more, 1.43 Input pad-battery-bars, pad-battery-text and pad-charging 3 more, 1.49 Library tabs and active-tab, GuideMenu.cards, Toasts history, unseen and quiet, Themes and Params font-scale, GamePage.play-label and TextEntry.type-grid 10 more, 1.51 Lco.arriving 1 more, 1.53 GuideMenu.foot and Library.side 2 more, 1.54 Lco.entering 1 more, 1.56 Scenery cover, has-cover and cover-key 3 more"
         );
-        assert_eq!(puts.len(), 461);
+        assert_eq!(puts.len(), 466);
         assert!(sp.pending.borrow().is_empty());
         // what `Services` hands over is what Live put
         assert_eq!(sp.pads().items[1].battery, 40);
@@ -4436,9 +4442,8 @@ mod tests {
         );
     }
 
-    /// The literal `put("Global", "member", ..)` calls of Live's source (the scan of `lco-api`'s `parity_tests`, the part of
-    /// it that reads literals): no comment lines, no inline `mod tests`, no test kits.
-    fn live_literal_keys() -> std::collections::BTreeSet<String> {
+    /// Live's source for the scans below: no comment lines, no inline `mod tests`, no test kits.
+    fn live_code() -> Vec<String> {
         fn files(dir: &std::path::Path, into: &mut Vec<std::path::PathBuf>) {
             let mut l: Vec<_> = std::fs::read_dir(dir)
                 .unwrap()
@@ -4455,14 +4460,12 @@ mod tests {
                 }
             }
         }
-        let re = regex::Regex::new(r#"\bput\(\s*"([A-Z][A-Za-z0-9]*)"\s*,\s*"([a-z][a-z0-9-]*)""#)
-            .unwrap();
         let mut all = vec![];
         files(
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
             &mut all,
         );
-        let mut keys = std::collections::BTreeSet::new();
+        let mut codes = vec![];
         for f in all {
             let name = f.file_name().unwrap().to_str().unwrap();
             if name.ends_with("_tests.rs")
@@ -4493,11 +4496,33 @@ mod tests {
                     code.push('\n');
                 }
             }
+            codes.push(code);
+        }
+        codes
+    }
+
+    /// The literal `put("Global", "member", ..)` calls of Live's source (the scan of `lco-api`'s `parity_tests`, the part of
+    /// it that reads literals).
+    fn live_literal_keys() -> std::collections::BTreeSet<String> {
+        let re = regex::Regex::new(r#"\bput\(\s*"([A-Z][A-Za-z0-9]*)"\s*,\s*"([a-z][a-z0-9-]*)""#)
+            .unwrap();
+        let mut keys = std::collections::BTreeSet::new();
+        for code in live_code() {
             for c in re.captures_iter(&code) {
                 keys.insert(format!("{}.{}", &c[1], &c[2]));
             }
         }
         keys
+    }
+
+    /// The globals Live puts members of through a variable (`put("Frames", k, ..)`).
+    fn live_variable_globals() -> std::collections::BTreeSet<String> {
+        let re = regex::Regex::new(r#"\bput\(\s*"([A-Z][A-Za-z0-9]*)"\s*,\s*[a-z]"#).unwrap();
+        let mut globals = std::collections::BTreeSet::new();
+        for code in live_code() {
+            globals.extend(re.captures_iter(&code).map(|c| c[1].to_string()));
+        }
+        globals
     }
 
     /// E3-5d.2: the string path is gone, so a put with no typed route is dropped. Every member that Live puts by a literal
@@ -4554,6 +4579,20 @@ mod tests {
             scanned.extend(ms.iter().map(|m| format!("{g}.{m}")));
         }
         assert!(scanned.len() > 200, "the scan found {}", scanned.len());
+        // what is put through a variable is only seen here when its global stands in that list (`Shaders`: `shaders_push`,
+        // whose members are taken together)
+        let by_variable = live_variable_globals();
+        assert!(by_variable.len() > 5, "the scan found {by_variable:?}");
+        let unseen: Vec<&String> = by_variable
+            .iter()
+            .filter(|g| {
+                *g != "Shaders" && !lco_api::dynamic_members::DYNAMIC.iter().any(|d| d.0 == *g)
+            })
+            .collect();
+        assert!(
+            unseen.is_empty(),
+            "Live puts members of these globals through a variable: name them by a literal or add them to DYNAMIC: {unseen:?}"
+        );
         let missing: Vec<&String> = scanned
             .iter()
             .filter(|k| {
@@ -4595,7 +4634,7 @@ mod tests {
             ("Profile", "nothing"),
             ("Creations", "nothing"),
             ("Motion", "dur"),
-            ("System", "battery-pct"),
+            ("System", "volume"),
             ("Session", "nothing"),
             ("Dialog", "nothing"),
             ("Toasts", "nothing"),
@@ -5139,8 +5178,8 @@ mod tests {
             put += 1;
         }
         assert_eq!(
-            put, 80,
-            "48 members of part 1-2, 22 of part 3, 3 of Input in 1.43, 1 in 1.44, 3 of Toasts and 1 of Themes in 1.49, 1 of Lco in 1.51, 1 in 1.54"
+            put, 85,
+            "48 members of part 1-2, 22 of part 3, 3 of Input in 1.43, 1 in 1.44, 3 of Toasts and 1 of Themes in 1.49, 1 of Lco in 1.51, 1 in 1.54, 5 of System in 1.57"
         );
     }
 

@@ -1,4 +1,4 @@
-//! Apps: programs the console runs that are not Lutris games. Each one is a kiosk Brave with a
+//! Apps: programs the console runs that are not Lutris games. Each one is a kiosk Brave Origin with a
 //! profile of its own (the web browser and YouTube's TV site), started by
 //! [`crate::launch::launch_app`], found by the tracker through its `--class=lco-app-<id>` argument
 //! and stopped by [`crate::stop`] with a SIGTERM to its main process first.
@@ -9,10 +9,14 @@
 //!
 //! An app with [`App::helper`] also gets the console's helper extension ([`crate::browser`]), which
 //! talks to the console through Brave's native messaging.
+//!
+//! Until 0.2.2 the browser was the regular Brave: [`swap`] puts Brave Origin in its place on a PC that still has it.
 
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
+
+pub mod swap;
 
 /// One app the console can run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +52,7 @@ pub const APPS: &[App] = &[
     App {
         id: "browser",
         label: "Web browser",
-        detail: "Brave",
+        detail: "Brave Origin",
         url: BROWSER_HOME,
         user_agent: "",
         icon: "source-web",
@@ -102,18 +106,22 @@ pub fn class(id: &str) -> String {
 }
 
 /// What the tile says when no browser is installed.
-pub const MISSING_TEXT: &str = "Brave is not installed";
+pub const MISSING_TEXT: &str = "Brave Origin is not installed";
 
-/// Program names of Brave on `PATH` (Arch's `brave-bin`, Debian/Fedora's `brave-browser`).
-pub const BROWSER_NAMES: &[&str] = &["brave", "brave-browser", "brave-browser-stable"];
+/// Program names of Brave Origin on `PATH`.
+pub const BROWSER_NAMES: &[&str] = &["brave-origin", "brave-origin-stable"];
 
-/// Where Brave's own program sits when none of [`BROWSER_NAMES`] is on `PATH`.
-pub const BROWSER_FALLBACKS: &[&str] = &["/opt/brave-bin/brave", "/opt/brave.com/brave/brave"];
+/// Where Brave Origin sits when none of [`BROWSER_NAMES`] is on `PATH` (Arch's package, Brave's own for Debian and Fedora).
+/// The start script beside the program, as `PATH` has it: it tells the browser how it was started.
+pub const BROWSER_FALLBACKS: &[&str] = &[
+    "/opt/brave-origin-bin/brave-origin",
+    "/opt/brave.com/brave-origin/brave-origin",
+];
 
 /// The `comm` of a Brave or Chromium browser process (what the tracker reads a command line for).
 pub const BROWSER_COMMS: &[&str] = &["brave", "chrome", "chromium"];
 
-/// The browser apps run in, `None` when Brave is not installed.
+/// The browser apps run in, `None` when Brave Origin is not installed.
 pub fn browser() -> Option<PathBuf> {
     browser_with(
         &std::env::var_os("PATH").unwrap_or_default(),
@@ -123,7 +131,12 @@ pub fn browser() -> Option<PathBuf> {
 
 /// [`browser`] with an injectable `PATH` and fallbacks (tests).
 pub fn browser_with(path: &OsStr, fallbacks: &[&str]) -> Option<PathBuf> {
-    BROWSER_NAMES
+    program(BROWSER_NAMES, fallbacks, path)
+}
+
+/// The first of `names` on `path`, else the first of `fallbacks` that can be run.
+fn program(names: &[&str], fallbacks: &[&str], path: &OsStr) -> Option<PathBuf> {
+    names
         .iter()
         .find_map(|n| crate::launch::search_path(n, path))
         .or_else(|| {
@@ -236,10 +249,15 @@ fn preferences(downloads: Option<&Path>) -> serde_json::Value {
     v
 }
 
-/// What [`seed_profile`] sets in `Local State`: Brave's usage-question notice and its P3A answers off.
+/// What [`seed_profile`] sets in `Local State`: Brave's usage-question notice and its P3A answers off, and the answer
+/// "Proceed with Origin for free on Linux". Without that one Brave Origin shows its first screen in a new profile and opens
+/// no page (seen with 1.101), and that screen is not made for a controller.
 fn local_state() -> serde_json::Value {
     serde_json::json!({
-        "brave": { "p3a": { "enabled": false, "notice_acknowledged": true } },
+        "brave": {
+            "p3a": { "enabled": false, "notice_acknowledged": true },
+            "origin": { "free_tier_accepted": true },
+        },
     })
 }
 

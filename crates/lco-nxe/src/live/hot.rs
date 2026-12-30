@@ -220,7 +220,11 @@ impl Live {
         let st = self.hot.state.get();
         let r = match slot {
             Slot::HotPlayer(i) => hs::player_rows(&st).into_iter().nth(i),
-            Slot::HotSystem(i) => hs::system_top(&st, !self.hot.flat.get()).into_iter().nth(i),
+            Slot::HotSystem(i) => self
+                .wishes
+                .system_top(&st, !self.hot.flat.get())
+                .into_iter()
+                .nth(i),
             _ => None,
         }?;
         Some(self.hot_action(&r, false))

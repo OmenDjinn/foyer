@@ -1,0 +1,66 @@
+// A tall card for a figure: the figure (or the person's picture, or a big sign), its name and a grey line under it.
+import { Lco, Avatar, Profile } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Touch, Chip } from "parts.slint";
+import { Face } from "topbar.slint";
+
+export component FigureCard inherits Rectangle {
+    /// one place for each card on screen
+    in property <string> place;
+    /// whose figure: "me", "preset:..", "past:..", "file:.."; "" = none
+    in property <string> figure;
+    in property <string> name;
+    in property <string> under;
+    /// shown large when there is no figure to draw
+    in property <string> sign;
+    /// the person's own picture instead of a figure, when there is no figure
+    in property <bool> mine;
+    in property <string> chip;
+    in property <bool> on;
+    callback came();
+    callback pressed();
+    width: 296 * Look.u;
+    height: 520 * Look.u;
+    property <bool> drawn: root.figure != "" && Avatar.available;
+    plate := Rectangle {
+        y: 0px;
+        width: parent.width;
+        height: 440 * Look.u;
+        border-radius: Look.corner * Look.u;
+        background: root.on ? Look.lit : Look.card;
+        clip: true;
+        Image { y: 370 * Look.u; width: parent.width; height: 70 * Look.u; source: @image-url("../assets/art/floor.svg"); image-fit: fill; visible: root.drawn; }
+        if root.drawn : Image {
+            property <length> h: 360 * Look.u / Math.max(0.1, Avatar.fill);
+            x: (parent.width - self.width) / 2;
+            y: 400 * Look.u - self.h * Avatar.feet;
+            width: self.h * Avatar.aspect;
+            height: self.h;
+            image-fit: fill;
+            // no avatar chosen yet: a dark outline, made light enough for this room
+            colorize: root.figure == "me" && Avatar.source == "none" ? Look.ink-3 : #00000000;
+            source: Avatar.frame(root.place, root.figure, "body", 360 * Look.u / Math.max(0.1, Avatar.fill));
+        }
+        if !root.drawn && root.mine : Face { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; size: 184; }
+        if !root.drawn && !root.mine : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.sign; size: 112; ink: root.on ? Look.ink : Look.ink-3; }
+        if root.drawn && root.sign != "" : Rectangle {
+            x: parent.width - 76 * Look.u; y: 16 * Look.u; width: 60 * Look.u; height: 60 * Look.u; border-radius: 30 * Look.u; background: Look.soot.with-alpha(0.7);
+            Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.sign; size: 30; ink: Look.snow; }
+        }
+        if root.chip != "" : Chip { x: 14 * Look.u; y: 14 * Look.u; text: root.chip; plate: Look.ink; ink: Look.dark; size: 24; }
+    }
+    Ring { y: 0px; height: plate.height; on: root.on; corner: Look.corner; }
+    // a long name takes a second line (Larger text); nothing stands under such a card
+    measure := T { visible: false; text: root.name; size: 30; bold: 500; }
+    T {
+        property <bool> two: root.under == "" && measure.preferred-width > self.width;
+        y: (self.two ? 448 : 452) * Look.u; width: parent.width; height: (self.two ? 108 : 44) * Look.u; text: root.name; size: 30; bold: root.on ? 500 : 400; horizontal-alignment: center;
+        wrap: self.two ? word-wrap : no-wrap;
+        vertical-alignment: self.two ? top : self.height < 1.28 * self.font-size ? bottom : center;
+    }
+    T { y: 498 * Look.u; width: parent.width; height: 34 * Look.u; text: root.under; size: 24; color: Look.ink-3; horizontal-alignment: center; }
+    Touch { clicked => { root.pressed(); } came => { root.came(); } }
+}

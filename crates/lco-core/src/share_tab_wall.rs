@@ -15,6 +15,7 @@ use crate::ui_words::tr;
 pub const TABS: [&str; 3] = ["Videos", "Screenshots", "All"];
 const VIDEOS: usize = 0;
 const SHOTS: usize = 1;
+const ALL: usize = 2;
 
 /// The shape of a wall and what it shows.
 pub struct Wall {
@@ -315,6 +316,39 @@ impl ShareTab {
         }
         w.game = next;
         self.refilter();
+        true
+    }
+
+    /// The ids of all captures, the newest first.
+    pub fn ids(&self) -> Vec<String> {
+        let w = self.wall.iter();
+        w.flat_map(|w| w.all.iter().map(|(i, _)| i.clone()))
+            .collect()
+    }
+
+    /// There is a capture of this id.
+    pub fn holds(&self, id: &str) -> bool {
+        let w = self.wall.as_ref();
+        w.is_some_and(|w| w.all.iter().any(|(i, _)| i == id))
+    }
+
+    /// The wall on this one capture, which a theme shows elsewhere too (Theme API 1.57): the captures of its game, of every kind, and its
+    /// card in front. False when there is none of that id any more.
+    pub fn show_card(&mut self, id: &str) -> bool {
+        let Some(w) = &mut self.wall else {
+            return false;
+        };
+        let Some(game) = (w.all.iter())
+            .find(|(i, _)| i == id)
+            .map(|(_, c)| c.game.clone())
+        else {
+            return false;
+        };
+        w.kind = ALL;
+        w.game = Some(game);
+        self.refilter();
+        self.cursor = (self.list.iter()).position(|(i, _)| i == id).unwrap_or(0);
+        self.trim_thumbs();
         true
     }
 

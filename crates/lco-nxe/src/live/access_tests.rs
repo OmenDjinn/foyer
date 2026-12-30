@@ -58,6 +58,70 @@ fn the_page_is_there_for_a_theme_that_has_something_for_it() {
     assert!(!rows_of(&r).contains(&"bold=".to_string()));
 }
 
+/// `first`: a switch stands under the choices of its page, unless the theme wants it at the top. A page of the theme sets it, too.
+#[test]
+fn a_dark_mode_stands_first_and_a_page_can_set_it() {
+    let own = r#"[[param]]
+key = "tint"
+label = "Colour"
+kind = "select"
+default = "sea"
+options = [{ id = "sea", label = "Sea" }, { id = "rose", label = "Rose" }]
+section = "Movement"
+[[param]]
+key = "glow"
+label = "Glow"
+kind = "toggle"
+default = true
+section = "Movement"
+[[param]]
+key = "dark"
+label = "Dark mode"
+kind = "toggle"
+default = false
+section = "Movement""#;
+    // (the page has rows of the console's, too)
+    let page = |own: &str| {
+        let r = rig_with(true, own);
+        r.live.form_set_page_id("motion");
+        let l = rows_of(&r).into_iter();
+        let l: Vec<String> = l
+            .map(|x| x.split('=').next().unwrap().to_string())
+            .collect();
+        l.join(" ")
+    };
+    assert_eq!(
+        page(own),
+        "motion tint avatar-effects avatar-rate glow dark avatar-moves"
+    );
+    let own = format!("{own}\nfirst = true");
+    assert_eq!(
+        page(&own),
+        "dark motion tint avatar-effects avatar-rate glow avatar-moves"
+    );
+
+    let r = rig_with(true, &own);
+    let flag = |k: &str| matches!(r.ask("Params", "flag-of", k), Value::Bool(true));
+    let kept = |k: &str| {
+        let t = r.settings();
+        let of = t.get("themes").and_then(|t| t.get("theme"));
+        let v = of.and_then(|t| t.get("params")).and_then(|p| p.get(k));
+        v.and_then(|v| v.as_str()).map(String::from)
+    };
+    assert!(!flag("dark"));
+    r.say("Params", "set", &["dark", "true"]);
+    assert!(flag("dark"));
+    assert_eq!(kept("dark").as_deref(), Some("true"));
+    r.say("Params", "set", &["dark", "false"]);
+    assert!(!flag("dark"));
+    // what it does not offer changes nothing, and a choice takes none of these two words
+    r.say("Params", "set", &["dark", "rose"]);
+    r.say("Params", "set", &["tint", "true"]);
+    r.say("Params", "set", &["nobody", "true"]);
+    assert!(!flag("dark"));
+    assert_eq!((kept("tint"), kept("nobody")), (None, None));
+}
+
 #[test]
 fn the_text_size_is_one_the_theme_has_and_stays() {
     let r = sizes();

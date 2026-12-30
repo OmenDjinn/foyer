@@ -406,10 +406,14 @@ impl Live {
             .retain(|k, _| keep.contains(k.as_str()));
         let model = Rc::new(VecModel::from(values));
         *self.intros.model.borrow_mut() = model.clone();
+        // it says why there are none, so it says nothing where there are some (Lumen drew it under the films, as a warning)
+        let some = !tiles.is_empty();
         *self.intros.rows.borrow_mut() = tiles;
         self.put("Intros", "items", Value::Model(ModelRc::from(model)));
         self.put("Intros", "section", n(i as f64));
-        let note = if SECTIONS[i] == "mine" {
+        let note = if some {
+            String::new()
+        } else if SECTIONS[i] == "mine" {
             "You have no intros yet. Choose one in the other sections and press A.".to_string()
         } else if self.intros.list.borrow().is_none() {
             self.intros.failed.borrow().clone()
@@ -844,5 +848,38 @@ mod enter_tests {
             panic!("no note");
         };
         assert_eq!(note.as_str(), "The store has none.");
+    }
+
+    /// `Intros.note` says why there are none: beside a list it is empty.
+    #[test]
+    fn the_note_goes_as_soon_as_there_is_a_film() {
+        let r = rig(false);
+        let l = &r.live;
+        let note = || match r.get("Intros", "note") {
+            Value::String(s) => s.to_string(),
+            v => panic!("{v:?}"),
+        };
+        l.intros.asked.set(true);
+        *l.intros.list.borrow_mut() = Some(Vec::new());
+        l.go("home", "", "intros");
+        assert_eq!(note(), "The store has none.");
+        *l.intros.list.borrow_mut() = Some(vec![Post {
+            id: "a1".into(),
+            title: "Waves".into(),
+            by: "somebody".into(),
+            video: "https://example.invalid/a1.webm".into(),
+            picture: String::new(),
+            page: String::new(),
+            secs: 9,
+            likes: 3,
+            downloads: 5,
+            made: "2022-10-08".into(),
+        }]);
+        l.intro_section(l.intros.section.get());
+        assert_eq!(note(), "");
+        // the films of this computer: none, and it says so
+        let mine = SECTIONS.iter().position(|s| *s == "mine").unwrap();
+        l.intro_section(mine);
+        assert!(note().starts_with("You have no intros yet."), "{}", note());
     }
 }

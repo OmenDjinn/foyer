@@ -1,6 +1,6 @@
 # Theme authoring guide
 
-Status: theme API 1.56 (`themes/lco/api.slint`; 1.2 is the phase 4 contract, see section 3.1; 1.3 is phase perf, see section 3.2; 1.4 adds `Motion.idle` and `Params.aspect`, phase 6a, see section 3.3; 1.6 adds game details, pictures, decks and logo places, see section 3.4; 1.7 and 1.8 add music, launch options, channels and the avatar, see sections 3.5 and 3.6; 1.9 adds the look as data, drop-in slots, the guide over a running game and the rules for actions, dialogs and forms that every host follows, see sections 3.7 to 3.9; 1.10 makes the NXE host answer the public globals and adds `Intros` and `Pads`, see sections 3.10 and 3.11; 1.11 adds `Forms.choose-id` and `Forms.toggle-id`, see section 3.13; 1.12 adds `Frames`, PresentMon for Linux, see section 3.14; 1.13 adds `Modes`, the graphics modes of a game, see section 3.15; 1.14 adds `PadTest`, `GuidePages`, the Details panel of a form and the ranks of a game's facts, and NXE fills `Saves`, see section 3.16; 1.15 adds `DialogSpec.subject-kind`, see section 3.17; 1.16 is held for the API of the built-in web browser and adds nothing yet; 1.17 adds `GamePage`, `Scenery`, `WideCovers`, `LogoEditor` and `Blanks`, see section 3.18; 1.18 adds `Browser`, the built-in web browser and its bar, see section 3.19; 1.19 adds the keyboard of a clicked page field, zoom and download notices, see section 3.20; 1.20 adds the browser's tab strip, see section 3.21; 1.21 moves the words and small decisions a theme used to work out itself to the host, see section 3.22; 1.22 moves the leftover words (joins, counts with their noun, on and off words, which mode is next) to the host, see section 3.23; 1.23 adds `Shaders`, the shader pre-compiler SCSKiller, and `Avatar.notice` and `Avatar.gaze`, see section 3.24; 1.25 adds the guide's Share tab, see section 3.25; 1.30 adds `Downloads`, the download queue, see section 3.27; 1.31 and 1.32 add `Nexus`, see section 3.28; 1.33 adds the Mods slot of a game's page, see section 3.29; 1.34 adds the Share tab's Save gameplay dropdown and the strip and preview of the newest captures, see "Share tab and captures (1.34)"; 1.35 adds the guide's hot settings (volume, brightness, the game's own volume), see section 3.30; 1.37 adds `Calibration.written` and `written-text` (what the stick calibration wrote), see section 3.31; 1.38 adds the mods of a whole game (`ModList`), see section 3.32; 1.39 adds the small menu of a row of the guide (`GuideMenu.menu-id`, `menu-items` and `menu-close()`), see section 3.33; 1.40 adds the Mods menu of a game (`ModsMenu`, `GamePage.mods-button`); 1.41 adds the profile in words (`Profile.fact-line` and `card`), see section 3.34; 1.42 adds `Gallery`, the page of all captures, see section 3.34a; 1.43 adds the batteries of the controllers, see section 3.35; 1.44 adds the pictures of the controllers, see section 3.36; 1.45 adds skipping in a clip, see section 3.37; 1.46 adds trimming a clip, see section 3.38; 1.47 adds the Extensions panel, see section 3.39; 1.50 adds square covers, see section 3.48; 1.51 adds the way from a running game to the app, see section 3.49; 1.52 adds the switches of the overlays in a game, see section 3.50, and makes the small picture of a game its square cover, see section 3.51; 1.53 adds a game's own pictures for Home, beside a list and in the guide, see section 3.52; 1.54 adds the page of the save backups, see section 3.54, what the screen shows while the app starts again with a theme, see section 3.55, and switching off a part of the theme file, see section 3.56; 1.56 adds the upright cover of the game in front, see section 3.59; there is no 1.5, see "Versions"). Verified by the repo's own tests: loading,
+Status: theme API 1.58 (`themes/lco/api.slint`; 1.2 is the phase 4 contract, see section 3.1; 1.3 is phase perf, see section 3.2; 1.4 adds `Motion.idle` and `Params.aspect`, phase 6a, see section 3.3; 1.6 adds game details, pictures, decks and logo places, see section 3.4; 1.7 and 1.8 add music, launch options, channels and the avatar, see sections 3.5 and 3.6; 1.9 adds the look as data, drop-in slots, the guide over a running game and the rules for actions, dialogs and forms that every host follows, see sections 3.7 to 3.9; 1.10 makes the NXE host answer the public globals and adds `Intros` and `Pads`, see sections 3.10 and 3.11; 1.11 adds `Forms.choose-id` and `Forms.toggle-id`, see section 3.13; 1.12 adds `Frames`, PresentMon for Linux, see section 3.14; 1.13 adds `Modes`, the graphics modes of a game, see section 3.15; 1.14 adds `PadTest`, `GuidePages`, the Details panel of a form and the ranks of a game's facts, and NXE fills `Saves`, see section 3.16; 1.15 adds `DialogSpec.subject-kind`, see section 3.17; 1.16 is held for the API of the built-in web browser and adds nothing yet; 1.17 adds `GamePage`, `Scenery`, `WideCovers`, `LogoEditor` and `Blanks`, see section 3.18; 1.18 adds `Browser`, the built-in web browser and its bar, see section 3.19; 1.19 adds the keyboard of a clicked page field, zoom and download notices, see section 3.20; 1.20 adds the browser's tab strip, see section 3.21; 1.21 moves the words and small decisions a theme used to work out itself to the host, see section 3.22; 1.22 moves the leftover words (joins, counts with their noun, on and off words, which mode is next) to the host, see section 3.23; 1.23 adds `Shaders`, the shader pre-compiler SCSKiller, and `Avatar.notice` and `Avatar.gaze`, see section 3.24; 1.25 adds the guide's Share tab, see section 3.25; 1.30 adds `Downloads`, the download queue, see section 3.27; 1.31 and 1.32 add `Nexus`, see section 3.28; 1.33 adds the Mods slot of a game's page, see section 3.29; 1.34 adds the Share tab's Save gameplay dropdown and the strip and preview of the newest captures, see "Share tab and captures (1.34)"; 1.35 adds the guide's hot settings (volume, brightness, the game's own volume), see section 3.30; 1.37 adds `Calibration.written` and `written-text` (what the stick calibration wrote), see section 3.31; 1.38 adds the mods of a whole game (`ModList`), see section 3.32; 1.39 adds the small menu of a row of the guide (`GuideMenu.menu-id`, `menu-items` and `menu-close()`), see section 3.33; 1.40 adds the Mods menu of a game (`ModsMenu`, `GamePage.mods-button`); 1.41 adds the profile in words (`Profile.fact-line` and `card`), see section 3.34; 1.42 adds `Gallery`, the page of all captures, see section 3.34a; 1.43 adds the batteries of the controllers, see section 3.35; 1.44 adds the pictures of the controllers, see section 3.36; 1.45 adds skipping in a clip, see section 3.37; 1.46 adds trimming a clip, see section 3.38; 1.47 adds the Extensions panel, see section 3.39; 1.50 adds square covers, see section 3.48; 1.51 adds the way from a running game to the app, see section 3.49; 1.52 adds the switches of the overlays in a game, see section 3.50, and makes the small picture of a game its square cover, see section 3.51; 1.53 adds a game's own pictures for Home, beside a list and in the guide, see section 3.52; 1.54 adds the page of the save backups, see section 3.54, what the screen shows while the app starts again with a theme, see section 3.55, and switching off a part of the theme file, see section 3.56; 1.56 adds the upright cover of the game in front, see section 3.59; 1.57 adds sounds that are the whole sound of a press, see section 3.57, the network in words with a few more words of a theme.toml, see section 3.58, and a dark mode, see section 3.55; 1.58 adds deleting to the page of the save backups, see section 3.54; there is no 1.5, see "Versions"). Verified by the repo's own tests: loading,
 validation, fallback and the golden themes `_golden-api*`. The old Hub host, its live reload (`lco-theme dev`), the conformance driver and the shipped themes (`base` and the four looks) were deleted 2026-12-19; sections that describe them are history (copy in ~/Documents/Foyer-shelved-themes-reference). Not yet
 verified on a real GPU at 2560x1440@240 with HDR (a live round is planned).
 
@@ -485,7 +485,8 @@ work on both.
   `uptime-text` is "" before 1.49. `System` fields are optional for every host: the console fills `time-text` ("9:41pm") and `clock-24h` (false);
   NXE and the overlay fill `time-text` (12 hour, "3:05 PM"), `clock-24h` (false), `date-text`, `user-name` and
   `user-initial`. Nobody fills
-  `battery-pct`, `charging`, `net-ok` or `volume`. Read `clock-24h` to know which text `time-text` is.
+  `volume`. Since 1.57 NXE and the overlay fill `battery-pct`, `charging`, `net-ok`, `net-kind` and `net-level` (3.58).
+  Read `clock-24h` to know which text `time-text` is.
 
 ### 3.9 Forms, and what is public and what is NXE-private
 
@@ -882,7 +883,7 @@ NXE offers seven looks of the block in its own parameter `corner`; `Profile` doe
 
 1.42 only adds (what it added is read by `themes/_golden-api142`). Every addition carries a "1.42" comment and is listed in `api-reference.md`.
 
-A channel can have the tile "page:gallery" (in NXE and Lumen it stands in Media). It opens the page "gallery" of the route "home". `Gallery` is that page: a wall of `columns` x `rows` cards (`CaptureItem`, as in the guide's Share tab), newest first.
+A channel can have the tile "page:gallery" (in NXE and Lumen it stands in Media, in Iris it is a button of the bar). It opens the page "gallery" of the route "home". `Gallery` is that page: a wall of `columns` x `rows` cards (`CaptureItem`, as in the guide's Share tab), newest first.
 
   * The host scans the folders, filters by tab (`kinds`, `kind`) and by game (`game-text`), turns the pages, makes the thumbnails, keeps the cursor, plays the preview, deletes and words everything. A theme draws `items`, which is the page in front only, and the grown picture.
   * The wall: the d-pad is `move-by(x, y)`, LB and RB are `turn(-1)` and `turn(1)`, X is `next-game()`, A is `act("open")`, Start is `act("menu")`. Up from the top row goes to the tabs, where Left and Right call `set-kind`.
@@ -932,7 +933,7 @@ A part that is being saved is saved even when the preview, the guide or the page
 
 ### 3.39 The Extensions panel (1.47)
 
-1.47 adds two words and no member. A theme gets a button for the Extensions page by naming the item `extensions` in a `[[channel]]` row of its `theme.toml`; NXE and Lumen have it in their row Tools. The host makes the panel: the ChannelItem `page:extensions` of the kind "page", its label, its sign ("extensions") and its `detail`, how many extensions are installed ("1 installed"). `Channels.activate` of it opens the route `extensions`, where `Extensions` lists them and `Extensions.set-enabled` turns one on or off.
+1.47 adds two words and no member. A theme gets a button for the Extensions page by naming the item `extensions` in a `[[channel]]` row of its `theme.toml`; NXE and Lumen have it in their row Tools, Iris as a round button on Home. The host makes the panel: the ChannelItem `page:extensions` of the kind "page", its label, its sign ("extensions") and its `detail`, how many extensions are installed ("1 installed"). `Channels.activate` of it opens the route `extensions`, where `Extensions` lists them and `Extensions.set-enabled` turns one on or off.
 
 A theme without channel rows opens the same page with `Nav.go("extensions", "")`. A host before 1.47 leaves the item out.
 
@@ -1181,7 +1182,7 @@ Every key may be left out; without the table nothing changes.
 * The volume and the switches of the running game are not in `GuideMenu.player` for such a theme: they have one place. So the card must always be reachable; let the rows scroll before you leave it out.
 * **`leave_out`** and **`[guide.names]`** go by the ids of the rows, wherever a row stands: in a tab or in a small menu. A name is a word of yours and goes through `Lco.tr` like the app's own. An id that no row has does nothing.
 
-NXE uses all of it; Lumen says nothing and has its rows as before.
+NXE uses all of it, Iris all but the card; Lumen says nothing and has its rows as before.
 
 ### 3.54 The page of the save backups (1.54)
 
@@ -1194,7 +1195,7 @@ Everything on it comes from the global `Backups`, ready to draw: the words, the 
 * **`rows`** is the list of the tab in front. A "head" is a heading: the cursor never stands on it. `state` says how the saves of a game stand ("safe", "changed", "never", "none", "unknown", "out", "" while it is not looked at yet): draw a sign for each, and never by colour alone.
 * **Beside the list** stands the game in front: the `detail-` members, real only while `has-detail`.
 * **One game** (`game-open`): `copies` with `copy-cursor`, `copy-facts` for the backup in front, and `shot`, the picture the game keeps among its saves, or else its wide one.
-* **What the user does** goes back as a word: `Backups.act("open")`, "close", "back-up", "all", "stop", "lock", "note". Putting a backup back asks first, in the app's own question. `select(i)` moves the cursor of `rows`, or of `copies` while `game-open`.
+* **What the user does** goes back as a word: `Backups.act("open")`, "close", "back-up", "all", "stop", "lock", "note", and "delete" (1.58, while `game-open`: the backup in front, or all of the game that are not kept for good). Putting a backup back and deleting ask first, in the app's own question. `select(i)` moves the cursor of `rows`, or of `copies` while `game-open`.
 * **`progress`** and `progress-text` say what is being copied. The page stays usable meanwhile.
 
 `refresh()` when the page opens is enough: the host looks after the saves of the games you play first and tells each answer as it comes.
@@ -1222,6 +1223,7 @@ It is the entrance of the look that comes, so your theme's is seen on the way to
 * **`to`** lets a picture go to the place where your theme has the same one: `left` or `right` to the middle of the picture from that edge, `down` from the middle of the screen, `size` its height there. Leave your own away meanwhile: `visible: !Lco.entering;`. The one of the entrance lies exactly on it when it fades. NXE's ball rolls to its corner like this.
 * **`Lco.entering`** is true while the entrance goes. `Lco.starting` begins at the same moment, so `[motion] start_ms` plays as it always does, and is seen from its first moment. The app draws a few pictures of your start before it lets the entrance go: what your theme does in the first of them is never seen half done.
 * **Under reduced motion** the pictures do not move or breathe, and `entering` stays false.
+* **A look with a dark mode** (1.57): a `[[param]]` of the kind toggle may have an `entrance` of its own: `{ key = "dark", label = "Dark mode", kind = "toggle", default = false, first = true, entrance = { color = "#1f1f1f" } }`. While it is on, what it says stands in for what `[entrance]` says: the colour, the time, or all the pictures. A select has it at its `options`, such as `{ id = "black", label = "Black", entrance = { color = "#1f1f1f" } }`.
 * `lco-theme check` warns `entrance-picture` when a file is not in the theme's folder or is no picture.
 
 ### 3.56 Switching off a part of the theme file (1.54)
@@ -1229,6 +1231,24 @@ It is the entrance of the look that comes, so your theme's is seen on the way to
 `enabled = false` in a `[[channel]]`, a `[[tip]]` or a `[[slot]]` switches it off: it stays in the file, and nothing of it is seen, listed or loaded. NXE keeps its old channel "System" this way.
 
 The words of `ChannelItem.sign` grew by "saves" and "download". The new members are read by `themes/_golden-api154`.
+
+### 3.57 The voice of one thing (1.57)
+
+Some looks give a button a sound of its own that says what it opens: paper for the news, a gear for the settings. The app plays `accept` for every choice, so both were heard. A sound `[[slot]]` whose id begins with `voice-` is the whole sound of its press: when `Channels.activate` or `Nav.go` follows within 600 ms after `Lco.sound("voice-…")`, the app's `accept` is silent, and so is the `open` or `page-in` that comes with the page. The theme may let a small scene run first and ask for the page a moment later. The next press sounds as ever. Without a file in the slot nothing is heard: give each a `fallback`.
+
+`[screens] pages` holds up to 32 pages of a theme's own, 16 before.
+
+### 3.58 A guide of its own kind over a game, and the network in words (1.57)
+
+* **`[guide] levels = "rows"`**: volume and brightness are two rows of `GuideMenu.system` (group "hot", changed where they stand like any hot row) in place of the one row `hot.levels` with its small menu (3.33). `"menu"` or no key: as before.
+* **`[overlay] close_ms`** (0 to 400, 400 when not said): how long the theme's guide takes to go. The overlay's window stays that long after the guide was closed, then the game goes on.
+* **Notices over a game**: `[notices] seconds` (1 to 60; 0 or not said: the app's own time) is how long one stands, and with `sound = true` one that is in no list is heard too (`toast`, or `error` for what went wrong where your theme has that slot, or `award` for something earned; a capture has its own sound when it is taken), silent with the sounds switched off and under Do not disturb.
+* **`System`**: the app now fills `net-ok`, `battery-pct` (-1: there is no battery) and `charging`, and adds `net-kind` ("wifi", "cable", "none", "" when unknown) and `net-level` (0 to 3 bars of a Wi-Fi signal; 0 when it is no Wi-Fi). Looked at every 10 seconds at most.
+* **One capture, from any page**: `Gallery.latest` gives the newest captures to a card on Home or to the page of a game. `Gallery.act("show:<id>")`, with the `id` of one of them, opens the page `gallery` on it, grown at once (a clip plays); the captures around it are those of its game, videos and screenshots together. `act("close")` leads back to the page it was opened from, and the wall is not seen; opened on the page `gallery` itself it closes as always. With an id that is gone nothing happens. The theme plays its own sound for it, as for `act("open")`. To find the captures of the game in front compare `CaptureItem.key` with the game's key, not the names: the name of a capture is that of its folder, where signs such as ":" are left out.
+* **The other games of a series**: the fact "yours" of `GamePage.details` ("You also have", three at most) names them one by one in `Field.items` too, for a theme that gives each a line of its own.
+* **Home button in a game** is a setting of the user (Settings, Overlay options), not of a theme: "Menu, hold for Home" (a tap opens the overlay, as before) or "Home, hold for the menu". A theme that writes prompts about the button should not say what a tap does.
+
+The new members are read by `themes/_golden-api157`.
 
 ### 3.59 The upright cover of the game in front (1.56)
 
@@ -1317,7 +1337,11 @@ settings list itself.
 
 In the console a parameter stands in Settings > Customization. `section` says on which page: "Dashboard", "Game page" or
 "Attract mode", "Movement" (1.53, under the speed of everything), "Profile" for the page of that name, or "Accessibility" (1.49, 3.45). One with another `section`, or with none, is on the
-Dashboard page (1.49; before that it was not listed).
+Dashboard page (1.49; before that it was not listed). A page lists the choices in the order of your file, with the switches under
+them. `first = true` (1.57) puts a setting at the top, a switch too: your dark mode, for example.
+
+A page of your own can set one as well: `Params.set(key, id)` keeps the choice `id` of a select (1.21), or "true" or "false" of a
+toggle (1.57).
 
 Under a theme's own settings stand the console's: what the console does, whatever theme is shown. Their keys are `motto`, `fact`,
 `figure`, `welcome`, `game-art`, `category-deck`, `category-wall`, `online-info`, `trailer`, `xbox-trailers`, `attract-wait` and
@@ -1594,8 +1618,8 @@ theme has NXE's (before 1.49 it was NXE's for all of them). "The theme" below is
   * `components/keyboard.slint`, exporting `Keyboard`: typing over the web browser and the name of a layout profile;
   * `screens/toast.slint`, exporting `Screen`: the web browser's notices.
 
-  **The least there must be of each** stands at the end of this section, ready to be copied; `nxe/nxe` and `themes/lumen`
-  are two complete examples. If one of the files is missing or does not compile, or lacks something the wrapper uses, the overlay logs the WARN
+  **The least there must be of each** stands at the end of this section, ready to be copied; `nxe/nxe`, `themes/lumen`
+  and `themes/iris` are three complete examples. If one of the files is missing or does not compile, or lacks something the wrapper uses, the overlay logs the WARN
   "overlay: no guide view (...); drawing the v3 style" and draws the plainer v3 style, and the player is not told.
   `lco-theme check` warns `overlay-guide` when a theme with a guide of its own lacks the key or one of these files, and
   `crates/lco-overlay/tests/guide_contract.rs` fails first when a theme of this repository loses a member, and it

@@ -1,0 +1,351 @@
+// The wall of games: the library with its lists as tabs, one collection, the hidden games. Six squares in a line, and a name only at the one
+// in front, in a bubble. Grouped games stand group by group: down from the last line leads into the next one.
+import { Actions, Game, Lco, Library, Motion, Nav, Search, Section } from "@lco/api.slint";
+import { Sheet } from "sheet.slint";
+import { Look, Taps } from "look.slint";
+import { Here } from "state.slint";
+import { Lines, T } from "type.slint";
+import { Icon, PadKey } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Busy, Chip, Pill, Round, Touch } from "parts.slint";
+import { Cells } from "cells.slint";
+import { Tabs } from "tabs.slint";
+import { GameCover } from "cover.slint";
+import { Bubble, Tip } from "bubble.slint";
+
+/// One game of a wall. The page puts the bubble with the name at the one in front; `below`: the name stands under every square instead (the cell
+/// is then higher than wide).
+export component GameCell inherits Rectangle {
+    in property <Game> game;
+    in property <bool> on;
+    in property <bool> below: false;
+    callback came();
+    callback pressed();
+    callback options();
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.below ? root.width : root.height;
+        GameCover { width: 100%; height: 100%; game: root.game; corner: 15.4; }
+        if root.game.is-new : Chip { x: 12 * Look.u; y: 12 * Look.u; text: Lco.tr("New"); size: 21; }
+        if root.game.running : Chip { x: (parent.width - self.width) / 2; y: parent.height - self.height - 14 * Look.u; text: Lco.tr("Playing"); size: 24; }
+        // a favourite, in the corner the other marks leave free
+        if root.game.favourite : Rectangle {
+            x: parent.width - 46 * Look.u; y: 14 * Look.u; width: 32 * Look.u; height: 32 * Look.u;
+            border-radius: self.width / 2; background: #161616d9;
+            Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "star"; size: 22; ink: Look.snow; }
+        }
+        Ring { on: root.on; gap: 4.75; line: Look.contrast ? 8 : 6.5; corner: 15.4; anew: true; }
+    }
+    if root.below : Lines {
+        x: 0px;
+        y: root.width + 8 * Look.u;
+        width: root.width;
+        height: root.height - self.y;
+        horizontal-alignment: center;
+        text: root.game.name;
+        size: 24;
+        color: root.on ? Look.accent : Look.ink-2;
+    }
+    Touch {
+        came => { root.came(); }
+        clicked => { root.pressed(); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.options(); } }
+    }
+}
+
+/// The bubble with the name of the game in front of a wall.
+export component GameName inherits Bubble {
+    in property <Game> game;
+    text: root.game.name;
+    note: root.game.subtitle;
+}
+
+// Where the light stood on a grouped wall, kept while another page is in front: a game may be in several groups, and the host knows only the
+// first one it is in
+export global WallPlace {
+    in-out property <string> list;
+    in-out property <int> g;
+    in-out property <int> i;
+    /// the user has just chosen another order or filter (the panel says so): the wall begins at its first game
+    in-out property <bool> anew;
+}
+
+export component GamesPage inherits Sheet {
+    /// the lists are tabs (the library); else the page is one list and its name stands above
+    in property <bool> tabbed: false;
+    /// the filter belongs to it
+    in property <bool> filters: true;
+    title: root.tabbed ? "" : Library.view-title;
+    sign: root.tabbed ? "" : Library.view-kind == "hidden" ? "hidden" : "collection";
+    head-rule: root.tabbed ? 111 : Look.head-y;
+    own-shoulder: true;
+    zone: root.at-tabs ? "tabs" : root.at-side ? "side" : root.count == 0 ? (Library.empty-action != "" ? "empty" : "bare") : Here.starts ? (Library.view-kind == "recent" ? "recent" : "list") : (Library.view-kind == "recent" ? "recent-page" : "list-page");
+
+    // ---- the games in front: all of them, or one group of them
+    property <bool> grouped: Library.group-by != "none" && Library.group-by != "" && Library.groups.length > 0;
+    property <int> g: 0;
+    property <Section> part: Library.groups[root.g];
+    property <[Game]> games: root.grouped ? root.part.games : Library.games;
+    property <int> count: root.games.length;
+    property <bool> empty: root.count == 0 && !Library.loading;
+    out property <Game> front: root.games[cells.current];
+    // The group in front is held by its name, not by its place in line: a group that comes or goes just before it (the first favourite of
+    // a wall by favourites) must not put another one under the cursor. When it is gone, the one now in its place stays.
+    property <string> kept;
+    property <string> part-id: root.grouped ? root.part.id : "";
+    property <int> total: Library.groups.length;
+    changed total => { if (root.total > 0 && root.g >= root.total) { root.g = root.total - 1; } }
+    function hold() { root.kept = root.grouped ? Library.groups[root.g].id : ""; }
+    changed part-id => {
+        if (root.part-id != root.kept && root.kept != "" && Library.groups[root.g + 1].id == root.kept) { root.g += 1; }
+        else if (root.part-id != root.kept && root.kept != "" && Library.groups[root.g - 1].id == root.kept) { root.g -= 1; }
+        else { root.hold(); }
+    }
+    // the panel of filters says how many are left: while it is open this line is not cut by its edge, nor does a ring look out behind it
+    property <bool> filtering: Nav.layer == "filter";
+    property <float> told: root.filtering ? 0 : 1;
+    animate told { duration: Motion.dur(150); easing: ease-out; }
+    // (nor does it lie over what stands there when no game is left: that moves to the middle of the room beside it)
+    property <float> beside: root.filtering ? 396 : 0;
+    animate beside { duration: Motion.dur(180); easing: ease-out; }
+    nothing: root.empty ? Library.empty-text : "";
+    nothing-by: root.beside;
+    nothing-sign: Library.empty-action == "library.clear-filters" ? "filter" : "library";
+    // a group that is folded up elsewhere is open here
+    property <bool> folded: root.grouped && root.part.collapsed && root.on-top;
+    changed folded => { if (root.folded) { Library.toggle-group(root.part.id); } }
+
+    // ---- the cursor: on the wall, on the round buttons left of it, or on the tabs over it
+    property <bool> at-side: false;
+    property <bool> at-tabs: false;
+    function to-tabs() {
+        if (root.repeating || !root.tabbed || Library.tabs.length < 2) { root.bump(); return; }
+        root.at-side = false;
+        root.at-tabs = true;
+        Taps.step("move");
+    }
+    function from-tabs() {
+        if (root.count == 0 && Library.empty-action == "") { root.bump(); return; }
+        root.at-tabs = false;
+        Taps.step("move");
+    }
+    function step-tab(d: int) {
+        if (root.repeating) { return; }
+        let t = Library.active-tab + d;
+        if (t < 0 || t >= Library.tabs.length) { Lco.sound("bump"); return; }
+        Lco.sound("tab");
+        // with the press, not a frame after the other games are there
+        root.last-tab = t;
+        root.cross(d);
+        Library.select-tab(t);
+    }
+    property <int> button: 0;
+    property <int> buttons: root.filters ? 3 : 2;
+    pure function button-id(i: int) -> string { return root.filters && i == 0 ? "filter" : i == root.buttons - 1 ? "search" : "sort"; }
+    function took() {
+        if (root.count > 0) {
+            Library.select-key(root.front.key);
+            WallPlace.list = root.list;
+            WallPlace.g = root.g;
+            WallPlace.i = cells.current;
+        }
+    }
+    // another tab or group: the wall comes a short way from its side and out of the dark
+    property <float> slid: 0;
+    property <float> seen: 1;
+    property <duration> cross-time: 0ms;
+    animate slid { duration: root.cross-time; easing: ease-out; }
+    animate seen { duration: root.cross-time; easing: ease-out; }
+    function cross(d: int) {
+        root.cross-time = 0ms;
+        root.slid = 56 * d;
+        // (not from nothing: an empty wall between two full ones is a blink)
+        root.seen = 0.35;
+        root.cross-time = Motion.dur(200);
+        root.slid = 0;
+        root.seen = 1;
+    }
+    property <int> tab: Library.active-tab;
+    property <int> last-tab;
+    changed tab => { if (root.tabbed && root.tab != root.last-tab) { root.cross(root.tab > root.last-tab ? 1 : -1); } root.last-tab = root.tab; }
+    function return-to-place() {
+        if (root.grouped && WallPlace.list == root.list && Library.groups[WallPlace.g].games[WallPlace.i].key == Library.selected.game.key) {
+            root.g = WallPlace.g;
+            cells.jump(WallPlace.i);
+        } else if (root.grouped) {
+            root.g = Math.max(0, Library.selected-section-index);
+            cells.jump(Math.max(0, Library.selected-in-section));
+        } else { cells.jump(Math.max(0, Library.selected-index)); }
+        root.hold();
+    }
+    init => { root.last-tab = Library.active-tab; if (Nav.action == "pop") { root.return-to-place(); } else { cells.jump(0); } }
+    // another list, another order
+    property <string> list: Library.view-id + "|" + Library.group-by;
+    changed list => { root.g = 0; root.hold(); cells.jump(0); root.at-side = root.at-side && root.count > 0; root.took(); }
+    // One the user chose begins at its first game. Else the light stays on its game: the page finds its way back, or the panel only came or
+    // went (the same order has another name while it is there). The summary names the first of the filters only
+    pure function chip(i: int) -> string { return i < Library.filters.length ? "|" + Library.filters[i].label : ""; }
+    property <string> chips: root.chip(1) + root.chip(2) + root.chip(3) + root.chip(4) + root.chip(5) + root.chip(6) + root.chip(7) + root.chip(8) + root.chip(9) + root.chip(10)
+        + root.chip(11) + root.chip(12) + root.chip(13) + root.chip(14) + root.chip(15);
+    property <string> order: Library.sort + (Library.sort-desc ? "-" : "+") + Library.filter-summary + root.chips;
+    changed order => {
+        if (WallPlace.anew) { WallPlace.anew = false; root.g = 0; root.hold(); cells.jump(0); root.took(); } else { root.return-to-place(); }
+    }
+    // (a choice that changed nothing is no choice for later)
+    Timer { interval: 900ms; running: WallPlace.anew; triggered => { WallPlace.anew = false; } }
+    function group(d: int, i: int) -> bool {
+        if (!root.grouped || root.g + d < 0 || root.g + d >= Library.groups.length) { return false; }
+        root.g += d;
+        root.hold();
+        root.cross(d);
+        cells.jump(i < 0 ? Math.min(root.count - 1, Math.floor((root.count - 1) / 6) * 6 - i - 1) : Math.min(i, root.count - 1));
+        root.took();
+        return true;
+    }
+    function bump() { if (!root.repeating) { Lco.sound("bump"); } }
+    function press-button(i: int) {
+        let id = root.button-id(i);
+        if (id == "filter") { Nav.open-layer("filter", ""); }
+        // the panel at its "Sort by" level, with the marks
+        else if (id == "sort") { if (Library.view-kind == "recent") { root.bump(); } else { Nav.open-layer("filter", "sort"); } }
+        else { Search.begin(""); }
+    }
+    function act() {
+        if (root.at-tabs) { root.from-tabs(); }
+        else if (root.at-side) { root.press-button(root.button); }
+        // the cursor may stand on another game than before without having moved (a game left the group): say which one it is first
+        else if (root.count > 0) { root.took(); Here.press-game(root.front.key, root.left-of-front(), root.top-of-front(), 240); }
+        else if (Library.empty-action != "") { Actions.invoke(Library.empty-action, ""); }
+        else { Lco.sound("bump"); }
+    }
+    function menu() {
+        if (root.at-side || root.at-tabs || root.count == 0) { root.bump(); return; }
+        root.took();
+        let x = root.left-of-front();
+        Here.ask(x, x + 240, root.top-of-front());
+        Nav.open-layer("context-menu", root.front.key);
+    }
+    pure function left-of-front() -> float { return (cells.left-of(cells.current) - Look.ox) / Look.u; }
+    pure function top-of-front() -> float { return (cells.y + cells.top-of(cells.current) - Look.oy) / Look.u; }
+
+    up => {
+        if (root.at-tabs) { root.bump(); }
+        else if (root.at-side) { if (root.button > 0) { root.button -= 1; Taps.step("move"); } else { root.to-tabs(); } }
+        else if (root.count == 0 || !cells.step(0, -1)) { if (!root.repeating && root.group(-1, -1 - Math.mod(cells.current, 6))) { Taps.step("move"); } else { root.to-tabs(); } }
+    }
+    down => {
+        if (root.at-tabs) { root.from-tabs(); }
+        else if (root.at-side) { if (root.button < root.buttons - 1) { root.button += 1; Taps.step("move"); } else { root.bump(); } }
+        else if (root.count == 0 || !cells.step(0, 1)) { if (!root.repeating && root.group(1, Math.mod(cells.current, 6))) { Taps.step("move"); } else { root.bump(); } }
+    }
+    left => {
+        if (root.at-tabs) { root.step-tab(-1); }
+        else if (root.at-side) { root.bump(); }
+        else if (root.count == 0 || !cells.step(-1, 0)) {
+            if (!root.repeating && (root.count == 0 || Math.mod(cells.current, 6) == 0)) { root.at-side = true; Taps.step("move"); } else { root.bump(); }
+        }
+    }
+    right => {
+        if (root.at-tabs) { root.step-tab(1); }
+        else if (root.at-side) { root.at-side = false; Taps.step("move"); }
+        else if (root.count == 0 || !cells.step(1, 0)) { root.bump(); }
+    }
+    shoulder(d) => {
+        if (!root.tabbed) { if (root.count > 0) { root.at-side = false; cells.page(d); } else { root.bump(); } }
+        else { root.step-tab(d); }
+    }
+    // the other group, or to the ends
+    trigger(d) => {
+        if (root.grouped) { if (root.group(d, 0)) { root.at-tabs = false; Lco.sound("tab"); } else { root.bump(); } }
+        else if (root.count > 0) {
+            let to = d < 0 ? 0 : root.count - 1;
+            if (!root.at-side && !root.at-tabs && to == cells.current) { root.bump(); }
+            else { root.at-side = false; root.at-tabs = false; cells.jump(to); root.took(); Taps.step("move"); }
+        }
+        else { root.bump(); }
+    }
+    // (the wheel stays on the wall)
+    wheel(d) => { if (!root.at-side && !root.at-tabs) { if (d > 0) { root.down(); } else if (cells.current > 5 || (root.grouped && root.g > 0)) { root.up(); } else { root.bump(); } } }
+    activate => { root.act(); }
+    secondary => { if (root.count > 0) { root.press-button(root.buttons - 2); } else { root.bump(); } }
+    options => { root.menu(); }
+    view => { if (root.filters) { Nav.open-layer("filter", ""); } else { root.bump(); } }
+
+    // ---- the wall, between the two lines of the page; what stands over it goes up with it
+    if root.tabbed : Tabs {
+        x: Look.ox + 172 * Look.u - self.lead; y: Look.oy + 28.5 * Look.u; width: 1576 * Look.u + 2 * self.lead;
+        middle: true;
+        count: Library.tabs.length;
+        name(i) => { return Library.tabs[i].name; }
+        current: Library.active-tab;
+        on: root.at-tabs && !root.filtering;
+        pressed(i) => { if (i != Library.active-tab) { Lco.sound("tab"); Library.select-tab(i); } }
+    }
+    cells := Cells {
+        x: root.slid * Look.u;
+        y: Look.oy + (root.head-rule + 1) * Look.u;
+        opacity: root.seen;
+        width: root.width;
+        height: (Look.foot-y - root.head-rule - 1) * Look.u;
+        columns: 6;
+        left: 252;
+        cell-w: 240;
+        cell-h: 240;
+        gap: 14;
+        gap-y: 13;
+        count: root.count;
+        quiet: root.repeating;
+        pad: 200.5 - root.head-rule;
+        moved => { root.took(); }
+        for k in cells.slots : GameCell {
+            property <int> i: cells.base + k;
+            x: cells.left-of(self.i);
+            y: cells.top-of(self.i);
+            width: 240 * Look.u;
+            height: 240 * Look.u;
+            game: root.games[self.i];
+            on: !root.at-side && !root.at-tabs && self.i == cells.current && !root.filtering;
+            came => { if (root.at-side || root.at-tabs || cells.current != self.i) { root.at-side = false; root.at-tabs = false; cells.current = self.i; root.took(); } }
+            pressed => { root.at-side = false; root.at-tabs = false; cells.current = self.i; root.took(); root.act(); }
+            options => { root.at-side = false; root.at-tabs = false; cells.current = self.i; root.took(); root.menu(); }
+        }
+        HorizontalLayout {
+            opacity: root.told;
+            x: Look.ox + 252 * Look.u; y: (138 - root.head-rule - 1 - cells.scroll) * Look.u; width: self.preferred-width; height: 44 * Look.u; spacing: 16 * Look.u;
+            if root.grouped : VerticalLayout { alignment: center; PadKey { glyph: "lt"; size: 28; plate: Look.ink-2; ink: Look.dark; } }
+            T { text: root.grouped ? root.part.title + ":  " + root.part.count-text : Library.view-subtitle + (root.filters ? Library.filter-summary : ""); size: 27.5; color: Look.ink-2; }
+            if root.grouped : VerticalLayout { alignment: center; PadKey { glyph: "rt"; size: 28; plate: Look.ink-2; ink: Look.dark; } }
+        }
+        if root.count > 0 && Library.sort-index >= 0 && Library.view-kind != "recent" : T {
+            x: Look.ox + 958 * Look.u; y: (138 - root.head-rule - 1 - cells.scroll) * Look.u; width: 800 * Look.u; height: 44 * Look.u; horizontal-alignment: right;
+            text: Library.sorts[Library.sort-index].label; size: 27.5; color: Look.ink-2; opacity: root.told;
+        }
+    }
+    if root.count > 0 && !root.at-side && !root.at-tabs && root.on-top : GameName {
+        game: root.front;
+        // the round buttons stand left of the wall
+        least: Look.ox + 252 * Look.u;
+        mid: cells.left-of(cells.current) + 120 * Look.u;
+        top: cells.y + cells.top-of(cells.current);
+        foot: self.top + 240 * Look.u;
+        opacity: root.seen;
+    }
+    // the round buttons keep their place
+    for i in root.buttons : Round {
+        x: Look.ox + (144 - 41) * Look.u; y: Look.oy + (232 - 41 + 109 * i) * Look.u; size: 82; sign: 40;
+        icon: root.button-id(i);
+        on: root.at-side && root.button == i;
+        pressed => { root.at-side = true; root.at-tabs = false; root.button = i; root.press-button(i); }
+    }
+    if root.at-side : Tip {
+        x: Look.ox + 200 * Look.u; y: Look.oy + (232 - 34 + 109 * root.button) * Look.u;
+        text: root.button-id(root.button) == "filter" ? Lco.tr("Filter") : root.button-id(root.button) == "sort" ? Lco.tr("Sort") : Lco.tr("Search");
+    }
+    if root.empty && Library.empty-action != "" : Pill {
+        x: (root.width - self.width) / 2 + root.beside * Look.u; y: Look.oy + 680 * Look.u;
+        text: Library.empty-action-label; on: !root.at-side && !root.at-tabs && !root.filtering; pressed => { root.at-side = false; root.at-tabs = false; root.act(); }
+    }
+    if Library.loading && root.count == 0 : Busy { x: (root.width - self.width) / 2; y: Look.oy + 520 * Look.u; }
+}

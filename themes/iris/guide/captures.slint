@@ -1,0 +1,424 @@
+// Captures: the things to do (a picture, save what was played, the settings), then the clips and pictures as a wall two wide, the newest first.
+// One of them grows to 1440 x 810 over the game, with its menu and, for a clip, the film to cut it. All of it only draws `Captures` and
+// `GuideMenu.share`; the host does the work. (guide-view.slint places the page and passes the keys on; it is drawn only while open.)
+import { Actions, ActionItem, CaptureItem, Captures, GuideCard, GuideMenu, Lco, Motion, Session } from "@lco/api.slint";
+import { Look, Dusk, Taps } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Beam } from "../components/list.slint";
+import { Press, Signs, Keys } from "bits.slint";
+import { PanelHead, PanelRow, SoftEnd } from "page-parts.slint";
+
+/// How long a clip is, on a dark plate.
+component Length inherits Rectangle {
+    in property <string> text;
+    width: words.preferred-width + 40 * Look.u;
+    height: 30 * Look.u;
+    border-radius: 6 * Look.u;
+    background: #000000d0;
+    Icon { x: 8 * Look.u; y: (parent.height - self.height) / 2; name: "play"; size: 16; ink: Dusk.ink; }
+    words := T { x: 30 * Look.u; width: self.preferred-width; height: parent.height; text: root.text; size: 22; bold: 500; color: Dusk.ink; }
+}
+
+/// One capture of the wall, 296 x 166.
+component Frame inherits Rectangle {
+    in property <CaptureItem> item;
+    in property <bool> on;
+    callback pressed();
+    callback came();
+    width: 296 * Look.u;
+    height: 166 * Look.u;
+    accessible-role: list-item;
+    accessible-label: root.item.title + " " + root.item.when-text + " " + root.item.line;
+    accessible-item-selected: root.on;
+    accessible-action-default => { root.pressed(); }
+    Rectangle {
+        border-radius: 10 * Look.u; clip: true; background: Dusk.card;
+        if root.item.has-thumb : Image { width: Math.round(parent.width / 1phx) * 1phx; height: Math.round(parent.height / 1phx) * 1phx; source: root.item.thumb; image-fit: cover; }
+        if !root.item.has-thumb : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.item.kind == "clip" ? "clip" : "image"; size: 56; ink: Dusk.ink-4; }
+        if root.item.length-text != "" : Length { x: parent.width - self.width - 8 * Look.u; y: parent.height - self.height - 8 * Look.u; text: root.item.length-text; }
+    }
+    Ring { on: root.on; corner: 10; gap: 4; slot: #000000; dusk: true; }
+    Press { clicked => { root.pressed(); } came => { root.came(); } }
+}
+
+/// The menu over a grown capture. A choice may say more on a second line.
+component Choices inherits Rectangle {
+    in property <string> title;
+    in property <[ActionItem]> rows;
+    in property <int> at;
+    callback came(int);
+    callback chosen(int);
+    property <bool> told: root.rows.length > 0 && root.rows[0].hint != "";
+    property <float> pitch: root.told ? 104 : 78;
+    width: 620 * Look.u;
+    height: (92 + root.pitch * root.rows.length) * Look.u;
+    border-radius: 15.5 * Look.u;
+    background: #101010f2;
+    border-width: Look.hair; border-color: Dusk.line;
+    TouchArea { }
+    T { x: 34 * Look.u; y: 22 * Look.u; width: parent.width - 68 * Look.u; height: 42 * Look.u; text: root.title; size: 26; color: Dusk.ink-3; }
+    for row[i] in root.rows : Rectangle {
+        x: 12 * Look.u; y: (80 + root.pitch * i) * Look.u; width: parent.width - 24 * Look.u; height: root.pitch * Look.u;
+        accessible-role: list-item;
+        accessible-label: row.label + ". " + row.hint;
+        accessible-item-selected: i == root.at;
+        accessible-action-default => { root.chosen(i); }
+        Beam { dusk: true; corner: 12; on: i == root.at; }
+        T {
+            x: 24 * Look.u; y: row.hint != "" ? 14 * Look.u : 0px; width: parent.width - 48 * Look.u; height: row.hint != "" ? 42 * Look.u : parent.height;
+            text: row.label; size: 30; color: !row.enabled ? Dusk.ink-4 : row.danger ? Dusk.danger : Dusk.ink;
+        }
+        if row.hint != "" : T { x: 24 * Look.u; y: 56 * Look.u; width: parent.width - 48 * Look.u; height: 34 * Look.u; text: row.hint; size: 24; color: Dusk.ink-3; }
+        Press { clicked => { root.chosen(i); } came => { root.came(i); } }
+    }
+}
+
+/// A clip that is cut: its pictures from the first to the last, where it is now, and the part that is kept in a frame. The words and every
+/// number are the host's.
+component Film inherits Rectangle {
+    property <string> state: Captures.trim-state;
+    property <length> film-x: 48 * Look.u;
+    property <length> film-w: root.width - 96 * Look.u;
+    // twelve pictures of 16:9 side by side
+    property <length> film-h: root.film-w * 0.046875;
+    property <length> film-y: root.height - 44 * Look.u - root.film-h;
+    property <bool> chosen: root.state != "start";
+    pure function place(v: float) -> length { return root.film-x + root.film-w * Math.clamp(v, 0, 1); }
+    accessible-role: progress-indicator;
+    accessible-label: Captures.trim-title + ". " + Captures.trim-start-text + ". " + Captures.trim-end-text;
+    accessible-value: Math.round(Captures.preview-progress * 100);
+    height: 210 * Look.u;
+    background: @linear-gradient(180deg, #00000000 0%, #000000b8 34%, #000000e6 100%);
+    T { x: root.film-x; y: root.film-y - 54 * Look.u; width: self.preferred-width; height: 42 * Look.u; text: Captures.trim-start-text; size: 26; color: Dusk.ink; }
+    T { x: (parent.width - self.width) / 2; y: root.film-y - 54 * Look.u; width: self.preferred-width; height: 42 * Look.u; text: Captures.trim-title; size: 26; bold: 500; color: Dusk.ink; }
+    T { x: parent.width - root.film-x - self.width; y: root.film-y - 54 * Look.u; width: self.preferred-width; height: 42 * Look.u; text: Captures.trim-end-text; size: 26; color: Dusk.ink; }
+    Rectangle { x: root.film-x; y: root.film-y; width: root.film-w; height: root.film-h; background: Dusk.glass; }
+    if Captures.trim-has-strip : Image { x: root.film-x; y: root.film-y; width: root.film-w; height: root.film-h; source: Captures.trim-strip; image-fit: fill; }
+    if root.chosen && Captures.trim-from > 0 : Rectangle { x: root.film-x; y: root.film-y; width: root.place(Captures.trim-from) - root.film-x; height: root.film-h; background: #000000c0; }
+    if root.chosen && Captures.trim-to < 1 : Rectangle { x: root.place(Captures.trim-to); y: root.film-y; width: root.film-x + root.film-w - self.x; height: root.film-h; background: #000000c0; }
+    // the frame lies round the part, so that its sides stand where it begins and ends
+    if root.chosen : Rectangle {
+        x: root.place(Captures.trim-from) - 8 * Look.u; y: root.film-y - 4 * Look.u; height: root.film-h + 8 * Look.u;
+        width: root.place(Captures.trim-to) - root.place(Captures.trim-from) + 16 * Look.u;
+        border-width: 4 * Look.u; border-radius: 6 * Look.u; border-color: #ffffff;
+        Rectangle { x: 0px; width: 8 * Look.u; border-radius: 4 * Look.u; background: #ffffff; }
+        Rectangle { x: parent.width - self.width; width: 8 * Look.u; border-radius: 4 * Look.u; background: #ffffff; }
+    }
+    if root.state != "saving" : Rectangle {
+        x: root.place(Captures.preview-progress) - 3 * Look.u; y: root.film-y - 14 * Look.u; width: 6 * Look.u; height: root.film-h + 28 * Look.u;
+        border-radius: 3 * Look.u; background: Dusk.accent;
+    }
+}
+
+export component CapturesPage inherits Rectangle {
+    in property <bool> on;
+    in property <bool> repeating;
+    out property <string> title: Lco.tr("Captures");
+    out property <string> zone: root.grown ? "capture-open" : "captures";
+    out property <bool> own-back: root.grown || root.saving;
+    out property <bool> large: root.grown;
+    visible: root.on;
+
+    // ---- the rows: what can be done, or the lengths of "Save gameplay"
+    property <bool> saving: false;
+    property <int> n-rows: root.saving ? GuideMenu.menu-items.length : GuideMenu.share.length;
+    pure function row-at(i: int) -> ActionItem { return root.saving ? GuideMenu.menu-items[i] : GuideMenu.share[i]; }
+    pure function share-label(i: int) -> string { return i < GuideMenu.share.length && GuideMenu.share[i].id == "share.save" ? GuideMenu.share[i].label : ""; }
+    property <string> save-word: root.share-label(0) != "" ? root.share-label(0) : root.share-label(1) != "" ? root.share-label(1) : root.share-label(2) != "" ? root.share-label(2) : root.share-label(3);
+    property <int> save-at;
+    /// 0: on the rows, `at` of them. 1: on the wall (the host has that cursor)
+    property <int> area: 0;
+    property <int> at: 0;
+    property <int> n-captures: root.saving ? 0 : Captures.count;
+
+    pure function first-row() -> int {
+        return root.can(0) ? 0 : root.can(1) ? 1 : root.can(2) ? 2 : root.can(3) ? 3 : root.can(4) ? 4 : root.can(5) ? 5 : root.can(6) ? 6 : 0;
+    }
+    pure function can(i: int) -> bool { return i < GuideMenu.menu-items.length && GuideMenu.menu-items[i].enabled; }
+    property <string> small-id: GuideMenu.menu-id;
+    changed small-id => {
+        if (root.small-id == "") {
+            if (root.saving) { root.saving = false; root.area = 0; root.at = root.save-at; root.keep(); }
+            return;
+        }
+        if (root.on && root.small-id == "share.save") {
+            if (root.area == 0 && root.at < GuideMenu.share.length && GuideMenu.share[root.at].id == "share.save") {
+                root.save-at = root.at; root.saving = true; root.at = root.first-row(); root.gone = 0;
+                // (over a game the press on the row has sounded)
+                if (!Lco.overlay) { Lco.sound("page-in"); }
+            }
+            // the row was left before the lengths came
+            else { GuideMenu.menu-close(); }
+        }
+    }
+    changed n-rows => { if (root.area == 0 && root.at >= root.n-rows) { root.at = Math.max(0, root.n-rows - 1); } root.keep(); }
+    changed n-captures => {
+        if (root.area == 1 && root.n-captures == 0) { root.area = 0; root.at = Math.max(0, root.n-rows - 1); }
+        root.keep();
+    }
+    property <int> cursor: Captures.cursor;
+    changed cursor => { root.keep(); }
+    changed on => {
+        if (!root.on) {
+            if (root.saving) { GuideMenu.menu-close(); root.saving = false; }
+            if (root.grown) { Captures.act("away"); }
+        }
+    }
+
+    // ---- the column, in design pixels: the rows, the word over the wall, the wall two wide
+    property <float> head-rows: root.saving ? 76 : 14;
+    property <float> rows-end: root.head-rows + 104.5 * root.n-rows;
+    property <float> wall-top: root.rows-end + 76;
+    property <float> total: root.saving ? root.rows-end + 14 : root.n-captures > 0 ? root.wall-top + 186 * Math.floor((root.n-captures + 1) / 2) - 6 : root.wall-top + 120;
+    property <float> gone: 0;
+    animate gone { duration: Motion.dur(166); easing: ease-out; }
+    function keep() {
+        let line = Math.floor(Captures.cursor / 2);
+        let y0 = root.area == 0 ? root.head-rows + 104.5 * root.at - (root.at == 0 ? root.head-rows : 14) : root.wall-top + 186 * line - (line == 0 ? 76 : 16);
+        let y1 = root.area == 0 ? root.head-rows + 104.5 * root.at + 118 : root.wall-top + 186 * line + 184;
+        let below = y1 > root.gone + 787 ? y1 - 787 : root.gone;
+        let to = y0 < below ? y0 : below;
+        root.gone = Math.clamp(to, 0, Math.max(0, root.total - 787));
+    }
+
+    function none() { if (!root.repeating) { Lco.sound("bump"); } }
+    function set-at(i: int) { root.area = 0; root.at = i; root.keep(); }
+    function take(i: int) {
+        if (i < 0 || i >= root.n-rows) { root.none(); return; }
+        let r = root.row-at(i);
+        // a value is only switched, and only when its glyph says so
+        if (!r.enabled || (r.group == "hot" && r.glyph != "a")) { Lco.sound("bump"); return; }
+        if (Lco.overlay) { Lco.sound("accept-layer"); }
+        Actions.invoke(r.id, "");
+    }
+
+    // ---- one of them grown
+    property <bool> grown: root.on && Captures.preview-id != "";
+    property <bool> cuts: root.grown && Captures.trim-state != "";
+    property <int> menu-at: 0;
+    property <bool> menu-now: Captures.menu-open;
+    changed menu-now => { root.menu-at = 0; }
+    pure function signed(key: string) -> bool { return Signs.tells(Captures.preview-hints, key); }
+    pure function last(d: int) -> bool { return Captures.cursor + d < 0 || Captures.cursor + d >= Captures.count; }
+    /// the clip goes no further that way. (The step is asked for all the same, it only does not sound like one.)
+    pure function no-further(d: int) -> bool { return d < 0 ? Captures.preview-at-start : Captures.preview-at-end; }
+    function grow() { Lco.sound("accept-layer"); Captures.act("open"); }
+    function menu-step(d: int) {
+        let to = root.menu-at + d;
+        if (to < 0 || to >= Captures.menu.length) { root.none(); return; }
+        root.menu-at = to;
+        Taps.step("scroll");
+    }
+    function menu-take(i: int) {
+        if (i < 0 || i >= Captures.menu.length || !Captures.menu[i].enabled) { root.none(); return; }
+        // (the question before a delete in the console has its own sound)
+        if (Lco.overlay || Captures.menu[i].id != "delete") { Lco.sound("accept-layer"); }
+        Captures.act("menu:" + Captures.menu[i].id);
+    }
+    function to-capture(d: int) {
+        if (root.cuts ? !root.signed("lb+rb") : root.last(d)) { root.none(); return; }
+        if (root.cuts && root.no-further(d)) { root.none(); } else { Lco.sound(root.cuts ? "row-step" : "move"); }
+        Captures.nudge(d);
+    }
+    function skip(d: int) {
+        let still = !root.cuts && !root.signed("a");
+        if (!root.signed("dpad-h") || (still && root.last(d))) { root.none(); return; }
+        if (root.no-further(d)) { root.none(); } else { Lco.sound(still ? "move" : "row-step"); }
+        Captures.act(d < 0 ? "rewind" : "forward");
+    }
+    function press-picture() {
+        if (Captures.menu-open) { Lco.sound("back-layer"); Captures.act("menu-close"); }
+        else if (root.signed(root.cuts ? "y" : "a")) { Lco.sound("accept-layer"); Captures.act(root.cuts ? "play" : "toggle"); }
+    }
+
+    public function enter() {
+        root.saving = false; root.gone = 0;
+        root.area = 0; root.at = 0; root.menu-at = 0;
+    }
+    public function up() {
+        if (root.grown) { if (Captures.menu-open) { root.menu-step(-1); } else { root.none(); } return; }
+        if (root.area == 1) {
+            if (Captures.cursor >= 2) { Captures.nudge(-2); Taps.step("scroll"); }
+            else if (root.n-rows > 0) { root.set-at(root.n-rows - 1); Taps.step("scroll"); }
+            else { root.none(); }
+        } else if (root.at > 0) { root.set-at(root.at - 1); Taps.step("scroll"); }
+        else { root.none(); }
+    }
+    public function down() {
+        if (root.grown) { if (Captures.menu-open) { root.menu-step(1); } else { root.none(); } return; }
+        if (root.area == 0) {
+            if (root.at + 1 < root.n-rows) { root.set-at(root.at + 1); Taps.step("scroll"); }
+            else if (root.n-captures > 0) { root.area = 1; root.keep(); Taps.step("scroll"); }
+            else { root.none(); }
+        } else if (Captures.cursor + 2 < Captures.count) { Captures.nudge(2); Taps.step("scroll"); }
+        // the last row is short: onto the one there is
+        else if (Math.floor(Captures.cursor / 2) < Math.floor((Captures.count - 1) / 2)) { Captures.nudge(1); Taps.step("scroll"); }
+        else { root.none(); }
+    }
+    public function left() {
+        if (root.grown) { root.skip(-1); return; }
+        if (root.area == 1 && Math.mod(Captures.cursor, 2) == 1) { Captures.nudge(-1); Taps.step("move"); } else { root.none(); }
+    }
+    public function right() {
+        if (root.grown) { root.skip(1); return; }
+        if (root.area == 1 && Math.mod(Captures.cursor, 2) == 0 && Captures.cursor + 1 < Captures.count) { Captures.nudge(1); Taps.step("move"); } else { root.none(); }
+    }
+    public function activate() {
+        if (root.grown) {
+            if (Captures.menu-open) { root.menu-take(root.menu-at); }
+            else if (root.signed("a")) { Lco.sound("accept-layer"); Captures.act("toggle"); }
+            else { root.none(); }
+            return;
+        }
+        if (root.area == 1) { root.grow(); } else { root.take(root.at); }
+    }
+    public function secondary() {
+        if (root.cuts && root.signed("x")) { Lco.sound("row-step"); Captures.act("edge"); } else { root.none(); }
+    }
+    public function tertiary() {
+        if (root.cuts && root.signed("y")) { Lco.sound("accept-layer"); Captures.act("play"); } else { root.none(); }
+    }
+    public function options() {
+        if (root.grown && Captures.menu-open) { Lco.sound("back-layer"); Captures.act("menu-close"); }
+        else if (root.grown && root.signed("start")) { Lco.sound("accept-layer"); Captures.act("menu"); }
+        else { root.none(); }
+    }
+    public function view() { root.none(); }
+    public function back() {
+        if (root.grown) { Lco.sound("back-layer"); Captures.act(Captures.menu-open ? "menu-close" : "close"); }
+        else if (root.saving) { Lco.sound("back"); GuideMenu.menu-close(); }
+    }
+    public function shoulder(d: int) {
+        if (root.grown) { if (Captures.menu-open) { root.none(); } else { root.to-capture(d); } return; }
+        if (root.area == 0 && d > 0 && root.n-captures > 0) { root.area = 1; root.keep(); Lco.sound("tab"); }
+        else if (root.area == 1 && d < 0 && root.n-rows > 0) { root.set-at(0); Lco.sound("tab"); }
+        else { root.none(); }
+    }
+    public function trigger(d: int) {
+        if (root.grown || root.area == 0 || (d < 0 && Captures.cursor == 0) || (d > 0 && Captures.cursor == Captures.count - 1)) { root.none(); return; }
+        Captures.nudge(d * Captures.count);
+        Taps.step("scroll");
+    }
+    public function wheel(d: int) {
+        if (root.grown) { if (Captures.menu-open) { root.menu-step(d > 0 ? 1 : -1); } return; }
+        if (d > 0) { root.down(); } else { root.up(); }
+    }
+
+    // ---- the column (wider than the page by 14 on both sides: the rings are not cut)
+    Rectangle {
+        x: -14 * Look.u; y: 0px; width: parent.width + 28 * Look.u; height: parent.height;
+        clip: true;
+        if root.saving : PanelHead { x: 14 * Look.u; y: -root.gone * Look.u; text: root.save-word; }
+        for i in root.n-rows : PanelRow {
+            property <ActionItem> r: root.row-at(i);
+            x: 14 * Look.u; y: (root.head-rows + 104.5 * i - root.gone) * Look.u;
+            text: self.r.label; worth: self.r.hint; icon: Signs.of(self.r.id, self.r.icon);
+            off: !self.r.enabled; danger: self.r.danger; opens: self.r.has-submenu;
+            ruled: i > 0 && !(root.area == 0 && root.at == i - 1);
+            here: root.on && !root.grown && root.area == 0 && root.at == i;
+            came => { root.set-at(i); }
+            pressed => { root.set-at(i); root.take(i); }
+        }
+        if !root.saving : PanelHead {
+            x: 14 * Look.u; y: (root.rows-end - root.gone) * Look.u;
+            text: Session.has-running ? Lco.tr("This game") : Lco.tr("Recently created");
+            worth: root.area == 1 && Captures.cursor >= 0 && Captures.cursor < Captures.count ? Captures.items[Captures.cursor].when-text : "";
+        }
+        for item[i] in Captures.items : Frame {
+            property <float> top: root.wall-top + 186 * Math.floor(i / 2) - root.gone;
+            x: (14 + 316 * Math.mod(i, 2)) * Look.u; y: self.top * Look.u;
+            z: self.on ? 2 : 1;
+            visible: !root.saving && self.top > -200 && self.top < 800;
+            item: item;
+            on: root.on && !root.grown && root.area == 1 && Captures.cursor == i;
+            pressed => { root.area = 1; Captures.nudge(i - Captures.cursor); root.grow(); }
+            came => { if (!root.grown) { root.area = 1; Captures.nudge(i - Captures.cursor); } }
+        }
+        if !root.saving && Captures.count == 0 && Captures.empty-text != "" : T {
+            x: 40 * Look.u; y: (root.wall-top + 6 - root.gone) * Look.u; width: parent.width - 80 * Look.u; height: 110 * Look.u;
+            text: Captures.empty-text; size: 28; color: Dusk.ink-2; horizontal-alignment: center; vertical-alignment: top; wrap: word-wrap;
+        }
+    }
+    if root.gone > 1 : SoftEnd { below: false; x: -40 * Look.u; y: 0px; width: 724 * Look.u; height: 22 * Look.u; }
+    if root.gone < root.total - 787 - 1 : SoftEnd { x: -40 * Look.u; y: parent.height - self.height; width: 724 * Look.u; }
+
+    // ---- the grown one: over the whole window, out of the picture of the wall
+    big := Rectangle {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: Look.w;
+        height: Look.h;
+        property <bool> open: root.grown;
+        property <float> part: self.open ? 1 : 0;
+        animate part { duration: Motion.dur(200); easing: ease-out; }
+        // where the picture in front stands in the window
+        property <length> from-x: root.absolute-position.x + 316 * Look.u * Math.mod(Captures.cursor, 2);
+        property <length> from-y: root.absolute-position.y + (root.wall-top + 186 * Math.floor(Captures.cursor / 2) - root.gone) * Look.u;
+        // the last picture stays while the box goes back: the host has taken it away by then
+        property <image> kept;
+        property <bool> kept-has;
+        property <image> now: Captures.preview-image;
+        property <bool> has: Captures.preview-has-image;
+        // until the picture comes, the host shows the small one of the wall. Five times as large it is all steps: it goes dark while the box grows
+        pure function small(p: image) -> bool {
+            return Captures.cursor >= 0 && Captures.cursor < Captures.count && p.width == Captures.items[Captures.cursor].thumb.width && p.height == Captures.items[Captures.cursor].thumb.height;
+        }
+        property <bool> kept-small;
+        property <bool> stand-in: self.open ? self.small(self.now) : self.kept-small;
+        property <float> clear: self.stand-in ? 0 : 1;
+        animate clear { duration: Motion.dur(140); easing: ease-out; }
+        function keep-picture() { if (self.open) { self.kept = self.now; self.kept-has = self.has; self.kept-small = self.small(self.now); } }
+        changed now => { self.keep-picture(); }
+        changed has => { self.keep-picture(); }
+        changed open => { self.keep-picture(); }
+        visible: self.part > 0;
+        Rectangle { width: parent.width; height: parent.height; background: #000000e0; opacity: big.part; }
+        if root.grown : TouchArea { clicked => { Lco.sound("back-layer"); Captures.act("close"); } }
+        Rectangle {
+            x: big.from-x + (Look.ox + 240 * Look.u - big.from-x) * big.part;
+            y: big.from-y + (Look.oy + 93 * Look.u - big.from-y) * big.part;
+            width: (296 + (1440 - 296) * big.part) * Look.u;
+            height: (166 + (810 - 166) * big.part) * Look.u;
+            background: #000000;
+            clip: true;
+            accessible-role: image;
+            accessible-label: Captures.preview-note != "" ? Captures.preview-note : Captures.menu-title;
+            if big.open ? big.has : big.kept-has : Image {
+                width: 100%; height: 100%; source: big.open ? big.now : big.kept; image-fit: contain;
+                opacity: big.stand-in ? 1 - big.part : big.clear;
+            }
+            // with no picture (or only the small one, gone dark) the sign of its kind stands in the middle, above the host's note
+            if root.grown && (!big.has || big.stand-in) : Icon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2 - (Captures.preview-note != "" ? 130 * Look.u : 0px);
+                name: Captures.cursor >= 0 && Captures.cursor < Captures.count && Captures.items[Captures.cursor].kind == "clip" ? "clip" : "image";
+                size: 128; ink: Dusk.ink-4; opacity: big.part;
+            }
+            TouchArea { clicked => { root.press-picture(); } }
+            if root.grown && Captures.preview-note != "" : Rectangle {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: note.preferred-width + 64 * Look.u; height: 76 * Look.u;
+                border-radius: self.height / 2; background: #000000d8;
+                note := T { width: parent.width; height: parent.height; text: Captures.preview-note; size: 28; color: Dusk.ink; horizontal-alignment: center; }
+            }
+            if root.grown && Captures.preview-time-text != "" && !Captures.menu-open && !root.cuts : Rectangle {
+                x: parent.width - self.width - 24 * Look.u; y: parent.height - self.height - 28 * Look.u; width: time.preferred-width + 32 * Look.u; height: 44 * Look.u;
+                border-radius: 8 * Look.u; background: #000000cc;
+                time := T { width: parent.width; height: parent.height; text: Captures.preview-time-text; size: 26; color: Dusk.ink; horizontal-alignment: center; }
+            }
+            if root.grown && Captures.preview-time-text != "" && !root.cuts : Rectangle {
+                x: 0px; y: parent.height - self.height; width: parent.width; height: 6 * Look.u; background: Dusk.track;
+                Rectangle { x: 0px; width: parent.width * Math.clamp(Captures.preview-progress, 0, 1); background: Dusk.ink; }
+            }
+            if root.cuts : Film { x: 0px; y: parent.height - self.height; width: parent.width; }
+            if root.grown && Captures.menu-open : Choices {
+                x: (parent.width - self.width) / 2; y: root.cuts ? (parent.height - self.height) * 0.45 : parent.height - self.height - 40 * Look.u;
+                title: Captures.menu-title; rows: Captures.menu; at: root.menu-at;
+                came(i) => { root.menu-at = i; }
+                chosen(i) => { root.menu-at = i; root.menu-take(i); }
+            }
+        }
+        if root.grown : Keys { x: 0px; y: 0px; width: parent.width; height: parent.height; hints: Captures.preview-hints; at-right: false; mid: 954; pairs: true; dusk: true; }
+    }
+}

@@ -1,6 +1,6 @@
 //! The web browser app's helper (phase 2 of the Apps channel's plan, choice C).
 //!
-//! The browser app is a kiosk Brave like every app, plus a small extension of ours (the
+//! The browser app is a kiosk Brave Origin like every app, plus a small extension of ours (the
 //! "helper", `browser/ext/`) loaded with `--load-extension`. The helper reports the tabs and carries
 //! out what the console asks: go to an address, back, forward, reload, tabs, typing, scrolling,
 //! zoom. It uses `tabs`, `scripting` and `webNavigation` only, never `chrome.debugger`.
@@ -11,9 +11,9 @@
 //! Brave (4-byte length + JSON on stdin and stdout) and the console's socket ([`sock_path`], one
 //! JSON object per line). The console's side of the socket is [`link`].
 //!
-//! Brave reads native host manifests from `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/`
-//! only: not from the profile, and it ignores `CHROME_CONFIG_HOME` (phase 0, fact 6). So the manifest
-//! is written there ([`write_host_manifest`]) before each start of the browser app; it names this
+//! Brave Origin reads native host manifests from `~/.config/BraveSoftware/Brave-Origin/NativeMessagingHosts/`
+//! only: not from the profile nor from the regular Brave's folder, and it ignores `CHROME_CONFIG_HOME`
+//! (phase 0, fact 6). So the manifest is written there ([`write_host_manifest`]) before each start of the browser app; it names this
 //! program and lets no other extension than the helper start it.
 //! SPDX-License-Identifier: GPL-3.0-only
 
@@ -171,13 +171,35 @@ pub fn host_manifest(exe: &Path) -> serde_json::Value {
 }
 
 /// Where Brave looks for native host manifests: `$XDG_CONFIG_HOME` (when absolute) or `~/.config`,
-/// then `BraveSoftware/Brave-Browser/NativeMessagingHosts`.
+/// then `BraveSoftware/Brave-Origin/NativeMessagingHosts`.
 pub fn host_manifest_dir() -> Option<PathBuf> {
-    let base = match std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from) {
-        Some(p) if p.is_absolute() => p,
-        _ => PathBuf::from(std::env::var_os("HOME").filter(|h| !h.is_empty())?).join(".config"),
-    };
-    Some(base.join("BraveSoftware/Brave-Browser/NativeMessagingHosts"))
+    Some(config_home()?.join("BraveSoftware/Brave-Origin/NativeMessagingHosts"))
+}
+
+/// Takes away the manifest that was written for the regular Brave, which was the browser until 0.2.2. Only that file of
+/// ours, and its folder when nothing else is in it.
+pub fn remove_old_host_manifest() {
+    if let Some(c) = config_home() {
+        remove_old_manifest_in(&c);
+    }
+}
+
+fn remove_old_manifest_in(config: &Path) {
+    let dir = config.join("BraveSoftware/Brave-Browser/NativeMessagingHosts");
+    if std::fs::remove_file(dir.join(format!("{HOST_NAME}.json"))).is_ok() {
+        // fails, as it should, when it is not empty
+        let _ = std::fs::remove_dir(&dir);
+    }
+}
+
+/// `$XDG_CONFIG_HOME` when it is absolute, else `~/.config`.
+pub(crate) fn config_home() -> Option<PathBuf> {
+    match std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from) {
+        Some(p) if p.is_absolute() => Some(p),
+        _ => {
+            Some(PathBuf::from(std::env::var_os("HOME").filter(|h| !h.is_empty())?).join(".config"))
+        }
+    }
 }
 
 /// Writes [`host_manifest`] for `exe` into `dir` as `<HOST_NAME>.json` (only when it changed) and

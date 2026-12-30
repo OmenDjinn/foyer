@@ -34,13 +34,14 @@ const HOME: &str = "/demo/home";
 const IMAGE: &str = "/tmp/.mount_Foyer";
 
 /// Our packages as the image brings them.
-const PACKAGES: [&str; 6] = [
+const PACKAGES: [&str; 7] = [
     "foyer-lutris-0.5.23-3-any",
     "foyer-recorder-6.2.2-3-x86_64",
     "foyer-aria2-1.37.0-2-x86_64",
     "foyer-steamgrid-0.3.0-4-any",
     "foyer-inputplumber-0.85.0-3-x86_64",
     "foyer-presentmon-0.1.0-2-x86_64",
+    "foyer-ludusavi-0.32.2-1-x86_64",
 ];
 
 impl Fake {
@@ -266,6 +267,7 @@ pub fn fresh() -> Fake {
         "aria2c",
         "/usr/lib/lutris-console/aria2c/aria2c",
         "presentmon",
+        "ludusavi-smartsync",
     ] {
         pc.answer(&format!("{tool} --version"), 0, "1.0");
     }
@@ -332,6 +334,7 @@ pub fn done() -> Fake {
             "foyer-steamgrid 0.3.0-4",
             "foyer-inputplumber 0.85.0-3",
             "foyer-presentmon 0.1.0-2",
+            "foyer-ludusavi 0.32.2-1",
             "steam 1.0.0-1",
             "umu-launcher 1.2-1",
             "yt-dlp 2026.1-1",
@@ -361,9 +364,9 @@ pub fn done() -> Fake {
         "vkcube",
         "presentmon",
         "spotify",
-        "ludusavi",
+        "ludusavi-smartsync",
         "flatpak",
-        "brave",
+        "brave-origin",
         "aria2c",
     ]);
     pc.file("/usr/lib/lutris-console/gsr/gpu-screen-recorder", "");
@@ -415,6 +418,22 @@ pub fn updated() -> Fake {
     pc
 }
 
+/// Everything there but in the versions of the system: the normal Lutris, the regular Brave, and the Ludusavi from Flathub.
+pub fn normal() -> Fake {
+    let pc = done();
+    pc.delete("/var/lib/pacman/local/foyer-lutris-0.5.23-3");
+    pc.delete("/var/lib/pacman/local/foyer-ludusavi-0.32.2-1");
+    pc.no_program(&["ludusavi-smartsync"]);
+    pc.file(
+        ".local/share/flatpak/app/com.github.mtkennerly.ludusavi/current",
+        "",
+    );
+    pc.package(&["lutris 0.5.23-2", "brave-bin 1:1.101.63-1"]);
+    pc.no_program(&["brave-origin"]);
+    pc.program(&["brave"]);
+    pc
+}
+
 /// GNOME on Arch.
 pub fn gnome() -> Fake {
     let mut pc = fresh();
@@ -444,7 +463,9 @@ pub fn ubuntu() -> Fake {
     pc
 }
 
-pub const NAMES: [&str; 6] = ["fresh", "half", "done", "updated", "gnome", "ubuntu"];
+pub const NAMES: [&str; 7] = [
+    "fresh", "half", "done", "updated", "normal", "gnome", "ubuntu",
+];
 
 /// One of [`NAMES`]; anything else is "fresh".
 pub fn named(name: &str) -> Arc<dyn Host> {
@@ -452,6 +473,7 @@ pub fn named(name: &str) -> Arc<dyn Host> {
         "half" => half(),
         "done" => done(),
         "updated" => updated(),
+        "normal" => normal(),
         "gnome" => gnome(),
         "ubuntu" => ubuntu(),
         _ => fresh(),

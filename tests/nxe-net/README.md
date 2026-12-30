@@ -68,6 +68,7 @@ After the walk it prints what changed since the goldens were made (see `golden/s
 | n103-launch-global … n103e | Settings → Launch options: its pages, Wine, the list of versions, another one chosen, and the same page read again from the file |
 | n103f-launch-game … n103j | the launch options of a game; a list that Lutris lets one type into ends with "Other...", and what was typed there is on its row |
 | n102-settings-updates, n102b-update-question | Settings -> Updates with a version that can be had (the step `updates offer`), and the question about it at Home (`updates ask`) |
+| n102c-brave-question | the question on a PC that still has the regular Brave and whose user has a profile in it (`brave own`) |
 | n104-settings-hidden, n105-power-menu | Settings -> Hidden games; the Power menu with its signs and Quit at the end (Theme API 1.54) |
 
 The launch options (n103…) go the whole way: the console asks its real helper (`helper/lco_lutris_helper.py`), which reads
@@ -86,7 +87,7 @@ left out, and nobody saw that every list on them showed raw JSON and saved nothi
 | `--bin PATH` | Another build. `lco-theme` must stand beside it. |
 | `--nxe DIR` | Other NXE files (a changed copy, for a trial). `--update` refuses it. The copy must be under the repo (the hidden run sees only some folders), and `nxe/lib/lco` is a link, so copy with `cp -rL`. |
 | `--shaders` | The second walk (`steps-shaders`, 23 pictures in `golden-shaders/`): the Shaders pages against `fake-scskiller`, which talks as the real SCSKiller does. Goes with the other options. |
-| `--saves` | The third walk (`steps-saves`, 12 pictures in `golden-saves/`): the page of the save backups against `fake-ludusavi`, which answers as the real Ludusavi does, and the backups `seed_saves.py` makes. Goes with the other options. |
+| `--saves` | The third walk (`steps-saves`, 15 pictures in `golden-saves/`): the page of the save backups against `fake-ludusavi`, which answers as the real Ludusavi does, and the backups `seed_saves.py` makes. Goes with the other options. |
 | `--steps FILE` | Another walk, for a trial. `--update` refuses it. |
 | `--out DIR` | Where the runs go. The default is `target/nxe-net/run1` (and `run2`). |
 | `--size WxH` | Another screen size. The goldens are 1280×720, and `--update` refuses other sizes. |

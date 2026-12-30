@@ -65,9 +65,11 @@ See which ones you have:
 
 Remove only the ones you see there, for example:
 
-    sudo pacman -R foyer-recorder foyer-aria2 foyer-presentmon
+    sudo pacman -R foyer-recorder foyer-aria2 foyer-presentmon foyer-ludusavi
 
-The wizard may also have installed other programs from your distribution (Steam, drivers, ffmpeg, mpv, Brave, Spotify, yt-dlp and more) and Ludusavi from Flathub. Keep or remove them as you like. It also updated your system, and if you let it, turned on the multilib list, the English (US) locale and the Bluetooth service. Those are normal system settings and can stay.
+`foyer-ludusavi` leaves your backups and Ludusavi's settings (`~/.config/ludusavi`) where they are. The Ludusavi of your distribution goes on with both. The one from Flathub has settings of its own: before it makes a backup, look in its window at the folder, at how many backups are kept, and whether the games you left out or added since are there.
+
+The wizard may also have installed other programs from your distribution (Steam, drivers, ffmpeg, mpv, Brave Origin, Spotify, yt-dlp and more) and, where ours could not be installed, Ludusavi from Flathub. Keep or remove them as you like. It also updated your system, and if you let it, turned on the multilib list, the English (US) locale and the Bluetooth service. Those are normal system settings and can stay.
 
 If you turned off "Guide button focuses Steam" for Foyer, turn it on again in Steam, Settings, Controller.
 
@@ -102,6 +104,7 @@ This is optional, and it cannot be undone. This removes your Foyer settings, key
 The folder `~/.local/share/lutris-console` holds everything else. Look into it before you delete it, and copy out what you want to keep:
 
 - `backups/`: the copies of your Lutris library.
+- `saves/`: the backups of your saves, if Foyer keeps them in its own folder. Settings › Save backups › Where and how many says where they are. **Where Ludusavi keeps its own** is another folder, usually `~/ludusavi-backup`, and nothing here deletes it.
 - `nxe/my-files/`: music, trailers and pictures you put there yourself.
 - `user-assets/`: pictures, sounds, music and fonts you put there for another look, such as Lumen.
 - `nxe/avatars/`: the avatars you saved.
@@ -116,7 +119,7 @@ With a build from source, `scripts/uninstall.sh --purge` lists these folders, an
 
 Two small leftovers of the browser app and of the wizard:
 
-    rm -f ~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/org.lutrisconsole.browser.json
+    rm -f ~/.config/BraveSoftware/Brave-Origin/NativeMessagingHosts/org.lutrisconsole.browser.json
     rm -r ~/.cache/foyer-setup
 
 The Nexus Mods key is in your system keyring. Delete it with your keyring program, or remove it in Foyer before you uninstall.

@@ -1,0 +1,16 @@
+// The song another player on this computer has loaded is a row of the guide's list. Here only its three buttons: the song before, on or off,
+// the song after. The host's rows have an order of their own.
+import { GuideCard } from "@lco/api.slint";
+
+export global Song {
+    /// the row of the host on place `p` (0 to 2), -1 without it
+    public pure function row(c: GuideCard, p: int) -> int {
+        let id = p == 0 ? "music.previous" : p == 1 ? "music.toggle" : "music.next";
+        return c.rows.length > 0 && c.rows[0].id == id ? 0 : c.rows.length > 1 && c.rows[1].id == id ? 1 : c.rows.length > 2 && c.rows[2].id == id ? 2 : -1;
+    }
+    /// the row beside row `r`, `d` places on; -1 where there is none
+    public pure function beside(c: GuideCard, r: int, d: int) -> int {
+        let p = (self.row(c, 0) == r ? 0 : self.row(c, 2) == r ? 2 : 1) + d;
+        return p < 0 || p > 2 ? -1 : self.row(c, p);
+    }
+}

@@ -1,0 +1,195 @@
+// The bar under the row: round buttons that open the parts of the console. Each has its colour, and plays a small scene of its own when it is
+// pressed; then its page opens. The user may put them in another order (Start).
+import { Channel, ChannelItem, Channels, Downloads, Lco, Motion } from "@lco/api.slint";
+import { Ease, Timeline } from "@lco/motion.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Touch } from "parts.slint";
+import { Bump } from "bump.slint";
+import { Here } from "state.slint";
+import { DoorArt } from "door-art.slint";
+
+component Button inherits Rectangle {
+    in property <ChannelItem> item;
+    in property <bool> on;
+    /// the user carries it
+    in property <bool> held;
+    /// something waits behind it: a small dot
+    in property <bool> dot;
+    /// how far the downloads are, 0 to 1: a thin ring inside the circle; -1 = none
+    in property <float> progress: -1;
+    /// the time of its scene, 0 to 1; 0 at rest
+    in property <float> t;
+    callback pressed();
+    property <bool> first: root.item.id == "tip:welcome";
+    property <color> hue: DoorArt.hue(root.item.id, Look.pale);
+    width: 114 * Look.u;
+    height: self.width;
+    // ---- the scene: a disc of its colour grows and fades, and the sign does something of its own
+    property <float> up: Math.sin(Math.min(1, root.t * 1.5) * 180deg);
+    property <float> back: Math.sin(root.t * 360deg) * (1 - root.t);
+    if root.t > 0 && root.t < 1 : Rectangle {
+        property <float> r: 71 + 14 * Ease.out-quad(Math.min(1, root.t * 2.1));
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 2 * self.r * Look.u; height: self.width;
+        border-radius: self.width / 2; background: root.hue;
+        opacity: 0.2 * (1 - Math.clamp((root.t - 0.38) / 0.62, 0, 1));
+    }
+    if root.on || root.held : Rectangle {
+        border-radius: self.width / 2; background: Look.lit;
+        drop-shadow-blur: Look.pale ? 10 * Look.u : 0px; drop-shadow-offset-y: Look.pale ? 3 * Look.u : 0px; drop-shadow-color: Look.shade;
+    }
+    if root.first : Rectangle {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: (97 - 6 * root.up) * Look.u; height: self.width;
+        border-radius: self.width / 2; background: root.hue;
+    }
+    Icon {
+        property <string> id: root.item.id;
+        x: (parent.width - self.width) / 2 + (self.id == "tip:pads" ? 7 * root.back : 0) * Look.u;
+        y: (parent.height - self.height) / 2 + (self.id == "page:downloads" ? 11 * root.up : self.id == "group:categories" || self.id == "tip:apps" ? -9 * root.up : 0) * Look.u;
+        name: DoorArt.emblem(root.item);
+        size: root.first ? 50 : 56;
+        ink: root.first ? (Look.pale ? Look.snow : Look.soot) : root.hue;
+        opacity: self.id == "power" ? 1 - 0.7 * root.up : 1;
+        transform-rotation: self.id == "settings" ? 90deg * Ease.smooth(root.t) : self.id == "page:extensions" || self.id == "search" ? 16deg * root.back : 0deg;
+        transform-scale: 1 + (self.id == "page:gallery" ? -0.16 : root.first || self.id == "tip:apps" || self.id == "search" ? 0.12 : 0) * root.up;
+    }
+    if root.progress >= 0 : arc := Rectangle {
+        property <float> part: Math.clamp(root.progress, 0.02, 0.999);
+        Path {
+            width: 100%; height: 100%; viewbox-width: 114; viewbox-height: 114;
+            stroke: Look.line; stroke-width: 5 * Look.u; fill: transparent;
+            MoveTo { x: 57; y: 8; }
+            ArcTo { x: 57; y: 106; radius-x: 49; radius-y: 49; sweep: true; }
+            ArcTo { x: 57; y: 8; radius-x: 49; radius-y: 49; sweep: true; }
+        }
+        Path {
+            width: 100%; height: 100%; viewbox-width: 114; viewbox-height: 114;
+            stroke: Look.accent; stroke-width: 5 * Look.u; fill: transparent; stroke-line-cap: round;
+            MoveTo { x: 57; y: 8; }
+            ArcTo {
+                x: 57 + 49 * Math.sin(arc.part * 360deg); y: 57 - 49 * Math.cos(arc.part * 360deg);
+                radius-x: 49; radius-y: 49; sweep: true; large-arc: arc.part > 0.5;
+            }
+        }
+    }
+    if root.dot : Rectangle { x: 84 * Look.u; y: 16 * Look.u; width: 16 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.accent; }
+    Ring { on: root.on; line: Look.contrast ? 8 : 6; corner: 57; edge: false; }
+    Touch { clicked => { root.pressed(); } }
+}
+
+export component Dock inherits Rectangle {
+    in property <Channel> channel: Channels.list[1];
+    in property <bool> keys;
+    /// 0 to 1: the bar grows out of its left end when the console starts
+    in property <float> grown: 1;
+    /// how far the downloads that move are, 0 to 1; -1 = none moves
+    in property <float> progress: -1;
+    // a download has ended, well or not: its row still stands on the page
+    ended := HorizontalLayout {
+        visible: false;
+        width: self.preferred-width;
+        for d in Downloads.items : Rectangle { preferred-width: d.state == "done" || d.state == "failed" ? 1px : 0px; }
+    }
+    /// the user puts the buttons in order
+    out property <bool> editing: false;
+    property <int> count: root.channel.count;
+    property <int> at: Math.clamp(Here.dock, 0, Math.max(0, root.count - 1));
+    out property <ChannelItem> front: root.channel.items[root.at];
+
+    // (as measured: the second stands a little further from the first than the others from each other)
+    pure function mid(i: int) -> float { return i == 0 ? 70.5 : 208.5 + (i - 1) * 121.9; }
+    property <float> wide: root.count < 2 ? 141 : root.mid(root.count - 1) + 70;
+    property <float> left: 960.5 - root.wide / 2;
+
+    // ---- a press: the scene first, then what it leads to
+    show := Timeline { length: 380ms; scale: Motion.scale; }
+    property <int> shown: -1;
+    property <string> asked;
+    go := Timer { interval: Math.max(1ms, Motion.dur(230)); running: false; triggered => { self.running = false; if (root.asked != "") { let id = root.asked; root.asked = ""; Channels.activate(id); } } }
+    /// a second press while the first plays goes to the same place at once
+    public function press(i: int) {
+        Here.dock = i;
+        if (root.editing) { root.done(); return; }
+        if (root.asked != "") { return; }
+        root.shown = i;
+        root.asked = root.channel.items[i].id;
+        Lco.sound("voice-" + root.voice(root.asked));
+        show.play();
+        go.start(); go.restart();
+    }
+    pure function voice(id: string) -> string {
+        return id == "tip:welcome" ? "welcome" : id == "search" ? "search" : id == "group:categories" ? "collections" : id == "page:gallery" ? "gallery" : id == "page:downloads" ? "downloads"
+            : id == "tip:apps" ? "apps" : id == "page:extensions" ? "extensions" : id == "tip:pads" ? "pads" : id == "settings" ? "settings" : id == "power" ? "power" : "other";
+    }
+    public function activate() { root.press(root.at); }
+
+    public function step(d: int, held: bool) -> bool {
+        let a = root.at + d;
+        if (a < 0 || a >= root.count) {
+            if (!held) { Lco.sound("bump"); root.dir = d; hit.play(); }
+            return false;
+        }
+        if (root.editing) { Channels.place(root.channel.id, root.front.id, a); }
+        Here.dock = a;
+        Lco.sound(held ? "dock-step-held" : "dock-step");
+        return true;
+    }
+    // ---- the order of the buttons: Start takes the one in front in the hand, left and right carry it
+    public function edit() {
+        if (root.editing) { root.done(); }
+        else if (root.channel.arrange) { root.editing = true; Lco.sound("open"); }
+        else { Lco.sound("bump"); }
+    }
+    public function done() { root.editing = false; Lco.sound("close"); }
+    public function take-off() {
+        if (root.count <= 2 || root.front.id == "settings") { Lco.sound("bump"); return; }
+        Channels.leave-out(root.channel.id, root.front.id);
+        Lco.sound("back");
+    }
+    public function put-back() { Channels.put-back(root.channel.id); Here.dock = 0; root.editing = false; Lco.sound("accept"); }
+    changed keys => { if (!root.keys && root.editing) { root.editing = false; } }
+
+    property <int> dir: 1;
+    hit := Bump { }
+    // ---- the bar
+    Rectangle {
+        x: Look.ox + root.left * Look.u;
+        y: Look.oy + 770 * Look.u;
+        width: Math.max(141.5, root.wide * root.grown) * Look.u;
+        height: 141.5 * Look.u;
+        border-radius: self.height / 2;
+        background: Look.pale ? #f4f4f4 : #333333;
+        border-width: Look.edge-w; border-color: Look.edge;
+        opacity: Math.min(1, root.grown * 6);
+        visible: root.count > 0;
+    }
+    for it[i] in root.channel.items : Button {
+        property <float> px: root.left + root.mid(i);
+        property <bool> front: root.keys && i == root.at;
+        x: Look.ox + self.px * Look.u - self.width / 2 + (self.front ? hit.side * root.dir : 0px);
+        y: Look.oy + (840.5 - (root.editing && self.front ? 14 : 0)) * Look.u - self.height / 2;
+        opacity: Math.clamp((root.grown * root.wide - root.mid(i)) / 60, 0, 1);
+        item: it;
+        on: self.front;
+        held: root.editing && self.front;
+        dot: it.id == "page:downloads" && ended.preferred-width > 0px;
+            progress: it.id == "page:downloads" ? root.progress : -1;
+        t: root.shown == i && show.running ? show.at(0ms, 380ms) : root.grown < 1 ? Math.clamp((root.grown * root.wide - root.mid(i)) / 260, 0, 1) : 0;
+        pressed => { root.press(i); }
+    }
+    // its name, under the bar
+    name := T {
+        property <length> mid: Look.ox + (root.left + root.mid(root.at)) * Look.u;
+        x: Math.clamp(self.mid - self.width / 2, 40 * Look.u, Look.w - self.width - 40 * Look.u);
+        y: Look.oy + (937 - 28) * Look.u;
+        width: self.preferred-width;
+        height: 56 * Look.u;
+        text: root.word(root.front);
+        size: 36.5;
+        color: Look.accent;
+        visible: root.keys && root.count > 0;
+    }
+    pure function word(it: ChannelItem) -> string { return it.title != "" ? it.title : it.label; }
+}

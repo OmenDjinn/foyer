@@ -1,4 +1,4 @@
-//! The twelve pages as data: what each shows, and for every row its test, its command and what comes before it.
+//! The pages as data: what each shows, and for every row its test, its command and what comes before it.
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
@@ -349,6 +349,7 @@ pub(crate) fn page(ctx: &Ctx, id: PageId) -> Page {
         PageId::Recording => rest::recording(ctx),
         PageId::PresentMon => rest::presentmon(ctx),
         PageId::ScsKiller => rest::scskiller(ctx),
+        PageId::Saves => rest::saves(ctx),
         PageId::Extras => rest::extras(ctx),
         PageId::Behave => rest::behave(ctx),
         PageId::Finish => end::finish(ctx),
@@ -395,11 +396,12 @@ impl Ctx<'_> {
     /// The parts of ours that are here in an older version than the ones that came with this Foyer, all in one row. Foyer's own update
     /// leaves them as they are. Lutris and InputPlumber are not among them: replacing those has conditions, which their pages see to.
     pub fn newer_parts(&self) -> Option<Step> {
-        const PARTS: [(&str, &str); 4] = [
+        const PARTS: [(&str, &str); 5] = [
             ("foyer-presentmon", "PresentMon"),
             ("foyer-recorder", "Recorder"),
             ("foyer-steamgrid", "Artwork inside Lutris"),
             ("foyer-aria2", "aria2"),
+            ("foyer-ludusavi", "Ludusavi Smart Sync"),
         ];
         let f = self.facts;
         let (names, files): (Vec<&str>, Vec<String>) = PARTS

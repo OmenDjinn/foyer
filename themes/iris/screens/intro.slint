@@ -1,0 +1,53 @@
+// The start film: the whole window, black around it, and a quiet word about how to skip it.
+import { Intro, Lco, Motion } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { PadKey } from "../components/icon.slint";
+
+export component Screen inherits Rectangle {
+    property <bool> there: false;
+    property <bool> ready: Intro.ready;
+    changed ready => { if (root.ready) { root.there = true; } }
+    property <bool> on: Intro.active;
+    changed on => { if (!root.on) { late.stop(); root.hint = false; } else { late.start(); late.restart(); } }
+    init => { root.there = Intro.ready; if (root.on) { late.start(); late.restart(); } }
+    // the word comes a moment after the film, not over its first picture
+    property <bool> hint: false;
+    late := Timer { interval: 900ms; running: false; triggered => { self.stop(); root.hint = true; } }
+
+    opacity: Intro.active ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: Intro.active || Motion.reduced ? 0ms : 450ms; easing: ease-out; }
+    background: #000000;
+
+    if Intro.ready || root.there : Image {
+        width: Math.min(root.width, root.height * Math.max(0.1, Intro.aspect));
+        height: self.width / Math.max(0.1, Intro.aspect);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        source: Intro.frame;
+        image-fit: fill;
+        visible: Intro.ready;
+    }
+    Rectangle {
+        x: Look.ox + 1875 * Look.u - self.width;
+        y: Look.oy + 1008 * Look.u;
+        width: word.x + word.width;
+        height: 42 * Look.u;
+        opacity: root.hint && Intro.active ? 0.7 : 0;
+        animate opacity { duration: Motion.dur(400); }
+        PadKey { x: 0px; y: (parent.height - self.height) / 2; glyph: "b"; }
+        word := T {
+            x: 40 * Look.u;
+            width: self.preferred-width;
+            height: parent.height;
+            text: Lco.tr("Skip");
+            size: 24;
+            color: Look.snow;
+        }
+    }
+    TouchArea {
+        enabled: Intro.active;
+        mouse-cursor: Intro.active ? MouseCursor.none : MouseCursor.default;
+    }
+}

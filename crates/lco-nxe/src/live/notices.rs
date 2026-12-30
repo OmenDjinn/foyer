@@ -61,6 +61,28 @@ impl Live {
         self.notices_on() && self.notices.book.borrow().quiet
     }
 
+    /// 1.57: how long a notice stands over a game: as the theme says (`[notices] seconds`), else `ms`.
+    pub(super) fn over_ms(&self, ms: u64) -> u64 {
+        let said = self
+            .notices_on()
+            .then(|| self.table("notices").get("seconds")?.as_integer())
+            .flatten();
+        match said {
+            Some(s @ 1..) => s.min(60) as u64 * 1000,
+            _ => ms,
+        }
+    }
+
+    /// 1.57: the sound of a notice over a game that is in no list, for a theme that wants one.
+    pub(super) fn over_sound(&self, kind: &str) {
+        if self.notices_flag("sound")
+            && !self.notices_quiet()
+            && let Some(slot) = self.notice_slot(kind)
+        {
+            self.sound_over(slot);
+        }
+    }
+
     /// Something came by itself. `plain` is the one line it is in NXE.
     pub(super) fn tell(self: &Rc<Live>, plain: &str, t: Told) {
         self.tell_as(plain, "info", t);
@@ -174,14 +196,16 @@ impl Live {
 
     /// Over the game in front when the theme wants that and an overlay stands there, else in the console.
     fn notice_show(self: &Rc<Live>, t: &Told) {
-        let ms = self.ms("toast_ms", 5000);
+        let ms = self.over_ms(self.ms("toast_ms", 5000));
         let over = !self.focused.get()
             && self.notices_flag("over_games")
-            && self.notice_any(&t.notice(ms as u32));
+            && self.notice_standing(&t.notice(ms as u32));
         if over {
             let until = Instant::now() + Duration::from_millis(ms);
             self.notices.until.set(Some(until));
-            if let Some(slot) = self.notice_slot(&t.kind) {
+            // (a theme that asks for the sounds minds do not disturb, for what pops up under it too)
+            let hushed = self.notices_flag("sound") && self.notices_quiet();
+            if let Some(slot) = self.notice_slot(&t.kind).filter(|_| !hushed) {
                 self.sound_over(slot);
             }
         } else {

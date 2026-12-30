@@ -40,6 +40,7 @@ mod art;
 mod attract;
 mod avatars;
 mod batteries;
+mod brave_swap;
 mod calib;
 mod call_off;
 mod captures;
@@ -225,6 +226,9 @@ struct Launching {
     page: Option<StartPage>,
 }
 
+/// So long after its start script has ended an app's browser is seen, or it is not there.
+const APP_COMES: Duration = Duration::from_secs(5);
+
 /// The next [`Launching::token`].
 fn next_launch_token() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -373,6 +377,8 @@ pub struct Live {
     connected_pads: Cell<usize>,
     last_input: Cell<Instant>,
     trial: bool,
+    /// reads the battery and the network now and then
+    machine: RefCell<lco_desktop::machine::Watch>,
     trial_games: RefCell<Vec<(String, Instant)>>,
     quiet: Cell<bool>,
     stage: Cell<Stage>,
@@ -484,6 +490,7 @@ pub struct Live {
     /// what of the avatar editor has to be earned
     unlocks: unlocks::Unlocks,
     updates: updates::Updates,
+    brave: brave_swap::BraveSwap,
     /// E3-5e.3: the filter's brain; made when the filter layer opens, dropped when nothing needs it
     org: RefCell<Option<Box<org::OrgSlot>>>,
     /// the brain is running (a `show_view` that arrives meanwhile asks for one more round)
@@ -1075,6 +1082,7 @@ impl Live {
             connected_pads: Cell::new(0),
             last_input: Cell::new(Instant::now()),
             trial,
+            machine: Default::default(),
             trial_games: Default::default(),
             quiet: Cell::new(true),
             stage: Cell::new(Stage::default()),
@@ -1148,6 +1156,7 @@ impl Live {
             hidden_page: Default::default(),
             unlocks: Default::default(),
             updates: updates::Updates::new(&at.version, trial),
+            brave: Default::default(),
             org: Default::default(),
             org_in: Default::default(),
             org_again: Default::default(),
@@ -1506,6 +1515,12 @@ impl Live {
             .map(|p| self.options(p))
             .unwrap_or_default()
     }
+    /// Can the setting `key` of the theme stand at `id`?
+    fn offers(&self, key: &str, id: &str) -> bool {
+        let switch = |p: &toml::Table| str_of(p, "key") == key && str_of(p, "kind") == "toggle";
+        self.option_ids(key).iter().any(|(o, _)| o == id)
+            || (matches!(id, "true" | "false") && self.list("param").iter().any(switch))
+    }
     /// the ids the `backdrop` parameter offers
     fn backdrop_ids(&self) -> Vec<String> {
         self.list("param")
@@ -1744,7 +1759,12 @@ impl Live {
         {
             return;
         }
+        // what was pressed has a voice of its own, and that was heard: the choice itself is silent, and so is what comes with it
+        let voiced = self.voiced(slot);
         *self.heard.borrow_mut() = Some((slot.to_string(), Instant::now()));
+        if voiced {
+            return;
+        }
         self.audio.send(Cmd::Ui {
             slot: crate::manifest::sound_slot(slot, &self.sound_names).into(),
             gain: lco_audio::gain(self.volume() as f32) * part,
@@ -1775,6 +1795,16 @@ impl Live {
         let last = self.heard.borrow();
         last.as_ref()
             .is_some_and(|(k, at)| of.contains(&k.as_str()) && at.elapsed() < within)
+    }
+    /// This is the sound of a choice, or of what opens with it, and what was chosen has said it already with a voice of its own
+    /// ([`VOICE`]).
+    fn voiced(&self, slot: &str) -> bool {
+        let last = self.heard.borrow();
+        self.theme_id.is_some()
+            && matches!(slot, "accept" | "accept-layer" | "open" | "page-in")
+            && last
+                .as_ref()
+                .is_some_and(|(k, at)| k.starts_with(VOICE) && at.elapsed() < WITH_A_PRESS)
     }
     /// A theme of its own has sounded for this press before it asked for something: the panel that comes, or the way back to it.
     fn theme_said(&self) -> bool {
@@ -1906,6 +1936,7 @@ impl Live {
         self.repeated(Duration::from_secs(1), move || {
             if let Some(h) = me.upgrade() {
                 h.clock();
+                h.machine();
                 h.watch();
             }
         });
@@ -1922,6 +1953,28 @@ impl Live {
         let t = Timer::default();
         t.start(TimerMode::Repeated, d, f);
         self.timers.borrow_mut().push(t);
+    }
+    /// `System`'s battery and network (1.57), read every ten seconds off this thread.
+    fn machine(&self) {
+        // a trial shows nothing of the computer it runs on, but the same on every one
+        if self.trial {
+            self.put("System", "net-kind", s("wifi"));
+            self.put("System", "net-level", n(3.0));
+            return;
+        }
+        // beside a game nothing is read (the signal of a Wi-Fi may have to be asked of a program)
+        if !self.focused.get() {
+            return;
+        }
+        let Some(m) = self.machine.borrow_mut().tick(Instant::now()) else {
+            return;
+        };
+        // (what did not change is not sent)
+        self.put("System", "battery-pct", n(f64::from(m.battery_pct)));
+        self.put("System", "charging", b(m.charging));
+        self.put("System", "net-ok", b(m.net_ok()));
+        self.put("System", "net-kind", s(m.net_kind));
+        self.put("System", "net-level", n(f64::from(m.net_level)));
     }
     fn clock(&self) {
         let (y, mo, d, h, m) = data::local(data::now());
@@ -4256,6 +4309,11 @@ impl Live {
             self.refuse("Its saves are being put back. Try again in a moment.");
             return;
         }
+        // an update of Foyer changed the browser it runs in, and that one is not here yet
+        if app.is_some() && self.brave_blocks() {
+            self.nexus.open_url.borrow_mut().take();
+            return;
+        }
         let name = match app {
             Some(a) => a.label.to_string(),
             None => text(&field(&g.unwrap_or(Value::Void), "name")),
@@ -4442,6 +4500,24 @@ impl Live {
         self.layout_reconcile(move |a| {
             if a.game.as_deref() == Some(id.as_str()) {
                 a.game = heir;
+            }
+        });
+    }
+    /// The start script of an app's browser ended. It gives 0 whatever became of the browser, so one that is not seen a
+    /// moment later did not start. (It may be there: one that still runs takes over what is asked of it.)
+    fn app_ended(self: &Rc<Live>, key: &str, code: Option<i32>) {
+        self.lutris_ended(key, code);
+        let waits = |l: &Launching| (l.key == key && !l.seen).then_some(l.token);
+        let token = self.launching.borrow().as_ref().and_then(waits);
+        let Some(token) = token.filter(|_| code == Some(0)) else {
+            return;
+        };
+        let (me, key) = (Rc::downgrade(self), key.to_string());
+        slint::Timer::single_shot(APP_COMES, move || {
+            let Some(h) = me.upgrade() else { return };
+            let waits = |l: &Launching| l.token == token && !l.seen;
+            if h.launching.borrow().as_ref().is_some_and(waits) {
+                h.lutris_ended(&key, None);
             }
         });
     }
@@ -4731,6 +4807,7 @@ impl Live {
         self.gallery_start();
         self.hidden_tick();
         self.updates_tick();
+        self.brave_tick();
         let idle = self.attract_on()
             || !self.focused.get()
             || self.last_input.get().elapsed() > Duration::from_secs(300);
@@ -4956,11 +5033,11 @@ impl Live {
     }
     fn answered(self: &Rc<Live>, i: i64) {
         let id = std::mem::take(&mut *self.dialog.borrow_mut());
-        self.sound(if i == CONFIRM_YES {
-            "accept-layer"
-        } else {
-            "back-layer"
-        });
+        let yes = match id.as_str() {
+            saves_page::DELETE => self.backups_goes(i),
+            _ => i == CONFIRM_YES,
+        };
+        self.sound(if yes { "accept-layer" } else { "back-layer" });
         if id == captures::ASK {
             // before the layer closes, which would take it for a no
             self.captures_answer(i == CONFIRM_YES);
@@ -4987,6 +5064,7 @@ impl Live {
             "shaders-clear" => self.shaders_clear_answered(i == CONFIRM_YES),
             "saves" if i == CONFIRM_YES => self.saves_restore(),
             saves_page::ASK if i == CONFIRM_YES => self.backups_restore(),
+            saves_page::DELETE => self.backups_dropped(i),
             "modes-replace" | "modes-remove" if i == CONFIRM_YES => self.modes_yes(&id),
             "coll-delete" if i == CONFIRM_YES => self.coll_delete(),
             "presentmon-trash" if i == CONFIRM_YES => self.frames_trash(),
@@ -4994,6 +5072,7 @@ impl Live {
             "power" if i == CONFIRM_YES => self.power_yes(),
             updates::ASK if i == CONFIRM_YES => self.updates_yes(),
             updates::ASK_BACK if i == CONFIRM_YES => self.updates_back_yes(),
+            brave_swap::ASK => self.brave_answered(i),
             "nexus-game" => self.nexus_game_answered(i),
             modman::ASK if i == CONFIRM_YES => self.modman_remove_yes(),
             "ext-consent" | "ext-remove" | "ext-command" => {
@@ -5311,6 +5390,9 @@ const CHOSEN: [&str; 6] = [
     "launch",
     "open",
 ];
+/// 1.57: how the id of a sound `[[slot]]` begins that is the voice of one thing (a round button that sounds like what it opens). It is
+/// the whole sound of its press: the console's own `accept`, `open` or `page-in` that follows it is not heard on top of it.
+const VOICE: &str = "voice-";
 /// What a theme says for a press that opens a panel or a page of its own, or leads back to one ([`Live::theme_said`]).
 const SAID: [&str; 5] = ["back", "back-layer", "close", "open", "page-in"];
 /// The sounds of one press come in one go; two presses are never so close.
@@ -5469,7 +5551,7 @@ fn running_key(r: &RunningGame) -> Option<String> {
         .or_else(|| r.is_app().then(|| r.uuid.clone()))
 }
 
-/// Starts an app of the Apps channel in its own browser profile; its end comes back as `lutris_ended`.
+/// Starts an app of the Apps channel in its own browser profile; its end comes back as `app_ended`.
 /// The program Brave starts as the browser helper's host: this one, by the path it was started
 /// from (after an install that path names the new build, which is the one to start).
 fn host_exe() -> Option<PathBuf> {
@@ -5498,6 +5580,7 @@ fn start_app(a: &lco_core::apps::App, key: &str, at: Option<&str>) -> Result<(),
             }
             _ => tracing::warn!("browser helper: no place for the host manifest"),
         }
+        lco_core::browser::remove_old_host_manifest();
         web::ensure();
         Some(ext)
     } else {
@@ -5507,7 +5590,7 @@ fn start_app(a: &lco_core::apps::App, key: &str, at: Option<&str>) -> Result<(),
     let k = key.to_string();
     let argv = apps::argv_at(a, &profile, ext.as_deref(), wayland, at);
     lco_core::launch::launch_app(&browser, &argv, move |code| {
-        post(move |h| h.lutris_ended(&k, code))
+        post(move |h| h.app_ended(&k, code))
     })
     .map(|_| ())
     .map_err(|e| e.to_string())

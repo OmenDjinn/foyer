@@ -470,6 +470,42 @@ fn the_newest_have_their_pictures_while_the_page_is_closed() {
     assert_eq!(r.tab.newest(now())[0].title, "Beta");
 }
 
+/// Theme API 1.57: a capture that a theme shows elsewhere opens the wall on its card, among the others of its game.
+#[test]
+fn one_capture_is_shown_among_those_of_its_game() {
+    let mut r = Rig::new("show");
+    r.videos("Alpha", 12, 5_000);
+    r.put(Kind::Shot, "Alpha", "old", 100, 0);
+    r.videos("Beta", 3, 9_000);
+    r.open();
+    let id = |r: &Rig, name: &str| {
+        let l = &r.tab.wall.as_ref().unwrap().all;
+        let of = |c: &Capture| c.path.file_stem().is_some_and(|s| s == name);
+        l.iter().find(|(_, c)| of(c)).unwrap().0.clone()
+    };
+    let (old, beta) = (id(&r, "old"), id(&r, "Beta1"));
+    // the last card of the second page, a screenshot, from the tab of the videos
+    assert!(r.tab.show_card(&old));
+    let v = r.view();
+    assert_eq!((v.kind, v.game_text.as_str()), (2, "Alpha"));
+    assert_eq!((v.count, v.page, v.view.cursor), (13, 1, 4));
+    assert_eq!(v.view.items[4].id, old);
+    r.tab.act("open", now());
+    assert_eq!(r.tab.grown.as_ref().unwrap().id, old);
+    // another one while this one is grown
+    assert!(r.tab.show_card(&beta));
+    let v = r.view();
+    assert_eq!((v.count, v.view.cursor), (3, 1));
+    assert!(r.tab.grown.is_none());
+    // the folders are read again: it keeps its place
+    r.tab.refresh();
+    r.settle();
+    assert_eq!(r.view().view.items[1].id, beta);
+    // one that is gone changes nothing
+    assert!(!r.tab.show_card("gone"));
+    assert_eq!(r.view().game_text, "Beta");
+}
+
 /// The user hid a game: Home shows nothing of it, the page still has all of its captures.
 #[test]
 fn the_captures_of_a_quiet_game_are_on_the_page_alone() {

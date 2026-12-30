@@ -1,0 +1,107 @@
+// Small things the parts of the guide share. The guide is drawn over a running game by a plain renderer: nothing in this folder blurs, turns,
+// scales or has a gradient on its edge. What grows, grows by its width and height.
+import { Hint, Input, Lco } from "@lco/api.slint";
+import { Look, Dusk } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { PadKey } from "../components/icon.slint";
+
+/// Where the mouse was. The guide comes up under a mouse that lies still somewhere: that is no wish to go there.
+export global Hand {
+    property <length> last-x: -1px;
+    property <length> last-y: -1px;
+    public function forget() { self.last-x = -1px; }
+    public function moved(to-x: length, to-y: length) -> bool {
+        let known = self.last-x >= 0px;
+        if (known && Math.abs((to-x - self.last-x) / 1px) + Math.abs((to-y - self.last-y) / 1px) < 0.5) { return false; }
+        self.last-x = to-x;
+        self.last-y = to-y;
+        return known;
+    }
+}
+
+/// A press with the mouse, and the hand going over something.
+export component Press inherits TouchArea {
+    callback came();
+    mouse-cursor: pointer;
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.move && Hand.moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) { root.came(); }
+    }
+}
+
+/// The sign of a row of the guide. The host leaves the places of the app without one, so that every theme gives its own.
+export global Signs {
+    public pure function of(id: string, icon: string) -> string {
+        return id == "nav.home" ? "home" : id == "nav.resume" ? "play-last" : id == "nav.quit-game" ? "quit" : id == "nav.game" ? "info"
+            : id == "nav.profile" ? "profile" : id == "nav.controllers" ? "gamepad" : id == "nav.settings" ? "settings" : id == "nav.extensions" ? "extensions"
+            : id == "nav.captures" ? "sliders" : id == "nav.downloads" ? "download" : id == "nav.search" ? "search" : id == "nav.library" ? "library"
+            : id == "quick" ? "launch" : id == "hot.levels" || id == "hot.volume" ? "sound" : id == "hot.game-volume" ? "game-music" : id == "hot.brightness" ? "brightness"
+            : id == "hot.mangohud" ? "speed" : id == "hot.presentmon" ? "presentmon"
+            : id == "share.shot" ? "screenshot" : id == "share.save" || id.starts-with("share.save.") ? "clip" : id == "share.record" ? "record"
+            : id == "power.restart" ? "restart" : id == "power.shutdown" ? "power" : id == "power.suspend" || id == "power.sleep" ? "sleep"
+            : id == "power.quit" ? "exit" : icon == "news" ? "newspaper" : icon != "" ? icon : "more";
+    }
+    /// the sign of a notice by its kind, for one without a picture
+    public pure function told(kind: string) -> string {
+        return kind == "ok" ? "ok" : kind == "warn" ? "warning" : kind == "error" ? "error" : kind == "busy" ? "busy" : kind == "pad" ? "gamepad" : kind == "music" ? "music"
+            : kind == "download" ? "download" : kind == "capture" ? "screenshot" : kind == "award" ? "medal" : "info";
+    }
+    /// the first letter of a name, for a row without a sign ("" when it begins with none of these)
+    public pure function letter(name: string) -> string {
+        return name.starts-with("A") || name.starts-with("a") ? "A" : name.starts-with("B") || name.starts-with("b") ? "B" : name.starts-with("C") || name.starts-with("c") ? "C"
+            : name.starts-with("D") || name.starts-with("d") ? "D" : name.starts-with("E") || name.starts-with("e") ? "E" : name.starts-with("F") || name.starts-with("f") ? "F"
+            : name.starts-with("G") || name.starts-with("g") ? "G" : name.starts-with("H") || name.starts-with("h") ? "H" : name.starts-with("I") || name.starts-with("i") ? "I"
+            : name.starts-with("J") || name.starts-with("j") ? "J" : name.starts-with("K") || name.starts-with("k") ? "K" : name.starts-with("L") || name.starts-with("l") ? "L"
+            : name.starts-with("M") || name.starts-with("m") ? "M" : name.starts-with("N") || name.starts-with("n") ? "N" : name.starts-with("O") || name.starts-with("o") ? "O"
+            : name.starts-with("P") || name.starts-with("p") ? "P" : name.starts-with("Q") || name.starts-with("q") ? "Q" : name.starts-with("R") || name.starts-with("r") ? "R"
+            : name.starts-with("S") || name.starts-with("s") ? "S" : name.starts-with("T") || name.starts-with("t") ? "T" : name.starts-with("U") || name.starts-with("u") ? "U"
+            : name.starts-with("V") || name.starts-with("v") ? "V" : name.starts-with("W") || name.starts-with("w") ? "W" : name.starts-with("X") || name.starts-with("x") ? "X"
+            : name.starts-with("Y") || name.starts-with("y") ? "Y" : name.starts-with("Z") || name.starts-with("z") ? "Z" : "";
+    }
+    public pure function card(icon: string) -> string { return icon == "news" || icon == "" ? "newspaper" : icon; }
+    /// does one of these signs say what the key does? The host words them for a capture that is grown: a key without a sign does nothing there
+    public pure function tells(l: [Hint], key: string) -> bool {
+        return (l.length > 0 && l[0].glyph == key) || (l.length > 1 && l[1].glyph == key) || (l.length > 2 && l[2].glyph == key) || (l.length > 3 && l[3].glyph == key)
+            || (l.length > 4 && l[4].glyph == key) || (l.length > 5 && l[5].glyph == key) || (l.length > 6 && l[6].glyph == key);
+    }
+}
+
+/// The buttons of the pad and what they do, from the right edge to the left. `few`: only those that say more than "take" and "back";
+/// `near`: only those of the panel in front, without the ways to other places (the search, Home).
+export component Keys inherits Rectangle {
+    in property <[Hint]> hints: Input.hints;
+    in property <bool> few: false;
+    in property <bool> near: false;
+    /// there is nothing to take here: the line does not offer it
+    in property <bool> bare: false;
+    /// X has a use of its own in this panel: its word
+    in property <string> x-word;
+    /// the right end and the middle line, from the stage's corner
+    in property <float> right: 1875;
+    in property <float> mid: 1010;
+    /// false: the line stands in the middle of the stage
+    in property <bool> at-right: true;
+    /// the shoulders have a use here: their sign is drawn, too
+    in property <bool> pairs: false;
+    /// more of them than the foot of a panel holds at their full size
+    in property <bool> slim: false;
+    /// the line has a slab of its own: it stands over a page of any colour
+    in property <bool> slab: false;
+    /// it lies on black, whatever set the pages have
+    in property <bool> dusk: false;
+    out property <length> wide: line.preferred-width;
+    if root.slab : Rectangle { x: line.x + 10 * Look.u; y: line.y - 12 * Look.u; width: line.width + 14 * Look.u; height: 64 * Look.u; border-radius: Look.corner * Look.u; background: root.dusk ? #000000e0 : Look.panel; }
+    line := HorizontalLayout {
+        x: root.at-right ? Look.ox + root.right * Look.u - self.width : Look.ox + 960 * Look.u - self.width / 2;
+        y: Look.oy + (root.mid - 20) * Look.u;
+        width: self.preferred-width;
+        height: 40 * Look.u;
+        for h in root.hints : HorizontalLayout {
+            property <bool> said: (root.pairs || h.glyph != "lb+rb") && !(root.few && (h.glyph == "a" || h.glyph == "b")) && !(root.near && ((h.glyph == "x" && root.x-word == "") || h.glyph == "y")) && !(root.bare && h.glyph == "a");
+            padding-left: !self.said ? 0px : (root.slim ? 22 : 34) * Look.u;
+            spacing: (root.slim ? 8 : 12) * Look.u;
+            opacity: h.enabled ? 1 : 0.4;
+            if self.said : VerticalLayout { alignment: center; PadKey { glyph: h.glyph; face: h.face; size: root.slim ? 24 : 28; plate: root.dusk ? Dusk.ink : Look.ink; ink: root.dusk ? Dusk.dark : Look.dark; } }
+            if self.said : T { text: h.glyph == "x" && root.x-word != "" ? root.x-word : h.label; size: root.slim ? 22 : 26; bold: 500; height: 40 * Look.u; color: root.dusk ? Dusk.ink : Look.ink; }
+        }
+    }
+}

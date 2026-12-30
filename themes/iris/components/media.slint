@@ -1,0 +1,268 @@
+// The captures of every game: a card of the wall, and one of them grown to the whole window with its foot, its menu and its film to cut.
+// All of it only draws `Gallery`; the page has the keys.
+import { ActionItem, CaptureItem, Gallery, Lco, Motion, Music, MusicItem } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Beam } from "list.slint";
+import { MenuBox } from "menu.slint";
+import { Round, Touch } from "parts.slint";
+import { Here } from "state.slint";
+
+/// How long a clip is: a play sign and the time on a dark plate.
+export component Length inherits Rectangle {
+    in property <string> text;
+    width: words.preferred-width + 52 * Look.u;
+    height: 38 * Look.u;
+    border-radius: 8 * Look.u;
+    background: Look.soot.with-alpha(0.78);
+    Icon { x: 10 * Look.u; y: (parent.height - self.height) / 2; name: "play"; size: 20; ink: Look.snow; }
+    words := T { x: 38 * Look.u; width: self.preferred-width; height: parent.height; text: root.text; size: 24; bold: 500; color: Look.snow; }
+}
+
+/// A card of the wall: the picture edge to edge. The page has the bubble with the name of the one in front.
+export component Shot inherits Rectangle {
+    in property <CaptureItem> what;
+    in property <bool> front;
+    /// its picture is the grown one: the card is bare meanwhile
+    in property <bool> gone;
+    callback pressed();
+    callback came();
+    width: 289.5 * Look.u;
+    height: 163 * Look.u;
+    accessible-role: list-item;
+    accessible-label: root.what.title + " " + root.what.line;
+    accessible-item-selected: root.front;
+    accessible-action-default => { root.pressed(); }
+    Rectangle {
+        border-radius: 10 * Look.u;
+        clip: true;
+        background: Look.hollow;
+        opacity: root.gone ? 0 : 1;
+        if root.what.has-thumb : Image { width: 100%; height: 100%; source: root.what.thumb; image-fit: cover; }
+        if !root.what.has-thumb : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.what.kind == "clip" ? "clip" : "image"; size: 56; ink: Look.ink-4; }
+        if root.what.length-text != "" : Length { x: 8 * Look.u; y: parent.height - self.height - 8 * Look.u; text: root.what.length-text; }
+    }
+    Ring { on: root.front && !root.gone; gap: 4.75; line: Look.contrast ? 8 : 6.5; corner: 10; anew: true; }
+    Touch { came => { root.came(); } clicked => { root.pressed(); } }
+}
+
+/// The clip that is cut: its pictures from the first to the last, where it is now, and the part that is kept in a frame.
+component Film inherits Rectangle {
+    property <string> state: Gallery.trim-state;
+    property <length> film-x: 96 * Look.u;
+    property <length> film-w: root.width - 192 * Look.u;
+    // twelve pictures of 16:9 side by side
+    property <length> film-h: root.film-w * 0.046875;
+    property <length> film-y: 76 * Look.u;
+    property <bool> chosen: root.state != "start";
+    pure function place(v: float) -> length { return root.film-x + root.film-w * Math.clamp(v, 0, 1); }
+    accessible-role: progress-indicator;
+    accessible-label: Gallery.trim-title + ". " + Gallery.trim-start-text + ". " + Gallery.trim-end-text;
+    accessible-value: Math.round(Gallery.preview-progress * 100);
+    height: root.film-y + root.film-h + 24 * Look.u;
+    T { x: root.film-x; y: 16 * Look.u; width: self.preferred-width; height: 42 * Look.u; text: Gallery.trim-start-text; size: 26; color: Look.snow; }
+    T { x: (parent.width - self.width) / 2; y: 16 * Look.u; width: self.preferred-width; height: 42 * Look.u; text: Gallery.trim-title; size: 26; bold: 500; color: Look.snow; }
+    T { x: parent.width - root.film-x - self.width; y: 16 * Look.u; width: self.preferred-width; height: 42 * Look.u; text: Gallery.trim-end-text; size: 26; color: Look.snow; }
+    Rectangle { x: root.film-x; y: root.film-y; width: root.film-w; height: root.film-h; background: Look.glass; }
+    if Gallery.trim-has-strip : Image { x: root.film-x; y: root.film-y; width: root.film-w; height: root.film-h; source: Gallery.trim-strip; image-fit: fill; }
+    if root.chosen && Gallery.trim-from > 0 : Rectangle { x: root.film-x; y: root.film-y; width: root.place(Gallery.trim-from) - root.film-x; height: root.film-h; background: Look.soot.with-alpha(0.75); }
+    if root.chosen && Gallery.trim-to < 1 : Rectangle { x: root.place(Gallery.trim-to); y: root.film-y; width: root.film-x + root.film-w - self.x; height: root.film-h; background: Look.soot.with-alpha(0.75); }
+    // the frame lies round the part, so that its sides stand where it begins and ends
+    if root.chosen : Rectangle {
+        x: root.place(Gallery.trim-from) - 8 * Look.u; y: root.film-y - 4 * Look.u; height: root.film-h + 8 * Look.u;
+        width: root.place(Gallery.trim-to) - root.place(Gallery.trim-from) + 16 * Look.u;
+        border-width: 4 * Look.u; border-radius: 6 * Look.u; border-color: Look.snow;
+        Rectangle { x: 0px; width: 8 * Look.u; border-radius: 4 * Look.u; background: Look.snow; }
+        Rectangle { x: parent.width - self.width; width: 8 * Look.u; border-radius: 4 * Look.u; background: Look.snow; }
+    }
+    if root.state != "saving" : Rectangle {
+        x: root.place(Gallery.preview-progress) - 3 * Look.u; y: root.film-y - 14 * Look.u; width: 6 * Look.u; height: root.film-h + 28 * Look.u;
+        border-radius: 3 * Look.u; background: Look.glow;
+    }
+}
+
+/// What to do with the part that was cut: two rows, each with a line under it.
+component SaveAsk inherits Rectangle {
+    in property <int> at;
+    callback came(int);
+    callback chosen(int);
+    width: 660 * Look.u;
+    height: (96 + 108 * Gallery.menu.length) * Look.u;
+    border-radius: Look.corner * Look.u;
+    background: Look.panel;
+    border-width: Look.edge-w; border-color: Look.edge;
+    TouchArea { }
+    T { x: 34 * Look.u; y: 22 * Look.u; width: parent.width - 68 * Look.u; height: 42 * Look.u; text: Gallery.menu-title; size: 26; color: Look.ink-3; }
+    for row[i] in Gallery.menu : Rectangle {
+        x: 8 * Look.u; y: (80 + 108 * i) * Look.u; width: parent.width - 16 * Look.u; height: 108 * Look.u;
+        accessible-role: list-item;
+        accessible-label: row.label + ". " + row.hint;
+        accessible-item-selected: i == root.at;
+        accessible-action-default => { root.chosen(i); }
+        Beam { on: i == root.at; corner: 10; }
+        T {
+            x: 26 * Look.u; y: row.hint != "" ? 14 * Look.u : 0px; width: parent.width - 52 * Look.u; height: row.hint != "" ? 44 * Look.u : parent.height;
+            text: row.label; size: 30; color: !row.enabled ? Look.ink-4 : row.danger ? Look.danger : Look.ink;
+        }
+        if row.hint != "" : T { x: 26 * Look.u; y: 58 * Look.u; width: parent.width - 52 * Look.u; height: 34 * Look.u; text: row.hint; size: 24; color: Look.ink-3; }
+        Touch { came => { root.came(i); } clicked => { root.chosen(i); } }
+    }
+}
+
+/// A capture grown out of its card to the whole window. The page gives the card's place (design pixels of the stage); the host draws the
+/// picture and says the words.
+export component Grown inherits Rectangle {
+    in property <float> from-x;
+    in property <float> from-y;
+    in property <int> menu-at;
+    /// the game and the date of what is grown
+    in property <string> name;
+    in property <string> when;
+    callback pressed();
+    callback closed();
+    callback menu-came(int);
+    callback menu-pressed(int);
+    property <bool> open: Gallery.preview-id != "";
+    property <bool> cut: root.open && Gallery.trim-state != "";
+    out property <float> part: root.open ? 1 : 0;
+    animate part { duration: Motion.dur(133); easing: ease-out; }
+    // the last picture stays while the box goes back: the host has taken it away by then
+    property <image> kept;
+    property <bool> kept-has;
+    property <image> now: Gallery.preview-image;
+    property <bool> has: Gallery.preview-has-image;
+    changed now => { if (root.open) { root.kept = root.now; } }
+    changed has => { if (root.open) { root.kept-has = root.has; } }
+    changed open => { if (root.open) { root.kept = root.now; root.kept-has = root.has; } }
+    init => { if (root.open) { root.kept = root.now; root.kept-has = root.has; } }
+    property <length> fx: Look.ox + root.from-x * Look.u;
+    property <length> fy: Look.oy + root.from-y * Look.u;
+    visible: root.part > 0;
+    // nothing under it takes the mouse while it is there
+    if root.open : TouchArea { }
+    Rectangle {
+        x: root.fx * (1 - root.part);
+        y: root.fy * (1 - root.part);
+        width: 289.5 * Look.u * (1 - root.part) + root.width * root.part;
+        height: 163 * Look.u * (1 - root.part) + root.height * root.part;
+        border-radius: 10 * Look.u * (1 - root.part);
+        clip: true;
+        background: #000000;
+        accessible-role: image;
+        accessible-label: Gallery.preview-note != "" ? Gallery.preview-note : root.name;
+        if root.open ? root.has : root.kept-has : Image { width: 100%; height: 100%; source: root.open ? root.now : root.kept; image-fit: contain; }
+        TouchArea { clicked => { root.pressed(); } }
+    }
+    if root.open : Rectangle {
+        opacity: Math.clamp((root.part - 0.6) * 2.5, 0, 1);
+        if Gallery.preview-note != "" : Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: note.preferred-width + 64 * Look.u; height: 76 * Look.u;
+            border-radius: self.height / 2; background: Look.soot.with-alpha(0.82);
+            note := T { width: parent.width; height: parent.height; text: Gallery.preview-note; size: 30; horizontal-alignment: center; color: Look.snow; }
+        }
+        if Gallery.preview-note == "" && !root.cut && !Gallery.menu-open && (Gallery.preview-state == "paused" || Gallery.preview-state == "ended") : Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: 128 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.soot.with-alpha(0.69);
+            Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: Gallery.preview-state == "ended" ? "restart" : "pause"; size: 52; ink: Look.snow; }
+        }
+        // the foot
+        Rectangle {
+            y: parent.height - self.height; height: (root.cut ? 400 : 240) * Look.u;
+            background: @linear-gradient(180deg, Look.soot.with-alpha(0) 0%, Look.soot.with-alpha(0.71) 45%, Look.soot.with-alpha(0.94) 100%);
+        }
+        // back, for the pointer
+        Round { x: parent.width - self.width - 40 * Look.u; y: 40 * Look.u; icon: "close"; sign: 28; pressed => { root.closed(); } }
+        if !root.cut && Gallery.preview-time-text != "" : Rectangle {
+            x: Look.ox + 96 * Look.u; y: parent.height - Look.oy - 130 * Look.u; width: 1500 * Look.u; height: 6 * Look.u;
+            border-radius: self.height / 2; background: #8d8b8e;
+            Rectangle { x: 0px; width: parent.width * Math.clamp(Gallery.preview-progress, 0, 1); border-radius: self.height / 2; background: Look.glow; }
+        }
+        if !root.cut && Gallery.preview-time-text != "" : T {
+            x: Look.ox + 1624 * Look.u; y: parent.height - Look.oy - 148 * Look.u; width: 200 * Look.u; height: 42 * Look.u;
+            text: Gallery.preview-time-text; size: 26; horizontal-alignment: right; color: Look.snow;
+        }
+        // (in one line with the prompts and never under them: a long name ends in time, and where there is no room for the date the name has it)
+        property <length> room: Math.min(parent.width, Here.prompts-from) - title.x - 26 * Look.u;
+        property <bool> dated: self.room - date.preferred-width - 28 * Look.u >= Math.min(title.preferred-width, 260 * Look.u);
+        title := T {
+            x: Look.ox + 96 * Look.u; y: Look.oy + 999 * Look.u; height: 46 * Look.u;
+            width: Math.min(self.preferred-width, Math.max(0px, parent.room - (parent.dated ? date.preferred-width + 28 * Look.u : 0px)));
+            text: root.name; size: 30; bold: 500; color: Look.snow;
+        }
+        date := T {
+            x: title.x + title.width + 28 * Look.u; y: title.y; width: self.preferred-width; height: title.height;
+            visible: parent.dated;
+            text: root.when; size: 26; color: Look.snow-2;
+        }
+        if root.cut : Film { x: 0px; y: parent.height - self.height - Look.oy - 84 * Look.u; width: parent.width; }
+    }
+    if root.open && Gallery.menu-open && root.cut : SaveAsk {
+        x: (parent.width - self.width) / 2; y: Look.oy + 260 * Look.u;
+        at: root.menu-at;
+        came(i) => { root.menu-came(i); }
+        chosen(i) => { root.menu-pressed(i); }
+    }
+}
+
+/// Three little bars that dance while the song plays.
+component Sounding inherits Rectangle {
+    in property <bool> moving;
+    width: 30 * Look.u;
+    height: 30 * Look.u;
+    property <float> t: root.moving && Motion.dur(1000) > 0ms ? Math.mod(animation-tick() / 900ms, 1) : 0.2;
+    for k in 3 : Rectangle {
+        property <float> tall: 0.35 + 0.65 * Math.abs(Math.sin((root.t + k * 0.29) * 360deg));
+        x: k * 11 * Look.u;
+        y: parent.height - self.height;
+        width: 7 * Look.u;
+        height: parent.height * self.tall;
+        border-radius: 2 * Look.u;
+        background: Look.accent;
+    }
+}
+
+/// The playlists, or the songs of one: rows of 98 with a picture, sliding under the one in front.
+export component Tracks inherits Rectangle {
+    in property <[MusicItem]> items;
+    in property <bool> on;
+    in property <int> current;
+    /// the song that plays stands with its sign
+    in property <string> song;
+    in property <bool> moving;
+    callback came(int);
+    callback chosen(int);
+    property <int> fit: Math.max(1, Math.floor(root.height / Look.u / 98 + 0.02));
+    property <int> top: Math.clamp(root.current - root.fit + 3, 0, Math.max(0, root.items.length - root.fit));
+    property <float> scroll: root.top;
+    animate scroll { duration: Motion.dur(180); easing: ease-out; }
+    clip: true;
+    for item[i] in root.items : row := Rectangle {
+        property <float> down: i - root.scroll;
+        property <bool> plays: root.song != "" && item.label == root.song;
+        y: self.down * 98 * Look.u;
+        height: 98 * Look.u;
+        visible: self.down > -1 && self.down < root.fit;
+        accessible-role: list-item;
+        accessible-label: item.label + " " + item.detail;
+        accessible-item-selected: i == root.current;
+        accessible-action-default => { root.chosen(i); }
+        Beam { on: root.on && i == root.current; corner: 10; }
+        Rectangle {
+            x: 13 * Look.u; y: (parent.height - self.height) / 2; width: 72 * Look.u; height: self.width;
+            border-radius: 8 * Look.u; clip: true; background: Look.card;
+            if item.has-image : Image { width: 100%; height: 100%; source: item.image; image-fit: cover; }
+            if !item.has-image : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "music"; size: 34; ink: Look.ink-3; }
+        }
+        T {
+            x: 112 * Look.u; y: item.detail != "" ? 8 * Look.u : (parent.height - self.height) / 2; width: parent.width - 190 * Look.u; height: 46 * Look.u;
+            text: item.label; size: 30; bold: row.plays ? 500 : 400;
+        }
+        if item.detail != "" : T { x: 112 * Look.u; y: 54 * Look.u; width: parent.width - 190 * Look.u; height: 34 * Look.u; text: item.detail; size: 24; color: Look.ink-3; }
+        if row.plays : Sounding { x: parent.width - 60 * Look.u; y: (parent.height - self.height) / 2; moving: root.moving; }
+        Touch { came => { root.came(i); } clicked => { root.chosen(i); } }
+    }
+    if root.scroll + root.fit < root.items.length - 0.05 : Icon { x: (root.width - self.width) / 2; y: root.height - self.height; name: "chevron-down"; size: 26; ink: Look.ink-3; }
+}

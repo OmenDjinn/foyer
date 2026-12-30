@@ -1252,7 +1252,7 @@ fn an_app_is_its_browser_main_and_what_runs_under_it() {
         50,
         &[],
         &[
-            "/opt/brave-bin/brave",
+            "/opt/brave-origin-bin/brave",
             "--kiosk",
             "--class=lco-app-youtube",
             "https://www.youtube.com/tv",
@@ -1268,7 +1268,11 @@ fn an_app_is_its_browser_main_and_what_runs_under_it() {
             BASE + 20,
             51,
             &[],
-            &["/opt/brave-bin/brave", &ty, "--class=lco-app-youtube"],
+            &[
+                "/opt/brave-origin-bin/brave",
+                &ty,
+                "--class=lco-app-youtube",
+            ],
             "S",
         );
     }
@@ -1279,7 +1283,7 @@ fn an_app_is_its_browser_main_and_what_runs_under_it() {
         BASE + 21,
         52,
         &[],
-        &["/opt/brave-bin/brave", "--type=renderer"],
+        &["/opt/brave-origin-bin/brave", "--type=renderer"],
         "S",
     );
     child(r, BASE + 24, "chrome_crashpad", BASE + 20, 53);
@@ -1291,7 +1295,7 @@ fn an_app_is_its_browser_main_and_what_runs_under_it() {
         1,
         5,
         &[],
-        &["/opt/brave-origin/brave"],
+        &["/opt/brave-bin/brave"],
         "S",
     );
     child(r, BASE + 31, "brave", BASE + 30, 6);
@@ -1317,11 +1321,11 @@ fn an_app_is_its_browser_main_and_what_runs_under_it() {
 fn an_app_with_a_rewritten_title_under_systemd_is_found() {
     let t = root();
     let r = t.path();
-    let main = "/opt/brave-bin/brave --kiosk --no-first-run --class=lco-app-youtube --user-agent=Mozilla/5.0 (PS4; Leanback Shell) https://www.youtube.com/tv";
+    let main = "/opt/brave-origin-bin/brave --kiosk --no-first-run --class=lco-app-youtube --user-agent=Mozilla/5.0 (PS4; Leanback Shell) https://www.youtube.com/tv";
     add_proc(r, BASE + 20, "brave", 1, 50, &[], &[main], "S");
-    let zygote = "/opt/brave-bin/brave --type=zygote --class=lco-app-youtube";
+    let zygote = "/opt/brave-origin-bin/brave --type=zygote --class=lco-app-youtube";
     add_proc(r, BASE + 21, "brave", BASE + 20, 51, &[], &[zygote], "S");
-    let renderer = "/opt/brave-bin/brave --type=renderer --lang=en-US";
+    let renderer = "/opt/brave-origin-bin/brave --type=renderer --lang=en-US";
     add_proc(r, BASE + 22, "brave", BASE + 21, 52, &[], &[renderer], "S");
     let g = scan(r, uid(), &[]);
     assert_eq!(g.len(), 1, "{g:?}");

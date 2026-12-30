@@ -104,9 +104,16 @@ impl Live {
                 roots.locate(id).map(|l| l.dir)
             }
         };
+        let kept = |key: &str| {
+            let at = match id.or(self.theme_id.as_deref()) {
+                None | Some("nxe") => vec!["params".into()],
+                Some(id) => vec!["themes".into(), id.into(), "params".into()],
+            };
+            Some(self.kept_in(&at, key)?.as_str()?.to_string())
+        };
         let of = dir.and_then(|d| {
-            let e = lco_themes::manifest::load(&d, "").manifest?.entrance?;
-            Some((d, e))
+            let m = lco_themes::manifest::load(&d, "").manifest?;
+            Some((d, m.entrance_with(kept)?))
         });
         let of = of.as_ref().map(|(d, e)| (d.as_path(), e));
         scene(of, self.own_screen(), self.motion())
@@ -294,5 +301,36 @@ mod tests {
         assert_eq!((s.comes, s.goes, s.still), (630, 975, false));
         let s = scene(Some((Path::new("/t"), &e)), String::new(), 0.0);
         assert_eq!((s.comes, s.goes, s.still), (0, 0, true));
+    }
+
+    /// 1.57: as the user has set that look up.
+    #[test]
+    fn the_cover_knows_what_is_chosen_in_the_look() {
+        let r = crate::live::own_theme_tests::rig_with(
+            true,
+            r##"
+            [entrance]
+            color = "#ebebeb"
+            [[param]]
+            key = "ground"
+            label = "Ground"
+            kind = "select"
+            default = "white"
+            options = [{ id = "white", label = "White" }, { id = "black", label = "Black", entrance = { color = "#1f1f1f" } }]
+            [[param]]
+            key = "night"
+            label = "Dark mode"
+            kind = "toggle"
+            default = false
+            entrance = { color = "#0a0a0a" }
+            "##,
+        );
+        assert_eq!(r.live.entrance_of(None).color, [235; 3]);
+        r.say("Params", "set", &["ground", "black"]);
+        assert_eq!(r.live.entrance_of(None).color, [31; 3]);
+        r.say("Params", "set", &["night", "true"]);
+        assert_eq!(r.live.entrance_of(None).color, [10; 3]);
+        r.say("Params", "set", &["night", "false"]);
+        assert_eq!(r.live.entrance_of(None).color, [31; 3]);
     }
 }

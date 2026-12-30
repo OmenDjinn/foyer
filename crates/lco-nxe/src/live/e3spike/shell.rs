@@ -349,6 +349,11 @@ pub(super) fn part_of(g: &str, p: &str, v: &Value) -> Option<Part> {
             "time-text" => SystemPart::TimeText(s(v)?),
             "date-text" => SystemPart::DateText(s(v)?),
             "clock-24h" => SystemPart::Clock24h(b(v)?),
+            "battery-pct" => SystemPart::BatteryPct(i(v)?),
+            "charging" => SystemPart::Charging(b(v)?),
+            "net-ok" => SystemPart::NetOk(b(v)?),
+            "net-kind" => SystemPart::NetKind(s(v)?),
+            "net-level" => SystemPart::NetLevel(i(v)?),
             _ => return None,
         }),
         "Session" => Part::Session(match p {

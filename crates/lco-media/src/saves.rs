@@ -1,11 +1,17 @@
 //! Backups of the games' saves, made by Ludusavi: its program is asked, one thing after the other, on a thread of its own.
 //! Ludusavi's own settings are changed only in ludusavi.rs, when asked to. SPDX-License-Identifier: GPL-3.0-only
 use crate::data;
-use crate::facts::disk::{Place, Roots, game_part};
-use crate::facts::sources::appid;
-use crate::ludusavi::{Config as Ludu, Root};
+use crate::facts::disk::{Place, Roots, lutris_part, program, steam_number, steam_short};
+use crate::facts::text::plain;
+use crate::ludusavi::{Cloud, Config as Ludu, Making, More, Root};
+pub use crate::save_delete::Which;
+use crate::save_finds::{self as finds, Entry};
+pub use crate::save_ours::{find_dir, find_program, go_back, go_over, window_open};
+use crate::save_rule::{Rule, left_to_cloud, named, platform, word_there};
+use crate::{save_delete, save_shelf};
+use lco_core::steam_shortcuts;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
@@ -16,7 +22,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-const FLATPAK: &str = "com.github.mtkennerly.ludusavi";
 const SHORT: Duration = Duration::from_secs(60);
 const ONE: Duration = Duration::from_secs(10 * 60);
 const ALL: Duration = Duration::from_secs(30 * 60);
@@ -42,10 +47,16 @@ pub struct Settings {
     /// how a zip file is packed: none | deflate | bzip2 | zstd, and how hard
     pub compression: String,
     pub level: i32,
-    /// Ludusavi's cloud, only with Ludusavi's own folder
-    pub cloud: bool,
+    /// Do they go to Ludusavi's cloud too, when they are kept with Ludusavi's own? `None`: as it is set there.
+    pub cloud: Option<bool>,
+    /// the console went over to its own build of Ludusavi (`go_over`)
+    pub ours: bool,
     /// what Ludusavi calls a game (by the game's slug), where the user said it
     pub titles: BTreeMap<String, String>,
+    /// The platforms that are left out as a whole, and the games of them that are backed up all the same, as far as our build of
+    /// Ludusavi does not have them in its own settings (`Cfg::rule`).
+    pub out: BTreeSet<String>,
+    pub but: BTreeSet<String>,
 }
 
 impl Default for Settings {
@@ -60,8 +71,11 @@ impl Default for Settings {
             zip: false,
             compression: "deflate".into(),
             level: 6,
-            cloud: false,
+            cloud: None,
+            ours: false,
             titles: BTreeMap::new(),
+            out: BTreeSet::new(),
+            but: BTreeSet::new(),
         }
     }
 }
@@ -89,6 +103,10 @@ impl Settings {
             v.map_or(e, |v| v.clamp((e > 0) as i64, most) as u32)
         };
         let word = |k: &str| t.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let words = |k: &str| -> BTreeSet<String> {
+            let l = t.get(k).and_then(|v| v.as_array()).into_iter().flatten();
+            l.filter_map(|v| v.as_str().map(String::from)).collect()
+        };
         let place = word("place");
         Settings {
             on: flag("on", d.on),
@@ -98,8 +116,9 @@ impl Settings {
                 _ => d.place,
             },
             folder: word("folder"),
-            full: num("full", d.full, 50),
-            small: num("differential", d.small, 50),
+            // (as many as Ludusavi's own settings can hold: they may have come from there)
+            full: num("full", d.full, 255),
+            small: num("differential", d.small, 255),
             zip: word("format") == "zip",
             compression: match word("compression").as_str() {
                 c @ ("none" | "bzip2" | "zstd") => c.into(),
@@ -109,7 +128,12 @@ impl Settings {
                 .get("level")
                 .and_then(|v| v.as_integer())
                 .map_or(d.level, |v| v as i32),
-            cloud: flag("cloud", d.cloud),
+            // (up to 0.2.2 it was always written, also where nobody had said it)
+            cloud: t
+                .get("cloud")
+                .and_then(|v| v.as_bool())
+                .filter(|_| t.contains_key("own-build") || word("place") == "ludusavi"),
+            ours: flag("own-build", d.ours),
             titles: t
                 .get("titles")
                 .and_then(|v| v.as_table())
@@ -118,6 +142,8 @@ impl Settings {
                 .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.trim().to_string())))
                 .filter(|(_, v)| !v.is_empty())
                 .collect(),
+            out: words("left-out"),
+            but: words("backed-up-anyway"),
         }
     }
 
@@ -133,7 +159,15 @@ impl Settings {
         t.insert("format".into(), f.into());
         t.insert("compression".into(), self.compression.clone().into());
         t.insert("level".into(), (self.level as i64).into());
-        t.insert("cloud".into(), self.cloud.into());
+        if let Some(on) = self.cloud {
+            t.insert("cloud".into(), on.into());
+        }
+        t.insert("own-build".into(), self.ours.into());
+        for (k, l) in [("left-out", &self.out), ("backed-up-anyway", &self.but)] {
+            if !l.is_empty() {
+                t.insert(k.into(), l.iter().cloned().collect::<Vec<_>>().into());
+            }
+        }
         let l = self.titles.iter();
         let titles: toml::Table = l.map(|(k, v)| (k.clone(), v.clone().into())).collect();
         t.insert("titles".into(), titles.into());
@@ -148,6 +182,23 @@ impl Settings {
         std::fs::rename(&new, file)
     }
 
+    /// How backups are made, as these settings say it.
+    pub fn making(&self) -> Making {
+        Making {
+            full: self.full,
+            small: self.small,
+            zip: self.zip,
+            compression: self.compression.clone(),
+            level: self.level,
+        }
+    }
+    /// These settings with that: in Ludusavi's own folder its own settings say it.
+    pub fn made(mut self, m: Making) -> Settings {
+        (self.full, self.small, self.zip) = (m.full, m.small, m.zip);
+        (self.compression, self.level) = (m.compression, m.level);
+        self
+    }
+
     /// How hard the packing can be, for this kind of it: deflate and bzip2 1 to 9, zstd -7 to 22.
     pub fn levels(&self) -> Option<(i32, i32)> {
         match self.compression.as_str() {
@@ -158,6 +209,11 @@ impl Settings {
     }
     pub fn level_now(&self) -> Option<i32> {
         self.levels().map(|(a, b)| self.level.clamp(a, b))
+    }
+
+    /// Do they go to this cloud, the one of the Ludusavi that is asked?
+    pub fn sent(&self, c: &Cloud) -> bool {
+        self.place == "ludusavi" && !c.remote.is_empty() && self.cloud.unwrap_or(c.synchronize)
     }
 
     /// Where the backups go; `None`: where Ludusavi keeps its own.
@@ -179,34 +235,12 @@ pub struct Program {
     pub first: Vec<OsString>,
 }
 
-pub fn find_program(path: &str, home: &Path) -> Option<Program> {
-    use std::os::unix::fs::PermissionsExt;
-    let on = |n: &str| {
-        std::env::split_paths(path).map(|d| d.join(n)).find(|p| {
-            std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        })
-    };
-    if let Some(path) = on("ludusavi") {
-        return Some(Program {
-            path,
-            first: vec![],
-        });
-    }
-    let has = [
-        home.join(".local/share/flatpak/app"),
-        "/var/lib/flatpak/app".into(),
-    ]
-    .iter()
-    .any(|d| d.join(FLATPAK).is_dir());
-    let path = on("flatpak").filter(|_| has)?;
-    Some(Program {
-        path,
-        first: vec!["run".into(), "--command=ludusavi".into(), FLATPAK.into()],
-    })
-}
-
 /// What it wrote and whether it ended well; nothing it started outlives `wait`.
-fn run(p: &Program, args: &[OsString], wait: Duration) -> Result<(String, String, bool), String> {
+pub(crate) fn run(
+    p: &Program,
+    args: &[OsString],
+    wait: Duration,
+) -> Result<(String, String, bool), String> {
     told(p, args, None, wait)
 }
 
@@ -267,11 +301,11 @@ fn told(
     ))
 }
 
-fn args(l: &[&str]) -> Vec<OsString> {
+pub(crate) fn args(l: &[&str]) -> Vec<OsString> {
     l.iter().map(|t| t.into()).collect()
 }
 
-fn last_line(t: &str) -> String {
+pub(crate) fn last_line(t: &str) -> String {
     let l = t.lines().rev().find(|l| !l.trim().is_empty());
     l.unwrap_or("Ludusavi gave no answer.")
         .trim()
@@ -346,6 +380,18 @@ pub struct Check {
     pub saved: i64,
     /// where most of them lie
     pub folder: PathBuf,
+    /// It has saves, and none of them is taken (then all the above says nothing): they lie in this folder, which the user left
+    /// out of the backups; empty: they do not
+    pub left: PathBuf,
+    /// or each of them was unticked in Ludusavi's own window
+    pub unticked: bool,
+}
+
+impl Check {
+    /// The user wants none of its saves backed up.
+    pub fn left_out(&self) -> bool {
+        self.unticked || !self.left.as_os_str().is_empty()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -370,8 +416,9 @@ pub enum Job {
     Check(Game),
     /// what Ludusavi calls the games of one name; `true`: and whether that name is a title of Ludusavi's too, of another game
     Titles(Vec<Game>, bool),
-    /// `true`: nobody asked for it, the game ended
-    BackUp(Game, bool),
+    BackUp(Game),
+    /// The same when nobody asked for it: the game ended. With all games of the library, for it may be there from more than one platform.
+    After(Game, Vec<Game>),
     /// the saves of these games, one after the other
     Several(Vec<Game>),
     Restore(Game, String),
@@ -384,7 +431,15 @@ pub enum Job {
         lock: Option<bool>,
         comment: Option<String>,
     },
-    All,
+    /// these backups of a game are deleted, and no others; `safe`: of the copies that were made before one of them was put back
+    Delete {
+        game: Game,
+        title: String,
+        ids: Vec<Which>,
+        safe: bool,
+    },
+    /// every game Ludusavi finds, and those of the library (all of them are given) that it does not find by itself
+    All(Vec<Game>),
     /// Ludusavi's list of what saves which game has
     Update,
 }
@@ -396,12 +451,13 @@ impl Job {
             Job::Names(_) => "names",
             Job::Check(_) => "check",
             Job::Titles(..) => "titles",
-            Job::BackUp(..) => "back-up",
+            Job::BackUp(_) | Job::After(..) => "back-up",
             Job::Several(_) => "several",
             Job::Restore(..) => "restore",
             Job::Undo(..) => "undo",
             Job::Mark { .. } => "mark",
-            Job::All => "all",
+            Job::Delete { .. } => "delete",
+            Job::All(_) => "all",
             Job::Update => "update",
         }
     }
@@ -409,9 +465,11 @@ impl Job {
         match self {
             Job::Look(g)
             | Job::Check(g)
-            | Job::BackUp(g, _)
+            | Job::BackUp(g)
+            | Job::After(g, _)
             | Job::Restore(g, _)
-            | Job::Undo(g, _) => &g.key,
+            | Job::Undo(g, _)
+            | Job::Delete { game: g, .. } => &g.key,
             _ => "",
         }
     }
@@ -442,7 +500,7 @@ pub enum Said {
     Checked(String, Result<Check, String>),
     /// of several games: so many are dealt with, of so many, and the one that is next
     Step(usize, usize, String),
-    /// a job ended: what is said of it
+    /// A job ended: what is said of it. A backup that found no saves did not go well.
     Done(Job, Result<String, String>),
 }
 
@@ -509,25 +567,36 @@ fn checked(v: &Value, title: &str) -> Result<Check, String> {
     };
     let mut newest = None;
     let mut all = vec![];
+    // (Ludusavi names a file that the user unticked, and passes it over)
+    let off = |v: &Value| v["ignored"].as_bool() == Some(true);
+    let mut unticked = false;
     for (p, f) in g["files"].as_object().into_iter().flatten() {
+        let gone = f["change"].as_str() == Some("Removed");
+        if off(f) {
+            // (of one that is in the last backup it says that it is gone, whether it is or not: gone from the next one)
+            unticked |= !gone || std::fs::symlink_metadata(p).is_ok();
+            continue;
+        }
         let other = !matches!(f["change"].as_str(), Some("Same") | None);
         c.other += other as usize;
-        if f["change"].as_str() == Some("Removed") {
+        if gone {
             continue;
         }
         c.files += 1;
-        c.bytes += f["bytes"].as_u64().unwrap_or(0);
+        let bytes = f["bytes"].as_u64().unwrap_or(0);
+        c.bytes += bytes;
         let at = std::fs::metadata(p).and_then(|m| m.modified()).ok();
         newest = newest.max(at);
-        all.push(p.as_str());
+        all.push((p.as_str(), bytes));
     }
-    let keys = g["registry"].as_object();
+    let keys = g["registry"].as_object().into_iter().flatten();
+    let keys: Vec<&Value> = keys.map(|k| k.1).filter(|k| !off(k)).collect();
     c.other += keys
-        .into_iter()
-        .flatten()
-        .filter(|(_, k)| !matches!(k["change"].as_str(), Some("Same") | None))
+        .iter()
+        .filter(|k| !matches!(k["change"].as_str(), Some("Same") | None))
         .count();
-    if c.files == 0 && keys.is_none_or(|k| k.is_empty()) {
+    if c.files == 0 && keys.is_empty() {
+        c.unticked = unticked;
         return Ok(c);
     }
     c.saved = newest
@@ -542,48 +611,92 @@ fn checked(v: &Value, title: &str) -> Result<Check, String> {
     Ok(c)
 }
 
-/// The innermost folder that holds more than half of these files: a game keeps each save in a folder of its own, and a few
-/// settings somewhere else.
-fn most_in(mut all: Vec<&str>) -> PathBuf {
+/// The innermost folder that holds more than half of these files (each with its size): a game keeps each save in a folder of its
+/// own, and a few settings somewhere else. Half here, half on another drive: then it is the one with more than half of the data.
+fn most_in(mut all: Vec<(&str, u64)>) -> PathBuf {
     all.sort_unstable();
-    // what holds more than half of them has the one in the middle
-    let Some(one) = all.get(all.len() / 2) else {
-        return PathBuf::new();
+    let most = |of: fn(u64) -> u64| -> Option<PathBuf> {
+        let whole: u64 = all.iter().map(|x| of(x.1)).sum();
+        // what holds more than half of it has the one in the middle
+        let mut n = 0;
+        let one = all.iter().find(|x| {
+            n += of(x.1);
+            2 * n > whole
+        })?;
+        let holds = |d: &&Path| {
+            let l = all.iter().filter(|x| Path::new(x.0).starts_with(d));
+            2 * l.map(|x| of(x.1)).sum::<u64>() > whole
+        };
+        let mut l = Path::new(one.0).ancestors().skip(1);
+        l.find(holds).map(Path::to_path_buf)
     };
-    let holds =
-        |d: &&Path| 2 * all.iter().filter(|p| Path::new(p).starts_with(d)).count() > all.len();
-    let mut l = Path::new(one).ancestors().skip(1);
-    l.find(holds).map(Path::to_path_buf).unwrap_or_default()
+    let d = most(|_| 1).unwrap_or_default();
+    match d.components().count() {
+        1 | 2 => most(|n| n).unwrap_or(d),
+        _ => d,
+    }
+}
+
+/// What a folder is called, as Ludusavi reads it when it looks for that of a game: these characters are a space there. With any
+/// other that the game's name does not have it is not the game's for it, and one beside it may be.
+fn as_a_name(folder: &str) -> String {
+    let t = folder.replace(
+        ['_', '-', '\\', '/', ':', '*', '?', '"', '<', '>', '|'],
+        " ",
+    );
+    let t = t.replace("    ", " ").replace("   ", " ");
+    t.replace("  ", " ")
 }
 
 /// What Ludusavi's cloud did not do.
+const OTHER: &str =
+    " The cloud was left as it is: it does not have the same backups as this computer.";
+const FAILED: &str = " Its cloud copy could not be brought up to date.";
 fn cloud_word(v: &Value) -> &'static str {
     let e = &v["errors"];
     if !e["cloudConflict"].is_null() {
-        " Its cloud copy was left alone: it differs from the one here."
+        OTHER
     } else if !e["cloudSyncFailed"].is_null() {
-        " Its cloud copy could not be brought up to date."
+        FAILED
     } else {
         ""
     }
 }
 
-/// The folder a Windows game believes to be its computer.
+/// The folder a Windows game believes to be its computer; also that of a game that was added to Steam by hand.
 pub fn prefix(p: &Place, r: &Roots) -> Option<PathBuf> {
-    if p.runner == "steam" || p.service == "steam" && p.runner != "wine" {
-        let id = appid(&p.appid)?;
-        return steam_libs(&r.home)
-            .into_iter()
-            .map(|l| l.join(format!("steamapps/compatdata/{id}/pfx")))
-            .find(|d| d.is_dir());
-    }
-    if p.runner != "wine" || p.config.is_empty() || p.config.contains(['/', '\\']) {
-        return None;
-    }
-    let t = std::fs::read_to_string(r.configs.join(format!("{}.yml", p.config))).ok()?;
-    let part = game_part(&t);
-    let v = &part.iter().find(|x| x.0 == "prefix")?.1;
-    folder_of(v, &r.home).filter(|d| d.is_dir())
+    let wine = || {
+        let part = lutris_part(p, r);
+        let v = &part.iter().find(|x| x.0 == "prefix")?.1;
+        folder_of(v, &r.home).filter(|d| d.is_dir())
+    };
+    let steam = || {
+        let id = steam_short(p, r)?;
+        let l = steam_libs(&r.home).into_iter();
+        l.map(|l| l.join(format!("steamapps/compatdata/{id}/pfx")))
+            .find(|d| d.is_dir())
+    };
+    (p.runner == "wine").then(wine).flatten().or_else(steam)
+}
+
+/// The one of these folders, left out of the backups, that the game's whole Windows folder lies in. (A pattern is not looked into
+/// here: then only a look at the saves tells.)
+pub fn out_with(out: &[String], p: &Place, r: &Roots) -> Option<PathBuf> {
+    let mut out = out.iter().filter_map(|o| folder_of(o, &r.home)).peekable();
+    out.peek()?;
+    let d = prefix(p, r)?;
+    // (Ludusavi goes by where a file really is)
+    let d = std::fs::canonicalize(&d).unwrap_or(d);
+    out.find(|o| d.starts_with(o))
+}
+
+/// A game that was added to Steam by hand: Steam's number of it.
+pub(crate) fn by_hand(p: &Place, r: &Roots) -> Option<u32> {
+    steam_short(p, r).filter(|n| *n >= steam_shortcuts::FIRST)
+}
+/// The number of a game of Steam's shop.
+fn shop_id(p: &Place, r: &Roots) -> Option<u64> {
+    steam_number(p, r).filter(|n| *n < u64::from(steam_shortcuts::FIRST))
 }
 
 pub(crate) fn steam_libs(home: &Path) -> Vec<PathBuf> {
@@ -601,6 +714,30 @@ pub(crate) fn steam_libs(home: &Path) -> Vec<PathBuf> {
         libs.push(base);
     }
     libs
+}
+
+/// Steam's numbers of the games from its store that left something in these folders of it. (The upper half of the numbers is for games
+/// that were added by hand.)
+fn steam_there(libs: &[PathBuf]) -> BTreeSet<u32> {
+    let names = |d: PathBuf| -> Vec<PathBuf> {
+        let l = std::fs::read_dir(d).into_iter().flatten().flatten();
+        l.map(|e| e.path()).collect()
+    };
+    let mut dirs = vec![];
+    for l in libs {
+        dirs.extend(names(l.join("steamapps")));
+        dirs.extend(names(l.join("steamapps/compatdata")));
+        dirs.extend(names(l.join("userdata")).into_iter().flat_map(names));
+    }
+    let l = dirs.iter().filter_map(|p| p.file_name()?.to_str());
+    l.filter_map(|n| {
+        let n = n
+            .strip_prefix("appmanifest_")
+            .map_or(n, |n| n.trim_end_matches(".acf"));
+        n.parse().ok()
+    })
+    .filter(|n| *n < steam_shortcuts::FIRST)
+    .collect()
 }
 
 /// What one needs to ask it.
@@ -627,12 +764,19 @@ impl Cfg {
             folder_of(&own.backup_path(), home)
         })
     }
+    /// The backups go to the cloud that is set up in Ludusavi too.
+    pub fn in_cloud(&self, s: &Settings) -> bool {
+        let own = || Some(Ludu::read(self.ludu.as_ref()?).ok()?.cloud());
+        s.place == "ludusavi" && own().is_some_and(|c| s.sent(&c))
+    }
 }
 
 struct Asker {
     cfg: Cfg,
     /// what Ludusavi calls the games that were asked about; "": it does not know it
     names: BTreeMap<String, String>,
+    /// those of them it did not find by their name, though its list has them
+    alike: BTreeSet<String>,
     /// what is worked on: the how manieth thing that was asked for
     at: u64,
     /// of several games that were asked for up to this one no other game is begun
@@ -646,9 +790,87 @@ fn is_steam(p: &Place) -> bool {
     p.runner == "steam" || p.service == "steam"
 }
 
+/// What came of the backup of one game.
+struct Copied {
+    /// it has saves, and they were not the same as before
+    found: bool,
+    new: bool,
+    /// the user left them out
+    left: bool,
+    /// what the cloud did not do
+    cloud: &'static str,
+}
+
+/// What came of the backups of several games: so many had other saves than before, so many the same ones, and those that failed.
+#[derive(Default)]
+struct Sum<'a> {
+    new: usize,
+    same: usize,
+    bad: Vec<(&'a Game, String)>,
+    cloud: &'static str,
+    stopped: bool,
+}
+impl Sum<'_> {
+    /// What is said of them, after `t`; `cloud`: only when none failed. `n`: of so many there is a backup of the saves as they are now.
+    /// It went well when there is one at all.
+    fn told(&self, n: usize, t: String, cloud: &str) -> Result<String, String> {
+        match self.bad.as_slice() {
+            [] if n == 0 => Err(t),
+            [] => Ok(t + cloud),
+            [(g, e)] => Err(format!("{t} {} was not: {e}", g.called_first())),
+            l => Err(format!(
+                "{t} {} were not, {} among them.",
+                games(l.len()),
+                l[0].0.called()
+            )),
+        }
+    }
+}
+fn games(n: usize) -> String {
+    match n {
+        1 => "1 game".into(),
+        n => format!("{n} games"),
+    }
+}
+
+/// The games of these whose saves are left to the cloud of their store, by their keys. (As Ludusavi has it, that counts for a game
+/// that has no backup yet.)
+pub fn to_the_stores(
+    cfg: &Cfg,
+    own: &Ludu,
+    games: &[Place],
+    titles: &BTreeMap<String, String>,
+    shelf: &[save_shelf::Kept],
+) -> BTreeSet<String> {
+    let Some(d) = cfg.ludu.as_ref().filter(|_| own.cloud_left().0) else {
+        return BTreeSet::new();
+    };
+    let new = |t: &String| !t.is_empty() && !shelf.iter().any(|k| k.title == *t);
+    let about = finds::entries(d, &titles.values().filter(|t| new(t)).cloned().collect());
+    let left = |p: &&Place| {
+        let e = titles.get(&p.key).and_then(|t| about.get(t));
+        e.is_some_and(|e| left_to_cloud(own, &platform(p, &cfg.roots), e))
+    };
+    games.iter().filter(left).map(|p| p.key.clone()).collect()
+}
+
+/// The user left this game out of the backups. (An older Foyer did that by the name it has in the library: that counts until
+/// its title is known.)
+pub fn left_by_name(c: &Ludu, g: &Game, title: &str, s: &Settings) -> bool {
+    let l = c.ignored_games();
+    named(|n| l.iter().any(|x| x == n), g, title, s)
+}
+
+/// What Ludusavi calls some games.
+type Titles = BTreeSet<String>;
+
 impl Asker {
     fn json(&self, a: &[OsString], wait: Duration) -> Result<Value, String> {
         json(&self.cfg.program, a, wait)
+    }
+    /// Ludusavi's own settings.
+    fn own(&self) -> Option<Ludu> {
+        Ludu::read(self.cfg.ludu.as_ref()?).ok()
     }
     /// Its list of games comes with its own window, which may never have been opened: without the list it knows no game.
     fn need_list(&mut self) -> Result<(), String> {
@@ -668,7 +890,7 @@ impl Asker {
             return Ok(t.clone());
         }
         let mut ways: Vec<Vec<&str>> = vec![];
-        let id = appid(&g.place.appid).filter(|_| g.place.service == "steam");
+        let id = shop_id(&g.place, &self.cfg.roots).map(|n| n.to_string());
         if let Some(i) = &id {
             ways.push(vec!["--steam-id", i]);
         }
@@ -682,19 +904,39 @@ impl Asker {
         for w in ways {
             let mut a = args(&["--no-manifest-update", "find", "--api"]);
             a.extend(args(&w));
-            let v = self.json(&a, SHORT)?;
-            let best = v["games"].as_object().and_then(|o| {
-                o.iter()
-                    .max_by(|a, b| score(a.1).total_cmp(&score(b.1)))
-                    .map(|x| x.0.clone())
-            });
-            if let Some(b) = best {
+            if let Some(b) = best_of(&self.json(&a, SHORT)?) {
                 t = b;
                 break;
             }
         }
+        if t.is_empty() {
+            t = self.alike(&[g])?.swap_remove(0);
+        }
         self.names.insert(mark, t.clone());
         Ok(t)
+    }
+    /// What Ludusavi calls these games, each found by a name that is the same but for its marks and spaces: "Moon Riders ZERO"
+    /// is its "Moon Riders: Zero!". Asked for the first it says that it knows no such game. "": there is none like it, or
+    /// more than one.
+    fn alike(&mut self, l: &[&Game]) -> Result<Vec<String>, String> {
+        let names = |g: &Game| [plain(&g.name), plain(&g.slug)];
+        let want: BTreeSet<String> = l.iter().flat_map(|g| names(g)).collect();
+        let own = self.cfg.ludu.as_deref();
+        let list = own.map(|d| finds::alike(d, &want)).unwrap_or_default();
+        let mut out = vec![];
+        for g in l {
+            let mut t = String::new();
+            if let Some([one]) = (names(g).iter().find_map(|n| list.get(n))).map(Vec::as_slice) {
+                // (it may be another name of a game there: Ludusavi says what that goes by)
+                let a = args(&["--no-manifest-update", "find", "--api", "--", one]);
+                t = best_of(&self.json(&a, SHORT)?).unwrap_or_default();
+            }
+            if !t.is_empty() {
+                self.alike.insert(mark_of(g));
+            }
+            out.push(t);
+        }
+        Ok(out)
     }
     /// The titles of many games: one question for all of them, and one more for each that has several answers.
     fn names(&mut self, l: &[Game]) -> Result<BTreeMap<String, String>, String> {
@@ -706,8 +948,7 @@ impl Asker {
             .collect();
         if new.len() > 1 {
             let ask = |g: &&Game| {
-                let id = appid(&g.place.appid).filter(|_| g.place.service == "steam");
-                let id = id.and_then(|i| i.parse::<u64>().ok());
+                let id = shop_id(&g.place, &self.cfg.roots);
                 let slug = Some(&g.slug).filter(|t| !t.is_empty());
                 let name = Some(&g.name).filter(|t| !t.is_empty());
                 json!({"findTitle": {
@@ -720,14 +961,24 @@ impl Asker {
             let v = v.unwrap_or_default();
             // (an older Ludusavi has no such question: then each game is asked about by itself)
             let l = v["responses"].as_array().filter(|l| l.len() == new.len());
+            let mut none = vec![];
             for (g, r) in new.iter().zip(l.into_iter().flatten()) {
                 let Some(t) = r["findTitle"]["titles"].as_array() else {
                     continue;
                 };
-                if t.len() < 2 {
-                    let t = t.first().and_then(Value::as_str).unwrap_or("");
-                    self.names.insert(mark_of(g), t.into());
+                match &t[..] {
+                    [] => none.push(*g),
+                    [t] => {
+                        let t = t.as_str().unwrap_or("");
+                        self.names.insert(mark_of(g), t.into());
+                    }
+                    _ => {}
                 }
+            }
+            if !none.is_empty() {
+                let t = self.alike(&none)?;
+                let l = none.iter().map(|g| mark_of(g));
+                self.names.extend(l.zip(t));
             }
         }
         l.iter()
@@ -816,20 +1067,65 @@ impl Asker {
                 }
             }
         }
-        a.push(cloud(s).into());
+        a.push(match self.cfg.in_cloud(s) {
+            true => "--cloud-sync".into(),
+            // (said even so: its own settings may say otherwise, and without a cloud it would call it a failure)
+            false => "--no-cloud-sync".into(),
+        });
         a
     }
     /// After a game nothing is backed up that Ludusavi was told to leave out: asked for one game, it would do it. An older
-    /// Foyer left games out under the name they have in the library; that counts until the title is known (`titles`).
-    fn after(&mut self, g: &Game, said: &dyn Fn(Said)) -> Result<String, String> {
+    /// Foyer left games out under the name they have in the library; that counts until the title is known (`titles`). `l`: the library.
+    fn after(&mut self, g: &Game, l: &[Game], said: &dyn Fn(Said)) -> Result<String, String> {
         let s = Settings::read(&self.cfg.settings);
+        let own = self.own();
+        let from = platform(&g.place, &self.cfg.roots);
+        let rule = self.cfg.rule(&s, own.as_ref());
+        let out = |why: &str| {
+            Err(format!(
+                "{} is left out of the backups{why}.",
+                g.called_first()
+            ))
+        };
         let t = self.title(g, &s)?;
-        let own = self.cfg.ludu.as_ref().and_then(|d| Ludu::read(d).ok());
-        let left = own.map(|c| c.ignored_games()).unwrap_or_default();
-        if left.contains(&t) || !s.titles.contains_key(&g.slug) && left.contains(&g.name) {
-            return Err(format!("{} is left out of the backups.", g.called_first()));
+        if rule.takes(&from, g, &t, &s) && !self.stays(&t, l, &rule, &s) {
+            return out(" with its platform");
+        }
+        let Some(c) = own else {
+            return self.back_up(g, said);
+        };
+        if left_by_name(&c, g, &t, &s) {
+            return out("");
+        }
+        if c.cloud_left().0 {
+            // (as Ludusavi has it: that counts for a game that has no backup yet)
+            let about = self.about(&[t.clone()].into());
+            let left = about.get(&t).is_some_and(|e| left_to_cloud(&c, &from, e));
+            if left && !self.kept(&s).contains(&t) {
+                return out(": its store keeps its saves");
+            }
         }
         self.back_up(g, said)
+    }
+    /// Is the game with this title there from a platform that is not left out, too? Its saves are backed up then, also those of the other
+    /// copy.
+    fn stays(&mut self, title: &str, l: &[Game], rule: &Rule, s: &Settings) -> bool {
+        let roots = self.cfg.roots.clone();
+        let from = |g: &Game| platform(&g.place, &roots);
+        let may = |g: &&Game| !rule.out.contains(&from(g)) || rule.but.contains(&g.name);
+        let l: Vec<Game> = l.iter().filter(may).cloned().collect();
+        if title.is_empty() || l.is_empty() {
+            return false;
+        }
+        let titles = self.names(&l).unwrap_or_default();
+        l.iter().any(|g| {
+            titles.get(&g.key).is_some_and(|t| t == title) && !rule.takes(&from(g), g, title, s)
+        })
+    }
+    /// The titles of the games there are backups of.
+    fn kept(&self, s: &Settings) -> BTreeSet<String> {
+        let l = self.cfg.shelf(s).map(|d| save_shelf::shelf(&d));
+        l.into_iter().flatten().map(|k| k.title).collect()
     }
     /// The game whose saves are looked for, at the end of what is asked.
     fn of(&self, a: &mut Vec<OsString>, g: &Game, title: &str) {
@@ -839,23 +1135,107 @@ impl Asker {
         }
         a.extend(args(&["--", title]));
     }
-    /// Ludusavi finds what a game keeps in Steam's own folders only where its settings name them, and it writes them there
-    /// just once, when its window is first opened. For a Steam game, and for all games, it is therefore started with a copy
-    /// of its settings that has those that are missing. The settings themselves stay as they are.
-    fn looking(&self, g: Option<&Game>) -> Program {
-        let mut p = self.cfg.program.clone();
-        let steam = g.is_none_or(|g| is_steam(&g.place));
-        if let Some(d) = steam.then(|| self.with_steam()).flatten() {
-            if let Some(i) = p.first.iter().position(|a| a == "--config") {
-                p.first.drain(i..(i + 2).min(p.first.len()));
-            }
-            p.first.extend(["--config".into(), d.into()]);
+    /// Ludusavi, asked for this game by its title. It finds what a game keeps in Steam's own folders only where its settings name
+    /// them, and it writes them there just once, when its window is first opened; and a folder a game is installed in only
+    /// where Lutris starts its program from. Where something is missing it is therefore started with a copy of its settings
+    /// that has that, too. The settings themselves stay as they are.
+    fn looking(&self, g: &Game, title: &str) -> Program {
+        match self.lent(g, title, false) {
+            Some(d) => self.with(d),
+            None => self.cfg.program.clone(),
         }
+    }
+    /// Ludusavi, started with the settings of this folder.
+    fn with(&self, settings: PathBuf) -> Program {
+        let mut p = self.cfg.program.clone();
+        if let Some(i) = p.first.iter().position(|a| a == "--config") {
+            p.first.drain(i..(i + 2).min(p.first.len()));
+        }
+        p.first.extend(["--config".into(), settings.into()]);
         p
     }
-    /// The folder of that copy; none when nothing is missing.
-    fn with_steam(&self) -> Option<PathBuf> {
-        let c = Ludu::read(self.cfg.ludu.as_ref()?).ok()?;
+    /// The same for all the saves of a game, also those that are left out of the backups.
+    fn looking_at_all(&self, g: &Game, title: &str) -> Program {
+        let some = self.own().is_some_and(|c| !c.places_out().is_empty());
+        match some.then(|| self.lent(g, title, true)).flatten() {
+            Some(d) => self.with(d),
+            None => self.looking(g, title),
+        }
+    }
+    /// The folder of that copy; none when nothing is missing. `whole`: a copy that leaves no folder and no file out.
+    fn lent(&self, g: &Game, title: &str, whole: bool) -> Option<PathBuf> {
+        let c = self.own()?;
+        let mut more = More::default();
+        if let Some(exe) = self.exe(g) {
+            let about = self.about(&[title.into()].into());
+            if let Some(e) = about.get(title) {
+                more = self.above(&c, g, title, &exe, e);
+            }
+        }
+        if is_steam(&g.place) {
+            more.roots.splice(..0, self.steam(&c));
+        }
+        let some = whole || more != More::default();
+        some.then(|| self.lend(&c, &more, whole)).flatten()
+    }
+    /// The same for all games but these. `stays`: those that are backed up whichever stores are left out. Our own build says by itself where
+    /// a game is from, and may see no more of it than what an old copy left behind. `s`: a store may still stand in the console's settings
+    /// only, because Ludusavi's window was open when it should have gone over (`go_over`).
+    fn lent_for_all(&self, s: &Settings, but: &Titles, stays: &Titles) -> Option<PathBuf> {
+        let mut c = self.own()?;
+        let more = More {
+            roots: self.steam(&c),
+            ..Default::default()
+        };
+        let (mut stores, mut also) = c.stores_out();
+        let had = stores.len() + also.len();
+        if self.cfg.program.is_ours() {
+            let here = s.out.iter().filter_map(|p| word_there(p));
+            let new: Vec<String> = here
+                .map(String::from)
+                .filter(|w| !stores.contains(w))
+                .collect();
+            stores.extend(new);
+        }
+        if self.cfg.program.is_ours() && !stores.is_empty() {
+            also.extend(
+                stays
+                    .iter()
+                    .filter(|t| !also.contains(t))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            );
+        }
+        let told = stores.len() + also.len() > had;
+        if more.roots.is_empty() && but.is_empty() && !told {
+            return None;
+        }
+        if told {
+            c.set_stores_out(stores, also);
+        }
+        let mut out = c.ignored_games();
+        out.extend(but.iter().cloned());
+        c.set_ignored_games(&out);
+        self.lend(&c, &more, false)
+    }
+    fn lend(&self, c: &Ludu, more: &More, whole: bool) -> Option<PathBuf> {
+        let d = if whole { "ludusavi-whole" } else { "ludusavi" };
+        let d = self.cfg.data.join(d);
+        match c.lend(&d, more, whole) {
+            Ok(()) => Some(d),
+            Err(e) => {
+                tracing::warn!("Ludusavi's settings could not be lent: {e}");
+                None
+            }
+        }
+    }
+    /// What Ludusavi's list says of these games.
+    fn about(&self, titles: &BTreeSet<String>) -> BTreeMap<String, Entry> {
+        let own = self.cfg.ludu.as_deref();
+        own.map(|d| finds::entries(d, titles)).unwrap_or_default()
+    }
+    /// The folders of Steam that these settings do not name.
+    fn steam(&self, c: &Ludu) -> Vec<Root> {
         let home = &self.cfg.roots.home;
         let real = |p: PathBuf| std::fs::canonicalize(&p).unwrap_or(p);
         let mut has: Vec<PathBuf> = c
@@ -874,43 +1254,139 @@ impl Asker {
                 has.push(l);
             }
         }
-        if more.is_empty() {
+        more
+    }
+    /// The program of a game that lies in a folder of its own.
+    fn exe(&self, g: &Game) -> Option<PathBuf> {
+        let (p, r) = (&g.place, &self.cfg.roots);
+        if !matches!(p.runner.as_str(), "wine" | "linux" | "steam") {
             return None;
         }
-        let d = self.cfg.data.join("ludusavi");
-        match c.lend(&d, &more) {
-            Ok(()) => Some(d),
-            Err(e) => {
-                tracing::warn!("saves in Steam's folders are not looked for: {e}");
-                None
+        program(p, r).or_else(|| steam_shortcuts::program(&steam_libs(&r.home), by_hand(p, r)?))
+    }
+    /// The folder that holds the game's own one, for a game that keeps saves in there. Ludusavi takes the folder of the program for
+    /// it, which may lie deep inside, and it knows nothing of the program of a game that Steam starts for Lutris. Below a
+    /// folder that its settings name it looks for the game's by its name: by those its list has, and it takes one that is
+    /// called a little like them. So it is told what the folder is really called, or it could take that of another game.
+    fn above(&self, c: &Ludu, g: &Game, title: &str, exe: &Path, about: &Entry) -> More {
+        let mut more = More::default();
+        if !about.inside {
+            return more;
+        }
+        let home = &self.cfg.roots.home;
+        // the names it goes by, and those of the library
+        let mut names = about.folders.clone();
+        names.push(title.into());
+        let known = names.len();
+        names.extend([g.name.clone(), g.slug.clone()]);
+        let has = c.roots();
+        // the one it takes by itself
+        let part = lutris_part(&g.place, &self.cfg.roots);
+        let start = match part.iter().find(|x| x.0 == "working_dir") {
+            Some(x) => folder_of(&x.1, home),
+            None => exe.parent().map(PathBuf::from),
+        };
+        let start = start.filter(|_| has.iter().any(|r| r.store == "lutris"));
+        let real = |p: PathBuf| std::fs::canonicalize(&p).unwrap_or(p);
+        let has = has.iter().filter(|r| r.store == "other");
+        let mut has: Vec<PathBuf> = has
+            .filter_map(|r| folder_of(&r.path, home).map(real))
+            .collect();
+        for own in finds::folders(exe, &names) {
+            let Some(d) = own.parent().filter(|_| start.as_ref() != Some(&own)) else {
+                continue;
+            };
+            let d = real(d.into());
+            if !d.is_dir() || d.components().count() < 2 {
+                continue;
+            }
+            let called = own.file_name().unwrap_or_default().to_string_lossy();
+            let new = !has.contains(&d);
+            if new {
+                more.roots.push(Root {
+                    store: "other".into(),
+                    path: d.to_string_lossy().into(),
+                });
+                has.push(d);
+            }
+            // (where it looks by itself it finds one that is called nearly so)
+            let (its, nearly) = (&names[..known], as_a_name(&called));
+            if !its.iter().any(|n| *n == called)
+                && (new || !its.iter().any(|n| n.eq_ignore_ascii_case(&nearly)))
+            {
+                more.folders.push((title.into(), called.into()));
             }
         }
+        more
     }
+    /// It went well when there is a backup of the saves as they are now, and only then: "Last backup" goes by that.
     fn back_up(&mut self, g: &Game, said: &dyn Fn(Said)) -> Result<String, String> {
-        let (done, new, c) = self.one(g, said)?;
-        let name = g.called();
-        Ok(match (done, new) {
-            (0, _) => format!("No saves of {name} were found."),
-            (_, 0) => format!("The saves of {name} have not changed.{c}"),
-            _ => format!("The saves of {name} are backed up.{c}"),
-        })
+        let r = self.one(g, said)?;
+        let (name, c) = (g.called(), r.cloud);
+        match r {
+            Copied { left: true, .. } => {
+                Err(format!("The saves of {name} are left out of the backups."))
+            }
+            Copied { found: false, .. } => Err(format!("No saves of {name} were found.")),
+            Copied { new: false, .. } => Ok(format!("The saves of {name} have not changed.{c}")),
+            _ => Ok(format!("The saves of {name} are backed up.{c}")),
+        }
     }
-    /// Backs up one game: whether it has saves, whether they were not the same, and what the cloud did not do. How they stand
-    /// now is told as after a look at them.
-    fn one(&mut self, g: &Game, said: &dyn Fn(Said)) -> Result<(u64, u64, &'static str), String> {
+    /// Backs up one game. How its saves stand now is told as after a look at them.
+    fn one(&mut self, g: &Game, said: &dyn Fn(Said)) -> Result<Copied, String> {
         let s = Settings::read(&self.cfg.settings);
         let t = self.known(g, &s)?;
         let mut a = self.making(&s);
         self.with_path(&mut a, &s)?;
         self.of(&mut a, g, &t);
-        let v = json(&self.looking(Some(g)), &a, ONE)?;
+        let v = json(&self.looking(g, &t), &a, ONE)?;
         let (done, new) = came_to(&v)?;
-        let mut c = checked(&v, &t)?;
+        let mut c = self.left(g, &t, checked(&v, &t)?);
         if c.change != Change::Nothing {
             (c.change, c.other) = (Change::Same, 0);
         }
+        let r = Copied {
+            found: done > 0,
+            new: new > 0,
+            left: c.left_out(),
+            cloud: cloud_word(&v),
+        };
         said(Said::Checked(g.key.clone(), Ok(c)));
-        Ok((done, new, cloud_word(&v)))
+        Ok(r)
+    }
+    /// A game whose saves lie in a folder that is left out looks as if it had none. When none were found it is therefore
+    /// looked once more, with settings that leave no folder out: what turns up then was left out by the user.
+    fn left(&self, g: &Game, title: &str, mut c: Check) -> Check {
+        if c.change != Change::Nothing || c.unticked {
+            return c;
+        }
+        let out = self.own().map(|c| c.ignored_paths()).unwrap_or_default();
+        if out.is_empty() {
+            return c;
+        }
+        // (it reads every save it finds, and that can take a minute)
+        if let Some(d) = out_with(&out, &g.place, &self.cfg.roots) {
+            c.left = d;
+            return c;
+        }
+        let Some(d) = self.lent(g, title, true) else {
+            return c;
+        };
+        let mut a = args(&["--no-manifest-update", "backup", "--preview", "--api"]);
+        a.push("--no-cloud-sync".into());
+        self.of(&mut a, g, title);
+        match json(&self.with(d), &a, ONE).and_then(|v| checked(&v, title)) {
+            Ok(all) if all.change != Change::Nothing => {
+                // the one the user named; a pattern is not read here: then it is told where the saves are
+                let home = &self.cfg.roots.home;
+                let mut l = out.iter().filter_map(|p| folder_of(p, home));
+                let one = l.find(|p| all.folder.starts_with(p));
+                c.left = one.unwrap_or(all.folder);
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!("whether the saves of {} are left out: {e}", g.called()),
+        }
+        c
     }
     /// How the saves of a game stand beside its last backup.
     fn check(&mut self, g: &Game) -> Result<Check, String> {
@@ -926,36 +1402,38 @@ impl Asker {
             a.push(p.into());
         }
         self.of(&mut a, g, &t);
-        checked(&json(&self.looking(Some(g)), &a, ONE)?, &t)
+        let c = checked(&json(&self.looking(g, &t), &a, ONE)?, &t)?;
+        Ok(self.left(g, &t, c))
     }
     /// One game after the other, with a word before each; what one of them fails at does not keep the others.
-    fn several(&mut self, l: &[Game], said: &dyn Fn(Said)) -> Result<String, String> {
-        let (mut new, mut same, mut bad) = (0, 0, vec![]);
-        let mut cloud = "";
-        let mut stopped = false;
+    fn each<'a>(&mut self, l: &'a [Game], said: &dyn Fn(Said)) -> Sum<'a> {
+        let mut sum = Sum::default();
         for (i, g) in l.iter().enumerate() {
-            stopped = self.stopped.load(Ordering::Relaxed) >= self.at;
-            if stopped {
+            sum.stopped = self.stopped.load(Ordering::Relaxed) >= self.at;
+            if sum.stopped {
                 break;
             }
             said(Said::Step(i, l.len(), g.called().into()));
             match self.one(g, said) {
-                Ok((0, ..)) => {}
-                Ok((_, n, c)) => {
-                    *(if n == 0 { &mut same } else { &mut new }) += 1;
-                    cloud = if c.is_empty() { cloud } else { c };
+                Ok(r) if !r.found || r.left => {}
+                Ok(r) => {
+                    *(if r.new { &mut sum.new } else { &mut sum.same }) += 1;
+                    if !r.cloud.is_empty() {
+                        sum.cloud = r.cloud;
+                    }
                 }
                 Err(e) => {
                     tracing::warn!("saves of {}: {e}", g.called());
-                    bad.push((g, e));
+                    sum.bad.push((g, e));
                 }
             }
         }
-        let games = |n: usize| match n {
-            1 => "1 game".to_string(),
-            n => format!("{n} games"),
-        };
-        let mut t = match (new, same) {
+        sum
+    }
+    fn several(&mut self, l: &[Game], said: &dyn Fn(Said)) -> Result<String, String> {
+        let sum = self.each(l, said);
+        let stopped = sum.stopped;
+        let mut t = match (sum.new, sum.same) {
             (0, 0) if stopped => "Nothing was backed up.".to_string(),
             (0, 0) => "No saves were found.".to_string(),
             (0, _) => "Every save is as in its last backup.".to_string(),
@@ -964,15 +1442,7 @@ impl Asker {
         if stopped {
             t.insert_str(0, "Stopped. ");
         }
-        match bad.as_slice() {
-            [] => Ok(t + cloud),
-            [(g, e)] => Err(format!("{t} {} was not: {e}", g.called_first())),
-            l => Err(format!(
-                "{t} {} were not, {} among them.",
-                games(l.len()),
-                l[0].0.called()
-            )),
-        }
+        sum.told(sum.new + sum.same, t, sum.cloud)
     }
     fn mark(
         &mut self,
@@ -1007,6 +1477,66 @@ impl Asker {
         }
         .into())
     }
+    /// Where Ludusavi's cloud has the very same backups of the game, they are deleted there too. One that has others is left alone:
+    /// another computer may have put them there.
+    fn delete(&self, g: &Game, title: &str, ids: &[Which], safe: bool) -> Result<String, String> {
+        let s = Settings::read(&self.cfg.settings);
+        let dir = match safe {
+            true => Some(safety(&self.cfg.data)),
+            false => self.cfg.shelf(&s),
+        };
+        let dir = dir.ok_or("The folder of the backups is not known.")?;
+        let l = save_shelf::shelf(&dir);
+        let k = l.iter().find(|k| k.title == title);
+        let k = k.ok_or("That backup is not there any more.")?;
+        // What is not the same there; or why that cannot be said.
+        let differs = || match save_delete::no_cloud(&k.dir, title) {
+            None => self.cloud(&dir, title, false),
+            Some(why) => Err(why.into()),
+        };
+        let before = (!safe && self.cfg.in_cloud(&s)).then(differs);
+        let n = save_delete::delete(&k.dir, ids)?;
+        // Only what lies in the folder of the same name there goes.
+        let same = |p: &String| p.split('/').next().map(AsRef::as_ref) == k.dir.file_name();
+        let up = || match differs()?.iter().all(same) {
+            true => self.cloud(&dir, title, true),
+            false => Err("its folder there has another name".into()),
+        };
+        let c = match before {
+            None => "",
+            Some(Ok(l)) if !l.is_empty() => OTHER,
+            Some(x) => match x.and_then(|_| up()) {
+                Ok(_) => " In the cloud too.",
+                Err(e) => {
+                    tracing::warn!("the cloud copy of {}: {e}", g.called());
+                    FAILED
+                }
+            },
+        };
+        Ok(match n {
+            1 => format!("The backup of {} is deleted.{c}", g.called()),
+            n => format!("{n} backups of {} are deleted.{c}", g.called()),
+        })
+    }
+    /// What is not the same in Ludusavi's cloud as in this folder, of the backups of this game; `up`: it is made the same.
+    fn cloud(&self, dir: &Path, title: &str, up: bool) -> Result<Vec<String>, String> {
+        let mut a = args(&["--no-manifest-update", "cloud", "upload", "--api"]);
+        a.push(if up { "--force" } else { "--preview" }.into());
+        a.extend(["--local".into(), dir.into()]);
+        a.extend(args(&["--", title]));
+        let (out, err, ok) = run(&self.cfg.program, &a, ONE)?;
+        // (this answer comes where errors are told, among what others say there)
+        let of = |t: &str| -> Option<Value> {
+            serde_json::from_str(t.get(t.find('{')?..=t.rfind('}')?)?).ok()
+        };
+        match [&out, &err].into_iter().find_map(|t| of(t)) {
+            Some(v) if ok => {
+                let l = v["cloud"].as_object();
+                Ok(l.map_or_else(Vec::new, |l| l.keys().cloned().collect()))
+            }
+            _ => Err(last_line(if err.trim().is_empty() { &out } else { &err })),
+        }
+    }
     /// What is there now is copied first; when that fails nothing is touched. `undo`: the backup is itself one of those copies.
     fn restore(&mut self, g: &Game, id: &str, undo: bool) -> Result<String, String> {
         let s = Settings::read(&self.cfg.settings);
@@ -1030,7 +1560,8 @@ impl Asker {
         a.extend(args(&["--no-cloud-sync", "--path"]));
         a.push(safe.clone().into());
         self.of(&mut a, g, &t);
-        json(&self.looking(Some(g)), &a, ONE)
+        // (a backup is put back over what is left out of the backups too)
+        json(&self.looking_at_all(g, &t), &a, ONE)
             .and_then(|v| came_to(&v))
             .map_err(|e| {
                 format!("Nothing was restored: the saves of now could not be copied first. {e}")
@@ -1051,23 +1582,103 @@ impl Asker {
             _ => Ok(format!("The saves of {} are restored.", g.called())),
         }
     }
-    fn all(&mut self) -> Result<String, String> {
+    /// Every game Ludusavi finds by itself, and then, by their names, those of the library (`l`) that it does not find so.
+    fn all(&mut self, l: &[Game], said: &dyn Fn(Said)) -> Result<String, String> {
         self.need_list()?;
         let s = Settings::read(&self.cfg.settings);
+        let (mut more, but, stays) = self.passed_over(l, &s);
         let mut a = self.making(&s);
         self.with_path(&mut a, &s)?;
-        let v = json(&self.looking(None), &a, ALL)?;
-        let c = cloud_word(&v);
-        Ok(match came_to(&v)? {
-            (0, _) => "No saves were found.".into(),
-            (n, 0) => format!("The saves of {n} games have not changed.{c}"),
-            (n, 1) => {
-                format!("The saves of {n} games are backed up, one of them new or changed.{c}")
+        // It is told to leave those out: where it sees a part of their saves, that would be one more backup every time.
+        let p = match self.lent_for_all(&s, &but, &stays) {
+            Some(d) => self.with(d),
+            None => {
+                more.clear();
+                self.cfg.program.clone()
             }
-            (n, m) => {
-                format!("The saves of {n} games are backed up, {m} of them new or changed.{c}")
+        };
+        let v = json(&p, &a, ALL)?;
+        let (n, m) = came_to(&v)?;
+        let sum = self.each(&more, said);
+        let (n, m) = (n as usize + sum.new + sum.same, m as usize + sum.new);
+        let c = match cloud_word(&v) {
+            "" => sum.cloud,
+            c => c,
+        };
+        let mut t = match (n, m) {
+            (0, _) => "No saves were found.".to_string(),
+            (n, 0) => format!("The saves of {} have not changed.", games(n)),
+            (1, _) => "The saves of 1 game are backed up.".into(),
+            (n, 1) => format!("The saves of {n} games are backed up, one of them new or changed."),
+            (n, m) => format!("The saves of {n} games are backed up, {m} of them new or changed."),
+        };
+        if sum.stopped {
+            t.insert_str(0, "Stopped. ");
+        }
+        sum.told(n, t, c)
+    }
+    /// The games of the library that Ludusavi passes over when it looks for all of them, or of whose saves it sees only a part:
+    /// it goes by another name here, or it lies where only the console knows. Those that the user left out, or left to the cloud
+    /// of a store, are not among them. And the titles it is told to leave out: of these, and of all games that are left out with
+    /// their platform. And the titles that are not, whichever platforms are.
+    fn passed_over(&mut self, l: &[Game], s: &Settings) -> (Vec<Game>, Titles, Titles) {
+        let (mut more, mut but) = (vec![], BTreeSet::new());
+        let titles = self.names(l).unwrap_or_else(|e| {
+            tracing::warn!("only what Ludusavi finds by itself is backed up: {e}");
+            BTreeMap::new()
+        });
+        let Some(c) = self.own() else {
+            return (more, but, BTreeSet::new());
+        };
+        let known = titles.values().filter(|t| !t.is_empty()).cloned().collect();
+        let about = self.about(&known);
+        let (on, stores) = c.cloud_left();
+        let kept = if on { self.kept(s) } else { BTreeSet::new() };
+        let rule = self.cfg.rule(s, Some(&c));
+        let title = |g: &Game| titles.get(&g.key).filter(|t| known.contains(*t));
+        let from = |g: &Game| platform(&g.place, &self.cfg.roots);
+        // (the same game may be there from two platforms: it is backed up when one of them is)
+        let l = l.iter().filter_map(|g| Some((g, title(g)?, from(g))));
+        let (gone, l): (Vec<_>, Vec<_>) = l.partition(|x| rule.takes(&x.2, x.0, x.1, s));
+        let mut stays: Titles = l.iter().map(|x| x.1.clone()).collect();
+        let mut out = self.of_steam(&rule);
+        out.extend(gone.iter().map(|x| x.1.clone()));
+        out.retain(|t| !stays.contains(t));
+        for (g, t, from) in l {
+            let e = about.get(t);
+            let named = self.alike.contains(&mark_of(g)) || s.titles.contains_key(&g.slug);
+            let there = || {
+                let (Some(e), Some(exe)) = (e, self.exe(g)) else {
+                    return false;
+                };
+                self.above(&c, g, t, &exe, e) != More::default()
+            };
+            // (as Ludusavi has it: a store's cloud counts for a game that has no backup yet)
+            let new = on && !kept.contains(t);
+            // it leaves any game out that this cloud knows, also one that is not from there
+            let cloud = new && e.is_some_and(|e| e.clouds.iter().any(|x| stores.contains(x)));
+            let left = new && e.is_some_and(|e| left_to_cloud(&c, &from, e));
+            let passed = named || cloud || by_hand(&g.place, &self.cfg.roots).is_some() || there();
+            if passed && !left && !left_by_name(&c, g, t, s) && !but.contains(t) {
+                but.insert(t.clone());
+                more.push(g.clone());
             }
-        })
+        }
+        but.extend(out);
+        stays.extend(rule.but);
+        (more, but, stays)
+    }
+    /// The titles of the games that Steam has or had, when all its games are left out: Ludusavi looks into Steam's folders by itself,
+    /// and finds there what is not in the library, too. (Our own build knows by itself where a game is from.)
+    fn of_steam(&self, rule: &Rule) -> BTreeSet<String> {
+        if self.cfg.program.is_ours() || !rule.out.contains("steam") {
+            return BTreeSet::new();
+        }
+        let ids = steam_there(&steam_libs(&self.cfg.roots.home));
+        let d = self.cfg.ludu.as_deref();
+        let mut l = d.map(|d| finds::of_steam(d, &ids)).unwrap_or_default();
+        l.retain(|t| !rule.but.contains(t));
+        l
     }
     fn update(&mut self) -> Result<String, String> {
         self.names.clear();
@@ -1088,11 +1699,11 @@ pub fn safety(data: &Path) -> PathBuf {
 fn score(v: &Value) -> f64 {
     v["score"].as_f64().unwrap_or(0.0)
 }
-fn cloud(s: &Settings) -> &'static str {
-    match s.place == "ludusavi" && s.cloud {
-        true => "--cloud-sync",
-        false => "--no-cloud-sync",
-    }
+/// Of the titles Ludusavi found the one that fits best.
+fn best_of(v: &Value) -> Option<String> {
+    let l = v["games"].as_object()?.iter();
+    let best = l.max_by(|a, b| score(a.1).total_cmp(&score(b.1)));
+    best.map(|x| x.0.clone())
 }
 
 // ---- the thread
@@ -1113,6 +1724,7 @@ impl Saves {
         let mut a = Asker {
             cfg,
             names: BTreeMap::new(),
+            alike: BTreeSet::new(),
             at: 0,
             stopped: stopped.clone(),
         };
@@ -1137,8 +1749,8 @@ impl Saves {
                         said(Said::Checked(g.key.clone(), a.check(g)));
                         continue;
                     }
-                    Job::BackUp(g, true) => a.after(g, &said),
-                    Job::BackUp(g, false) => a.back_up(g, &said),
+                    Job::BackUp(g) => a.back_up(g, &said),
+                    Job::After(g, l) => a.after(g, l, &said),
                     Job::Several(l) => a.several(l, &said),
                     Job::Restore(g, id) => a.restore(g, id, false),
                     Job::Undo(g, id) => a.restore(g, id, true),
@@ -1148,7 +1760,13 @@ impl Saves {
                         lock,
                         comment,
                     } => a.mark(title, id, *lock, comment.as_deref()),
-                    Job::All => a.all(),
+                    Job::Delete {
+                        game,
+                        title,
+                        ids,
+                        safe,
+                    } => a.delete(game, title, ids, *safe),
+                    Job::All(l) => a.all(l, &said),
                     Job::Update => a.update(),
                 };
                 match &out {
@@ -1157,7 +1775,8 @@ impl Saves {
                 }
                 // what there is of it is another thing now
                 let again = match &j {
-                    Job::BackUp(g, _) | Job::Restore(g, _) | Job::Undo(g, _) => Some(g.clone()),
+                    Job::BackUp(g) | Job::After(g, _) => Some(g.clone()),
+                    Job::Restore(g, _) | Job::Undo(g, _) => Some(g.clone()),
                     _ => None,
                 };
                 said(Said::Done(j, out));

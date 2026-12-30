@@ -9,7 +9,9 @@ own = "."
 if a[:1] == ["--config"]:
     own, a = a[1], a[2:]
 a = [x for x in a if x not in ("--no-manifest-update", "--force", "--no-cloud-sync")]
-table = json.load(open(own + "/games.json"))
+# (Foyer may ask with settings of its own: the list of games stays where it is)
+home = os.environ.get("LCO_LUDUSAVI_CONFIG", own)
+table = json.load(open(home + "/games.json"))
 games, epoch = table["games"], table["epoch"]
 title = a[a.index("--") + 1] if "--" in a else ""
 def opt(name):
@@ -21,6 +23,15 @@ def find(names, slug):
         if any(plain(n) in (plain(t), plain(g["name"])) for n in names) or (slug and plain(slug) == plain(g["name"])):
             return [t]
     return []
+def left_out(g):
+    """The folder of its saves is one that the settings leave out: Ludusavi then says nothing of them."""
+    try:
+        t = open(own + "/config.yaml").read()
+    except OSError:
+        return False
+    m = re.search(r"(?m)^( *)ignoredPaths:\n((?:\1 *- .*\n)+)", t)
+    l = [x.strip()[2:].strip("'\" ") for x in m[2].splitlines()] if m else []
+    return any(g["folder"] == p or g["folder"].startswith(p + "/") for p in l)
 def folder():
     return os.path.join(opt("--path") or ".", title.replace(":", "_"))
 def look(preview):
@@ -29,6 +40,8 @@ def look(preview):
         return {"errors": {"unknownGames": [title]}, "overall": {"processedGames": 0}, "games": {}}
     kind, *n = g["now"].split()
     n = int(n[0]) if n else 0
+    if left_out(g):
+        kind = "none"
     if kind in ("same", "other") and not os.path.exists(folder() + "/mapping.yaml"):
         kind = "new"
     files = {}
@@ -42,7 +55,7 @@ def look(preview):
     if not preview and kind in ("new", "other"):
         write(g)
         g["now"] = "same"
-        json.dump(table, open(own + "/games.json", "w"))
+        json.dump(table, open(home + "/games.json", "w"))
     return out
 def write(g):
     d = folder()

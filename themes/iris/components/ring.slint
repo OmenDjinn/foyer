@@ -1,0 +1,147 @@
+// What says "here you are": a band of colour round the thing. It turns once in seven seconds and breathes a little lighter and darker. It is there
+// with the first frame and goes in three. With movement off, or in high contrast, it stands still in one colour.
+import { Lco, Motion, Params } from "@lco/api.slint";
+import { Look, Dusk, Clock, Taps } from "look.slint";
+
+/// The colours round the ring, clockwise from three o'clock, twelve steps of 30 degrees: each at its darkest and at its lightest. Three sets to
+/// choose from: the flower this look is named after (violet, lilac, gold, coral), the sea, a garden.
+export global Wheel {
+    property <[color]> flower-low: [#5f3fd8, #7a53ea, #a17bf2, #c791e2, #eeab62, #f1b43c, #f59a46, #f3765a, #e6597a, #c74cab, #934acc, #6c43d6, #5f3fd8];
+    property <[color]> flower-high: [#9f8ce8, #af98f2, #c7b0f7, #ddbdee, #f5cda1, #f7d28a, #f9c290, #f8ad9c, #f09baf, #dd94cd, #be92e0, #a78ee6, #9f8ce8];
+    property <[color]> sea-low: [#0f9f8d, #1cb9a2, #3fd0b8, #74dccb, #45b4e4, #2f8fe8, #3870e8, #5259e6, #7050e2, #8558dc, #5f70dc, #248dbc, #0f9f8d];
+    property <[color]> sea-high: [#6fc5bb, #77d5c7, #8ce3d4, #aceae0, #8fd2ef, #82bcf1, #88a9f1, #979bf0, #a996ee, #b69bea, #9fa9ea, #7cbbd7, #6fc5bb];
+    property <[color]> garden-low: [#149f7b, #3fbb7e, #93c654, #e9c043, #f4a13e, #f27d50, #e65f70, #c253a0, #8d53d0, #5f66e2, #3585d0, #1a99a8, #149f7b];
+    property <[color]> garden-high: [#72c5b0, #8cd6b2, #bedd98, #f2d98e, #f8c78b, #f7b196, #f09fa9, #da98c6, #bb98e3, #9fa3ee, #86b6e3, #76c2cb, #72c5b0];
+    property <string> kind: Params.text("ring");
+    out property <[color]> low: self.kind == "sea" ? self.sea-low : self.kind == "garden" ? self.garden-low : self.flower-low;
+    out property <[color]> high: self.kind == "sea" ? self.sea-high : self.kind == "garden" ? self.garden-high : self.flower-high;
+    /// 0 to 1: how light it is now (a soft wave of 1.67 s)
+    out property <float> wave: 0.5 - 0.5 * Math.cos(Math.mod(Clock.t / 1.667, 1) * 360deg);
+    /// how far it has turned, in degrees
+    out property <float> turn: Math.mod(Clock.t / 6.65, 1) * 360;
+    out property <bool> moves: !Look.contrast && !Motion.reduced && Params.flag("ring-light");
+    // (on white the lightest moment stays strong enough to be seen)
+    out property <float> light: (self.moves ? self.wave : 0.35) * (Look.pale ? 0.62 : 1);
+    out property <float> at: self.moves ? self.turn : 0;
+    pure public function hue(i: int) -> color { return self.low[i].mix(self.high[i], 1 - self.light); }
+    /// the colour in the direction `a`, in degrees clockwise from three o'clock
+    pure public function toward(a: float) -> color {
+        let d = Math.mod(a - self.at + 720, 360) / 30;
+        let i = Math.min(11, Math.floor(d));
+        return self.hue(i).mix(self.hue(i + 1), 1 - (d - i));
+    }
+}
+
+/// The same band for the overlay over a game, whose renderer has no gradient on a border: four edges whose colour is worked out at five places
+/// each, and four corners. Fills what it lies in. Over a game nobody turns the clock, so it stands still there and costs the game no frames.
+component Lap inherits Rectangle {
+    in property <length> radius;
+    in property <length> line;
+    pure function c(x: length, y: length) -> color { return Wheel.toward(Math.atan2((y - root.height / 2) / 1px, (x - root.width / 2) / 1px) / 1deg); }
+    property <length> r: Math.max(root.radius, root.line);
+    property <length> long: root.width - 2 * root.r;
+    property <length> high: root.height - 2 * root.r;
+    property <length> e: root.width;
+    property <length> f: root.height;
+    Rectangle {
+        x: root.r; y: 0px; width: root.long; height: root.line;
+        background: @linear-gradient(90deg, root.c(root.r, 0px) 0%, root.c(root.r + 0.25 * root.long, 0px) 25%, root.c(root.e / 2, 0px) 50%, root.c(root.r + 0.75 * root.long, 0px) 75%, root.c(root.e - root.r, 0px) 100%);
+    }
+    Rectangle {
+        x: root.r; y: root.f - root.line; width: root.long; height: root.line;
+        background: @linear-gradient(90deg, root.c(root.r, root.f) 0%, root.c(root.r + 0.25 * root.long, root.f) 25%, root.c(root.e / 2, root.f) 50%, root.c(root.r + 0.75 * root.long, root.f) 75%, root.c(root.e - root.r, root.f) 100%);
+    }
+    Rectangle {
+        x: 0px; y: root.r; width: root.line; height: root.high;
+        background: @linear-gradient(180deg, root.c(0px, root.r) 0%, root.c(0px, root.r + 0.25 * root.high) 25%, root.c(0px, root.f / 2) 50%, root.c(0px, root.r + 0.75 * root.high) 75%, root.c(0px, root.f - root.r) 100%);
+    }
+    Rectangle {
+        x: root.e - root.line; y: root.r; width: root.line; height: root.high;
+        background: @linear-gradient(180deg, root.c(root.e, root.r) 0%, root.c(root.e, root.r + 0.25 * root.high) 25%, root.c(root.e, root.f / 2) 50%, root.c(root.e, root.r + 0.75 * root.high) 75%, root.c(root.e, root.f - root.r) 100%);
+    }
+    for i in 4 : Rectangle {
+        property <bool> right: i == 1 || i == 2;
+        property <bool> low: i > 1;
+        x: self.right ? root.e - root.r : 0px;
+        y: self.low ? root.f - root.r : 0px;
+        width: root.r;
+        height: root.r;
+        clip: true;
+        Rectangle {
+            x: parent.right ? -root.r : 0px; y: parent.low ? -root.r : 0px; width: 2 * root.r; height: 2 * root.r;
+            border-radius: root.r;
+            border-width: root.line;
+            border-color: root.c(parent.right ? root.e : 0px, parent.low ? root.f : 0px);
+        }
+    }
+}
+
+/// Fills what it lies in and draws outside of it. `corner` is the corner of the thing, in design pixels.
+export component Ring inherits Rectangle {
+    in property <bool> on: true;
+    in property <float> corner: Look.corner;
+    /// what is left free between the thing and the band; `slot` fills it
+    in property <float> gap: 0;
+    in property <float> line: Look.contrast ? 8 : 6;
+    in property <color> slot: Look.slot;
+    /// high contrast: a thin line stands round it also when it is not in front. For cards, pictures and buttons, not for words and signs
+    in property <bool> edge: root.corner >= 8 && root.corner <= 26;
+    in property <duration> come: 0ms;
+    in property <duration> leave: Motion.dur(50);
+    /// true: there or gone at once
+    in property <bool> still: false;
+    /// it begins at the same angle every time it comes (on the tiles); else it goes on turning
+    in property <bool> anew: false;
+    property <float> off: 0;
+    property <bool> comes: root.on;
+    changed comes => { if (root.comes && root.anew) { root.off = Wheel.turn; } }
+    /// a list's row: the band lies on its edge, not outside of it
+    in property <bool> flat: false;
+    /// it lies on black, whatever set the pages have
+    in property <bool> dusk: false;
+    property <length> way: root.flat ? 0px : (root.gap + root.line) * Look.u;
+    property <bool> plain: Look.contrast || Motion.reduced;
+    property <float> there: root.on ? 1 : 0;
+    animate there { duration: root.still ? 0ms : root.on ? root.come : root.leave; easing: linear; }
+    // A was pressed: a blink of blue over the thing, gone in seven frames
+    in property <bool> blinks: true;
+    property <int> n: Taps.n;
+    property <float> hit: 0;
+    property <duration> fade: 0ms;
+    animate hit { duration: root.fade; easing: ease-out; }
+    changed n => { if (root.on && root.blinks) { root.fade = 0ms; root.hit = 1; root.fade = Motion.dur(150); root.hit = 0; } }
+    if root.hit > 0 : Rectangle { x: 0px; y: 0px; width: root.width; height: root.height; border-radius: root.corner * Look.u; background: #4bb1fe; opacity: 0.22 * root.hit; }
+    if Look.contrast && root.edge && !root.flat && root.there < 1 : Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height; border-radius: root.corner * Look.u; border-width: Look.edge-w; border-color: root.dusk ? Dusk.edge : Look.edge;
+    }
+    if root.there > 0 && root.gap > 0 : Rectangle {
+        opacity: root.there;
+        x: -(root.gap + 0.5) * Look.u; y: self.x; width: root.width - 2 * self.x; height: root.height - 2 * self.y;
+        border-radius: (root.corner + root.gap) * Look.u;
+        border-width: (root.gap + 1) * Look.u;
+        border-color: root.slot;
+    }
+    if root.there > 0 && Lco.overlay && !root.plain : Lap {
+        opacity: root.there;
+        x: -root.way;
+        y: -root.way;
+        width: root.width + 2 * root.way;
+        height: root.height + 2 * root.way;
+        radius: root.corner * Look.u + root.way;
+        line: root.line * Look.u;
+    }
+    property <angle> turn: (Wheel.at - root.off + 90) * 1deg;
+    if root.there > 0 && !(Lco.overlay && !root.plain) : Rectangle {
+        opacity: root.there;
+        x: -root.way;
+        y: -root.way;
+        width: root.width + 2 * root.way;
+        height: root.height + 2 * root.way;
+        border-radius: root.corner * Look.u + root.way;
+        border-width: root.line * Look.u;
+        // (a gradient begins above, the wheel at three o'clock)
+        border-color: root.plain ? (root.dusk ? Dusk.accent : Look.accent)
+            : @conic-gradient(from root.turn, Wheel.hue(0) 0deg, Wheel.hue(1) 30deg, Wheel.hue(2) 60deg, Wheel.hue(3) 90deg, Wheel.hue(4) 120deg, Wheel.hue(5) 150deg, Wheel.hue(6) 180deg,
+                Wheel.hue(7) 210deg, Wheel.hue(8) 240deg, Wheel.hue(9) 270deg, Wheel.hue(10) 300deg, Wheel.hue(11) 330deg, Wheel.hue(12) 360deg);
+    }
+}

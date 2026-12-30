@@ -1077,6 +1077,8 @@ fn run(a: Args) -> anyhow::Result<i32> {
     let mut refused = false;
     let mut glyphs = String::new();
     let mut last_clock = Instant::now();
+    // 1.57: the computer's battery and network, read while the guide is up
+    let mut machine = lco_desktop::machine::Watch::default();
     // the guide: the confirm of the quit (the selected button), the key repeat, the prompts shown
     let mut ask: Option<usize> = None;
     // what the confirm is for
@@ -1238,6 +1240,9 @@ fn run(a: Args) -> anyhow::Result<i32> {
             Phase::Working(w) => wake.push(w.ch.next_scan().unwrap_or(soon)),
             Phase::Open => {
                 wake.push(last_clock + Duration::from_secs(5));
+                if machine.pending() {
+                    wake.push(soon);
+                }
                 // the guide looks at /dev/input every second, with no fd to wake it
                 if guide {
                     wake.push(last_nodes + reopen::NODES_EVERY);
@@ -1440,6 +1445,9 @@ fn run(a: Args) -> anyhow::Result<i32> {
             }
         }
         if matches!(phase, Phase::Open) {
+            if guide && let Some(m) = machine.tick(Instant::now()) {
+                globals::set_machine(&ui.ui, &m);
+            }
             if last_clock.elapsed() >= Duration::from_secs(5) {
                 ui.set_str("clock", &clock());
                 ui.set_time(&clock12());

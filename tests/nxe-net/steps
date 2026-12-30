@@ -647,6 +647,10 @@
 1500 updates ask
 2000 shot n102b-update-question
 600 B
+# ---- the question on a PC that still has the regular Brave, its longest form (a profile of the user's own in it)
+1500 brave own
+2000 shot n102c-brave-question
+600 B
 # ---- 1.54: the page of the hidden games; the Power menu of Home's last tile, with Quit at its end (B closes it)
 1500 go settings hidden
 2500 shot n104-settings-hidden

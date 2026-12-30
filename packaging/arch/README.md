@@ -9,17 +9,18 @@
 | `foyer-steamgrid` | lutris-steamgrid: wide art, logos, large covers and the picture chooser, from SteamGridDB with the user's own key |
 | `foyer-inputplumber` | Optional. The patched InputPlumber of the controller pages. Takes the place of `inputplumber` |
 | `foyer-presentmon` | Optional. presentmon-linux: frame limits, recordings of frame times, the readout over games |
+| `foyer-ludusavi` | Optional. Ludusavi with smart sync, which the save backups work with. It is called `ludusavi-smartsync`, so the distribution's one can stay |
 | `mangohud`, `lib32-mangohud` | Optional. MangoHud 0.8.4 with one fix: without it Foyer does not show or hide MangoHud in a running game, because 0.8.4 can crash the game then. Same name as the distribution's, so its next version takes over. Built only when named (`build.sh OUT_DIR mangohud`) |
 
-`foyer` needs all of them but the two optional ones, so installing it brings them. The Cyberpunk mods extension is not in it: people download
+`foyer` needs all of them but the optional ones, so installing it brings them. The Cyberpunk mods extension is not in it: people download
 it separately.
 
 Build them all, without root and without changing the system:
 
     packaging/arch/build.sh OUT_DIR
 
-`FOYER_LUTRIS_CLONE`, `FOYER_RECORDER_CLONE`, `FOYER_ARIA2_CLONE`, `FOYER_STEAMGRID_CLONE` and `FOYER_INPUTPLUMBER_CLONE` name a
-clone on this PC to build from instead of the public source. Only the Lutris one is public in the state used here, so the others
+`FOYER_LUTRIS_CLONE`, `FOYER_RECORDER_CLONE`, `FOYER_ARIA2_CLONE`, `FOYER_STEAMGRID_CLONE`, `FOYER_INPUTPLUMBER_CLONE` and
+`FOYER_LUDUSAVI_CLONE` name a clone on this PC to build from instead of the public source. Only the Lutris one is public in the state used here, so the others
 of these are needed. The source of each changed program goes out with a release of Foyer (`scripts/source-archives.py`). `FOYER_PRESENTMON_CLONE` names a clone of presentmon-linux at the public tag its `PKGBUILD` names, with its submodules; the files are packed as they lie there.
 
 - The build runs in a sandbox at `/build` with settings for any 64-bit PC (`makepkg.conf`), so no path or processor setting of
@@ -35,5 +36,9 @@ of these are needed. The source of each changed program goes out with a release 
 - `foyer-inputplumber` does not start its service by itself: `sudo systemctl enable --now inputplumber`. From then on it takes
   care of every pad.
 - The recorder links to FFmpeg: build it again when the distribution's FFmpeg gets a new major version.
+- `foyer-ludusavi` must run with glibc 2.38, as Foyer itself does, though it is built with a newer one: `older-math.c` gives it the few
+  functions that got a new version since. Its `PKGBUILD` stops when it needs more.
+- cargo goes by the dates of the files, and makepkg gives them all one old date: the `PKGBUILD`s that build with cargo touch the source
+  first. Without that a kept work folder gives the program of last time.
 
 Not done yet: signing, the package repository, a release tag as the source of `foyer`.

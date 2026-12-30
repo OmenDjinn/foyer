@@ -94,7 +94,7 @@ drawn at its own size has steps, see `[overlay.pictures]`), so over a game the p
 | A | `key-activate` |
 | B | `key-back`; at the top level, back to the game |
 | X | `key-secondary`. In NXE's guide the Search: raises the console on its Search page (`nav.search`) |
-| Y | `key-tertiary`. In NXE's guide Home: raises the console on Home (`nav.home`). What X and Y do is the theme's: Lumen's guide names both in a sign where they do something, and elsewhere they do nothing |
+| Y | `key-tertiary`. In NXE's guide Home: raises the console on Home (`nav.home`). What X and Y do is the theme's: the guides of Lumen and Iris name both in a sign where they do something, and elsewhere they do nothing |
 | LB, RB | `key-shoulder(-1)`, `key-shoulder(1)`: the tab before, the tab after |
 | Start | over an enlarged capture `key-options` (its menu); on the Controllers page the console's Controller settings |
 | Select (View, Create) | `key-view` of a theme whose `api` is 1.49 or newer; NXE has nothing on it |
@@ -228,7 +228,9 @@ Chinese titles render through the system fallback (checked with a game list of s
 `tests/guide_cursor.rs` for the cursor staying on its row when rows change while the guide is open,
 which uses the `Preview` hooks `reload`, `set_main`, `cursor` and `count_sounds`,
 `tests/guide_lumen.rs` for a guide with cards (theme Lumen: every picture is drawn as it was made, at four window sizes, and
-the game stays to be seen), and `tests/guide_render.rs` for the guide of NXE). The last one writes PNGs when `LCO_OVERLAY_PNG_DIR` is set
+the game stays to be seen), `tests/guide_iris.rs` for a guide that is one list in a panel (theme Iris: every row of the host stands in it, and
+at rest nothing is drawn), `tests/guide_looks.rs` for what both owe the user (the question, the keyboard, the signs of the keys), and
+`tests/guide_render.rs` for the guide of NXE). The last one writes PNGs when `LCO_OVERLAY_PNG_DIR` is set
 (art from `LCO_OVERLAY_ART_DIR`): user tab, Quit confirm, Settings, Games, Controllers, Layout, at
 1920x1080 and 2560x1440. It also prints the timings above; to read them run it in release with the
 output shown: `cargo test -p lco-overlay --offline --release --test guide_render -- --nocapture`.

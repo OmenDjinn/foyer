@@ -48,7 +48,7 @@ pub fn dirs(home: &Path, data_home: Option<&str>, data_dirs: Option<&str>) -> Di
 /// The names a program's icon goes by, best first, for the ids of channel items that are a program.
 pub fn names(item: &str) -> &'static [&'static str] {
     match item {
-        "app:browser" => &["brave-browser", "brave-desktop", "brave"],
+        "app:browser" => &["brave-origin"],
         // never youtube-music or a downloader: another program
         "app:youtube" => &["youtube", "com.google.YouTube"],
         "spotify" => &["spotify", "com.spotify.Client", "spotify-client"],

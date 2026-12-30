@@ -28,6 +28,9 @@ sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 build() {
   cd inputplumber
+  # makepkg gives every file of the source one old date, and cargo goes by dates: in a work folder that was kept (build.sh) it would take
+  # a changed file for one it has compiled already
+  find . -path ./target -prune -o -type f -exec touch {} +
   export CARGO_TARGET_DIR=target
   RUSTFLAGS+=" --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
   export RUSTFLAGS

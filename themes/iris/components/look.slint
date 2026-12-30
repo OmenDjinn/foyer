@@ -1,0 +1,169 @@
+// The numbers and colours of the look, and its one clock. Every length is `n * Look.u`: n pixels of a 1920 x 1080 window. There are two sets of
+// colours, white and black; every other file asks here and never names a colour of its own, but for what lies over a picture (`snow`, `soot`).
+import { Lco, Params } from "@lco/api.slint";
+
+export global Look {
+    // ---- the window, and the stage of 1920 x 1080 in the middle of it. Rows run to the window's edge, words stay on the stage
+    out property <length> w: Lco.screen-w > 100px ? Lco.screen-w : 1920px;
+    out property <length> h: Lco.screen-h > 100px ? Lco.screen-h : 1080px;
+    out property <length> u: Math.min(self.w / 1920, self.h / 1080);
+    out property <length> ox: (self.w - 1920 * self.u) / 2;
+    out property <length> oy: (self.h - 1080 * self.u) / 2;
+
+    // ---- the frame of a page: what it holds keeps to 172 to 1748; its two thin lines run from 72 to 1847, above at 127 (111 over tabs), below at 968
+    out property <float> left: 172;
+    out property <float> wide: 1576;
+    out property <float> rule-x: 72;
+    out property <float> rule-w: 1775;
+    out property <float> head-y: 127;
+    out property <float> foot-y: 968;
+
+    // ---- colours
+    /// this is drawn over a game: always black there, whatever the pages of the console have
+    out property <bool> over: Lco.overlay;
+    /// true: the white set, false: the black one
+    out property <bool> pale: !self.over && !Params.flag("dark");
+    /// from one set to the other: the root moves `day` from 1 to 0 and back while `soft` (theme.slint)
+    in-out property <bool> soft: false;
+    in-out property <float> day: 1;
+    pure function two(white: color, black: color) -> color {
+        return !self.soft || self.day == (self.pale ? 1 : 0) ? (self.pale ? white : black) : white.mix(black, self.day);
+    }
+    /// words, signs and thin lines change over at once, halfway: mixed, they would be as grey as the ground under them for a moment
+    public pure function word(white: color, black: color) -> color {
+        return (self.soft ? self.day >= 0.5 : self.pale) ? white : black;
+    }
+    out property <bool> contrast: Params.flag("contrast");
+    out property <color> ink: self.over ? #ffffff : self.word(#161616, #e6e6e6);
+    /// second lines, words that are there but not chosen, words that cannot be chosen
+    out property <color> ink-2: self.word(self.contrast ? #343434 : #58585a, self.contrast ? #e6e6e6 : self.over ? #c6c6c8 : #b8b8b8);
+    out property <color> ink-3: self.word(self.contrast ? #4c4c4c : #6a6a6c, self.contrast ? #cccccc : #a6a6a6);
+    out property <color> ink-4: self.word(self.contrast ? #7c7c7c : #aeaeb0, self.contrast ? #969696 : #6e6e6e);
+    /// a tab that is not the one in front; what a setting stands at
+    out property <color> ink-tab: self.ink;
+    out property <color> ink-value: self.accent;
+    /// words on a plate of `ink`
+    out property <color> dark: self.word(#ffffff, #1b1b1b);
+    /// the small box that names something (under a square, beside a round button)
+    out property <color> plate: self.two(#f8f8f8, #3a3c3b);
+    out property <color> plate-drop: #00000026;
+    /// the ground of every page
+    out property <color> night: self.two(#ebebeb, #1f1f1f);
+    /// thin lines, `hair` high
+    out property <color> line: self.word(self.contrast ? #5b5b5b : #a6a6a6, self.contrast ? #b4b4b4 : self.over ? #767678 : #6f6f6f);
+    out property <length> hair: Math.max(1px, Math.round(self.u / 1px) * 1px) * (self.contrast ? 2 : 1);
+    /// the empty part of a bar, a switch that is off
+    out property <color> track: self.two(self.contrast ? #808080 : #b6b6b6, self.contrast ? #b4b4b4 : self.over ? #8d8b8e : #7e7c7f);
+    /// a place in the row of Home with no game in it, and its edge
+    out property <color> empty-tile: self.two(#f8f8f8, #414141);
+    out property <color> empty-edge: self.two(#fefefe, #494949);
+    /// what something is filled with that can be chosen: a button, a pill, a card on a page
+    out property <color> glass: self.two(#f7f7f7, self.over ? #2e2e30 : #3a3a3a);
+    /// the same when it is chosen: the ring lies round it
+    out property <color> lit: self.two(#ffffff, self.over ? #000000 : #454545);
+    out property <color> card: self.two(#f4f4f4, #2d2d2d);
+    out property <brush> panel: self.panel-flat;
+    out property <color> panel-flat: self.two(#f0f0f0, #2d2d2d);
+    /// the panel at the right over a game, and the menu of the console, which stands on the same panel over a page
+    out property <color> pane: self.over ? (self.contrast ? #000000 : #000000dc) : self.two(#efefeff8, #2a2a2af8);
+    /// an empty square, before its picture is there
+    out property <color> hollow: self.two(#dddddd, #3a3a3a);
+    /// the slot between a tile and its ring
+    out property <color> slot: self.two(#ffffff, #000000);
+    /// under a tile and a chosen row, in the white set alone
+    out property <color> shade: self.two(#00000018, #00000000);
+    /// what lies over a page behind a question
+    out property <color> scrim: #000000;
+    /// high contrast: the line round whatever can be chosen, and round a panel. There is none otherwise
+    out property <length> edge-w: self.contrast ? Math.max(1px, 2 * self.u) : 0px;
+    out property <color> edge: self.word(#5b5b5b, #b4b4b4);
+    out property <color> danger: self.word(#c8202f, #ff8791);
+    out property <color> good: self.word(#128249, #45dd92);
+    out property <color> warn: self.word(#a06400, #f3c04b);
+    /// four marks of worth, from the most common to the rarest
+    out property <color> ember: self.word(#b0532e, #dd8a69);
+    out property <color> moon: self.word(#6d7788, #c9d1de);
+    out property <color> sun: self.word(#a77800, #f3c04b);
+    out property <color> prism: self.word(#7048d8, #b9a0ff);
+    out property <string> accent-id: Params.text("accent");
+    /// names, values, the chosen entry of a list, switches that are on
+    out property <color> accent: self.accent-id == "violet" ? self.word(#6a3fd4, #b79bff) : self.accent-id == "rose" ? self.word(#c42668, #ff8fbc) : self.accent-id == "amber" ? self.word(#a85b00, #ffc14d)
+        : self.accent-id == "mint" ? self.word(#007f63, #4de8bd) : self.accent-id == "ink" ? self.ink : self.word(self.contrast ? #0b43b4 : #1561d6, self.over ? #4fb4ff : #36dcf2);
+    out property <color> on-accent: self.word(#ffffff, #101010);
+    /// thicker letters: Regular becomes Medium, and what was Medium becomes Bold
+    out property <bool> heavy: Params.flag("bold-text");
+    /// how much is laid over a picture so that words on it can be read
+    out property <float> veil: self.contrast ? 1 : 0;
+    // ---- over a picture nothing follows the set of colours: light words on a dark veil
+    out property <color> snow: #ffffff;
+    out property <color> snow-2: #ffffffd0;
+    out property <color> soot: #101010;
+    /// signs and small words there and on a black notice, the same in both sets
+    out property <color> glow: #4fb4ff;
+    out property <color> glow-good: #45dd92;
+    out property <color> glow-warn: #f3c04b;
+    out property <color> glow-danger: #ff8791;
+
+    /// the size of the words, as set in Accessibility (1 to 1.3): T multiplies by it, and what keeps room for words does too
+    out property <float> fs: Params.font-scale > 0 ? Params.font-scale : 1;
+
+    // ---- shapes, in design pixels
+    out property <float> corner: 15;
+    out property <float> tile-corner: 24.6;
+}
+
+/// The colours for what lies on black whatever set the pages have: the panel of the guide and the page Power. (Over a game `Look` itself has
+/// them.) The shared parts take them with `dusk: true`.
+export global Dusk {
+    /// the panel itself: it lets a little of what is beside it through
+    out property <color> pane: Look.contrast ? #000000 : #000000dc;
+    out property <color> ink: #ffffff;
+    out property <color> ink-2: Look.contrast ? #e6e6e6 : #c6c6c8;
+    out property <color> ink-3: Look.contrast ? #cccccc : #a6a6a6;
+    out property <color> ink-4: Look.contrast ? #969696 : #6e6e6e;
+    /// words on a plate of `ink`
+    out property <color> dark: #1b1b1b;
+    out property <color> line: Look.contrast ? #b4b4b4 : #767678;
+    out property <color> track: Look.contrast ? #b4b4b4 : #8d8b8e;
+    out property <color> glass: #2e2e30;
+    out property <color> lit: #000000;
+    out property <color> card: #2d2d2d;
+    out property <color> hollow: #3a3a3a;
+    out property <color> edge: #b4b4b4;
+    out property <color> danger: #ff8791;
+    out property <color> good: #45dd92;
+    out property <color> warn: #f3c04b;
+    out property <color> accent: Look.accent-id == "violet" ? #b79bff : Look.accent-id == "rose" ? #ff8fbc : Look.accent-id == "amber" ? #ffc14d : Look.accent-id == "mint" ? #4de8bd
+        : Look.accent-id == "ink" ? #ffffff : #4fb4ff;
+    out property <color> on-accent: #101010;
+}
+
+/// The buttons, for what looks and sounds after them. The root feeds it.
+export global Taps {
+    /// counts up with every press of A: what has the ring answers it with a blink of colour (ring.slint)
+    in-out property <int> n: 0;
+    /// the key that is down repeats by itself: its steps are softer
+    in-out property <bool> held: false;
+    /// the sound of one step
+    public function step(id: string) { Lco.sound(root.held ? id + "-held" : id); }
+}
+
+/// The one clock of what moves by itself. The root feeds it; in the overlay process the app does.
+export global Clock {
+    /// seconds
+    in-out property <float> t: 0;
+    /// 0 to 1: how much of the movement there is (it comes to rest when nobody is there)
+    in-out property <float> strength: 0;
+}
+
+/// Read by tests, never by what is drawn.
+export global Test {
+    in-out property <float> row;
+    in-out property <float> scroll;
+    in-out property <float> toast;
+    in-out property <float> tabs;
+    in-out property <float> tab;
+    in-out property <bool> faces: false;
+    in-out property <bool> figure: false;
+    in-out property <bool> bare: false;
+}

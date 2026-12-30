@@ -357,10 +357,12 @@ fn the_recording_switch_says_what_it_will_cost() {
 #[test]
 fn ready_is_said_once_and_missing_things_are_named() {
     let mut walk = Walk::new(demo::done());
-    for id in ["x.ludusavi", "x.brave", "x.aria2"] {
-        if let Some(r) = walk.find(PageId::Extras, id) {
-            assert_ne!(r.why, "Ready", "{id}");
-        }
+    for (page, id) in [
+        (PageId::Saves, "saves.ludusavi"),
+        (PageId::Extras, "x.brave"),
+        (PageId::Extras, "x.aria2"),
+    ] {
+        assert_ne!(walk.row(page, id).why, "Ready", "{id}");
     }
     let text = all_text(&Walk::new(demo::fresh()).page(PageId::Finish));
     assert!(text.contains("Missing: "), "{text}");

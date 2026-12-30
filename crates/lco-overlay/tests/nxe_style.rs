@@ -174,6 +174,17 @@ fn lumen_style_renders_frames() {
     renders_frames("themes/lumen");
 }
 
+#[test]
+fn iris_style_renders_frames() {
+    renders_frames("themes/iris");
+}
+
+/// The middle of the menu: Iris has it at the right side, the others in the middle of the window.
+fn slab(theme: &str) -> (usize, usize) {
+    let x = if theme == "themes/iris" { 1558 } else { W / 2 };
+    (x as usize, (H / 2) as usize)
+}
+
 /// The plain style of `theme` (its folder in the repo), and where its pictures go.
 fn plain(
     theme: &str,
@@ -296,8 +307,8 @@ fn renders_frames(theme: &str) {
             renderer.render(&mut buf, W as usize);
         });
         assert!(drawn, "{name}: nothing drawn");
-        // the slab is centred: its middle must differ from the transparent background
-        let (cx, cy) = ((W / 2) as usize, (H / 2) as usize);
+        // the middle of the slab must differ from the transparent background
+        let (cx, cy) = slab(theme);
         let mut painted = 0;
         for y in cy - 100..cy + 100 {
             for x in cx - 200..cx + 200 {
@@ -365,6 +376,11 @@ fn lumen_style_renders_the_layout_pages() {
     renders_the_layout_pages("themes/lumen");
 }
 
+#[test]
+fn iris_style_renders_the_layout_pages() {
+    renders_the_layout_pages("themes/iris");
+}
+
 /// The layout profile pages (the profiles of a slot, the templates), as the menu fills them, in the
 /// Xbox and the PlayStation family.
 fn renders_the_layout_pages(theme: &str) {
@@ -391,7 +407,7 @@ fn renders_the_layout_pages(theme: &str) {
             }),
             "{name}: nothing drawn"
         );
-        let (cx, cy) = ((W / 2) as usize, (H / 2) as usize);
+        let (cx, cy) = slab(theme);
         let mut painted = 0;
         for y in cy - 100..cy + 100 {
             for x in cx - 200..cx + 200 {

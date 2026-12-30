@@ -13,12 +13,13 @@ pub enum PageId {
     Recording,
     PresentMon,
     ScsKiller,
+    Saves,
     Extras,
     Behave,
     Finish,
 }
 
-pub const PAGES: [PageId; 12] = [
+pub const PAGES: [PageId; 13] = [
     PageId::YourPc,
     PageId::Lutris,
     PageId::Steam,
@@ -28,6 +29,7 @@ pub const PAGES: [PageId; 12] = [
     PageId::Recording,
     PageId::PresentMon,
     PageId::ScsKiller,
+    PageId::Saves,
     PageId::Extras,
     PageId::Behave,
     PageId::Finish,
@@ -46,12 +48,13 @@ impl PageId {
             PageId::Recording => "Recording",
             PageId::PresentMon => "PresentMon",
             PageId::ScsKiller => "SCSKiller",
+            PageId::Saves => "Save backups",
             PageId::Extras => "Extras",
             PageId::Behave => "How Foyer behaves",
             PageId::Finish => "Finish",
         }
     }
-    /// 1 to 12.
+    /// 1 to 13.
     pub fn number(self) -> usize {
         PAGES.iter().position(|p| *p == self).unwrap_or(0) + 1
     }
@@ -100,7 +103,7 @@ pub struct PageView {
     /// The box above the page of a wizard that came back.
     pub welcome: Option<Welcome>,
     pub id: PageId,
-    /// "Page 2 of 12, required"
+    /// "Page 2 of 13, required"
     pub kicker: String,
     pub title: String,
     pub lead: String,

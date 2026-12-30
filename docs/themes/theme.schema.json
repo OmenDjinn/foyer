@@ -43,7 +43,44 @@
             "stagger_ms": { "type": "integer", "minimum": 0, "maximum": 10000 },
             "hero_ms": { "type": "integer", "minimum": 0, "maximum": 10000 }
           }
-        } }
+        },
+        "entrance": { "$ref": "#/$defs/entrance", "description": "1.57: only for an option of a [[param]] of the kind select: what it says stands in for what [entrance] says while this option is chosen (the colour, the time, all the pictures)" } }
+    },
+    "entrance": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.54: what the screen shows while the console starts again with this theme: another theme was chosen, or an update goes in. The host draws it over the old look, and lifts it once the new one has drawn itself behind it: Lco.starting begins with that, and Lco.entering is true while it goes. No code of the theme is needed for it. Without the table: Foyer's sign on black. Sizes are those of a screen 1920 x 1080",
+      "properties": {
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "default": "#000000", "description": "the whole screen" },
+        "out_ms": { "type": "integer", "minimum": 0, "maximum": 2000, "default": 450, "description": "how long it takes to go: the theme's own start is seen through it from its first moment" },
+        "picture": {
+          "type": "array",
+          "maxItems": 4,
+          "description": "in the middle of the screen, from the back to the front. The desktop moves them and makes them larger and smaller; each is read once, as large as it is shown (png, jpeg or webp)",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "size"],
+            "properties": {
+              "file": { "$ref": "#/$defs/relPath", "description": "a picture of this theme's folder" },
+              "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 2160, "description": "its height" },
+              "breathe": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "how much of it comes and goes while it waits, about every two seconds" },
+              "to": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["size"],
+                "description": "where it goes in the end: to the place where the theme has the same picture, on which it lies then (the theme leaves its own away while Lco.entering). Without it, it goes where it stands",
+                "properties": {
+                  "left": { "type": "number", "description": "how far its middle is from the left edge of the screen" },
+                  "right": { "type": "number", "description": "or from the right one" },
+                  "down": { "type": "number", "default": 0, "description": "how far its middle is below that of the screen" },
+                  "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 2160, "description": "its height there" }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "properties": {
@@ -86,9 +123,9 @@
           "description": "Theme API 1.2 (phase 4, spec D65): the `Nav.params` pages of route `categories` this theme draws itself: `organizer` (organizer:<tags|statuses|fields>) and `rules` (rules:<id or new>). A theme that overrides screens/categories.slint and declares api 1.2 must list both; without the key the app treats it like a 1.1 theme for those pages and shows 'This theme cannot show this page'. A theme that does not override categories.slint gets the base theme's pages and needs no key."
         },
         "pages": {
-          "type": "array", "maxItems": 16, "uniqueItems": true,
+          "type": "array", "maxItems": 32, "uniqueItems": true,
           "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
-          "description": "1.9: pages of the theme's own, drawn by its Home file while Nav.page has that name (the theme needs its own entry file). Two names mean something to the app: \"group\" (the second level of channels, Channels.sub) and \"first\" (opened once, the first time this look is used)."
+          "description": "1.9 (up to 32 of them since 1.57, 16 before): pages of the theme's own, drawn by its Home file while Nav.page has that name (the theme needs its own entry file). Two names mean something to the app: \"group\" (the second level of channels, Channels.sub) and \"first\" (opened once, the first time this look is used)."
         },
         "after_game": {
           "enum": ["stay", "home"], "default": "stay",
@@ -154,7 +191,9 @@
           "target": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,60}$", "description": "name of an `in property` on the Theme root; defaults to the key" },
           "section": { "type": "string", "maxLength": 40 },
           "help": { "type": "string", "maxLength": 200 },
-          "when": { "type": "string", "maxLength": 100, "description": "visibility rule: key == value | key != value | key | !key" }
+          "when": { "type": "string", "maxLength": 100, "description": "visibility rule: key == value | key != value | key | !key" },
+          "entrance": { "$ref": "#/$defs/entrance", "description": "1.57: only for the kind toggle: what it says stands in for what [entrance] says while the toggle is on (the colour, the time, all the pictures). A select has it at its options" },
+          "first": { "type": "boolean", "default": false, "description": "1.57: the setting stands at the top of its page. Without it a page lists the choices in your order and the switches under them" }
         }
       }
     },
@@ -280,6 +319,7 @@
       "properties": {
         "file": { "$ref": "#/$defs/relPath", "pattern": "\\.slint$", "description": "a .slint file of this theme's folder: the host hands it to the overlay, which finds the theme from it and draws the theme's guide/guide-view.slint (the v3 style in this file is the fallback)" },
         "dim": { "type": "boolean", "default": true, "description": "1.49: true: the host darkens the game behind the theme's guide; false: the guide draws its own shade (animate it with `on-top`: the window stays until the close is over)" },
+        "close_ms": { "type": "integer", "minimum": 0, "maximum": 400, "default": 400, "description": "1.57: how long the theme's guide takes to go, in milliseconds: the window stays so long after `open` turned false, then the game goes on. Scaled by Motion.scale" },
         "cards": { "type": "boolean", "default": false, "description": "1.49: the theme's guide draws GuideMenu.cards (the game that runs, downloads, its newest capture, its news, the games played before). Without it the hosts make none" },
         "pictures": {
           "type": "object",
@@ -329,6 +369,14 @@
           "default": "none",
           "description": "menu: GuideMenu.foot has the action \"hot.card\": A on the card opens a small menu: of the game that runs, what can be changed in it (its volume, MangoHud and PresentMon while they are in it); of the one played last, Play, its page and its options. Those hot rows are not in GuideMenu.player. The menu has `menu-id` \"hot.card\", and its rows are done with Actions.invoke(id, \"\"). Needs `foot` of [overlay.pictures]"
         },
+        "levels": {
+          "enum": [
+            "menu",
+            "rows"
+          ],
+          "default": "menu",
+          "description": "1.57: menu: GuideMenu.system has one row \"Volume and brightness\" (id \"hot.levels\") that opens both as a small menu. rows: it has the hot rows themselves (\"hot.volume\", \"hot.brightness\", group \"hot\"), stepped with GuideMenu.nudge where they stand. In the console and over a game"
+        },
         "leave_out": {
           "type": "array",
           "uniqueItems": true,
@@ -368,49 +416,16 @@
         "latest": { "type": "boolean", "default": false, "description": "1.49: the theme draws Gallery.latest (the newest captures, on Home or in a panel): the host reads the folders and makes their pictures only for such a theme" }
       }
     },
-    "entrance": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "1.54: what the screen shows while the console starts again with this theme: another theme was chosen, or an update goes in. The host draws it over the old look, and lifts it once the new one has drawn itself behind it: Lco.starting begins with that, and Lco.entering is true while it goes. No code of the theme is needed for it. Without the table: Foyer's sign on black. Sizes are those of a screen 1920 x 1080",
-      "properties": {
-        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "default": "#000000", "description": "the whole screen" },
-        "out_ms": { "type": "integer", "minimum": 0, "maximum": 2000, "default": 450, "description": "how long it takes to go: the theme's own start is seen through it from its first moment" },
-        "picture": {
-          "type": "array",
-          "maxItems": 4,
-          "description": "in the middle of the screen, from the back to the front. The desktop moves them and makes them larger and smaller; each is read once, as large as it is shown (png, jpeg or webp)",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["file", "size"],
-            "properties": {
-              "file": { "$ref": "#/$defs/relPath", "description": "a picture of this theme's folder" },
-              "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 2160, "description": "its height" },
-              "breathe": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "how much of it comes and goes while it waits, about every two seconds" },
-              "to": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["size"],
-                "description": "where it goes in the end: to the place where the theme has the same picture, on which it lies then (the theme leaves its own away while Lco.entering). Without it, it goes where it stands",
-                "properties": {
-                  "left": { "type": "number", "description": "how far its middle is from the left edge of the screen" },
-                  "right": { "type": "number", "description": "or from the right one" },
-                  "down": { "type": "number", "default": 0, "description": "how far its middle is below that of the screen" },
-                  "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 2160, "description": "its height there" }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
+    "entrance": { "$ref": "#/$defs/entrance" },
     "notices": {
       "type": "object",
       "additionalProperties": false,
       "description": "1.49: the theme draws what came by itself: `Toasts.history` with `unseen` and `quiet`, and the fields `head` and `picture` of a notice. Without the table the host keeps no list, and tells everything as it did before",
       "properties": {
         "over_games": { "type": "boolean", "default": false, "description": "what comes by itself (a download that ended, a controller that came or went, a mod put in its place) is told over a running game too, by the overlay, with the sound `toast`, and so is a capture made with the buttons; false: over a game only what the overlay itself answers (a capture made in its Share tab)" },
-        "awards": { "type": "boolean", "default": false, "description": "something the user earned is told as a notice of the kind \"award\", with the sound `award` where the theme has one, else `toast`" }
+        "awards": { "type": "boolean", "default": false, "description": "something the user earned is told as a notice of the kind \"award\", with the sound `award` where the theme has one, else `toast`" },
+        "seconds": { "type": "integer", "minimum": 0, "maximum": 60, "default": 0, "description": "1.57: how long a notice stands over a game, in seconds; 0: the host's own times" },
+        "sound": { "type": "boolean", "default": false, "description": "1.57: every notice over a game is heard, also those that are in no list (a download of the browser, something that went wrong), with the sound `toast` (`error` for what went wrong). Not with the sounds off or under do not disturb" }
       }
     },
     "settings": {

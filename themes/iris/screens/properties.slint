@@ -1,0 +1,15 @@
+// The options of a game, of a controller layout, of an extension. A controller's layout has a page of its own; the two take turns on the one route.
+import { Forms, Nav } from "@lco/api.slint";
+import { FormPage } from "../components/form.slint";
+import { LayoutPage } from "../components/layout.slint";
+
+export component Screen inherits Rectangle {
+    // while it leaves it stays what it was
+    property <bool> layout: Forms.current.style == "layout";
+    property <bool> was;
+    property <bool> here: Nav.route == "properties";
+    changed layout => { if (root.here) { root.was = root.layout; } }
+    init => { root.was = root.layout; }
+    if !root.was : FormPage { route: "properties"; props: true; width: root.width; height: root.height; }
+    if root.was : LayoutPage { route: "properties"; width: root.width; height: root.height; }
+}

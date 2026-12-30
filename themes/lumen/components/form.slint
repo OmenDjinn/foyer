@@ -333,8 +333,10 @@ export component FormPage inherits Sheet {
     }
     // the words about the row in front, or what is wrong with it
     // (beside the pad test they stand right under its few rows)
+    /// an open list that is too tall to stay above them: they end where it begins, unless it leaves them hardly any room
+    property <float> beside: root.on-drop && root.drop-y + root.drop-h > 888 && root.drop-x - root.row-x >= 448 ? root.drop-x - root.row-x - 48 : 1043;
     if !root.calib && (!root.tests || root.rows.length <= 6) && (root.tells != "" || root.now.error != "" || root.note-up) : Lines {
-        x: Look.ox + (root.row-x + 24) * Look.u; y: Look.oy + (root.tests ? root.rows-y + root.rows.length * 98 + 24 : 888) * Look.u; width: (root.tests ? root.row-w - 48 : 1043) * Look.u; height: (root.tests ? 144 : 132) * Look.u;
+        x: Look.ox + (root.row-x + 24) * Look.u; y: Look.oy + (root.tests ? root.rows-y + root.rows.length * 98 + 24 : 888) * Look.u; width: (root.tests ? root.row-w - 48 : root.beside) * Look.u; height: (root.tests ? 144 : 132) * Look.u;
         text: !root.on-pages && !root.at-side && root.now.error != "" ? root.now.error : root.note-up ? foot.text : root.tells;
         size: 24; color: !root.on-pages && !root.at-side && root.now.error != "" ? Look.danger : Look.ink-2;
         opacity: root.come;
@@ -360,7 +362,8 @@ export component FormPage inherits Sheet {
     property <int> drops: !root.dropping ? 0 : root.of-pairs ? root.of.pairs.length + 1 : root.of.choices.length;
     property <float> drop-h: Math.min(root.drops, 11) * 72;
     property <float> drop-x: root.row-x + root.row-w - 16 - root.drop-w;
-    property <float> drop-y: Math.clamp(root.rows-y + right.at + 13 - Math.min(root.picked(root.of), 4) * 72, 130, Math.max(130, 1000 - root.drop-h));
+    // (up to ten lines have room above the words about the row)
+    property <float> drop-y: Math.clamp(root.rows-y + right.at + 13 - Math.min(root.picked(root.of), 4) * 72, 130, Math.max(130, (root.drop-h <= 750 ? 880 : 1000) - root.drop-h));
     // B on a mouse: a press beside it
     if root.on-drop : TouchArea { clicked => { root.out-of(); } }
     Rectangle {

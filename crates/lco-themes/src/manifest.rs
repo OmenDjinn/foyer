@@ -38,6 +38,8 @@ pub struct OverlaySpec {
     pub dim: Option<bool>,
     /// 1.49: the theme's guide draws `GuideMenu.cards`: the hosts make them only for such a theme
     pub cards: Option<bool>,
+    /// 1.57: how long the guide takes to go (0 to 400)
+    pub close_ms: Option<u32>,
     /// 1.49, `[overlay.pictures]`: how large the guide draws each kind of picture (`card`, `wide`, `tile`, `cover`, `capture`, `ask`, `notice`; 1.53: `foot`), in
     /// pixels of the design: the hosts make them exactly so (`lco_core::guide_pictures`)
     pub pictures: Option<BTreeMap<String, (u32, u32)>>,
@@ -51,6 +53,8 @@ pub struct GuideSpec {
     pub power: Option<String>,
     /// `none` (the default) or `menu`: A on `GuideMenu.foot` opens a small menu for that game
     pub card: Option<String>,
+    /// 1.57: `menu` (default, one row "Volume and brightness") or `rows`
+    pub levels: Option<String>,
     /// the ids of the rows this guide does not have
     #[serde(default)]
     pub leave_out: Vec<String>,
@@ -129,6 +133,10 @@ pub struct NoticesSpec {
     pub over_games: Option<bool>,
     /// something the user earned is told (kind "award")
     pub awards: Option<bool>,
+    /// 1.57: how long a notice stands over a game; 0 or not said = the host's own times
+    pub seconds: Option<u32>,
+    /// 1.57: every notice over a game is heard (`toast`, `error`, `award`; a capture when it is taken)
+    pub sound: Option<bool>,
 }
 
 /// API 1.49, `[settings]`: what the console's settings pages leave out while this theme is shown.
@@ -215,6 +223,8 @@ pub struct ChoiceSpec {
     /// 1.53: times that stand in for those of `[motion]` while this option of a select is chosen (`page_ms`, `leave_ms` ...)
     #[serde(default)]
     pub motion: BTreeMap<String, i64>,
+    /// 1.57: what it says stands in for what `[entrance]` says while this option of a select is chosen
+    pub entrance: Option<EntranceSpec>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -233,6 +243,11 @@ pub struct ParamSpec {
     pub section: Option<String>,
     pub help: Option<String>,
     pub when: Option<String>,
+    /// 1.57: of a toggle: what it says stands in for what `[entrance]` says while the toggle is on
+    pub entrance: Option<EntranceSpec>,
+    /// 1.57: it stands at the top of its page of the settings, a switch too (these stand under the choices otherwise)
+    #[serde(default)]
+    pub first: bool,
 }
 
 impl ParamSpec {
@@ -407,6 +422,37 @@ impl Manifest {
             && PARAMS_PAGES
                 .iter()
                 .all(|p| self.screens.params.iter().any(|x| x == p))
+    }
+
+    /// `[entrance]` with what the chosen options of the selects and the toggles that are on say in its place (1.57). `kept`: what the
+    /// user has chosen for the setting with that key, when it is not as delivered.
+    pub fn entrance_with(&self, kept: impl Fn(&str) -> Option<String>) -> Option<EntranceSpec> {
+        let mut e = self.entrance.clone()?;
+        for p in &self.param {
+            let own = match p.kind.as_str() {
+                "select" if p.options.iter().any(|o| o.entrance.is_some()) => {
+                    let id = kept(&p.key)
+                        .filter(|k| p.options.iter().any(|o| o.id == *k))
+                        .or_else(|| p.default.as_str().map(String::from));
+                    let o = p.options.iter().find(|o| Some(&o.id) == id.as_ref());
+                    o.and_then(|o| o.entrance.clone())
+                }
+                "toggle" if p.entrance.is_some() => {
+                    let on = kept(&p.key).map(|k| k == "true");
+                    let on = on.or(p.default.as_bool()).unwrap_or(false);
+                    p.entrance.clone().filter(|_| on)
+                }
+                _ => None,
+            };
+            if let Some(o) = own {
+                e.color = o.color.or(e.color);
+                e.out_ms = o.out_ms.or(e.out_ms);
+                if !o.picture.is_empty() {
+                    e.picture = o.picture;
+                }
+            }
+        }
+        Some(e)
     }
 
     /// The `[confirm]` table as written (its JSON form), `None` when the theme has none.

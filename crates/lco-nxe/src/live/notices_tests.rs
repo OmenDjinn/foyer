@@ -332,3 +332,40 @@ fn a_controller_comes_with_its_battery() {
     r.live.toast("Saved");
     assert_eq!(sign(), (-1.0, b(false)));
 }
+
+/// 1.57: `seconds` and `sound` of `[notices]`, for what stands over a game.
+#[test]
+fn a_theme_says_how_long_a_notice_over_a_game_stands_and_that_it_sounds() {
+    let heard = |r: &Rig| r.live.heard.borrow_mut().take().map(|(s, _)| s);
+    // as before: NXE, and a theme with a list and no such key
+    for r in [rig(false), rig_with(true, LIST)] {
+        assert_eq!(r.live.over_ms(3000), 3000);
+        // a console that may be heard: a test one is silent
+        r.live.quiet.set(false);
+        heard(&r);
+        r.live.over_sound(nt::CAPTURE);
+        assert_eq!(heard(&r), None);
+    }
+    let own = "[[slot]]\nid = \"toast\"\nkind = \"sound\"\nlabel = \"Notice\"\nfallback = \"assets/accept.wav\"\n";
+    let r = rig_with(
+        true,
+        &format!("{own}[notices]\nover_games = true\nseconds = 7\nsound = true"),
+    );
+    assert_eq!(r.live.over_ms(3000), 7000);
+    r.live.quiet.set(false);
+    heard(&r);
+    r.live.over_sound("info");
+    assert_eq!(heard(&r).as_deref(), Some("toast"));
+    // a capture has its own, heard when it is taken
+    r.live.over_sound(nt::CAPTURE);
+    assert_eq!(heard(&r), None);
+    r.live.over_sound("warn");
+    assert!(heard(&r).is_some());
+    // music tells of itself
+    r.live.over_sound("music");
+    assert_eq!(heard(&r), None);
+    // do not disturb takes the sound
+    r.live.notices_ask(Ask::Quiet(true));
+    r.live.over_sound("info");
+    assert_eq!(heard(&r), None);
+}

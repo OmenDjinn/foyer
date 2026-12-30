@@ -224,8 +224,9 @@ impl Live {
     /// What the buttons do in the browser, once after it started (when it is in front).
     pub(super) fn browser_hints(&self) {
         if self.browser_in_front() {
+            // (its own long time, and no sound: nothing happened)
             let n = lco_core::guide::Notice::new(bar::HINTS, "pad", "info", HINTS_MS);
-            self.notice(&n);
+            self.notice_waiting(&n);
         }
     }
 

@@ -33,7 +33,7 @@ PAGE=${PAGE:-$NOTES}
 [[ -z $APPIMAGE || -f $APPIMAGE ]] || { echo "release.sh: no such file: $APPIMAGE" >&2; exit 2; }
 ARCH=$ROOT/packaging/arch
 # the changed programs: the name of the source archive, and the package it is built from
-PROGRAMS=(aria2:aria2 gpu-screen-recorder:recorder inputplumber:inputplumber lutris:lutris lutris-steamgrid:steamgrid
+PROGRAMS=(aria2:aria2 gpu-screen-recorder:recorder inputplumber:inputplumber ludusavi:ludusavi lutris:lutris lutris-steamgrid:steamgrid
   presentmon-linux:presentmon scskiller:)
 packages=()
 if [[ -n $PACKAGES ]]; then

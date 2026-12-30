@@ -730,8 +730,8 @@ fn the_pictures_of_the_entrance_are_read_and_checked() {
             "{id}: {ds:#?}"
         );
     }
-    // both looks of the app have one, with pictures that are there
-    for dir in ["nxe/nxe", "themes/lumen"] {
+    // the looks of the app have one, with pictures that are there
+    for dir in ["nxe/nxe", "themes/lumen", "themes/iris"] {
         let d = repo().join(dir);
         let m = lco_themes::manifest::load(&d, "").manifest.unwrap();
         let e = m
@@ -1028,4 +1028,85 @@ fn motion_of_an_option_is_only_for_a_select() {
     };
     assert_eq!(of("good", "select"), 0);
     assert_eq!(of("bad", "toggle"), 1);
+}
+
+/// 1.57: the `entrance` of a chosen option stands in for the theme's, part by part. Its pictures are checked too, and it counts on a select only.
+#[test]
+fn the_entrance_of_a_chosen_option() {
+    let fx = Fx::new();
+    let of = |id: &str, kind: &str| {
+        let t = format!(
+            "\n[entrance]\ncolor = \"#ebebeb\"\nout_ms = 300\n\n[[param]]\nkey = \"look\"\nlabel = \"Look\"\nkind = \"{kind}\"\ndefault = \"white\"\n\
+             options = [{{ id = \"white\", label = \"White\" }}, {{ id = \"black\", label = \"Black\", entrance = {{ color = \"#1f1f1f\", picture = [{{ file = \"art/gone.png\", size = 200 }}] }} }}]\n"
+        );
+        theme(&fx, id, "1.57", &t, &[])
+    };
+    let good = of("en-select", "select");
+    let ds = diags(&fx, &good);
+    assert_eq!(with(&ds, code::ENTRANCE_PICTURE).len(), 1, "{ds:#?}");
+    let said = |ds: &[lco_themes::Diagnostic]| {
+        (ds.iter())
+            .filter(|d| d.message.contains("`entrance` of an option"))
+            .count()
+    };
+    assert_eq!(said(&ds), 0);
+    assert_eq!(said(&diags(&fx, &of("en-toggle", "toggle"))), 1);
+
+    let m = lco_themes::manifest::load(&good, "").manifest.unwrap();
+    let kept = |k: Option<&str>| {
+        m.entrance_with(|key| k.filter(|_| key == "look").map(String::from))
+            .unwrap()
+    };
+    // as delivered, and with a choice that is not there any more
+    for k in [None, Some("blue")] {
+        assert_eq!(kept(k).color.as_deref(), Some("#ebebeb"));
+        assert!(kept(k).picture.is_empty());
+    }
+    let black = kept(Some("black"));
+    assert_eq!(
+        (black.color.as_deref(), black.out_ms),
+        (Some("#1f1f1f"), Some(300))
+    );
+    assert_eq!(black.picture[0].file, "art/gone.png");
+}
+
+/// 1.57: a toggle has an `entrance` of its own, which counts while it is on. Its pictures are checked too, and beside another kind it says nothing.
+#[test]
+fn the_entrance_of_a_switch() {
+    let fx = Fx::new();
+    let of = |id: &str, kind: &str, on: &str| {
+        let t = format!(
+            "\n[entrance]\ncolor = \"#ebebeb\"\nout_ms = 300\n\n[[param]]\nkey = \"dark\"\nlabel = \"Dark mode\"\nkind = \"{kind}\"\ndefault = {on}\n\
+             entrance = {{ color = \"#1f1f1f\", picture = [{{ file = \"art/gone.png\", size = 200 }}] }}\n"
+        );
+        theme(&fx, id, "1.57", &t, &[])
+    };
+    let light = of("sw-light", "toggle", "false");
+    let ds = diags(&fx, &light);
+    assert_eq!(with(&ds, code::ENTRANCE_PICTURE).len(), 1, "{ds:#?}");
+    let said = |ds: &[lco_themes::Diagnostic]| {
+        (ds.iter())
+            .filter(|d| d.message.contains("read from a toggle only"))
+            .count()
+    };
+    assert_eq!(said(&ds), 0);
+    assert_eq!(said(&diags(&fx, &of("sw-text", "text", "\"no\""))), 1);
+
+    let color = |dir: &std::path::Path, k: Option<&str>| {
+        let m = lco_themes::manifest::load(dir, "").manifest.unwrap();
+        let e = m.entrance_with(|key| k.filter(|_| key == "dark").map(String::from));
+        let e = e.unwrap();
+        (e.color.unwrap(), e.out_ms, e.picture.len())
+    };
+    let (day, night) = (
+        ("#ebebeb".to_string(), Some(300), 0),
+        ("#1f1f1f".to_string(), Some(300), 1),
+    );
+    assert_eq!(color(&light, None), day);
+    assert_eq!(color(&light, Some("true")), night);
+    assert_eq!(color(&light, Some("false")), day);
+    // a look that is dark as delivered
+    let dark = of("sw-dark", "toggle", "true");
+    assert_eq!(color(&dark, None), night);
+    assert_eq!(color(&dark, Some("false")), day);
 }

@@ -183,7 +183,7 @@ export component Screen inherits Page {
 
     WidePanel {
         strength: doors.fade;
-        if root.missing : Empty { sign: "saves"; title: Lco.tr("Ludusavi was not found"); text: Lco.tr("Foyer backs up the saves of your games with Ludusavi. Install it, for example from Flathub, and start Foyer again."); }
+        if root.missing : Empty { sign: "saves"; title: Lco.tr("Ludusavi was not found"); text: Lco.tr("Foyer backs up the saves of your games with Ludusavi. Install it with Foyer Setup, page Save backups, or take the one from Flathub. Then start Foyer again."); }
         if !root.missing && !root.read : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
 
         // ---- Overview, at the left: how things stand
@@ -266,6 +266,12 @@ export component Screen inherits Page {
             visible: root.games && self.at >= 0 && self.at < glist.slots;
             x: 112 * Lco.px; y: glist.first-y + self.at * glist.pitch; width: 370 * Lco.px; height: glist.pitch;
             if r.kind == "head" : Head { y: 18 * Lco.px; width: parent.width; text: r.name; count: r.side-text; }
+            // all games of a platform that is left out
+            if r.kind == "action" : Image {
+                x: 13 * Lco.px; y: 9 * Lco.px; width: 26 * Lco.px; height: 26 * Lco.px; source: Icons.flat(r.sign);
+                colorize: glist.active && i == glist.current ? #ffffff : #b1bbc2;
+                opacity: r.dim && !(glist.active && i == glist.current) ? 0.5 : 1;
+            }
             if r.kind == "game" : Tile { x: 8 * Lco.px; y: 5 * Lco.px; width: 36 * Lco.px; height: 36 * Lco.px; art: r.art; has-art: r.has-art; initial: r.initial; generated: r.tile-generated; dim: r.dim && !(glist.active && i == glist.current); }
             if r.kind == "game" : Stand { x: 31 * Lco.px; y: 28 * Lco.px; state: r.state; }
         }
@@ -371,4 +377,6 @@ export component Screen inherits Page {
     tertiary => { if (!doors.deaf && root.read) { root.wake(); Backups.act("back-up"); } }
     secondary => { if (!doors.deaf && root.game) { root.wake(); Backups.act("lock"); } }
     options => { if (!doors.deaf && root.game) { root.wake(); Backups.act("note"); } }
+    // Select deletes the backup in front
+    view => { if (!doors.deaf && root.game) { root.wake(); Backups.act("delete"); } }
 }

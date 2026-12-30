@@ -1,0 +1,277 @@
+// The downloads: the queue at the left (what runs, what waits, what is done), the one in front large at the right.
+import { Lco, Nav, Motion, Downloads, DownloadItem } from "@lco/api.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Look, Taps } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Beam } from "../components/list.slint";
+import { Bar, Busy, Touch } from "../components/parts.slint";
+import { Cover } from "../components/transfer.slint";
+
+// The bar of a download that moves: slanted stripes, 25.5 apart, run along the part that is there at 50 a second. Only a moving
+// download draws them (`moving`), so a page at rest asks for no new frame.
+component Stripes inherits Bar {
+    in property <bool> moving;
+    Rectangle {
+        x: 0px;
+        width: parent.width * Math.clamp(root.value, 0, 1);
+        height: 100%;
+        border-radius: self.height / 2;
+        clip: true;
+        if root.moving && root.value > 0 : Rectangle {
+            x: ((Motion.reduced ? 0 : Math.mod(animation-tick() / 510ms, 1) * 25.5) - 25.5) * Look.u;
+            width: root.width + 51 * Look.u; height: 100%;
+            for k in Math.ceil(root.width / (25.5 * Look.u)) + 2 : Path {
+                x: k * 25.5 * Look.u; width: 25.5 * Look.u; height: parent.height;
+                viewbox-width: 25.5; viewbox-height: 10;
+                commands: "M 0 10 L 10 0 L 22 0 L 12 10 Z";
+                fill: Look.night.with-alpha(0.38);
+            }
+        }
+    }
+}
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "downloads";
+    // the prompts say what the keys do to the row in front, so the zone is its state
+    zone: !root.has-front ? "empty" : root.front.state == "failed" ? "failed" : root.front.state == "done" ? "done" : root.front.state == "paused" ? "paused" : "list";
+    own-back: true;
+    own-search: true;
+    own-shoulder: true;
+    title: Lco.tr("Downloads");
+    sign: "download";
+
+    property <[DownloadItem]> items: Downloads.items;
+    property <int> count: root.items.length;
+    property <bool> live: Downloads.state == "ok" || root.count > 0;
+    property <bool> starting: root.count == 0 && (Downloads.state == "" || Downloads.state == "starting");
+    line: root.live ? Downloads.summary-line : "";
+    nothing: root.count > 0 || root.starting ? "" : Downloads.state == "failed" ? Downloads.state-text : Downloads.empty-text;
+    nothing-sign: Downloads.state == "failed" ? "warning" : "download";
+
+    // ---- where the rows stand: a row is 112 high, the word over a group 56. At most three groups, and a group's word says how many it holds
+    property <int> h1: root.count > 0 ? 1 + Math.round(root.items[0].number-text.to-float()) : 0;
+    property <int> g1: root.h1 > 0 && root.h1 < root.count && root.items[root.h1].state == "head" ? root.h1 : 100000;
+    property <int> h2: root.g1 < root.count ? root.g1 + 1 + Math.round(root.items[root.g1].number-text.to-float()) : 0;
+    property <int> g2: root.h2 > 0 && root.h2 < root.count && root.items[root.h2].state == "head" ? root.h2 : 100000;
+    pure function heads(i: int) -> int { return (i > 0 ? 1 : 0) + (i > root.g1 ? 1 : 0) + (i > root.g2 ? 1 : 0); }
+    pure function top-of(i: int) -> float { return i * 112 - root.heads(i) * 56; }
+    property <float> all: root.count > 0 ? root.top-of(root.count) : 0;
+
+    // (what is under it says where the row in front stands)
+    property <float> room: 712;
+    property <int> current: 0;
+    property <float> scroll: 0;
+    property <duration> glide;
+    animate scroll { duration: root.glide; easing: ease-out; }
+    property <bool> has-front: root.count > 0 && root.current >= 0 && root.current < root.count && root.items[root.current].state != "head";
+    property <DownloadItem> front: root.has-front ? root.items[root.current] : root.items[root.count];
+
+    pure function solid(i: int) -> bool { return i >= 0 && i < root.count && root.items[i].state != "head"; }
+    function place() {
+        let y = root.top-of(root.current);
+        let last = Math.max(0, root.all - root.room);
+        let low = y - 112 < root.scroll ? y - 112 : root.scroll;
+        let high = y + 224 > low + root.room ? y + 224 - root.room : low;
+        root.scroll = Math.clamp(high, 0, last);
+    }
+    function follow(glide: duration) {
+        if (root.count == 0) { return; }
+        let a = Math.clamp(Downloads.cursor, 0, root.count - 1);
+        root.current = root.solid(a) ? a : root.solid(a + 1) ? a + 1 : a;
+        root.glide = glide;
+        root.place();
+    }
+    function to(i: int, glide: duration) {
+        root.current = i;
+        root.glide = glide;
+        root.place();
+        Downloads.select(i);
+    }
+    function step(d: int) {
+        let a = root.current + d;
+        let b = root.solid(a) ? a : root.solid(a + d) ? a + d : -1;
+        if (b < 0) {
+            if (d < 0) { root.glide = Motion.dur(180); root.scroll = 0; }
+            if (!root.repeating) { Lco.sound("bump"); }
+            return;
+        }
+        root.to(b, Motion.dur(180));
+        Taps.step("scroll");
+    }
+    function end(last: bool) {
+        if (root.count == 0) { return; }
+        let i = last ? root.count - 1 : 1;
+        if (i == root.current || !root.solid(i)) { Lco.sound("bump"); return; }
+        root.to(i, Motion.dur(220));
+        Taps.step("scroll");
+    }
+    function send(what: string, words: string) { if (root.live && words != "") { Downloads.act(what); Lco.sound("accept"); } else if (!root.repeating) { Lco.sound("bump"); } }
+
+    property <string> now: root.zone;
+    changed now => { if (root.on-top) { Nav.zone = root.now; } }
+    changed count => { root.follow(0ms); }
+    property <int> cursor: Downloads.cursor;
+    changed cursor => { if (root.cursor != root.current) { root.follow(Motion.dur(180)); } }
+    property <bool> refreshed;
+    init => { root.follow(0ms); }
+    focused => {
+        if (!root.refreshed) { root.refreshed = true; Downloads.refresh(); }
+        root.follow(0ms);
+    }
+    up => { root.step(-1); }
+    down => { root.step(1); }
+    trigger(d) => { root.end(d > 0); }
+    wheel(d) => { root.step(d > 0 ? 1 : -1); }
+    activate => { root.send("act", Downloads.act-text); }
+    secondary => { root.send("remove", Downloads.remove-text); }
+    tertiary => { root.send("pause", Downloads.pause-text); }
+    options => { root.send("all", Downloads.all-text); }
+    back => { if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
+
+    if root.starting : VerticalLayout {
+        x: Look.ox + 760 * Look.u; y: Look.oy + 440 * Look.u; width: 400 * Look.u; height: self.preferred-height;
+        spacing: 24 * Look.u;
+        Rectangle { height: 60 * Look.u; Busy { x: (parent.width - self.width) / 2; size: 60; } }
+        T { text: Lco.tr("Loading"); size: 30; color: Look.ink-2; horizontal-alignment: center; }
+    }
+
+    // ---- everything that has been asked for, together
+    if root.count > 0 && Downloads.total-progress >= 0 : Bar {
+        x: Look.ox + 172 * Look.u; y: Look.oy + 160 * Look.u; width: 816 * Look.u;
+        value: Downloads.total-progress; tall: 4;
+        ink: Downloads.paused-all ? Look.ink-3 : Look.ink;
+    }
+
+    // ---- the queue
+    Rectangle {
+        x: Look.ox + 160 * Look.u; y: Look.oy + 188 * Look.u;
+        width: 840 * Look.u; height: (root.room + 6) * Look.u;
+        clip: true;
+        // a row or a word over a group is at least 56 high: that many can ever be seen
+        property <int> slots: Math.min(root.count, 16);
+        property <int> base: Math.clamp(Math.floor(root.scroll / 112) - 1, 0, Math.max(0, root.count - self.slots));
+        for k in self.slots : r := Rectangle {
+            property <int> i: Math.min(parent.base + k, root.count - 1);
+            property <DownloadItem> d: root.items[self.i];
+            property <bool> head: self.d.state == "head";
+            property <bool> here: !self.head && self.i == root.current;
+            property <bool> running: (self.d.state == "active" || self.d.state == "paused") && self.d.progress >= 0;
+            property <float> down: root.top-of(self.i) - root.scroll;
+            y: (6 + self.down) * Look.u;
+            height: (self.head ? 56 : 112) * Look.u;
+            visible: self.down > -112 && self.down < root.room;
+            if r.head : T {
+                x: 16 * Look.u; y: parent.height - self.height - 6 * Look.u; width: parent.width - 32 * Look.u; height: 34 * Look.u;
+                text: r.d.number-text == "" ? r.d.name : r.d.name + " · " + r.d.number-text;
+                size: 24; color: Look.ink-3;
+            }
+            if !r.head : Rectangle {
+                Beam { on: r.here; corner: 12; y: 2 * Look.u; height: parent.height - 4 * Look.u; }
+                Cover {
+                    x: 16 * Look.u; y: 16 * Look.u; width: 80 * Look.u; height: self.width;
+                    corner: 8; sign: "download"; has: r.d.has-art; source: r.d.art;
+                }
+                T {
+                    x: 120 * Look.u; y: 16 * Look.u; height: 44 * Look.u;
+                    width: parent.width - self.x - (r.d.state == "waiting" ? 100 : 28) * Look.u;
+                    text: r.d.name; size: 30;
+                }
+                if r.running : Stripes {
+                    x: 120 * Look.u; y: 76 * Look.u; width: 560 * Look.u; tall: 10;
+                    value: r.d.progress; ink: r.d.state == "paused" ? Look.ink-3 : Look.ink;
+                    moving: r.d.state == "active";
+                }
+                if r.running : T {
+                    x: parent.width - self.width - 28 * Look.u; y: 64 * Look.u; width: 110 * Look.u; height: 34 * Look.u;
+                    text: r.d.percent-text; size: 24; color: Look.ink-2; horizontal-alignment: right;
+                }
+                if !r.running : T {
+                    x: 120 * Look.u; y: 62 * Look.u; width: parent.width - self.x - 28 * Look.u; height: 34 * Look.u;
+                    text: r.d.state == "failed" && r.d.error != "" ? r.d.error
+                        : r.d.side-text + (r.d.state == "done" && r.d.size-text != "" ? " \u{b7} " + r.d.size-text : "");
+                    size: 24; color: r.d.state == "failed" ? Look.danger : Look.ink-3;
+                }
+                if r.d.state == "waiting" : T {
+                    x: parent.width - self.width - 28 * Look.u; y: 16 * Look.u; width: 70 * Look.u; height: 44 * Look.u;
+                    text: r.d.number-text; size: 26; color: Look.ink-3; horizontal-alignment: right;
+                }
+                Touch {
+                    came => { if (r.i != root.current) { root.to(r.i, 0ms); } }
+                    clicked => { if (r.i != root.current) { root.to(r.i, 0ms); } root.activate(); }
+                    pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.options(); } }
+                    scroll-event(e) => { if (e.delta-y != 0) { root.wheel(e.delta-y < 0 ? 1 : -1); } return accept; }
+                }
+            }
+        }
+    }
+
+    // what runs on above and below the list fades out, and under it stands where the row in front is
+    if root.scroll > 1 : Rectangle {
+        x: Look.ox + 160 * Look.u; y: Look.oy + 188 * Look.u; width: 840 * Look.u; height: 56 * Look.u;
+        background: @linear-gradient(180deg, Look.night 30%, Look.night.with-alpha(0) 100%);
+    }
+    if root.scroll + root.room < root.all - 1 : Rectangle {
+        x: Look.ox + 160 * Look.u; y: Look.oy + (188 + root.room - 60) * Look.u; width: 840 * Look.u; height: 67 * Look.u;
+        background: @linear-gradient(180deg, Look.night.with-alpha(0) 0%, Look.night 90%);
+    }
+    if root.count > 0 : T { x: Look.ox + 180 * Look.u; y: Look.oy + 918 * Look.u; width: 560 * Look.u; height: 34 * Look.u; text: Downloads.position-text; size: 24; color: Look.ink-3; }
+
+    // ---- the one in front
+    if root.count > 0 : Rectangle {
+        x: Look.ox + 1028 * Look.u; y: Look.oy + 160 * Look.u; width: Look.hair; height: 807 * Look.u;
+        background: @linear-gradient(180deg, Look.line.with-alpha(0) 0%, Look.line 7%, Look.line 93%, Look.line.with-alpha(0) 100%);
+    }
+    if root.has-front : Rectangle {
+        x: Look.ox + 1068 * Look.u; y: Look.oy + 188 * Look.u; width: 660 * Look.u; height: 680 * Look.u;
+        property <bool> unfinished: root.front.state == "active" || root.front.state == "paused" || root.front.state == "waiting";
+        property <bool> shows-percent: self.unfinished && root.front.percent-text != "";
+        Cover {
+            y: 0px; width: parent.width; height: 340 * Look.u;
+            corner: 12; sign: "download"; sign-size: 120; has: root.front.has-art; source: root.front.art;
+        }
+        VerticalLayout {
+            y: 362 * Look.u; width: parent.width; height: self.preferred-height;
+            spacing: 10 * Look.u;
+            alignment: start;
+            Lines {
+                height: Math.min(self.preferred-height, 100 * Look.u);
+                text: root.front.name; size: 36; overflow: elide;
+            }
+            if root.front.detail != "" : T { height: 36 * Look.u; text: root.front.detail; size: 26; color: Look.ink-3; }
+            if parent.shows-percent : HorizontalLayout {
+                height: 84 * Look.u;
+                spacing: 28 * Look.u;
+                alignment: start;
+                T { width: self.preferred-width; text: root.front.percent-text; size: 54; }
+                Rectangle {
+                    width: 450 * Look.u;
+                    Stripes { y: (parent.height - self.height) / 2 + 4 * Look.u; width: parent.width; value: root.front.progress; tall: 14; ink: root.front.state == "active" ? Look.ink : Look.ink-3; moving: root.front.state == "active"; }
+                }
+            }
+            T {
+                height: 36 * Look.u;
+                property <string> first: root.front.state == "active" ? root.front.speed-text : root.front.side-text;
+                property <string> second: root.front.state == "active" ? root.front.left-text : "";
+                text: (root.front.state == "failed" ? "" : self.first + (self.second != "" ? " · " + self.second : "") + (self.first != "" && root.front.size-text != "" ? " · " : ""))
+                    + root.front.size-text;
+                size: 26; color: Look.ink-2;
+            }
+            if root.front.error != "" : Lines {
+                height: Math.min(self.preferred-height, 106 * Look.u);
+                text: root.front.error; size: 26; color: Look.danger; overflow: elide;
+            }
+        }
+    }
+
+    // ---- the small print: what the engine says and where the files go
+    if root.count > 0 : Lines {
+        x: Look.ox + 1068 * Look.u; y: Look.oy + (Look.fs > 1.05 ? 852 : 884) * Look.u; width: 660 * Look.u; height: (Look.fs > 1.05 ? 100 : 68) * Look.u;
+        property <string> b: Downloads.engine-line;
+        property <string> c: Downloads.folder-text;
+        // (with Larger text the folder stands on a line of its own)
+        text: self.b + (self.b != "" && self.c != "" ? (Look.fs > 1.05 ? "\n" : " \u{b7} ") : "") + self.c;
+        size: 24; color: Look.ink-3; overflow: elide; vertical-alignment: bottom;
+    }
+}

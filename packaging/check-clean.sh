@@ -21,8 +21,9 @@ done < <(find "$dir" -type f -print0)
 
 # What upstream code and our own sample data say, and no person of this PC: examples in Lutris (user, username, library,
 # libraryz, playtron, /mnt/a), the theme checker's sample data (mock, /mnt/games), the folders of the makers inside GTK
-# (jimmac, sam) and inside the ready-made libraries of SCSKiller (runner, kekekeks)
-allowed='/home/(user|username|library|libraryz|playtron|mock|jimmac|sam|runner|kekekeks)|/mnt/(a|games)?'
+# (jimmac, sam) and inside the ready-made libraries of SCSKiller (runner, kekekeks). Ludusavi asks whether it runs on a Steam Deck
+# (/home/deck); the compiler puts that name into its code in two parts, and what follows the first one there reads as an H
+allowed='/home/(user|username|library|libraryz|playtron|mock|jimmac|sam|runner|kekekeks|deck|deH)|/mnt/(a|games)?'
 found=$({ grep -rhaoE '/home/[A-Za-z0-9._-]+|/mnt/[A-Za-z0-9._-]*|/tmp/claude-[0-9]*' "$dir" || true
   find "$dir" -type l -printf '%l\n'; } | { grep -E '^/(home|mnt)/|^/tmp/claude-' || true; } | { grep -vxE "$allowed" || true; } | sort -u)
 [[ -z $found ]] || die "names paths of a PC: $(tr '\n' ' ' <<<"$found")"

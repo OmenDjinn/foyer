@@ -1,0 +1,21 @@
+// The square picture of a game.
+import { Game, Lco } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T } from "type.slint";
+
+/// The game's cover, which comes as a square ([covers] in theme.toml), or the app's own small one; on one the app made up stands the name.
+export component GameCover inherits Rectangle {
+    in property <Game> game;
+    /// large enough for the cover itself; the app's small square does for the rest
+    in property <bool> sharp: true;
+    in property <float> corner: 10;
+    border-radius: root.corner * Look.u;
+    clip: true;
+    background: Look.hollow;
+    Image { width: 100%; height: 100%; source: root.game.tile; image-fit: cover; }
+    if root.game.tile-generated : T {
+        x: 0.08 * root.width; y: 0.08 * root.height; width: 0.84 * root.width; height: 0.84 * root.height;
+        text: root.game.name; wrap: word-wrap; vertical-alignment: bottom; bold: 500; color: Look.snow; font-size: Math.max(Lco.min-text(), Math.min(0.15 * root.width, 34 * Look.u));
+    }
+    if root.game.has-cover && root.sharp : Image { width: 100%; height: 100%; source: root.game.cover; image-fit: cover; }
+}

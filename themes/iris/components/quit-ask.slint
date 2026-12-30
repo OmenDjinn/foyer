@@ -1,0 +1,150 @@
+// What stands in the question before a game is stopped or the computer goes off: the game with its picture and name, what is lost, and the
+// answers along the foot of the plate, parted by thin lines. Everything is laid out from what the words measure, so a long name never runs into
+// the line under it. The plate and its head line are in overlay.slint; `AskPlace` tells it where the head stands.
+import { Lco, Session } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { DoorArt } from "door-art.slint";
+import { T, Lines } from "type.slint";
+import { Ring } from "ring.slint";
+import { Touch } from "parts.slint";
+import { AskPlace } from "overlay.slint";
+
+/// An answer: a field of the plate's foot with its words in the accent colour. The ring lies just inside it.
+export component Answer inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> danger;
+    callback pressed();
+    callback came();
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.pressed(); }
+    Rectangle { x: 6 * Look.u; y: 6 * Look.u; width: parent.width - 12 * Look.u; height: parent.height - 12 * Look.u; border-radius: 10 * Look.u; background: root.on ? Look.lit : transparent; Ring { on: root.on; corner: 10; edge: false; } }
+    T { x: 24 * Look.u; width: parent.width - 48 * Look.u; height: parent.height; text: root.text; size: 33; horizontal-alignment: center; color: root.danger ? Look.danger : Look.accent; }
+    Touch { clicked => { root.pressed(); } came => { root.came(); } }
+}
+
+export component AskLayout inherits Rectangle {
+    /// the question is about a game; false: only the words (the computer)
+    in property <bool> subject: false;
+    in property <string> name;
+    in property <string> initial;
+    in property <image> picture;
+    in property <bool> has-picture: false;
+    /// what runs is an app of the Media tab: its icon stands on the ground of its tile there
+    property <bool> app: root.subject && DoorArt.has(Session.primary.key);
+    in property <string> body;
+    in property <[string]> buttons;
+    in property <bool> shown: true;
+    in property <bool> live: true;
+    in property <float> bar-strength: 1;
+    callback chosen(int);
+    callback pointed(int);
+    callback moved(int);
+    out property <int> current: 1;
+    public function jump(i: int) { root.current = i; }
+    public function go(i: int) -> bool {
+        if (i < 0 || i >= root.buttons.length || i == root.current) { return false; }
+        root.current = i;
+        root.moved(i);
+        return true;
+    }
+    public function step(d: int, repeating: bool) -> bool { return root.go(root.current + d); }
+
+    property <length> u: Look.u;
+    property <int> count: root.buttons.length;
+    // side by side when the words of all fit in their part of the foot, else one under the other
+    w0 := T { x: -4000px; text: root.count > 0 ? root.buttons[0] : ""; size: 33; opacity: 0; }
+    w1 := T { x: -4000px; text: root.count > 1 ? root.buttons[1] : ""; size: 33; opacity: 0; }
+    w2 := T { x: -4000px; text: root.count > 2 ? root.buttons[2] : ""; size: 33; opacity: 0; }
+    property <length> widest: Math.max(w0.preferred-width, Math.max(w1.preferred-width, w2.preferred-width)) + 60 * root.u;
+    property <bool> side: root.count <= 3 && root.count * root.widest <= root.slab-w;
+    property <length> answer: root.side ? root.slab-w / Math.max(1, root.count) : root.slab-w;
+    property <length> answer-h: (root.side ? 112 : 96) * root.u;
+    property <length> foot-h: root.side ? root.answer-h : root.count * root.answer-h;
+
+    // ---- the words: beside the picture when the question is about a game
+    property <length> picture-side: 148 * root.u;
+    property <length> gap: 36 * root.u;
+    property <length> room: root.slab-w - 160 * root.u - (root.subject ? root.picture-side + root.gap : 0px);
+    n-wide := T { x: -4000px; text: root.name; size: 33; bold: 500; opacity: 0; }
+    b-wide := T { x: -4000px; text: root.body; size: 30; opacity: 0; }
+    // (a little more than the words measure, so a line that fits is not broken)
+    // a sentence too long for one line is shared between two of like length, so no word is left alone under it
+    property <length> body-w: b-wide.preferred-width <= root.room ? b-wide.preferred-width : Math.min(root.room, b-wide.preferred-width * 0.6);
+    property <length> words-w: root.subject ? Math.min(root.room, Math.max(n-wide.preferred-width, root.body-w) + 4 * root.u) : Math.min(root.room, root.body-w + 4 * root.u);
+    property <length> words-x: (root.slab-w - root.words-w + (root.subject ? root.picture-side + root.gap : 0px)) / 2;
+    one-title := Lines { x: -4000px; text: "X"; size: 36; opacity: 0; }
+    one-name := Lines { x: -4000px; text: "X"; size: 33; bold: 500; opacity: 0; }
+    one-warn := Lines { x: -4000px; text: "X"; size: 30; opacity: 0; }
+    property <length> name-line: one-name.preferred-height;
+    property <length> warn-line: one-warn.preferred-height;
+    name-probe := Lines { x: -4000px; width: root.words-w; text: root.name; size: 33; bold: 500; opacity: 0; }
+    warn-probe := Lines { x: -4000px; width: root.words-w; text: root.body; size: 30; opacity: 0; }
+    out property <int> shown-name-lines: Math.clamp(Math.round(name-probe.preferred-height / root.name-line), 1, 2);
+    out property <int> shown-warn-lines: Math.clamp(Math.round(warn-probe.preferred-height / root.warn-line), 1, 5);
+    property <length> name-h: root.subject ? root.shown-name-lines * root.name-line + 8 * root.u : 0px;
+    property <length> warn-h: root.shown-warn-lines * root.warn-line;
+    property <length> words-h: root.name-h + root.warn-h;
+    property <length> mid-h: root.subject ? Math.max(root.picture-side, root.words-h) : root.words-h;
+    // the head line, the game and the words stand as one block in the middle of what is over the answers
+    property <length> head-gap: (root.subject ? 40 : 24) * root.u;
+    property <length> block-h: one-title.preferred-height + root.head-gap + root.mid-h;
+    property <length> upper: Math.max(436 * root.u, root.block-h + 96 * root.u);
+    property <length> head-y: (root.upper - root.block-h) / 2;
+    property <length> mid-y: root.head-y + one-title.preferred-height + root.head-gap;
+    property <length> said: root.head-y;
+    changed said => { AskPlace.head-y = root.said; }
+    init => { AskPlace.head-y = root.said; }
+
+    out property <length> slab-w: 1072 * root.u;
+    out property <length> slab-h: root.upper + root.foot-h;
+    out property <length> slab-x: Look.ox + 960 * root.u - root.slab-w / 2;
+    out property <length> slab-y: Look.oy + 540 * root.u - root.slab-h / 2;
+    // ---- where things stand, for the tests
+    out property <length> picture-top: root.slab-y + root.mid-y + (root.mid-h - root.picture-side) / 2;
+    out property <length> picture-bottom: root.picture-top + root.picture-side;
+    out property <length> name-top: root.slab-y + root.mid-y + (root.mid-h - root.words-h) / 2;
+    out property <length> name-bottom: root.name-top + (root.subject ? root.shown-name-lines * root.name-line : 0px);
+    out property <length> warn-top: root.name-top + root.name-h;
+    out property <length> warn-bottom: root.warn-top + root.warn-h;
+    out property <length> rows-top: root.slab-y + root.upper;
+
+    if root.subject : Rectangle {
+        x: root.slab-x + root.words-x - root.gap - root.picture-side; y: root.picture-top; width: root.picture-side; height: root.picture-side;
+        clip: true; border-radius: 16 * root.u; background: Look.hollow;
+        // (as large as the overlay makes it: a picture that is not scaled costs the plain renderer next to nothing)
+        if root.app : Image { width: parent.width; height: parent.height; image-fit: cover; source: DoorArt.tile(Session.primary.key); }
+        if root.has-picture : Image {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: Math.round((root.app ? 0.6 : 1) * root.picture-side / 1phx) * 1phx; height: self.width;
+            image-fit: root.app ? contain : cover; source: root.picture;
+        }
+        if !root.has-picture : T { width: parent.width; height: parent.height; text: root.initial; size: 64; color: Look.ink-3; horizontal-alignment: center; }
+    }
+    if root.subject : Lines { x: root.slab-x + root.words-x; y: root.name-top; width: root.words-w; height: root.shown-name-lines * root.name-line; text: root.name; size: 33; bold: 500; }
+    Lines {
+        x: root.slab-x + root.words-x; y: root.warn-top; width: root.words-w; height: root.warn-h; text: root.body; size: 30; color: Look.ink-2;
+        horizontal-alignment: root.subject ? left : center;
+    }
+    // the answers, over a thin line, a thin line between two
+    for label[i] in root.buttons : Answer {
+        visible: root.shown;
+        x: root.slab-x + (root.side ? i * root.answer : 0px);
+        y: root.rows-top + (root.side ? 0px : i * root.answer-h);
+        width: root.answer;
+        height: root.answer-h;
+        text: label;
+        on: root.current == i;
+        danger: i == 0;
+        came => { root.pointed(i); }
+        pressed => { root.chosen(i); }
+    }
+    if root.shown && root.count > 0 : Rectangle { x: root.slab-x; y: root.rows-top; width: root.slab-w; height: Look.hair; background: Look.line; }
+    for i in root.shown ? Math.max(0, root.count - 1) : 0 : Rectangle {
+        x: root.slab-x + (root.side ? (i + 1) * root.answer : 0px);
+        y: root.rows-top + (root.side ? 0px : (i + 1) * root.answer-h);
+        width: root.side ? Look.hair : root.slab-w;
+        height: root.side ? root.answer-h : Look.hair;
+        background: Look.line;
+    }
+}

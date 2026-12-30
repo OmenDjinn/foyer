@@ -1,0 +1,250 @@
+// Buttons, switches, bars, the line of prompts: the small parts every page is made of. All sizes in design pixels.
+import { Params, Hint, Input, Motion, Nav } from "@lco/api.slint";
+import { Look, Dusk } from "look.slint";
+import { T } from "type.slint";
+import { Icon, PadKey } from "icon.slint";
+import { Ring } from "ring.slint";
+
+/// A press with the mouse, and the hand coming over something. It lies over the thing and draws nothing.
+export component Touch inherits TouchArea {
+    callback came();
+    mouse-cursor: pointer;
+    changed has-hover => { if (self.has-hover) { self.came(); } }
+}
+
+/// The wide button of a page and of a question. The ring lies round it when it is chosen.
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> on: false;
+    in property <bool> enabled: true;
+    in property <bool> danger: false;
+    /// the one the page wants pressed: filled with the colour of the look
+    in property <bool> main: false;
+    in property <float> least: 334;
+    in property <float> tall: 76;
+    in property <float> size: 30;
+    /// it lies on black, whatever set the pages have
+    in property <bool> dusk: false;
+    callback pressed();
+    callback came();
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.pressed(); } }
+    width: Math.max(root.least * Look.u, word.preferred-width + (root.icon != "" ? 152 : 92) * Look.u);
+    height: root.tall * Look.u;
+    border-radius: Look.corner * Look.u;
+    background: root.dusk ? (root.main && root.enabled ? Dusk.accent : root.on ? Dusk.lit : Dusk.glass) : root.main && root.enabled ? Look.accent : root.on ? Look.lit : Look.glass;
+    property <color> words: root.dusk ? (!root.enabled ? Dusk.ink-4 : root.main ? Dusk.on-accent : root.danger ? Dusk.danger : Dusk.ink) : !root.enabled ? Look.ink-4 : root.main ? Look.on-accent : root.danger ? Look.danger : root.on ? Look.accent : Look.ink;
+    property <length> all: word.preferred-width + (root.icon != "" ? 48 * Look.u : 0px);
+    if root.icon != "" : Icon { x: (root.width - root.all) / 2; y: (root.height - self.height) / 2; name: root.icon; size: 34; ink: root.words; }
+    word := T {
+        x: (root.width - root.all) / 2 + (root.icon != "" ? 48 * Look.u : 0px);
+        width: Math.min(self.preferred-width, root.width - 60 * Look.u);
+        height: root.height;
+        text: root.text;
+        size: root.size;
+        bold: 500;
+        color: root.words;
+    }
+    // (a button that is filled with the colour of the ring: a little air between the two, or the ring would only look like a larger button)
+    Ring { on: root.on; edge: true; dusk: root.dusk; gap: root.main && root.enabled ? 4 : 0; slot: root.dusk ? #000000 : Look.slot; }
+    Touch { enabled: root.enabled; clicked => { root.pressed(); } came => { root.came(); } }
+}
+
+/// The round one with a sign.
+export component Round inherits Rectangle {
+    in property <string> icon: "more";
+    in property <bool> on: false;
+    in property <float> size: 72;
+    in property <float> sign: 34;
+    in property <bool> bare: false;
+    /// it lies on black, whatever set the pages have
+    in property <bool> dusk: false;
+    callback pressed();
+    callback came();
+    width: root.size * Look.u;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: root.on ? (root.dusk ? Dusk.lit : Look.lit) : root.bare ? transparent : root.dusk ? Dusk.glass : Look.glass;
+    Icon { x: (root.width - self.width) / 2; y: (root.height - self.height) / 2; name: root.icon; size: root.sign; ink: root.dusk ? (root.on ? Dusk.ink : Dusk.ink-2) : root.on ? Look.accent : Look.ink-2; }
+    Ring { on: root.on; corner: root.size / 2; edge: !root.bare; dusk: root.dusk; }
+    Touch { clicked => { root.pressed(); } came => { root.came(); } }
+}
+
+/// A switch.
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> enabled: true;
+    /// it lies on black, whatever set the pages have
+    in property <bool> dusk: false;
+    accessible-role: switch;
+    accessible-checked: root.on;
+    width: 75 * Look.u;
+    height: 39 * Look.u;
+    border-radius: self.height / 2;
+    // the knob goes over in three frames, and the colour changes as it arrives. "check-marks" (Accessibility) adds a check or a cross in the free end
+    // (a number moves, not the colour: that one has its own way from white to black)
+    property <float> there: root.on ? 1 : 0;
+    animate there { duration: 0ms; delay: Motion.dur(34); }
+    background: root.there >= 0.5 ? (root.dusk ? Dusk.accent : Look.accent) : root.dusk ? Dusk.track : Look.track;
+    opacity: root.enabled ? 1 : 0.4;
+    property <bool> marked: Params.flag("check-marks");
+    if root.marked : Icon {
+        x: (root.on ? 12 : 43) * Look.u; y: (parent.height - self.height) / 2;
+        name: root.on ? "check" : "close"; size: 20; ink: root.dusk ? Look.soot : root.on ? Look.on-accent : Look.word(#ffffff, Look.soot);
+    }
+    Rectangle {
+        x: (root.on ? 38.5 : 2.5) * Look.u;
+        y: 2.5 * Look.u;
+        width: 34 * Look.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #ffffff;
+        animate x { duration: Motion.dur(50); easing: linear; }
+    }
+}
+
+/// How far something is: 0 to 1. Below 0 nobody knows: a light runs along it.
+export component Bar inherits Rectangle {
+    in property <float> value;
+    in property <bool> dusk: false;
+    in property <brush> ink: root.dusk ? Dusk.accent : Look.accent;
+    in property <float> tall: 7;
+    /// a slider: a round knob stands where its value is (a meter of progress has none)
+    in property <bool> knob;
+    height: root.tall * Look.u;
+    border-radius: self.height / 2;
+    background: root.dusk ? Dusk.track : Look.track;
+    accessible-role: progress-indicator;
+    accessible-value: root.value < 0 ? "" : Math.round(root.there * 100) + "%";
+    clip: !root.knob;
+    property <float> there: Math.clamp(root.value, 0, 1);
+    animate there { duration: Motion.dur(200); easing: ease-out; }
+    Rectangle {
+        property <float> run: Motion.reduced ? 0.5 : Math.mod(animation-tick() / 1600ms, 1);
+        x: root.value < 0 ? root.width * (1.3 * self.run - 0.3) : 0px;
+        width: root.width * (root.value < 0 ? 0.3 : root.there);
+        height: 100%;
+        border-radius: self.height / 2;
+        background: root.ink;
+    }
+    if root.knob && root.value >= 0 : Rectangle {
+        width: 30 * Look.u; height: self.width; border-radius: self.width / 2;
+        x: (root.width - self.width) * root.there;
+        y: (root.height - self.height) / 2;
+        background: #ffffff;
+        border-width: Math.max(1px, 2 * Look.u); border-color: Look.pale && !root.dusk ? #00000040 : #00000000;
+    }
+}
+
+/// Something is being done: a broken ring that turns.
+export component Busy inherits Rectangle {
+    in property <float> size: 44;
+    in property <bool> dusk: false;
+    in property <color> ink: root.dusk ? Dusk.accent : Look.accent;
+    width: root.size * Look.u;
+    height: self.width;
+    property <angle> turn: Motion.reduced ? 0deg : Math.mod(animation-tick() / 1s, 1) * 360deg;
+    Rectangle {
+        border-radius: self.width / 2;
+        border-width: 0.1 * root.size * Look.u;
+        border-color: @conic-gradient(from root.turn, root.ink.with-alpha(0) 0deg, root.ink 300deg, root.ink.with-alpha(0) 301deg, root.ink.with-alpha(0) 360deg);
+    }
+}
+
+/// The small label with a word on a picture: "Playing", "New". Black with a white edge, whatever lies under it.
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <color> plate: Look.soot;
+    in property <color> ink: Look.snow;
+    in property <float> size: 24;
+    width: word.preferred-width + (0.9 * root.size + 8) * Look.u;
+    height: (root.size + 14) * Look.u;
+    border-radius: self.height / 2;
+    background: root.plate;
+    border-width: Math.max(1px, 0.11 * root.size * Look.u);
+    border-color: Look.snow;
+    word := T { width: parent.width; height: parent.height; text: root.text; size: root.size; bold: 500; color: root.ink; horizontal-alignment: center; }
+}
+
+/// The thin line of a page: under its head, over its prompts.
+export component Rule inherits Rectangle {
+    x: Look.ox + Look.rule-x * Look.u;
+    width: Look.rule-w * Look.u;
+    height: Look.hair;
+    background: Look.line;
+}
+
+/// The foot of a page: a line, and under it nothing of the page is seen. Lists and walls run up to it.
+export component Foot inherits Rectangle {
+    in property <bool> on: false;
+    if root.on : Rectangle {
+        y: Look.oy + Look.foot-y * Look.u;
+        height: root.height - self.y;
+        background: Look.night;
+        Rule { y: 0px; }
+    }
+}
+
+/// One prompt, with the room before it.
+component Prompt inherits HorizontalLayout {
+    in property <Hint> h;
+    in property <string> word;
+    in property <float> size;
+    in property <color> ink;
+    in property <color> plate-ink;
+    padding-left: 34 * Look.u;
+    spacing: 12 * Look.u;
+    opacity: root.h.enabled ? 1 : 0.35;
+    VerticalLayout { alignment: center; PadKey { glyph: root.h.glyph; face: root.h.face; size: 35; plate: root.ink; ink: root.plate-ink; } }
+    T { text: root.word; size: root.size; height: 40 * Look.u; color: root.ink; }
+}
+
+/// The prompts at the lower right: a button of the pad and what it does. The way back and then the main button stand at the far right, whatever
+/// order they come in.
+export component Prompts inherits Rectangle {
+    in property <[Hint]> hints: Input.hints;
+    // As a page changes the app names the keys of no page in particular for a frame or two: the line takes new prompts a moment late
+    property <[Hint]> shown;
+    init => { root.shown = root.hints; }
+    changed hints => { settle.start(); settle.restart(); }
+    settle := Timer { interval: 50ms; running: false; triggered => { self.running = false; root.shown = root.hints; } }
+    /// what is written beside the key: a page may know a better word than the table of prompts
+    pure callback word(Hint) -> string;
+    word(h) => { return h.label; }
+    /// what the main button does here, where the app has no word for it
+    in property <string> main: "";
+    in property <float> strength: 1;
+    /// they stand on a picture: light letters
+    in property <bool> light: false;
+    /// the right edge and the middle line, from the stage's corner. A game's page is a narrower sheet: they stand inside it
+    in property <float> right: Nav.route == "game" ? 1741 : 1847;
+    in property <float> mid: 1022;
+    // many of them, or long words: all become smaller together
+    property <float> size: Math.clamp(30 * 1700 * Look.u / Math.max(1px, probe.preferred-width), 20, 30);
+    probe := HorizontalLayout {
+        visible: false; spacing: 34 * Look.u;
+        for h in root.shown : T { text: root.word(h) + "  \u{25cf}"; size: 30; bold: 500; }
+    }
+    // (turns light with the page under it, not before it)
+    property <float> lights: root.light ? 1 : 0;
+    animate lights { duration: Motion.dur(130); }
+    property <color> ink: Look.snow.mix(Look.ink, root.lights);
+    property <color> plate-ink: Look.soot.mix(Look.dark, root.lights);
+    opacity: root.strength;
+    visible: self.opacity > 0;
+    /// where they begin
+    out property <length> from: line.x;
+    line := HorizontalLayout {
+        x: Look.ox + root.right * Look.u - self.width;
+        y: Look.oy + (root.mid - 20) * Look.u;
+        width: self.preferred-width;
+        height: 40 * Look.u;
+        for h in root.shown : HorizontalLayout { if h.glyph != "a" && h.glyph != "b" : Prompt { h: h; word: root.word(h); size: root.size; ink: root.ink; plate-ink: root.plate-ink; } }
+        for h in root.shown : HorizontalLayout { if h.glyph == "b" : Prompt { h: h; word: root.word(h); size: root.size; ink: root.ink; plate-ink: root.plate-ink; } }
+        for h in root.shown : HorizontalLayout { if h.glyph == "a" : Prompt { h: h; word: root.word(h); size: root.size; ink: root.ink; plate-ink: root.plate-ink; } }
+        if root.main != "" : Prompt { h: { glyph: "a", label: root.main, enabled: true }; word: root.main; size: root.size; ink: root.ink; plate-ink: root.plate-ink; }
+    }
+}

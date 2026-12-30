@@ -1999,6 +1999,7 @@ impl crate::services::Services for MockServices {
             time_text: "9:41 PM".into(),
             date_text: "Monday, December 8".into(),
             clock_24h: false,
+            ..Default::default()
         }
     }
     fn session_words(&self) -> crate::services::SessionWords {

@@ -293,6 +293,7 @@ pub fn toml_diags(chain: &Chain, tid: &str, schema: &ApiSchema) -> Vec<Diagnosti
         for (key, said) in [
             ("dim", o.dim.is_some()),
             ("cards", o.cards.is_some()),
+            ("close_ms", o.close_ms.is_some()),
             ("pictures", o.pictures.is_some()),
         ] {
             if said {
@@ -349,7 +350,13 @@ pub fn toml_diags(chain: &Chain, tid: &str, schema: &ApiSchema) -> Vec<Diagnosti
     }
 
     // 1.54, [[entrance.picture]]: another console reads them, from the theme's own folder only
-    for p in m.entrance.iter().flat_map(|e| &e.picture) {
+    let of_param = |p| {
+        let p: &crate::manifest::ParamSpec = p;
+        let of_options = p.options.iter().filter_map(|o| o.entrance.as_ref());
+        of_options.chain(&p.entrance)
+    };
+    let entrances = m.entrance.iter().chain(m.param.iter().flat_map(of_param));
+    for p in entrances.flat_map(|e| &e.picture) {
         let f = me.dir.join(&p.file);
         let size = image::ImageReader::open(&f)
             .and_then(|r| r.with_guessed_format())
@@ -419,20 +426,34 @@ pub fn toml_diags(chain: &Chain, tid: &str, schema: &ApiSchema) -> Vec<Diagnosti
         }
     }
 
-    // 1.53: the hosts take the `motion` of a chosen option from a select only
+    // 1.53: the hosts take the `motion` of a chosen option from a select only; 1.57: its `entrance` too, and that of the setting
+    // itself from a toggle only
     for p in &m.param {
-        if p.kind != "select" && p.options.iter().any(|o| !o.motion.is_empty()) {
-            out.push(at_toml(
-                Diagnostic::warning(
-                    code::PARAM_INVALID,
-                    tid,
-                    format!(
-                        "[[param]] \"{}\": `motion` of an option is read from a select only",
-                        p.key
+        let (select, toggle) = (p.kind == "select", p.kind == "toggle");
+        for (what, wrong) in [
+            (
+                "`motion` of an option is read from a select only",
+                !select && p.options.iter().any(|o| !o.motion.is_empty()),
+            ),
+            (
+                "`entrance` of an option is read from a select only",
+                !select && p.options.iter().any(|o| o.entrance.is_some()),
+            ),
+            (
+                "`entrance` beside the kind is read from a toggle only",
+                !toggle && p.entrance.is_some(),
+            ),
+        ] {
+            if wrong {
+                out.push(at_toml(
+                    Diagnostic::warning(
+                        code::PARAM_INVALID,
+                        tid,
+                        format!("[[param]] \"{}\": {what}", p.key),
                     ),
-                ),
-                &p.key,
-            ));
+                    &p.key,
+                ));
+            }
         }
     }
 

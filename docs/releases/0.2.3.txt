@@ -1,0 +1,4 @@
+- A third look: Iris, with large square games on white or on black. Settings, Customization, Theme.
+- The web browser and YouTube now run in Brave Origin. If this PC still has the regular Brave, Foyer asks once and replaces it.
+- Save backups: our own Ludusavi with smart sync (get it in Foyer Setup). Backups can be deleted, and more games are found.
+- Foyer Setup recommends our Lutris and no longer requires it.

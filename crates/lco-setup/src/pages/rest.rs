@@ -1,9 +1,9 @@
-//! Pages 7 to 12: recording, PresentMon, SCSKiller, the extras, Foyer's own behaviour and the end.
+//! Pages 7 to 13: recording, PresentMon, SCSKiller, save backups, the extras, Foyer's own behaviour and the end.
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Cmd, Ctx, Entry, Page, Step, quote};
-use crate::facts::Gpu;
+use crate::facts::{Gpu, Lock, Programs};
 use crate::model::*;
 
 const SGDB_PAGE: &str = "https://www.steamgriddb.com/profile/preferences/api";
@@ -366,6 +366,114 @@ pub(super) fn scskiller(ctx: &Ctx) -> Page {
     page
 }
 
+/// What it costs not to install our Ludusavi.
+pub(super) fn without_ours(p: &Programs) -> &'static str {
+    match (p.ludusavi_ours, p.ludusavi && !p.ludusavi_broken) {
+        (true, _) => "Foyer goes on with the Ludusavi you have.",
+        (_, true) => "Foyer goes on with the Ludusavi you have, without smart sync.",
+        _ => "Your saved games are not copied.",
+    }
+}
+
+/// The Ludusavi that Foyer uses for the saves of all games: our build of it, with smart sync. Where our packages cannot be installed it
+/// is the one from Flathub.
+pub(super) fn saves(ctx: &Ctx) -> Page {
+    const OURS: &str = "foyer-ludusavi";
+    let f = ctx.facts;
+    let p = &f.programs;
+    let lead = "Copies the saves of your games, so that you can go back to an older one.";
+    let ready = match p.saves_on {
+        true => "Foyer uses it for all your games.",
+        false => "Switch save backups on in Foyer: Settings, Save backups.",
+    };
+    let have = !p.ludusavi_broken && f.good(OURS, p.ludusavi_ours);
+    let mut page = Page::titled(PageId::Saves.name(), lead);
+    if have || p.ludusavi_broken || f.system.arch && f.bundle.contains_key(OURS) {
+        let why = "Our version of Ludusavi. rclone comes with it, which reaches your cloud.";
+        let mut ours = Step::new("saves.ludusavi", "Ludusavi Smart Sync", why, have);
+        if p.ludusavi_broken {
+            ours = broken(ours, ctx, "but copies no saves");
+        } else if have {
+            ours.why = ready.into();
+        } else {
+            ours = ctx.ours(ours, OURS);
+        }
+        let mut list = vec![ours.into()];
+        page = page
+            .note(
+                "Why ours",
+                "It has smart sync: the same backups on all your PCs, through your own cloud. Foyer uses it for all your games.",
+            )
+            .note(
+                "Your cloud",
+                "Connect one in Ludusavi's own window, under Other: Google Drive, OneDrive, Dropbox and others. Smart sync is started there too. Without a cloud your backups stay on this PC.",
+            );
+        if p.saves_apart {
+            page = page.note(
+                "Where your backups are",
+                "Foyer keeps them apart from Ludusavi's own, and then the cloud and smart sync do not take them. To change it in Foyer: Settings, Save backups, Where and how many, Keep them in.",
+            );
+        }
+        // it goes on with the settings of the one that is here
+        if p.ludusavi && have {
+            let old = match (p.ludusavi_flathub, p.ludusavi_plain, p.saves_over) {
+                (false, ..) => "Your other Ludusavi has the same settings. You can remove it.",
+                (true, _, true) => {
+                    "Foyer does not use the Ludusavi from Flathub any more. You can remove it."
+                }
+                // (its settings may go with it)
+                (true, false, false) => {
+                    "Start Foyer once: it takes over what you set in the Ludusavi from Flathub. After that you can remove that one."
+                }
+                (true, true, false) => {
+                    "Start Foyer once: it goes on with the settings of your distribution's Ludusavi or, if that has none, of the one from Flathub. After that you can remove both."
+                }
+            };
+            list.push(Item::Text(old.into()).into());
+        } else if p.ludusavi {
+            page = page.note(
+                "The one you have",
+                "Ours goes on with its settings, and your backups stay.",
+            );
+        }
+        page = page.block(None, list);
+    } else {
+        let mut any = Step::new(
+            "saves.ludusavi",
+            "Ludusavi",
+            "The normal version, from Flathub.",
+            p.ludusavi,
+        );
+        if any.ready {
+            any.why = ready.into();
+        } else if !p.flatpak {
+            any.why = "Flatpak comes first, then Ludusavi.".into();
+            any = ctx.repo(any, &["flatpak"]);
+        } else {
+            any = any.line(match p.flathub {
+                Some("user") => format!("flatpak install --user flathub {LUDUSAVI}"),
+                Some(_) => format!("flatpak install flathub {LUDUSAVI}"),
+                None => format!(
+                    "flatpak remote-add --if-not-exists --user flathub {FLATHUB} && flatpak install --user flathub {LUDUSAVI}"
+                ),
+            });
+        }
+        page = page
+            .note(
+                "Smart sync",
+                "Our own version keeps your backups the same on all your PCs. It cannot be installed here yet, but the normal Ludusavi works in Foyer too.",
+            )
+            .block(None, vec![any.into()]);
+    }
+    let cost = without_ours(p);
+    if page.steps().iter().any(|s| !s.ready) {
+        page = page.note("If you skip it", cost);
+    }
+    page.kicker = ", optional";
+    page.skip_text = Some(cost);
+    page
+}
+
 fn fold(id: &'static str, name: &str, why: &str, items: Vec<Entry>) -> Entry {
     Entry::Fold {
         id,
@@ -380,6 +488,33 @@ fn steps(lines: &[&str]) -> Vec<Entry> {
         .iter()
         .map(|l| Item::Text((*l).into()).into())
         .collect()
+}
+
+/// The regular Brave, where it is still here as a package: Foyer used it until 0.2.2. Never part of a button for more than
+/// this one.
+fn old_brave(ctx: &Ctx) -> Option<Step> {
+    let f = ctx.facts;
+    let here: Vec<&str> = ["brave-bin", "brave-browser"]
+        .into_iter()
+        .filter(|p| f.has(p))
+        .collect();
+    if here.is_empty() {
+        return None;
+    }
+    let why = if f.programs.own_brave {
+        "Foyer does not need it any more. You use it yourself: its bookmarks stay on this PC, but Brave Origin does not show them."
+    } else {
+        "Foyer does not need it any more. This removes it."
+    };
+    let step = Step::new("x.brave-old", "The old Brave", why, false)
+        .cmd(Cmd::Line {
+            line: format!("sudo pacman -R {}", here.join(" ")),
+            stop: false,
+        })
+        .not_in_all()
+        .after(!f.programs.brave, "Brave Origin")
+        .after(f.system.lock == Lock::Left, "the old lock");
+    Some(step)
 }
 
 pub(super) fn extras(ctx: &Ctx) -> Page {
@@ -406,36 +541,11 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
         ctx.repo(spotify, &["spotify-launcher"])
     };
 
-    let mut saves = done(
-        Step::new(
-            "x.ludusavi",
-            "Ludusavi",
-            "Copies your saved games.",
-            p.ludusavi,
-        ),
-        "",
-    );
-    if !saves.ready {
-        saves = if !p.flatpak {
-            saves.why = "Flatpak comes first, then Ludusavi.".into();
-            ctx.repo(saves, &["flatpak"])
-        } else {
-            let line = match p.flathub {
-                Some("user") => format!("flatpak install --user flathub {LUDUSAVI}"),
-                Some(_) => format!("flatpak install flathub {LUDUSAVI}"),
-                None => format!(
-                    "flatpak remote-add --if-not-exists --user flathub {FLATHUB} && flatpak install --user flathub {LUDUSAVI}"
-                ),
-            };
-            saves.line(line)
-        };
-    }
-
     let web = done(
         Step::new(
             "x.brave",
-            "Brave",
-            "The only browser Foyer can use.",
+            "Brave Origin",
+            "The only browser Foyer can use. Free on Linux.",
             p.brave,
         ),
         "",
@@ -443,8 +553,10 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
     let web = if web.ready {
         web
     } else {
-        ctx.extra(web, &[f.system.distro.brave])
+        ctx.extra(web, &["brave-origin-bin"])
     };
+    let mut web = vec![web.into()];
+    web.extend(old_brave(ctx).map(Entry::from));
 
     let aria = done(
         Step::new(
@@ -487,16 +599,10 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
             ],
         ),
         fold(
-            "saves",
-            "Save backups",
-            "Ludusavi copies your saved games",
-            vec![saves.into()],
-        ),
-        fold(
             "web",
             "Web, YouTube",
-            "Brave, the only browser Foyer can use",
-            vec![web.into()],
+            "Brave Origin, the only browser Foyer can use",
+            web,
         ),
         fold(
             "downloads",

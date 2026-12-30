@@ -191,19 +191,16 @@ fn brave_and_controller_drivers_are_asked_for_under_the_names_each_system_has() 
         "{}",
         web("endeavouros")
     );
-    assert!(web("endeavouros").ends_with("brave-bin"));
+    assert!(web("endeavouros").ends_with("brave-origin-bin"));
     assert!(
         web("garuda").starts_with("sudo pacman -S"),
         "{}",
         web("garuda")
     );
-    assert!(web("garuda").ends_with("brave-bin"));
-    assert!(
-        web("manjaro").starts_with("sudo pacman -S"),
-        "{}",
-        web("manjaro")
-    );
-    assert!(web("manjaro").ends_with("brave-browser"));
+    assert!(web("garuda").ends_with("brave-origin-bin"));
+    // it has the regular Brave only
+    assert!(web("manjaro").starts_with("paru -S"), "{}", web("manjaro"));
+    assert!(web("manjaro").ends_with("brave-origin-bin"));
 
     let xone = |id: &str| {
         let pc = on(id, id);
@@ -271,4 +268,90 @@ fn the_32_bit_part_of_an_older_driver_comes_from_the_lists_where_they_have_it() 
     }
     let command = ask("endeavouros");
     assert!(command.starts_with("paru -S"), "{command}");
+}
+
+#[test]
+fn the_old_brave_can_go_once_brave_origin_is_here() {
+    let pc = demo::done();
+    assert!(
+        rows(&page(&mut walk(demo::done()), PageId::Extras))
+            .iter()
+            .all(|r| r.id != "x.brave-old"),
+        "nothing to remove"
+    );
+    pc.package(&["brave-bin 1:1.101.63-1"]);
+    pc.program(&["brave"]);
+    let mut w = walk(pc);
+    let r = row(&mut w, PageId::Extras, "x.brave-old");
+    assert_eq!(r.command.as_deref(), Some("sudo pacman -R brave-bin"));
+    assert!(!r.why.contains("You use it yourself"), "{}", r.why);
+
+    // the user's own profile in it is said
+    let pc = demo::done();
+    pc.package(&["brave-bin 1:1.101.63-1"]);
+    pc.file(".config/BraveSoftware/Brave-Browser/Local State", "{}");
+    let r = row(&mut walk(pc), PageId::Extras, "x.brave-old");
+    assert!(r.why.contains("You use it yourself"), "{}", r.why);
+
+    // the regular Brave is no browser for Foyer, and does not go before the other one came
+    let mut w = walk(demo::normal());
+    assert_ne!(row(&mut w, PageId::Extras, "x.brave").state, State::Ready);
+    let r = row(&mut w, PageId::Extras, "x.brave-old");
+    assert_eq!(
+        (r.state, r.word.as_str()),
+        (State::Waiting, "Waiting for Brave Origin")
+    );
+}
+
+#[test]
+fn our_lutris_is_recommended_and_a_normal_one_will_do() {
+    // a normal one is here: ours is offered with everything else, and can be left out
+    let mut w = walk(demo::normal());
+    let r = row(&mut w, PageId::Lutris, "lutris.ours");
+    assert_eq!(
+        (r.state, r.word.as_str()),
+        (State::Optional, "Recommended"),
+        "{r:?}"
+    );
+    let view = page(&mut w, PageId::Lutris);
+    assert!(rows(&view).iter().all(|r| r.id != "lutris.normal"));
+    assert_eq!(view.footer.primary.label, "Install all missing");
+    assert!(view.footer.skip, "{:?}", view.footer);
+    w.act(Action::Skip);
+    let view = page(&mut w, PageId::Lutris);
+    assert_eq!(view.footer.primary.label, "Continue");
+    assert!(view.footer.primary_enabled);
+    let end = page(&mut w, PageId::Finish);
+    assert!(
+        !rows(&end).iter().any(|r| r.why.contains("Our Lutris")),
+        "Foyer needs nothing more"
+    );
+
+    // none at all: one of the two is needed, ours by the button for all
+    let pc = demo::fresh();
+    pc.up_to_date();
+    let mut w = walk(pc);
+    let r = row(&mut w, PageId::Lutris, "lutris.ours");
+    assert_eq!((r.state, r.word.as_str()), (State::Missing, "Missing"));
+    assert!(r.why.starts_with("Recommended."), "{}", r.why);
+    let r = row(&mut w, PageId::Lutris, "lutris.normal");
+    assert_eq!(r.state, State::Optional);
+    assert_eq!(r.command.as_deref(), Some("sudo pacman -S --needed lutris"));
+    assert!(!page(&mut w, PageId::Lutris).footer.skip);
+
+    // the normal one was taken: that is enough, and ours is still offered
+    let pc = demo::fresh();
+    pc.up_to_date();
+    pc.package(&["lutris 0.5.23-2"]);
+    pc.program(&["lutris"]);
+    let r = row(&mut walk(pc), PageId::Lutris, "lutris.ours");
+    assert_eq!(r.word, "Recommended");
+
+    // too old for Foyer
+    let pc = demo::half();
+    pc.up_to_date();
+    pc.delete("/var/lib/pacman/local/lutris-0.5.22-1");
+    pc.package(&["lutris 0.5.14-1"]);
+    let r = row(&mut walk(pc), PageId::Lutris, "lutris.ours");
+    assert_eq!(r.state, State::Missing);
 }

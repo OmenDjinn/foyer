@@ -26,11 +26,11 @@ All of these are off with fresh settings.
 
 ## What happens only when you use it
 
-- **YouTube and the web browser** run in Brave, which has its own rules. Searches go to Brave Search.
+- **YouTube and the web browser** run in Brave Origin, which has its own rules. Searches go to Brave Search.
 - **Boot intro store:** steamdeckrepo.com.
 - **Downloads:** the server you download from gets the address you ask for.
 - **Mods pages:** Nexus Mods gets the game and mod you look at, the name and version of Foyer, and your own API key once you enter it.
-- **Save backups (Ludusavi):** updating its game list downloads it. Your Ludusavi cloud settings apply.
+- **Save backups (Ludusavi):** updating its game list downloads it. When you have set up a cloud in Ludusavi and Foyer keeps its backups where Ludusavi keeps its own, new backups go to that cloud too, unless Ludusavi is set not to send them. To keep them on this PC: Settings › Save backups › Cloud › Backups made here. Smart sync runs only when you start it in Ludusavi's window.
 - **Steam add-on:** fetches a game's licence text from Steam when Steam asks you to accept it.
 - **Extensions:** an extension reaches only the addresses that its permission screen showed. An extension that runs without the sandbox, or starts other programs, is not held to that.
 - **Foyer Setup** installs only what you choose, from your distribution, the AUR and Flathub.

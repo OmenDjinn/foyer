@@ -31,10 +31,42 @@
 400 Up
 400 A
 4000 shot v09-restored
+# Select deletes a backup, after a question: the one in front, or all that are not kept for good
+500 Down
+400 Select
+1500 shot v09b-delete-ask
+400 Up
+400 Up
+400 A
+4000 shot v09c-deleted
 600 B
-1500 shot v10-games-again
+3500 shot v10-games-again
+# a game with four backups: this one, or all of them
+400 Down
+600 A
+2000 Select
+1500 shot v10b-delete-one-or-all
+400 B
+600 B
 # the settings of the save backups
 600 B
 1500 go settings saves
 2500 shot v11-settings-saves
+# whole stores are left out: two of them are checked in a list; on the page all games of each are one row then, which opens
+600 go settings saves-games
+2200 A
+1200 shot v12-stores
+300 A
+600 Down
+600 A
+800 B
+1000 shot v13-stores-left-out
+700 go saves
+3000 RB
+900 RT
+500 Up
+400 Up
+1200 shot v14-a-store-is-one-row
+400 A
+1300 shot v15-and-opens
 1500 quit

@@ -25,8 +25,8 @@ chk "lco-theme is installed next to the app and runs" "[[ -x $T/.local/bin/lco-t
 SH=$T/data/lutris-console/shipped-themes
 # no old console theme is shipped any more (deleted 2026-12-19): shipped-themes holds the library lco/ and the themes that come
 # with the console, whole; a folder of themes/ whose name starts with _ is a test theme and stays out
-WANT_THEMES="lumen"
-chk "shipped-themes holds the library lco/ and $WANT_THEMES, nothing else" "[[ \$(cd $SH && LC_ALL=C ls | tr '\n' ' ') == 'lco lumen ' ]]"
+WANT_THEMES="iris lumen"
+chk "shipped-themes holds the library lco/ and $WANT_THEMES, nothing else" "[[ \$(cd $SH && LC_ALL=C ls | tr '\n' ' ') == 'iris lco lumen ' ]]"
 for th in $WANT_THEMES; do chk "the theme $th is installed whole" "diff -rq $ROOT/themes/$th $SH/$th >/dev/null 2>&1"; done
 chk "the NXE theme and its library are installed whole" "diff -rq $ROOT/nxe $T/data/lutris-console/shipped-nxe >/dev/null 2>&1"
 mkdir -p "$T/data/lutris-console/nxe/avatars"; echo mine >"$T/data/lutris-console/nxe/avatars/look.toml"   # the user's own files of NXE

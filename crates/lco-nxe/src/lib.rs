@@ -734,6 +734,8 @@ fn steps(live: &Rc<Live>, c: &slint_interpreter::ComponentInstance, file: PathBu
                 ("notice", t) => l.step_notice(t),
                 // the Updates page as it is while something happens: "updates fetching" (see `step_updates`)
                 ("updates", what) => l.step_updates(what.trim()),
+                // the question about the regular Brave: "brave replace", "brave own" or "brave remove"
+                ("brave", what) => l.step_brave(what.trim()),
                 // the dashboard again behind a trial game (its splash never goes by itself)
                 ("unsplash", _) => l.leave_splash("none"),
                 ("paste", _) => {

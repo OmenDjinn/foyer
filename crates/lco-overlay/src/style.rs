@@ -15,10 +15,6 @@ use std::rc::Rc;
 
 const BUILTIN: &str = include_str!("builtin.slint");
 
-/// How long the guide takes to go, at the usual motion setting: the panel shrinks and the light comes back in this
-/// time (`shrink` in nxe/nxe/components/overlay.slint), then the window hides and the game goes on.
-const GUIDE_CLOSE_MS: u32 = 400;
-
 /// What the console needs to begin with the black once it was told, and a little more: a guide that goes too early shows the
 /// bare game (1.51).
 const DARK_SLACK: std::time::Duration = std::time::Duration::from_millis(50);
@@ -126,6 +122,7 @@ pub struct AskGame<'a> {
 /// The Slint source of the guide's window: the theme's GuideView in a transparent window, the
 /// globals it reads re-exported so the host can set them, and the pane of the quit confirm.
 fn wrapper(cfg: &ThemeCfg) -> String {
+    let close_ms = cfg.close_ms;
     let fonts: String = cfg
         .fonts
         .iter()
@@ -258,10 +255,10 @@ export component OverlayGuide inherits Window {{
     // frame has 63 % black at once (0.716 of the full 224 / 255), the rest comes in 298 ms. When it closes it
     // clears in the time the panel shrinks (`close_time`), so the game comes back with it and not in one step when the window goes
     property <float> there: root.open ? 1 : 0;
-    animate there {{ duration: root.open ? 0ms : {GUIDE_CLOSE_MS}ms * Calm.scale; easing: ease-in-out-sine; }}
+    animate there {{ duration: root.open ? 0ms : {close_ms}ms * Calm.scale; easing: ease-in-out-sine; }}
     // it keeps its value until the close is over (the delay), else the closing would begin with a jump
     property <float> deep: root.open ? 1 : 0;
-    animate deep {{ duration: root.open ? 298ms * Calm.scale : 0ms; delay: root.open ? 0ms : {GUIDE_CLOSE_MS}ms * Calm.scale; easing: linear; }}
+    animate deep {{ duration: root.open ? 298ms * Calm.scale : 0ms; delay: root.open ? 0ms : {close_ms}ms * Calm.scale; easing: linear; }}
     property <float> shade: root.there * (0.716 + 0.284 * root.deep);
     {dim}
     gv := GuideView {{
@@ -983,7 +980,8 @@ impl Style {
     /// How long the style's closing animation runs.
     pub fn close_time(&self) -> std::time::Duration {
         if self.guide.is_some() {
-            return self.moved(std::time::Duration::from_millis(GUIDE_CLOSE_MS as u64));
+            let ms = self.theme().map_or(globals::CLOSE_MS, |t| t.close_ms);
+            return self.moved(std::time::Duration::from_millis(u64::from(ms)));
         }
         match self.ui.get_property("close-time") {
             Ok(Value::Number(ms)) if ms > 0.0 => {

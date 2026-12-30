@@ -3,7 +3,7 @@
 id = "nxe"
 name = "NXE"
 version = "1.0.0"
-api = "1.56"
+api = "1.58"
 entry = "theme.slint"
 complete = true
 summary = "A console dashboard of 2008: a green stage, rows that go back into the room, slates, an avatar of your own."

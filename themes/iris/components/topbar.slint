@@ -1,0 +1,97 @@
+// What stands above the row: the user's picture at the left; the clock, the network and the battery at the right.
+import { Avatar, Lco, Profile, System } from "@lco/api.slint";
+import { Look, Dusk } from "look.slint";
+import { T } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Touch } from "parts.slint";
+
+/// The user's picture, or the first letter of the name on a disc.
+export component Face inherits Rectangle {
+    in property <float> size: 42;
+    /// while no avatar is chosen its portrait is one dark outline, which cannot be seen here: the letter stands for it
+    property <bool> drawn: Profile.has-picture && !(Avatar.available && Avatar.source == "none");
+    width: root.size * Look.u;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: Look.accent;
+    clip: true;
+    if root.drawn : Rectangle { background: Look.pale ? #cfd6e2 : #48505e; }
+    if root.drawn : Image { width: 100%; height: 100%; source: Profile.picture; image-fit: cover; }
+    if !root.drawn : T { width: 100%; height: 100%; text: Profile.initial; bold: 500; color: Look.on-accent; horizontal-alignment: center; font-size: Math.max(Lco.min-text(), 0.48 * root.width); overflow: clip; }
+}
+
+/// How full the battery of the computer is; red when it is nearly empty, a flash beside it while it is charged.
+component Battery inherits Rectangle {
+    in property <color> ink;
+    property <float> full: Math.clamp(System.battery-pct, 0, 100) / 100;
+    width: (System.charging ? 76 : 52) * Look.u;
+    height: 46 * Look.u;
+    if System.charging : Icon { x: 0px; y: (parent.height - self.height) / 2; name: "bolt"; size: 28; ink: root.ink; }
+    Rectangle {
+        x: parent.width - 52 * Look.u;
+        y: (parent.height - self.height) / 2;
+        width: 46 * Look.u;
+        height: 26 * Look.u;
+        border-width: 3.2 * Look.u;
+        border-radius: 7 * Look.u;
+        border-color: root.ink;
+        Rectangle {
+            x: 6 * Look.u;
+            y: 6 * Look.u;
+            width: Math.max(3 * Look.u, root.full * (parent.width - 12 * Look.u));
+            height: parent.height - 12 * Look.u;
+            border-radius: 2 * Look.u;
+            background: root.full <= 0.15 && !System.charging ? Look.danger : root.ink;
+        }
+    }
+    Rectangle { x: parent.width - 4.4 * Look.u; y: (parent.height - self.height) / 2; width: 4 * Look.u; height: 11 * Look.u; border-radius: 1.6 * Look.u; background: root.ink; }
+}
+
+/// The clock and what stands beside it, the same place on Home and over a game. `mid` is the line they stand on.
+export component Status inherits Rectangle {
+    in property <float> mid: 114.5;
+    in property <float> right: 1822;
+    /// it lies on black, whatever set the pages have
+    in property <bool> dusk: false;
+    property <color> ink: root.dusk ? Dusk.ink : Look.ink;
+    /// where its leftmost word begins
+    out property <length> from: line.x;
+    line := HorizontalLayout {
+        x: Look.ox + root.right * Look.u - self.width;
+        y: Look.oy + (root.mid - 30) * Look.u;
+        width: self.preferred-width;
+        height: 60 * Look.u;
+        spacing: 22 * Look.u;
+        T { text: System.time-text; size: 43.4; color: root.ink; }
+        // (while it is not known how the computer is on the network its place stays free, so that the clock does not jump)
+        VerticalLayout { alignment: center; Icon { source: Lco.icon(System.net-kind == "wifi" ? "net-" + Math.clamp(System.net-level, 0, 3) : System.net-kind == "cable" ? "net-cable" : "net-none"); visible: System.net-kind != ""; size: 44; ink: root.ink; } }
+        if System.battery-pct >= 0 : VerticalLayout { alignment: center; Battery { ink: root.ink; } }
+    }
+}
+
+export component TopBar inherits Rectangle {
+    /// the picture was pressed with the mouse
+    callback pressed();
+    /// the cursor is here, and nothing lies over the page
+    in property <bool> keys;
+    Rectangle {
+        x: Look.ox + (121 - 46.75) * Look.u;
+        y: Look.oy + (115.5 - 46.75) * Look.u;
+        width: 93.5 * Look.u;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Look.pale ? #ffffff : #f0f0f0;
+        Face { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; size: 84; }
+        Ring { on: root.keys; gap: 4; line: Look.contrast ? 8 : 6; corner: 46.75; edge: false; }
+        Touch { clicked => { root.pressed(); } }
+    }
+    if root.keys : T {
+        x: Look.ox + Math.max(40, 121 - self.preferred-width / Look.u / 2) * Look.u;
+        y: Look.oy + (197 - 26) * Look.u;
+        width: Math.min(self.preferred-width, 900 * Look.u);
+        height: 52 * Look.u;
+        text: Profile.name; size: 35; color: Look.accent;
+    }
+    Status { width: 100%; height: 100%; }
+}

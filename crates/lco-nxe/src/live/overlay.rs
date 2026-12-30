@@ -728,15 +728,19 @@ impl Live {
                         if let Some(h) = me.upgrade()
                             && h.overlay.press.borrow_mut().hold()
                         {
-                            h.home_sound();
-                            h.to_console();
+                            if h.shared.home_first() && h.shared.overlay_on() {
+                                h.overlay_open();
+                            } else {
+                                h.home_sound();
+                                h.to_console();
+                            }
                         }
                     });
             }
             Edge::Tap => {
                 o.timer.stop();
                 // no overlay: a tap is a hold, the console comes to the front
-                if self.shared.overlay_on() {
+                if self.shared.overlay_on() && !self.shared.home_first() {
                     self.overlay_open();
                 } else {
                     self.home_sound();
@@ -899,15 +903,39 @@ impl Live {
     /// A short notice over the app in front (the browser's downloads and zoom), drawn by the waiting
     /// overlay without taking the input. Dropped when no overlay waits (one is open or starting).
     pub(super) fn notice(&self, n: &lco_core::guide::Notice) {
+        if self.notice_waiting(&self.as_over(n)) {
+            self.over_sound(&n.kind);
+        }
+    }
+
+    /// 1.57: `n` with the time the theme gives a notice over a game.
+    pub(super) fn as_over(&self, n: &lco_core::guide::Notice) -> lco_core::guide::Notice {
+        lco_core::guide::Notice {
+            ms: self.over_ms(u64::from(n.ms)) as u32,
+            ..n.clone()
+        }
+    }
+
+    /// [`Live::notice`] as it is: no time of the theme's and no sound.
+    pub(super) fn notice_waiting(&self, n: &lco_core::guide::Notice) -> bool {
         let pid = self.overlay.life.borrow().waiting();
-        notice_to(pid, n);
+        notice_to(pid, n)
+    }
+
+    /// [`Live::notice_any`] as it is: no time of the theme's and no sound.
+    pub(super) fn notice_standing(&self, n: &lco_core::guide::Notice) -> bool {
+        let pid = self.overlay.life.borrow().standing();
+        notice_to(pid, n)
     }
 
     /// [`Live::notice`] for one that is shown over the open overlay too (a controller came or went). False: there is
     /// no overlay to show it.
     pub(super) fn notice_any(&self, n: &lco_core::guide::Notice) -> bool {
-        let pid = self.overlay.life.borrow().standing();
-        notice_to(pid, n)
+        let sent = self.notice_standing(&self.as_over(n));
+        if sent {
+            self.over_sound(&n.kind);
+        }
+        sent
     }
 
     /// The combo is held, and no partner of a chord came so far.
@@ -1982,16 +2010,38 @@ impl Live {
         (l, at)
     }
 
+    /// What a tap and a hold of the overlay button do in a game (the row "Home button in a game").
+    pub(super) fn home_choices(&self) -> (Vec<(String, String)>, usize) {
+        let l = [
+            ("menu", "Menu, hold for Home"),
+            ("home", "Home, hold for the menu"),
+        ]
+        .map(|(k, t)| (k.to_string(), t.to_string()));
+        (l.to_vec(), usize::from(self.shared.home_first()))
+    }
+
+    pub(super) fn home_choose(self: &Rc<Live>, i: usize) {
+        if i < 2 {
+            if !self.shared.set_home_first(i == 1) {
+                self.toast("It could not be saved.");
+            }
+        }
+    }
+
     /// The Overlay options page of Settings: the button that opens it, the game while you are away (with a row
     /// for the running game, which can differ), Steam's memory while a game runs (`reclaim_row`) and the lean start
     /// of Steam (`lean_row`).
     pub(super) fn overlay_page(&self) -> Vec<Value> {
         let (o, at) = self.overlay_choices();
         let (a, away) = self.away_choices();
-        let button_help = if self.shared.overlay_on() {
-            "In a game: press it for the overlay, hold it to come back to the console."
-        } else {
-            "In a game: press or hold it to come back to the console."
+        let button_help = match (self.shared.overlay_on(), self.shared.home_first()) {
+            (true, false) => {
+                "In a game: press it for the overlay, hold it to come back to the console."
+            }
+            (true, true) => {
+                "In a game: press it to come back to the console, hold it for the overlay."
+            }
+            (false, _) => "In a game: press or hold it to come back to the console.",
         };
         let mut l = vec![
             self.in_game_row(),
@@ -2021,6 +2071,27 @@ impl Live {
                 ],
             ),
         ];
+        // (with the overlay off there is nothing to choose: both go home)
+        if self.shared.overlay_on() {
+            let (h, at) = self.home_choices();
+            l.insert(
+                2,
+                self.row(
+                    "home-button",
+                    "choice",
+                    "Home button in a game",
+                    &[
+                        ("choices", self.choices(&h)),
+                        ("selected", n(at as f64)),
+                        ("text", s(&h[at].1)),
+                        (
+                            "help",
+                            s("What a press and a hold of the overlay button do while a game is in front."),
+                        ),
+                    ],
+                ),
+            );
+        }
         if let Some((name, g, at)) = self.away_game_choices() {
             l.push(self.row(
                 "game-while-away-game",

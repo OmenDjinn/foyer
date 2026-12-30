@@ -283,7 +283,13 @@ impl Live {
 
     /// A question whose second button leaves everything as it is, or, with one button, something to read. Neither has a
     /// dangerous one.
-    fn updates_dialog(self: &Rc<Live>, id: &str, title: &str, body: &str, buttons: &[&str]) {
+    pub(super) fn updates_dialog(
+        self: &Rc<Live>,
+        id: &str,
+        title: &str,
+        body: &str,
+        buttons: &[&str],
+    ) {
         let last = buttons.len() as f64 - 1.0;
         self.dialog_shows(
             id,
@@ -601,6 +607,13 @@ impl Live {
     }
 
     // ---- what is said and asked
+    /// Is somebody there, not in the middle of something, and nothing in the way of a question?
+    pub(super) fn quiet_moment(&self) -> bool {
+        // the test pictures wait for nobody
+        let there = self.trial || THERE.contains(&self.last_input.get().elapsed().as_secs());
+        there && !self.attract_on() && !self.intro_on() && self.attract_may()
+    }
+
     /// Say what waits to be said, or ask, when the console is in front with nothing open and no game.
     fn updates_talk(self: &Rc<Live>) {
         let u = &self.updates;
@@ -608,9 +621,7 @@ impl Live {
         if !say && u.offer().is_none() && u.note.borrow().is_none() {
             return;
         }
-        // the test pictures wait for nobody
-        let there = self.trial || THERE.contains(&self.last_input.get().elapsed().as_secs());
-        if !there || self.attract_on() || self.intro_on() || !self.attract_may() {
+        if !self.quiet_moment() {
             return;
         }
         if say {

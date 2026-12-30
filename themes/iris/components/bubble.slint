@@ -1,0 +1,51 @@
+// The name of the square in front, in a small box under it with a point upward; over it where there is no room below.
+import { Look } from "look.slint";
+import { Marquee } from "marquee.slint";
+import { T } from "type.slint";
+
+/// What a round button is for, in a box beside it.
+export component Tip inherits Rectangle {
+    in property <string> text;
+    width: words.preferred-width + 56 * Look.u;
+    height: 68 * Look.u;
+    border-radius: 12 * Look.u;
+    background: Look.plate;
+    drop-shadow-blur: 10 * Look.u; drop-shadow-offset-y: 3 * Look.u; drop-shadow-color: Look.plate-drop;
+    words := T { x: 28 * Look.u; height: 100%; size: 33; color: Look.accent; text: root.text; }
+}
+
+export component Bubble inherits Rectangle {
+    in property <string> text;
+    /// a second, smaller line; may be empty
+    in property <string> note;
+    /// the thing it names, from the window's corner: its middle, its top and its foot
+    in property <length> mid;
+    in property <length> top;
+    in property <length> foot;
+    /// nothing may stand below this line
+    in property <length> floor: Look.oy + Look.foot-y * Look.u;
+    in property <float> widest: 640;
+    /// nothing may stand left of this
+    in property <length> least: 30 * Look.u;
+    // (two lines take more room with Larger text: the second stood in the tails of the first)
+    property <float> k: Math.max(1, Look.fs);
+    property <float> tall: root.note != "" ? 16 + 88 * root.k : 78;
+    property <bool> over: root.foot + 14 * Look.u + root.height > root.floor;
+    property <length> room: Math.min(root.widest * Look.u, Math.max(words.need, small.preferred-width) + 64 * Look.u);
+    width: root.room;
+    height: (root.tall + 14) * Look.u;
+    x: Math.clamp(root.mid - self.width / 2, root.least, Look.w - self.width - 30 * Look.u);
+    y: root.over ? root.top - 14 * Look.u - self.height : root.foot + 14 * Look.u;
+    Rectangle {
+        y: root.over ? 0px : 14 * Look.u; height: root.tall * Look.u; border-radius: 12 * Look.u; background: Look.plate;
+        drop-shadow-blur: 10 * Look.u; drop-shadow-offset-y: 3 * Look.u; drop-shadow-color: Look.plate-drop;
+        border-width: Look.edge-w; border-color: Look.edge;
+    }
+    Path {
+        x: Math.clamp(root.mid - root.x, 30 * Look.u, root.width - 30 * Look.u) - self.width / 2; y: root.over ? root.height - self.height : 0px; width: 32 * Look.u; height: 16 * Look.u;
+        viewbox-width: 32; viewbox-height: 16; fill: Look.plate;
+        commands: root.over ? "M 0 0 L 16 16 L 32 0 Z" : "M 0 16 L 16 0 L 32 16 Z";
+    }
+    words := Marquee { x: 32 * Look.u; y: ((root.over ? 0 : 14) + (root.note != "" ? 8 : 0)) * Look.u; width: root.width - 64 * Look.u; height: (root.note != "" ? 54 * root.k : root.tall) * Look.u; text: root.text; size: 33; ground: Look.plate; }
+    small := T { x: 32 * Look.u; y: ((root.over ? 0 : 14) + 8 + 50 * root.k) * Look.u; width: root.width - 64 * Look.u; height: 34 * root.k * Look.u; visible: root.note != ""; text: root.note; size: 24; color: Look.ink-2; horizontal-alignment: center; }
+}

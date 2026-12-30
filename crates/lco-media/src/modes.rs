@@ -7,8 +7,8 @@
 //! settings when it ends, and so does Wine its registry. SPDX-License-Identifier: GPL-3.0-only
 pub mod reg;
 
-use crate::facts::disk::{Place, Roots, game_part, program};
-use crate::saves::{Game, folder_of, steam_libs};
+use crate::facts::disk::{Roots, lutris_part, number, program, steam_number};
+use crate::saves::{Game, folder_of, prefix, steam_libs};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -90,36 +90,6 @@ pub fn book(extra: Option<&Path>) -> Vec<Entry> {
     all
 }
 
-fn number(t: &str) -> Option<u64> {
-    t.trim()
-        .trim_matches(['\'', '"'])
-        .parse()
-        .ok()
-        .filter(|n| *n > 0)
-}
-
-/// The values of the `game:` part of Lutris' file of the game.
-fn lutris_part(p: &Place, r: &Roots) -> Vec<(String, String)> {
-    if p.config.is_empty() || p.config.contains(['/', '\\']) {
-        return vec![];
-    }
-    let t = std::fs::read_to_string(r.configs.join(format!("{}.yml", p.config)));
-    game_part(&t.unwrap_or_default())
-}
-
-/// Steam's number of the game; a game Steam only starts (a non-Steam game of it) has a long one in Lutris' file.
-fn steam_number(p: &Place, r: &Roots) -> Option<u64> {
-    if p.runner != "steam" && p.service != "steam" {
-        return None;
-    }
-    number(&p.appid).or_else(|| {
-        let part = lutris_part(p, r);
-        part.iter()
-            .find(|x| x.0 == "appid")
-            .and_then(|x| number(&x.1))
-    })
-}
-
 /// The entry of a game: by Lutris' name of it, by Steam's number, by its name.
 pub fn entry<'a>(all: &'a [Entry], g: &Game, r: &Roots) -> Option<&'a Entry> {
     let by_slug = || all.iter().find(|e| !g.slug.is_empty() && e.slug == g.slug);
@@ -132,20 +102,6 @@ pub fn entry<'a>(all: &'a [Entry], g: &Game, r: &Roots) -> Option<&'a Entry> {
             .find(|e| e.name.eq_ignore_ascii_case(g.name.trim()))
     };
     by_slug().or_else(by_steam).or_else(by_name)
-}
-
-/// The folder a Windows game believes to be its computer; also that of a non-Steam game of Steam, which Steam keeps
-/// under the upper half of the game's long number.
-pub fn prefix_of(p: &Place, r: &Roots) -> Option<PathBuf> {
-    if let Some(d) = crate::saves::prefix(p, r) {
-        return Some(d);
-    }
-    let n = steam_number(p, r)?;
-    let id = if n > u64::from(u32::MAX) { n >> 32 } else { n };
-    steam_libs(&r.home)
-        .into_iter()
-        .map(|l| l.join(format!("steamapps/compatdata/{id}/pfx")))
-        .find(|d| d.is_dir())
 }
 
 /// Where a game's settings are on this computer.
@@ -278,7 +234,7 @@ fn folder_name(t: &str) -> String {
 /// Where the entry's settings are for this game.
 pub fn spot(e: &Entry, g: &Game, r: &Roots) -> Spot {
     let p = &g.place;
-    let prefix = prefix_of(p, r);
+    let prefix = prefix(p, r);
     let libs = steam_libs(&r.home);
     let mut bases: Vec<PathBuf> = vec![];
     if steam_number(p, r).is_some() {

@@ -12,6 +12,7 @@ use lco_core::guide_pictures::Shape;
 use lco_core::notices::{self, Book};
 use lco_core::share;
 use lco_core::share_tab::{self, Item, Pixels, View};
+use lco_desktop::machine::Machine;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use std::path::Path;
 use std::rc::Rc;
@@ -213,6 +214,12 @@ impl Preview {
             picture: None,
         };
         p.resize(w, h);
+        p.machine(&Machine {
+            battery_pct: -1,
+            charging: false,
+            net_kind: "wifi",
+            net_level: 3,
+        });
         p.ui.show().map_err(|e| e.to_string())?;
         p.ui.prerender_words();
         // open, as the loop does it: false, a tick, then true
@@ -269,6 +276,11 @@ impl Preview {
         } else {
             ["045e:028e@x", "045e:028e@y"]
         }
+    }
+
+    /// The computer's battery and network. They are made up, so that pictures are the same on every one.
+    pub fn machine(&mut self, m: &Machine) {
+        crate::globals::set_machine(&self.ui.ui, m);
     }
 
     /// The controllers that are there with their batteries: the first is the one in use.

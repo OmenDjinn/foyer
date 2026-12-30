@@ -963,7 +963,8 @@ fn the_mock_sets_every_member_of_motion_and_system() {
     assert!(flag(get(&s, "Motion", "idle")) && !flag(get(&s, "Motion", "reduced")));
     push_system_words(&mut h, &m.system_words());
     all_set(&s, "System", SYSTEM_MEMBERS);
-    assert_eq!(SYSTEM_MEMBERS.len(), 5);
+    assert_eq!(SYSTEM_MEMBERS.len(), 10);
+    assert_eq!(text(get(&s, "System", "net-kind")), "");
     assert_eq!(text(get(&s, "System", "user-name")), "Ada");
     assert_eq!(text(get(&s, "System", "time-text")), "9:41 PM");
     assert!(!flag(get(&s, "System", "clock-24h")));

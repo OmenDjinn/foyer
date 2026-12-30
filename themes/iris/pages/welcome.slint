@@ -1,0 +1,27 @@
+// Welcome: a word to the user, and cards about what goes on. Reached by the first round button of Home.
+import { Lco, Nav, Profile, System } from "@lco/api.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Board } from "../components/board.slint";
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "welcome";
+    zone: board.lies;
+    own-back: board.editing;
+    own-search: board.editing;
+    sign: "newspaper";
+    title: board.editing ? Lco.tr("Arrange Welcome") : Profile.name != "" ? Lco.tr("Hello,") + " " + Profile.name : Lco.tr("Hello");
+    line: board.editing ? (board.lies == "carry" ? Lco.tr("Carry it where it belongs.") : Lco.tr("Pick up a card.")) : System.date-text + (Profile.last-line != "" ? "  \u{b7}  " + Profile.last-line : "");
+    function miss() { if (!root.repeating) { Lco.sound("bump"); } }
+    left => { if (!board.move(-1, 0)) { root.miss(); } }
+    right => { if (!board.move(1, 0)) { root.miss(); } }
+    up => { if (!board.move(0, -1)) { root.miss(); } }
+    down => { if (!board.move(0, 1)) { root.miss(); } }
+    wheel(d) => { board.move(0, d); }
+    activate => { board.activate(); }
+    options => { board.options(); }
+    secondary => { if (board.editing) { board.secondary(); } else { root.miss(); } }
+    tertiary => { board.tertiary(); }
+    back => { board.back(); }
+    board := Board { width: root.width; height: root.height; there: !root.leaving; keys: root.on-top; lit: root.on-top; }
+}

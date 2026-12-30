@@ -600,6 +600,10 @@ pub struct SystemState {
     pub user_name: String,
     /// initial
     pub user_initial: String,
+    /// "" unknown, "wifi", "cable", "none" (1.57)
+    pub net_kind: String,
+    /// 0 to 3 on Wi-Fi (1.57)
+    pub net_level: i32,
 }
 
 impl Default for SystemState {
@@ -614,6 +618,8 @@ impl Default for SystemState {
             volume: -1,
             user_name: String::new(),
             user_initial: String::new(),
+            net_kind: String::new(),
+            net_level: 0,
         }
     }
 }
@@ -2223,6 +2229,8 @@ impl ApiState {
         h.set("System", "volume", &s.volume);
         h.set("System", "user-name", &s.user_name);
         h.set("System", "user-initial", &s.user_initial);
+        h.set("System", "net-kind", &s.net_kind);
+        h.set("System", "net-level", &s.net_level);
     }
 
     fn push_video(&self, h: &mut ApiHost) {

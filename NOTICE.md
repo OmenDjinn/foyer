@@ -37,10 +37,12 @@ listed further down, which keeps its own licence.
 > You must not misrepresent the origin of the program. A modified version must be marked as changed
 > and must not be presented as the original Foyer. (Section 7(c).)
 >
-> This licence gives no right to use the name "Foyer" for a modified version as if it were the
-> original. (Section 7(e).)
+> This licence gives no right to use the name "Foyer" or the Foyer logo as the name or the sign of a
+> modified version or of a work based on this program. (Section 7(e).)
 
-These are kinds of terms that section 7 allows, so they stay with the work.
+These are kinds of terms that section 7 allows, so they stay with the work. What you may do with the
+name and the logo, and what a changed version has to replace, is in plain words in
+[TRADEMARK.md](https://github.com/OmenDjinn/foyer/blob/main/TRADEMARK.md).
 
 ## Third-party material
 
@@ -48,13 +50,13 @@ Foyer is built on code, fonts and libraries made by others. Each keeps its own l
 
 - [docs/third-party.md](docs/third-party.md): code ported from other projects, the changed Slint crates
   (Slint is used under the GPL-3.0-only), jemalloc, the allocator built into the program (BSD-2-Clause), and the programs
-  that come with Foyer: the screen recorder, aria2, Lutris, InputPlumber, SCSKiller, presentmon-linux and others.
+  that come with Foyer: the screen recorder, aria2, Lutris, InputPlumber, SCSKiller, presentmon-linux, Ludusavi and others.
 - [docs/third-party-crates.md](docs/third-party-crates.md): every crate the program links, with its
   version and licence; [docs/third-party-licences.txt](docs/third-party-licences.txt) has all their licence texts.
 - [docs/sources.md](docs/sources.md): where the exact source of every program in the downloads lies.
 - `vendor/`: other people's crates built from here, each with its own licence files.
 - `crates/lco-gyro/NOTICE.md`: the MIT texts of GamepadMotionHelpers and JoyShockMapper.
-- Fonts: Titillium Web (`nxe/nxe/fonts/OFL.txt`), Noto Sans (`themes/lumen/fonts/OFL.txt`) and Cantarell in the window frames, all SIL Open Font License 1.1.
+- Fonts: Titillium Web (`nxe/nxe/fonts/OFL.txt`), Noto Sans (`themes/lumen/fonts/OFL.txt`, the same files in `themes/iris/fonts/`) and Cantarell in the window frames, all SIL Open Font License 1.1.
 - Each theme's own `NOTICE.md` (`themes/*/NOTICE.md`, `nxe/nxe/NOTICE.md`) says where every picture,
   sound and font in it comes from.
 

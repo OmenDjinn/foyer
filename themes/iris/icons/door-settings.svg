@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+<!-- door-settings: drawn for Iris by scripts/make-iris-icons.py, GPL-3.0-only -->
+<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path d="M10.03 4.66L10.23 1.95L13.77 1.95L13.97 4.66L15.8 5.42L17.85 3.64L20.36 6.15L18.58 8.2L19.34 10.03L22.05 10.23L22.05 13.77L19.34 13.97L18.58 15.8L20.36 17.85L17.85 20.36L15.8 18.58L13.97 19.34L13.77 22.05L10.23 22.05L10.03 19.34L8.2 18.58L6.15 20.36L3.64 17.85L5.42 15.8L4.66 13.97L1.95 13.77L1.95 10.23L4.66 10.03L5.42 8.2L3.64 6.15L6.15 3.64L8.2 5.42Z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.5" fill="#000"/></mask>
+<rect width="24" height="24" fill="#fff" mask="url(#m)"/>
+</svg>

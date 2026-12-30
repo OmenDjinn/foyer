@@ -1,0 +1,84 @@
+// Where the user was: pages are built when they come and are gone when they have left, this stays.
+
+import { Nav, Params, Session } from "@lco/api.slint";
+
+export global Here {
+    /// what A on a game's tile does, as the user chose it: "play" starts it, "page" opens its page
+    out property <bool> starts: Params.text("tile-press") != "page";
+    /// A on a game, the same on every page; `x`, `y`, `w` say where its tile stands, for the start page
+    public function press-game(key: string, x: float, y: float, w: float) {
+        if (root.starts) {
+            root.tile-x = x;
+            root.tile-y = y;
+            root.tile-w = w;
+            Session.play(key);
+        } else {
+            Nav.go("game", key);
+        }
+    }
+    // ---- Home
+    /// the channel in front: 0 the games. The others have places of their own (theme.toml)
+    in-out property <int> tab: 0;
+    /// "user" the picture at the top left, "row" the tiles, "dock" the round buttons
+    in-out property <string> place: "row";
+    /// the tile at the left edge of the row
+    in-out property <int> lead: 0;
+    /// the round button the cursor was on last
+    in-out property <int> dock: 0;
+    /// the cursor on the page of the programs
+    in-out property <int> apps: 0;
+    /// where the button prompts at the lower right begin, for a page that writes in the same line
+    in-out property <length> prompts-from: 100000px;
+    /// the row has been put on its first game once
+    in-out property <bool> begun: false;
+    /// the cursor rests on a tile: what lies under the row is about it
+    in-out property <bool> rest: true;
+    /// the first step down lifts what lies under the row by this much, and the tile in front becomes the small picture at the top left
+    out property <float> lift: 128;
+    /// how far the page is pushed up, in design pixels, and 0 to 1 how much of the picture is taken away for it (nothing for the lift)
+    in-out property <float> pushed: 0;
+    in-out property <float> dim: 0;
+    /// how much is seen of what begins at `top` and goes up with the page: nothing on the height of the small picture and the name
+    pure public function under-name(top: float) -> float { return Math.clamp((top - 118) / 30, 0, 1); }
+    /// the page is `by` up now
+    public function push(by: float) { self.pushed = by; self.dim = Math.clamp((by - self.lift) / 432, 0, 1); }
+    in-out property <int> board: 0;
+    in-out property <int> shelf: 0;
+    // ---- the extension whose settings were opened, and its row: the list comes back to it
+    in-out property <string> extension: "";
+    in-out property <int> extension-at: 0;
+    // whose settings were opened last: their page wears the sign of the extensions
+    in-out property <string> ext-form: "";
+    // ---- the small menu opens beside the thing it is about: its left and right edge and its top, in design pixels of the stage.
+    // A page says it right before it opens the menu; -1 = nobody said it
+    in-out property <float> ask-x0: -1;
+    in-out property <float> ask-x1: -1;
+    in-out property <float> ask-y: -1;
+    public function ask(x0: float, x1: float, y: float) { self.ask-x0 = x0; self.ask-x1 = x1; self.ask-y = y; }
+    /// where the cursor stood in the menu, and in the smaller one beside it: a menu of a menu leads back to them
+    in-out property <int> menu-row: 0;
+    in-out property <int> more-row: 0;
+    /// how often everything that lay over a page has closed: a menu that opens after that begins at its first row
+    in-out property <int> closed: 0;
+    public function close-all() { self.closed += 1; self.menu-row = 0; self.more-row = 0; }
+    /// no menu is seen any more
+    public function asked() { self.ask(-1, -1, -1); }
+    // ---- the beginning plays over the page (screens/boot.slint): the first press ends it and goes no further (theme.slint)
+    in-out property <bool> opening: false;
+    /// it waits with that picture until a button is pressed (the user's setting): that press lets it go on
+    in-out property <bool> waits: false;
+    // ---- where the tile stood that a game is started from, in design pixels: its picture grows out of it (screens/splash.slint). 0 wide: nobody said it
+    in-out property <float> tile-x: 0;
+    in-out property <float> tile-y: 0;
+    in-out property <float> tile-w: 0;
+    /// 0 to 1: how much of Home there is while the console starts (screens/boot.slint moves them; 1 at every other time)
+    in-out property <float> row-in: 1;
+    in-out property <float> words-in: 1;
+    in-out property <float> dock-in: 1;
+    /// a picture fills the whole window (components/viewer.slint): what is written over it is light
+    in-out property <bool> viewing: false;
+    // ---- the picture behind: a page that has a picture of its own says so
+    in-out property <string> kind: "";
+    /// a film may take the place of the picture
+    in-out property <bool> film: false;
+}

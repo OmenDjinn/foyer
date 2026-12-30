@@ -1,0 +1,168 @@
+// The rows of the panel of the guide, and its line of prompts. All of it lies on black, whatever set the pages have. A row is 612 wide; the ring
+// and the black under the chosen one are not the row's: the view lays one ring over the whole list, so that it can go from row to row.
+import { Hint } from "@lco/api.slint";
+import { Look, Dusk } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { Icon, PadKey } from "../components/icon.slint";
+import { Marquee } from "../components/marquee.slint";
+import { Switch, Bar } from "../components/parts.slint";
+import { Press } from "bits.slint";
+
+/// What every row has: its hairline below, and the mouse.
+export component Row inherits Rectangle {
+    in property <bool> here;
+    /// the hairline under it (not beside the chosen row, where the ring lies)
+    in property <bool> line: true;
+    in property <float> tall: 104.5;
+    callback chosen();
+    callback came();
+    width: 612 * Look.u;
+    height: root.tall * Look.u;
+    accessible-role: list-item;
+    accessible-item-selected: root.here;
+    accessible-action-default => { root.chosen(); }
+    // (always there, only its colour goes: a line made anew is not painted by the renderer of the overlay)
+    Rectangle { x: 0px; y: root.height - self.height; width: parent.width; height: Look.hair; background: root.line ? Dusk.line : transparent; }
+    Press { clicked => { root.chosen(); } came => { root.came(); } }
+}
+
+/// Words at the left; at the right a value, the sign of a page inside, or a switch.
+export component Plain inherits Row {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> page;
+    in property <bool> toggle;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <bool> danger;
+    accessible-label: root.label + (root.value == "" ? "" : ". " + root.value);
+    property <float> end: root.toggle ? 586 - 75 - 24 : root.page ? 586 - 40 : 586;
+    name := T {
+        x: 26 * Look.u; height: parent.height;
+        width: Math.min(self.preferred-width, (root.end - 26) * Look.u);
+        text: root.label; size: 32;
+        color: !root.enabled ? Dusk.ink-4 : root.danger ? Dusk.danger : Dusk.ink;
+    }
+    if root.value != "" : T {
+        x: root.end * Look.u - self.width; height: parent.height;
+        width: Math.min(self.preferred-width, Math.max(0px, (root.end - 26 - 24) * Look.u - name.width));
+        text: root.value; size: 28; color: root.enabled ? Dusk.accent : Dusk.ink-4; horizontal-alignment: right;
+    }
+    if root.page : Icon { x: 586 * Look.u - self.width; y: (parent.height - self.height) / 2; name: "chevron-right"; size: 28; ink: Dusk.ink-2; }
+    if root.toggle : Switch { x: 586 * Look.u - self.width; y: (parent.height - self.height) / 2; on: root.on; enabled: root.enabled; dusk: true; }
+}
+
+/// A value that is changed where it stands: the word, a track with its knob, and the number.
+export component Slider inherits Row {
+    in property <string> label;
+    in property <float> level;
+    in property <string> words;
+    in property <bool> muted;
+    in property <bool> enabled: true;
+    /// where the track begins, the same for every slider of the list
+    in property <float> from: 214;
+    accessible-label: root.label + ". " + root.words;
+    T {
+        x: 26 * Look.u; height: parent.height; width: (root.from - 26 - 16) * Look.u;
+        text: root.label; size: 32; color: root.enabled ? Dusk.ink : Dusk.ink-4;
+    }
+    Bar {
+        x: root.from * Look.u; y: (parent.height - self.height) / 2; width: (510 - root.from) * Look.u;
+        tall: 9; dusk: true; value: root.level;
+        ink: root.muted || !root.enabled ? Dusk.ink-4 : Dusk.accent;
+    }
+    if root.enabled : Rectangle {
+        width: 40 * Look.u; height: self.width; border-radius: self.width / 2;
+        x: root.from * Look.u + ((510 - root.from) * Look.u - self.width) * Math.clamp(root.level, 0, 1);
+        y: (parent.height - self.height) / 2;
+        background: root.muted ? Dusk.ink-2 : Dusk.ink;
+    }
+    if !root.muted : T {
+        x: 586 * Look.u - self.width; height: parent.height; width: 66 * Look.u;
+        text: root.enabled ? Math.round(root.level * 100) : "\u{2013}"; size: 28; color: root.enabled ? Dusk.accent : Dusk.ink-4; horizontal-alignment: right;
+    }
+    if root.muted : Icon { x: 586 * Look.u - self.width; y: (parent.height - self.height) / 2; name: "sound-mute"; size: 36; ink: Dusk.ink-2; }
+}
+
+/// A row with a picture: the running game, the song, a download, a piece of news.
+export component Pictured inherits Row {
+    in property <string> title;
+    in property <string> under;
+    in property <image> picture;
+    in property <bool> has-picture;
+    /// the sign in the square without a picture
+    in property <string> sign: "library";
+    /// the sign at the right ("" for none)
+    in property <string> end-sign;
+    /// 0 to 1: a bar under the words, or (`thread`) a hairline at the foot of the row; below 0 none
+    in property <float> progress: -1;
+    in property <bool> thread;
+    tall: 128;
+    accessible-label: root.title + ". " + root.under;
+    property <float> edge: root.end-sign == "" ? 586 : 586 - 56;
+    Rectangle {
+        x: 26 * Look.u; y: (parent.height - self.height) / 2; width: 88 * Look.u; height: self.width;
+        border-radius: 10 * Look.u; background: Dusk.hollow; clip: true;
+        if !root.has-picture : Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.sign; size: 40; ink: Dusk.ink-2; }
+        if root.has-picture : Image { width: parent.width; height: parent.height; source: root.picture; image-fit: cover; }
+    }
+    property <bool> barred: root.progress >= 0 && !root.thread;
+    Marquee {
+        // (high enough for the largest text: a line as low as the words cuts their tops)
+        x: 134 * Look.u; y: (root.under == "" && !root.barred ? 37 : root.barred ? 24 : 18) * Look.u; width: (root.edge - 134) * Look.u; height: 56 * Look.u;
+        text: root.title; size: 35; ink: Dusk.ink; ground: root.here ? Dusk.lit : #000000; on: root.here; middle: false;
+    }
+    if root.under != "" : T {
+        x: 134 * Look.u; y: (root.barred ? 82 : 72) * Look.u; width: (root.edge - 134) * Look.u; height: 34 * Look.u;
+        text: root.under; size: 24; color: Dusk.ink-2;
+    }
+    if root.barred : Bar { x: 134 * Look.u; y: 86 * Look.u; width: (root.edge - 134 - 90) * Look.u; value: root.progress; dusk: true; }
+    if root.barred : T {
+        x: (root.edge - 80) * Look.u; y: 73 * Look.u; width: 80 * Look.u; height: 34 * Look.u;
+        text: Math.round(Math.clamp(root.progress, 0, 1) * 100) + "%"; size: 24; color: Dusk.accent; horizontal-alignment: right;
+    }
+    if root.thread && root.progress >= 0 && !root.here : Rectangle {
+        x: 0px; y: parent.height - self.height; width: parent.width * Math.clamp(root.progress, 0, 1); height: Math.max(2px, 3 * Look.u); background: Dusk.accent;
+    }
+    if root.end-sign != "" : Icon { x: 586 * Look.u - self.width; y: (parent.height - self.height) / 2; name: root.end-sign; size: 34; ink: Dusk.ink; }
+}
+
+/// The title of a section; the cursor passes it.
+export component Section inherits Rectangle {
+    in property <string> text;
+    width: 612 * Look.u;
+    height: 76 * Look.u;
+    Rectangle { x: 26 * Look.u; y: 32 * Look.u; width: 6 * Look.u; height: 30 * Look.u; background: Dusk.ink; }
+    T { x: 46 * Look.u; y: 26 * Look.u; width: parent.width - self.x; height: 42 * Look.u; text: root.text; size: 27; color: Dusk.ink-2; }
+}
+
+component Prompt inherits HorizontalLayout {
+    in property <Hint> h;
+    in property <float> size;
+    spacing: 10 * Look.u;
+    opacity: root.h.enabled ? 1 : 0.35;
+    VerticalLayout { alignment: center; PadKey { glyph: root.h.glyph; face: root.h.face; size: root.size + 5; plate: Dusk.ink; ink: Dusk.dark; } }
+    T { text: root.h.label; size: root.size; height: 40 * Look.u; color: Dusk.ink; }
+}
+
+/// The prompts at the foot of the panel, right end at 1848: the way back and the main button stand last. Many or long ones become smaller together.
+export component Foot inherits Rectangle {
+    in property <[Hint]> hints;
+    /// the shoulders have a use of their own here (in the lists of the panel they only jump over a section: nothing is said of it)
+    in property <bool> pairs: false;
+    property <float> size: Math.clamp(28 * 612 * Look.u / Math.max(1px, probe.preferred-width), 19, 28);
+    probe := HorizontalLayout {
+        visible: false;
+        for h in root.hints : HorizontalLayout { if root.pairs || h.glyph != "lb+rb" : Prompt { h: h; size: 28; padding-left: 28 * Look.u; } }
+    }
+    line := HorizontalLayout {
+        x: Look.ox + 1848 * Look.u - self.width;
+        y: Look.oy + 1002 * Look.u;
+        width: self.preferred-width;
+        height: 40 * Look.u;
+        // the gap is each prompt's own, so that a place without one takes no room
+        for h in root.hints : HorizontalLayout { if h.glyph != "a" && h.glyph != "b" && (root.pairs || h.glyph != "lb+rb") : Prompt { h: h; size: root.size; padding-left: root.size * Look.u; } }
+        for h in root.hints : HorizontalLayout { if h.glyph == "b" : Prompt { h: h; size: root.size; padding-left: root.size * Look.u; } }
+        for h in root.hints : HorizontalLayout { if h.glyph == "a" : Prompt { h: h; size: root.size; padding-left: root.size * Look.u; } }
+    }
+}

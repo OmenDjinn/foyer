@@ -1,0 +1,204 @@
+// Choose a theme: a grid of their preview pictures, and under it what else this place offers (dark mode, movement, the user's folder, the theme's own
+// settings).
+import { Lco, Themes, ThemeInfo, Diagnostic, Params } from "@lco/api.slint";
+import { Sheet } from "../components/sheet.slint";
+import { Look, Taps } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Cells } from "../components/cells.slint";
+import { Chip, Pill, Busy, Touch } from "../components/parts.slint";
+
+export component Screen inherits Sheet {
+    route: "theme-picker";
+    own-shoulder: true;
+    property <[ThemeInfo]> themes: Themes.installed;
+    property <int> active: Themes.active-index;
+    property <[Diagnostic]> messages: Themes.active-messages;
+    property <string> failed: Themes.last-error;
+    property <bool> buttons: false;
+    property <int> button: 0;
+    property <ThemeInfo> now: root.themes[grid.current];
+    // the settings button stands only for a theme in use that has some
+    property <bool> has-settings: root.themes.length > 0 && root.themes[root.active].has-params;
+    property <int> count-buttons: root.has-settings ? 4 : 3;
+    // (X stands in the foot only while that theme is the one in front: on another card it would seem to be about that one)
+    property <bool> its-settings: !root.buttons && root.themes.length > 0 && root.now.active && root.now.has-params;
+    // the buttons under the grid
+    property <[string]> words: root.has-settings ? [root.night, root.moves, root.files, Lco.tr("Theme settings")] : [root.night, root.moves, root.files];
+    property <string> night: Lco.tr("Dark mode") + ": " + (Params.flag("dark") ? Lco.tr("On") : Lco.tr("Off"));
+    property <string> moves: Lco.tr("Movement") + ": " + Themes.motion-scale-text;
+    property <string> files: Lco.tr("Your own files");
+    zone: root.buttons ? "buttons" : root.its-settings ? "grid" : "grid-plain";
+    title: Lco.tr("Themes");
+    sign: "themes";
+    line: Themes.safe-mode ? Lco.tr("Safe mode") : "";
+
+    // what is wrong: the last thing that failed, else what the theme in front has to say
+    property <string> trouble: root.failed != "" ? root.failed
+        : root.themes.length == 0 ? ""
+        : grid.current == root.active && root.messages.length > 0
+            ? root.messages[0].message
+                + (root.messages[0].file != "" ? "  (" + root.messages[0].file + (root.messages[0].line > 0 ? ":" + root.messages[0].line : "") + ")" : "")
+                + (root.messages.length > 1 ? "  " + Lco.tr("Messages:") + " " + root.messages.length : "")
+        : root.now.problems > 0 ? root.now.name + ": " + Lco.tr("Problems:") + " " + root.now.problems
+        : root.now.status == "error" ? root.now.name + ": " + Lco.tr("This theme has errors.")
+        : root.now.status == "warnings" ? root.now.name + ": " + Lco.tr("This theme has warnings.")
+        : "";
+    property <bool> grave: root.failed != "" || (root.themes.length > 0 && root.now.status == "error")
+        || (grid.current == root.active && root.messages.length > 0 && root.messages[0].level == "error");
+
+    grid := Cells {
+        y: Look.oy + 152 * Look.u;
+        height: 678 * Look.u;
+        width: root.width;
+        count: root.themes.length;
+        columns: 3;
+        cell-w: 504;
+        // (two lines of them fit whole)
+        cell-h: 316;
+        gap: 32;
+        gap-y: 24;
+        pad: 10;
+        for k in grid.slots : card := Rectangle {
+            property <int> i: grid.base + k;
+            property <ThemeInfo> d: root.themes[self.i];
+            property <bool> here: self.i == grid.current && !root.buttons;
+            visible: self.i < root.themes.length;
+            x: grid.left-of(self.i);
+            y: grid.top-of(self.i);
+            width: 504 * Look.u;
+            height: 316 * Look.u;
+            picture := Rectangle {
+                y: 0px;
+                height: 272 * Look.u;
+                border-radius: Look.corner * Look.u;
+                background: Look.card;
+                clip: true;
+                if card.d.has-preview : Image { width: 100%; height: 100%; source: card.d.preview; image-fit: cover; }
+                // a theme without a picture: the sign of themes over its name
+                if !card.d.has-preview : Icon { x: (parent.width - self.width) / 2; y: 56 * Look.u; name: "themes"; size: 72; ink: Look.ink-3; }
+                if !card.d.has-preview : Lines {
+                    x: 32 * Look.u;
+                    y: 156 * Look.u;
+                    width: parent.width - 64 * Look.u;
+                    height: Math.min(self.preferred-height, 104 * Look.u);
+                    overflow: elide;
+                    text: card.d.name;
+                    size: 45;
+                    horizontal-alignment: center;
+                }
+            }
+            Rectangle {
+                y: 0px;
+                height: 272 * Look.u;
+                Ring { on: card.here; corner: Look.corner; }
+            }
+            if card.i == root.active : Chip { x: 14 * Look.u; y: 14 * Look.u; text: Lco.tr("In use"); }
+            if card.d.status != "ok" && card.d.status != "" : Rectangle {
+                x: parent.width - self.width - 14 * Look.u;
+                y: 14 * Look.u;
+                width: 52 * Look.u;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: Look.soot.with-alpha(0.85);
+                Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "warning"; size: 32; ink: card.d.status == "error" ? Look.glow-danger : Look.glow-warn; }
+            }
+            // (lower with large text: the line is taller than its box and would go under the ring)
+            // the name first; who made it takes what the name leaves (all of it, at large text too)
+            named := T { x: 4 * Look.u; y: (278 + 30 * Math.max(0, Look.fs - 1)) * Look.u; width: Math.min(self.preferred-width, parent.width - 8 * Look.u); height: 38 * Look.u; text: card.d.name; size: 28; color: card.here ? Look.ink : Look.ink-2; }
+            T {
+                x: parent.width - self.width - 4 * Look.u; y: (278 + 30 * Math.max(0, Look.fs - 1)) * Look.u; height: 38 * Look.u;
+                width: Math.min(self.preferred-width, Math.max(0px, parent.width - named.width - 28 * Look.u));
+                visible: self.width > 80 * Look.u;
+                text: card.d.author; size: 24; color: Look.ink-3;
+            }
+            Touch {
+                came => { grid.current = card.i; root.buttons = false; }
+                clicked => { grid.current = card.i; root.buttons = false; root.act(); }
+            }
+        }
+    }
+
+    if root.themes.length == 0 : Lines {
+        x: Look.ox + 460 * Look.u; y: Look.oy + 420 * Look.u; width: 1000 * Look.u;
+        text: Lco.tr("No themes are installed."); size: 36; horizontal-alignment: center;
+    }
+
+    HorizontalLayout {
+        x: Look.ox + 172 * Look.u;
+        y: Look.oy + 842 * Look.u;
+        width: self.preferred-width;
+        height: 72 * Look.u;
+        // (large text: a step smaller and closer, or the last one runs off the page)
+        spacing: (Look.fs > 1.15 ? 14 : 24) * Look.u;
+        for word[i] in root.words : Pill {
+            size: Look.fs > 1.15 ? 24 : 30;
+            icon: ["moon", "motion", "folder-open", "settings"][i];
+            text: word;
+            on: root.buttons && root.button == i;
+            came => { root.buttons = true; root.button = i; }
+            pressed => { root.buttons = true; root.button = i; root.act(); }
+        }
+    }
+
+    if root.trouble != "" : Rectangle {
+        x: Look.ox + 172 * Look.u;
+        y: Look.oy + 920 * Look.u;
+        width: 1000 * Look.u;
+        height: 40 * Look.u;
+        Icon { x: 0px; y: (parent.height - self.height) / 2; name: "warning"; size: 30; ink: root.grave ? Look.danger : Look.warn; }
+        T { x: 44 * Look.u; width: parent.width - self.x; height: parent.height; text: root.trouble; size: 26; color: root.grave ? Look.danger : Look.warn; }
+    }
+
+    if Themes.busy : Busy { x: Look.ox + 1700 * Look.u; y: Look.oy + 858 * Look.u; size: 40; }
+
+    function act() {
+        if (root.buttons) {
+            if (root.button == 0) { Params.set("dark", Params.flag("dark") ? "false" : "true"); }
+            else if (root.button == 1) { Themes.step-motion-scale(1, true); }
+            else if (root.button == 2) { Themes.open-user-folder(); }
+            else if (root.has-settings) { Themes.open-params(root.themes[root.active].id); }
+        } else if (root.themes.length > 0) {
+            Themes.apply(root.now.id);
+        }
+    }
+    function across(d: int) {
+        if (root.buttons) {
+            let to = root.button + d;
+            if (to < 0 || to >= root.count-buttons) { if (!root.repeating) { Lco.sound("bump"); } return; }
+            root.button = to;
+            Taps.step("move");
+        } else if (!grid.step(d, 0) && !root.repeating) {
+            Lco.sound("bump");
+        }
+    }
+    left => { root.across(-1); }
+    right => { root.across(1); }
+    up => {
+        if (root.buttons) {
+            if (root.themes.length > 0) { root.buttons = false; Taps.step("move"); }
+        } else if (!grid.step(0, -1) && !root.repeating) {
+            Lco.sound("bump");
+        }
+    }
+    down => {
+        if (root.buttons) {
+            if (!root.repeating) { Lco.sound("bump"); }
+        } else if (!grid.step(0, 1) && !root.repeating) {
+            root.buttons = true;
+            Taps.step("move");
+        }
+    }
+    wheel(d) => { grid.step(0, d); }
+    shoulder(d) => { root.buttons = false; grid.page(d); }
+    trigger(d) => { root.buttons = false; grid.page(d * 1000); }
+    activate => { root.act(); }
+    // X: the settings of the theme in use
+    secondary => { if (root.its-settings) { Themes.open-params(root.now.id); } else if (!root.repeating) { Lco.sound("bump"); } }
+    init => {
+        grid.jump(root.active);
+        root.buttons = root.themes.length == 0;
+    }
+    changed active => { grid.jump(root.active); }
+}

@@ -29,19 +29,19 @@ fn s(v: &[&str]) -> Vec<String> {
 #[test]
 fn the_main_process_is_told_by_its_class() {
     let main = s(&[
-        "/opt/brave-bin/brave",
+        "/opt/brave-origin-bin/brave",
         "--kiosk",
         "--class=lco-app-youtube",
         "https://x",
     ]);
     assert_eq!(main_of(&main), Some("youtube"));
     let renderer = s(&[
-        "/opt/brave-bin/brave",
+        "/opt/brave-origin-bin/brave",
         "--type=renderer",
         "--class=lco-app-youtube",
     ]);
     assert_eq!(main_of(&renderer), None);
-    assert_eq!(main_of(&s(&["brave", "--class=brave-browser"])), None);
+    assert_eq!(main_of(&s(&["brave", "--class=brave-origin"])), None);
     assert_eq!(main_of(&s(&["brave", "--class=lco-app-"])), None);
     assert_eq!(main_of(&s(&["brave"])), None);
 }
@@ -50,14 +50,14 @@ fn the_main_process_is_told_by_its_class() {
 fn a_rewritten_process_title_is_read_too() {
     // what /proc/<pid>/cmdline of a running Brave 159 holds: one string, no NUL between arguments
     let main = s(&[
-        "/opt/brave-bin/brave --kiosk --class=lco-app-youtube --user-agent=Mozilla/5.0 (PS4; Leanback Shell) https://www.youtube.com/tv",
+        "/opt/brave-origin-bin/brave --kiosk --class=lco-app-youtube --user-agent=Mozilla/5.0 (PS4; Leanback Shell) https://www.youtube.com/tv",
     ]);
     assert_eq!(main_of(&main), Some("youtube"));
     let renderer =
-        s(&["/opt/brave-bin/brave --type=renderer --class=lco-app-youtube --lang=en-US"]);
+        s(&["/opt/brave-origin-bin/brave --type=renderer --class=lco-app-youtube --lang=en-US"]);
     assert_eq!(main_of(&renderer), None);
     assert_eq!(
-        main_of(&s(&["/opt/brave-bin/brave --kiosk https://x"])),
+        main_of(&s(&["/opt/brave-origin-bin/brave --kiosk https://x"])),
         None
     );
 }
@@ -137,21 +137,26 @@ fn the_browser_is_found_on_path_then_in_opt() {
     let t = tempfile::tempdir().unwrap();
     let bin = t.path().join("bin");
     let opt = t.path().join("opt");
-    let fallback = opt.join("brave").to_string_lossy().into_owned();
+    let fallback = opt.join("brave-origin").to_string_lossy().into_owned();
     assert_eq!(browser_with(bin.as_os_str(), &[&fallback]), None);
-    exe(&opt, "brave");
+    exe(&opt, "brave-origin");
     assert_eq!(
         browser_with(bin.as_os_str(), &[&fallback]),
         Some(PathBuf::from(&fallback))
     );
-    let on_path = exe(&bin, "brave-browser");
+    let on_path = exe(&bin, "brave-origin-stable");
     assert_eq!(browser_with(bin.as_os_str(), &[&fallback]), Some(on_path));
     // a file that cannot run does not count
-    std::fs::write(bin.join("brave"), "").unwrap();
+    std::fs::write(bin.join("brave-origin"), "").unwrap();
     assert_eq!(
         browser_with(bin.as_os_str(), &[&fallback]),
-        Some(bin.join("brave-browser"))
+        Some(bin.join("brave-origin-stable"))
     );
+    // the regular Brave is no browser for the apps
+    let old = t.path().join("old");
+    exe(&old, "brave");
+    exe(&old, "brave-browser");
+    assert_eq!(browser_with(old.as_os_str(), &[]), None);
 }
 
 fn read(p: &Path) -> serde_json::Value {
@@ -180,10 +185,11 @@ fn seeding_a_new_profile() {
         p["extensions"]["external_uninstalls"],
         serde_json::json!([PLASMA_INTEGRATION_ID])
     );
-    assert_eq!(
-        read(&prof.join("Local State"))["brave"]["p3a"]["enabled"],
-        false
-    );
+    let state = read(&prof.join("Local State"));
+    assert_eq!(state["brave"]["p3a"]["enabled"], false);
+    // without it Brave Origin opens its first screen and no page
+    assert_eq!(state["brave"]["origin"]["free_tier_accepted"], true);
+    assert!(state["brave"]["origin"].get("purchase_validated").is_none());
 }
 
 #[test]

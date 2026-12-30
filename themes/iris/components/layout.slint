@@ -1,0 +1,475 @@
+// The editor of a controller layout (Forms.current.style == "layout"): the layout's pages at the left, the rows of
+// the one in front at the right, a drawing of a pad with the row's part lit, and what a row opens over them.
+import { Forms, FormRow, Lco, Motion, Nav } from "@lco/api.slint";
+import { Sheet, Panel } from "sheet.slint";
+import { Look, Taps } from "look.slint";
+import { T, Lines } from "type.slint";
+import { Line, RowList, Beam } from "list.slint";
+import { Icon, PadKey } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Touch, Switch, Bar } from "parts.slint";
+import { PadPic } from "pad-pic.slint";
+import { PadPicker } from "pad-picker.slint";
+
+/// The slices of a virtual menu, from the top clockwise.
+component Slices inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> on: -1;
+    in property <string> mid;
+    in property <float> radius: 250;
+    in property <float> wide: 190;
+    in property <bool> pressable;
+    callback pressed(int);
+    Rectangle {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 2 * root.radius * Look.u; height: self.width;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.pressable ? Look.line : Look.ink-4;
+    }
+    T {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: (2 * root.radius - root.wide - 20) * Look.u; height: 44 * Look.u;
+        horizontal-alignment: center; text: root.mid; size: 26; color: Look.ink-2;
+    }
+    for label[i] in root.labels : Rectangle {
+        property <angle> at: i * 360deg / root.labels.length - 90deg;
+        width: root.wide * Look.u; height: 52 * Look.u;
+        x: (parent.width - self.width) / 2 + Math.cos(self.at) * root.radius * Look.u;
+        y: (parent.height - self.height) / 2 + Math.sin(self.at) * root.radius * Look.u;
+        border-radius: self.height / 2;
+        background: root.on == i ? Look.ink : root.pressable ? Look.panel-flat : Look.glass;
+        T {
+            x: 16 * Look.u; y: 0px; width: parent.width - 32 * Look.u; height: parent.height; horizontal-alignment: center;
+            text: label != "" ? label : i + 1; size: 24; bold: root.on == i ? 500 : 400; color: root.on == i ? Look.dark : Look.ink;
+        }
+        if root.pressable : Touch { clicked => { root.pressed(i); } }
+    }
+}
+
+export component LayoutPage inherits Sheet {
+    property <[FormRow]> rows: Forms.current.rows;
+    property <int> pages: Forms.current.pages.length;
+    property <int> at-page: Forms.current.page;
+    property <string> form-id: Forms.current.id;
+    property <bool> listed: root.pages > 1;
+    /// the keys are with the list of pages
+    property <bool> aside;
+    property <int> cur;
+    /// the first row in view
+    property <int> first;
+    property <string> cur-id;
+    property <int> aim;
+    /// what is open over the rows: "", "pick" (the panel), "drop" (choices), "gear", "ring"
+    property <string> open;
+    property <int> pvk;
+    property <bool> fresh;
+    property <FormRow> now: root.rows[root.cur];
+    property <int> fit: 7;
+
+    title: Forms.current.title;
+    sign: "gamepad";
+    line: Forms.current.subtitle;
+    property <string> tail: root.now.gear ? "-more" : "";
+    zone: root.open == "pick" ? (root.now.together ? "pick" : "pick-keys") : root.open == "drop" ? "choices" : root.open == "gear" ? "gear" : root.open == "ring" ? "ring" : root.aside ? "pages"
+        : root.rows.length == 0 || !root.now.enabled || root.now.kind == "info" || root.now.kind == "readonly" || root.now.kind == "section" ? "still"
+        : (root.now.kind == "button" || root.now.opens == "preview" ? "acts" : root.now.kind == "slider" ? "bar" : "rows") + root.tail;
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+    nothing: root.rows.length == 0 ? Lco.tr("Nothing to set here") : "";
+
+    /// A opens something from this row (a list, the picker, the ring, another list of rows): a chevron at its right end
+    pure function leads(r: FormRow) -> bool {
+        return r.enabled && ((r.kind == "choice" && r.choices.length > 0) || r.opens == "preview" || r.opens == "rows");
+    }
+    pure function head(i: int) -> bool { return i >= 0 && i < root.rows.length && root.rows[i].kind == "section"; }
+    // the first row with something to do: past a heading and past a line that only says something
+    function start() -> int {
+        let i = root.head(0) && root.rows.length > 1 ? 1 : 0;
+        return i + 1 < root.rows.length && root.rows[i].kind == "info" && !root.head(i + 1) && root.rows[i + 1].kind != "info" ? i + 1 : i;
+    }
+    function reveal() {
+        if (root.cur - 1 < root.first) { root.first = Math.max(0, root.cur - 1); }
+        if (root.cur > root.first + root.fit - 1) { root.first = root.cur - root.fit + 1; }
+        root.first = Math.clamp(root.first, 0, Math.max(0, root.rows.length - root.fit));
+    }
+    function at(i: int) {
+        root.cur = i;
+        root.cur-id = root.rows[i].id;
+        root.reveal();
+    }
+    function top-of-page() {
+        root.open = "";
+        root.first = 0;
+        root.at(root.start());
+    }
+    function begin() {
+        root.top-of-page();
+        root.aside = root.listed;
+        if (root.listed) { pages-list.jump(root.at-page); }
+    }
+    // where the row the cursor was on has gone
+    was := HorizontalLayout {
+        visible: false;
+        out property <int> found: Math.round(self.preferred-width / 1px) - 1;
+        spacing: 0px;
+        padding: 0px;
+        for r[i] in root.rows : Rectangle { width: r.id == root.cur-id ? (i + 1) * 1px : 0px; height: 0px; }
+    }
+    init => { root.begin(); }
+    changed form-id => { root.begin(); }
+    changed at-page => {
+        root.fresh = false;
+        root.come-in();
+        root.top-of-page();
+        if (root.listed && pages-list.current != root.at-page) { pages-list.jump(root.at-page); }
+    }
+    changed rows => {
+        let before = root.cur-id;
+        root.aim = root.fresh ? root.start() : was.found >= 0 ? was.found : before != "" && root.cur < root.rows.length ? root.cur : root.start();
+        if (root.fresh) { root.first = 0; }
+        root.fresh = false;
+        root.aim = Math.clamp(root.aim, 0, Math.max(0, root.rows.length - 1));
+        if (root.head(root.aim)) { root.aim = Math.min(root.aim + 1, root.rows.length - 1); }
+        let i = root.aim;
+        let same = root.rows[i].id == before;
+        root.at(i);
+        if (!same || ((root.open == "drop" || root.open == "pick") && root.rows[i].choices.length == 0)) { root.open = ""; }
+    }
+
+    property <float> come: 1;
+    property <duration> coming: 0ms;
+    animate come { duration: root.coming; easing: ease-out; }
+    function come-in() { root.coming = 0ms; root.come = 0; root.coming = Motion.dur(180); root.come = 1; }
+
+    // ---- what the keys do
+    function go-page(i: int) {
+        if (i < Forms.current.page-ids.length) { Forms.set-page-id(Forms.current.page-ids[i]); } else { Forms.set-page(i); }
+    }
+    function enter() {
+        if (root.rows.length == 0) { Lco.sound("bump"); return; }
+        root.aside = false;
+        Taps.step("move");
+    }
+    function leave-rows() {
+        root.aside = true;
+        pages-list.jump(root.at-page);
+        Lco.sound("back");
+    }
+    function show(what: string) {
+        root.open = what;
+        Lco.sound("tab");
+    }
+    function shut() {
+        root.open = "";
+        Lco.sound("back");
+    }
+    function act() {
+        if (root.open == "ring") { root.shut(); return; }
+        if (root.open == "pick") { picker.act(); return; }
+        if (root.open == "drop") { let i = drop.current; root.open = ""; Forms.choose(root.now.id, i); return; }
+        if (root.open == "gear") { let i = drop.current; root.open = ""; Forms.activate(root.now.actions[i].id); return; }
+        if (root.aside) { root.enter(); return; }
+        if (root.rows.length == 0) { return; }
+        let r = root.now;
+        if (!r.enabled) { Lco.sound("bump"); return; }
+        if (r.kind == "choice" && r.choices.length > 0) {
+            if (r.picker) { picker.open(); root.show("pick"); }
+            else { root.show("drop"); drop.jump(Math.max(0, r.selected)); }
+        } else if (r.kind == "toggle") {
+            Forms.set-flag(r.id, r.unset || !r.flag);
+        } else if (r.opens == "preview" && (r.choices.length > 0 || Forms.current.ring.length > 0)) {
+            root.pvk = 0;
+            root.show("ring");
+        } else if (r.kind == "button") {
+            if (r.opens == "rows") { root.fresh = true; Lco.sound("page-in"); }
+            Forms.activate(r.id);
+        } else {
+            Lco.sound("bump");
+        }
+    }
+    function turn-ring(d: int) {
+        let n = Forms.current.ring.length;
+        if (n > 0) { root.pvk = Math.mod(root.pvk + d + n, n); Taps.step("move"); }
+    }
+    function side(d: int) {
+        if (root.open == "ring") { root.turn-ring(d); }
+        else if (root.open == "pick") { picker.move(d, 0, root.repeating); }
+        else if (root.open != "") { if (d < 0 && !root.repeating) { root.shut(); } }
+        else if (root.aside) { if (d > 0 && !root.repeating) { root.enter(); } else if (!root.repeating) { Lco.sound("bump"); } }
+        else if (root.now.kind == "toggle" && root.now.enabled) {
+            if (root.now.unset || root.now.flag != (d > 0)) { Forms.set-flag(root.now.id, d > 0); }
+            else if (!root.repeating) { Lco.sound("bump"); }
+        }
+        else if ((root.now.kind == "choice" || root.now.kind == "slider") && root.now.enabled) { Forms.step(root.now.id, d); }
+        else if (d < 0 && root.listed && !root.repeating) { root.leave-rows(); }
+        else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    function next(d: int, held: bool) {
+        if (root.open == "ring") { root.turn-ring(d); return; }
+        if (root.open == "pick") { picker.move(0, d, held); return; }
+        if (root.open != "") { drop.step(d, held); return; }
+        if (root.aside) {
+            if (pages-list.step(d, held)) { root.go-page(pages-list.current); }
+            return;
+        }
+        let j = root.head(root.cur + d) ? root.cur + 2 * d : root.cur + d;
+        if (j >= 0 && j < root.rows.length) { root.at(j); Taps.step("scroll"); }
+        else {
+            if (d < 0) { root.first = 0; }
+            if (!held) { Lco.sound("bump"); }
+        }
+    }
+    function turn-page(d: int) {
+        if (!root.listed || root.at-page + d < 0 || root.at-page + d >= root.pages) { Lco.sound("bump"); return; }
+        root.open = "";
+        Lco.sound("tab");
+        root.go-page(root.at-page + d);
+    }
+    function gear() {
+        if (root.open == "gear") { root.shut(); return; }
+        if (root.open != "") { return; }
+        if (root.aside || !root.now.gear || root.now.actions.length == 0) { Lco.sound("bump"); return; }
+        root.show("gear");
+        drop.jump(0);
+    }
+    up => { root.next(-1, root.repeating); }
+    down => { root.next(1, root.repeating); }
+    left => { root.side(-1); }
+    right => { root.side(1); }
+    activate => { root.act(); }
+    secondary => { root.gear(); }
+    tertiary => { if (root.open == "pick") { picker.flip(); } else if (!root.repeating) { Lco.sound("bump"); } }
+    shoulder(d) => {
+        if (root.repeating) { return; }
+        if (root.open == "pick") { picker.other-tab(d); } else { root.turn-page(d); }
+    }
+    trigger(d) => {
+        if (root.open == "" && !root.aside && root.rows.length > 0) {
+            let i = d < 0 ? root.start() : root.rows.length - 1;
+            if (i == root.cur) { Lco.sound("bump"); } else { root.at(i); Taps.step("scroll"); }
+        } else if (!root.repeating) { Lco.sound("bump"); }
+    }
+    wheel(d) => { root.next(d, true); }
+    back => {
+        if (root.open != "") { root.shut(); }
+        else if (!root.aside && Forms.current.up != "") { root.fresh = true; Lco.sound("back"); Forms.activate(Forms.current.up); }
+        else if (!root.aside && root.listed) { root.leave-rows(); }
+        else if (Nav.route == "properties" || Forms.current.direct) { Nav.back(); }
+        else { Lco.sound("back"); Forms.set-page-id(".."); }
+    }
+
+    // ---- where things stand, in design pixels
+    property <float> row-x: root.listed || root.pictured ? 680 : 424;
+    property <float> row-w: 1071;
+    property <float> top-y: 182;
+    // the pad stands under the pages; a long list of them moves closer together to leave it room
+    property <bool> ringed: Forms.current.ring.length > 0;
+    property <float> pitch: 955 - 182 - Math.min(8, root.pages) * 104 >= 220 ? 104 : 84;
+    property <float> list-h: root.listed ? Math.min(8, root.pages) * root.pitch : 0;
+    property <float> pic-y: root.listed ? root.top-y + root.list-h + 16 : 300;
+    property <float> pic-w: Math.min(440, (955 - root.pic-y) * 640 / 420);
+    property <bool> pictured: root.pic-w >= 240;
+    property <bool> noted: Forms.current.note != "" && root.rows.length > 0 && (root.aside || root.now.inherited);
+    property <string> tells: (root.noted ? Forms.current.note + "\n" : "") + (root.aside ? "" : root.now.help != "" ? root.now.help : root.now.badge);
+    property <bool> on-rows: root.on-top && !root.aside && root.open == "";
+    property <int> page-count: root.pages;
+    changed page-count => { if (root.listed) { pages-list.jump(root.at-page); } }
+
+    // (words alone, as in the lists of the other pages: five of the seven would have the same pad as their sign)
+    pure function page-line(i: int) -> Line { return { text: Forms.current.pages[i] }; }
+    pure function drop-line(i: int) -> Line {
+        if (root.open == "gear") { return { text: root.now.actions[i].label, off: !root.now.actions[i].enabled }; }
+        let c = root.now.choices[i];
+        return { text: c.label, kind: "check", on: i == root.now.selected, off: !c.enabled };
+    }
+
+    /// the picker takes the place of the page
+    property <float> picked: root.open == "pick" ? 1 : 0;
+    animate picked { duration: Motion.dur(150); easing: ease-out; }
+    /// a list or the ring lies over the page: it goes darker behind it, as form.slint's does
+    property <float> dropped: root.open == "drop" || root.open == "gear" || root.open == "ring" ? 1 : 0;
+    animate dropped { duration: Motion.dur(150); easing: ease-out; }
+    foot-dim: 0.34 * root.dropped;
+
+    // the upright line between the pages and the rows, which fades at both ends (form.slint's)
+    if root.listed : Rectangle {
+        opacity: 1 - root.picked;
+        x: Look.ox + 639 * Look.u; y: Look.oy + 160 * Look.u; width: Look.hair; height: 807 * Look.u;
+        background: @linear-gradient(180deg, Look.line.with-alpha(0) 0%, Look.line 7%, Look.line 93%, Look.line.with-alpha(0) 100%);
+    }
+    pages-list := RowList {
+        side: true;
+        visible: root.listed;
+        x: Look.ox + 160 * Look.u; y: Look.oy + root.top-y * Look.u; width: 440 * Look.u; height: root.list-h * Look.u;
+        pitch: root.pitch; inset: 37; rules: false;
+        count: root.listed ? root.pages : 0;
+        line(i) => { return root.page-line(i); }
+        on: root.on-top && root.aside && root.open == "";
+        opacity: 1 - root.picked;
+        chosen => { root.open = ""; root.aside = true; root.go-page(pages-list.current); root.enter(); }
+    }
+
+    // the pad, with the part the row in front is about
+    if root.pictured && !root.ringed : PadPic {
+        x: Look.ox + (160 + (440 - root.pic-w) / 2) * Look.u; y: Look.oy + root.pic-y * Look.u; width: root.pic-w * Look.u;
+        model: Forms.current.pad-model;
+        lit: root.aside ? 0 : root.now.pad-lit;
+        strength: 0.55;
+        opacity: 1 - root.picked;
+    }
+    if root.pictured && root.ringed : Slices {
+        x: Look.ox + 160 * Look.u; y: Look.oy + root.pic-y * Look.u; width: 440 * Look.u; height: (955 - root.pic-y) * Look.u;
+        labels: Forms.current.ring;
+        radius: Math.min(150, (955 - root.pic-y) / 2 - 30);
+        wide: 130;
+        opacity: 1 - root.picked;
+    }
+
+    // ---- the rows
+    Rectangle {
+        x: Look.ox + (root.row-x - 6) * Look.u; y: Look.oy + (root.top-y - 6) * Look.u;
+        width: (root.row-w + 12) * Look.u; height: (root.fit * 98 + 12) * Look.u;
+        clip: true;
+        opacity: (1 - root.picked) * root.come;
+        Rectangle {
+            x: 6 * Look.u; width: root.row-w * Look.u;
+            y: 6 * Look.u - root.first * 98 * Look.u;
+            height: root.rows.length * 98 * Look.u;
+            animate y { duration: Motion.dur(180); easing: ease-out; }
+            for r[i] in root.rows : Rectangle {
+                property <bool> seen: i >= root.first - 1 && i <= root.first + root.fit;
+                property <bool> on: !root.aside && root.cur == i && root.open == "";
+                property <bool> section: r.kind == "section";
+                y: i * 98 * Look.u; width: parent.width; height: 98 * Look.u;
+                if self.seen : Beam { width: parent.width; height: parent.height - 2 * Look.u; on: parent.on && root.on-top; }
+                // (a thin line, and none beside the row in front: list.slint's)
+                if self.seen && !self.section && !(root.on-rows && (i == root.cur || i == root.cur - 1)) : Rectangle { x: 24 * Look.u; y: parent.height - self.height; width: parent.width - 48 * Look.u; height: Look.hair; background: Look.line; }
+                if self.seen && self.section : T { x: 0px; y: 44 * Look.u; width: parent.width; height: 40 * Look.u; text: r.label; size: 24; color: Look.ink-3; }
+                if self.seen && !self.section : Rectangle {
+                    width: parent.width; height: parent.height;
+                    opacity: !r.enabled ? 0.4 : r.inherited ? 0.72 : 1;
+                    if r.glyph != "" && r.glyph != "pad" && r.glyph != "motion" : PadKey { x: 24 * Look.u; y: (parent.height - self.height) / 2; glyph: r.glyph == "back" ? "select" : r.glyph == "ls" ? "l3" : r.glyph == "rs" ? "r3" : r.glyph; size: 36; }
+                    if r.glyph == "pad" || r.glyph == "motion" : Icon { x: 28 * Look.u; y: (parent.height - self.height) / 2; name: r.glyph == "pad" ? "gamepad" : "gyro"; size: 34; }
+                    property <float> sign: root.leads(r) ? 40 : 0;
+                    if self.sign > 0 : Icon { x: parent.width - self.width - 16 * Look.u; y: (parent.height - self.height) / 2; name: "chevron-right"; size: 30; ink: Look.ink-3; }
+                    said-label := T {
+                        x: (r.glyph != "" ? 100 : 24) * Look.u; y: r.badge != "" && !r.inherited ? 12 * Look.u : 0px;
+                        width: Math.min(self.preferred-width, parent.width - self.x - (r.kind == "button" ? 24 + parent.sign : 420 + parent.sign) * Look.u);
+                        height: !r.inherited && r.badge != "" ? 44 * Look.u : parent.height;
+                        text: r.label != "" ? r.label : r.text; size: 32; color: r.danger ? Look.danger : Look.ink;
+                    }
+                    if !r.inherited && r.badge != "" : T {
+                        x: (r.glyph != "" ? 100 : 24) * Look.u; y: 54 * Look.u; width: parent.width - self.x - (420 + parent.sign) * Look.u; height: 32 * Look.u;
+                        text: r.badge; size: 24; color: Look.ink-3;
+                    }
+                    if r.kind == "toggle" && !r.unset : Switch { x: parent.width - self.width - 24 * Look.u; y: (parent.height - self.height) / 2; on: r.flag; enabled: r.enabled; }
+                    if r.kind == "slider" && !r.unset : Bar { x: parent.width - 344 * Look.u; y: (parent.height - self.height) / 2; width: 200 * Look.u; knob: true; value: (r.num - r.min) / Math.max(0.0001, r.max - r.min); }
+                    // a long value takes a second line before it is cut; the words under the rows say all of it
+                    if r.kind != "button" && (r.kind != "toggle" || r.unset) : Rectangle {
+                        // (what a line of facts says takes the room its name leaves)
+                        property <float> most: r.kind == "slider" ? 120 : r.kind == "info" ? Math.min(640, Math.max(240, (parent.width - said-label.x - said-label.width) / Look.u - 48 - parent.sign)) : 390;
+                        property <string> says: r.kind == "info" ? (r.label != "" ? r.text : "") : r.shown;
+                        x: parent.width - self.width - (24 + parent.sign) * Look.u;
+                        width: Math.min(whole.preferred-width, self.most * Look.u);
+                        whole := T { visible: false; text: parent.says; size: 28; }
+                        T {
+                            property <bool> long: whole.preferred-width > parent.width + 1px;
+                            y: (parent.height - self.height) / 2;
+                            width: parent.width; height: self.long ? Math.min(parent.height, 2.74 * self.font-size) : parent.height;
+                            wrap: self.long ? word-wrap : no-wrap;
+                            // (two lines of the small size stand in a row at any size of text)
+                            vertical-alignment: center;
+                            horizontal-alignment: right;
+                            text: parent.says; size: self.long ? 24 : 28; color: r.kind == "info" || r.unset ? Look.ink-3 : Look.accent;
+                        }
+                    }
+                }
+                if !self.section && self.seen : Touch {
+                    clicked => { root.aside = false; root.at(i); if (root.rows[i].kind != "slider") { root.act(); } }
+                    pointer-event(e) => { if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) { root.aside = false; root.at(i); root.gear(); } }
+                    came => { if (root.open == "") { root.aside = false; root.at(i); } }
+                }
+                // a click on a slider's bar turns it a step, down or up of where it stands
+                if self.seen && r.kind == "slider" && !r.unset && r.enabled && root.open == "" : Touch {
+                    x: parent.width - 360 * Look.u; width: 232 * Look.u;
+                    came => { root.aside = false; root.at(i); }
+                    clicked => { root.aside = false; root.at(i); Forms.step(r.id, self.mouse-x < (16 + 200 * (r.num - r.min) / Math.max(0.0001, r.max - r.min)) * Look.u ? -1 : 1); }
+                }
+            }
+        }
+    }
+    if root.first > 0 && root.open == "" : Icon { x: Look.ox + (root.row-x + root.row-w / 2 - 16) * Look.u; y: Look.oy + (root.top-y - 30) * Look.u; name: "chevron-up"; size: 28; ink: Look.ink-3; }
+    if root.first + root.fit < root.rows.length && root.open == "" : Icon { x: Look.ox + (root.row-x + root.row-w / 2 - 16) * Look.u; y: Look.oy + (root.top-y + root.fit * 98 + 2) * Look.u; name: "chevron-down"; size: 28; ink: Look.ink-3; }
+    // the gear of the row in front
+    if !root.aside && root.open == "" && root.now.gear : Rectangle {
+        x: Look.ox + (root.row-x + root.row-w + 16) * Look.u; y: Look.oy + (root.top-y + (root.cur - root.first) * 98 + 30) * Look.u;
+        width: 80 * Look.u; height: 36 * Look.u;
+        PadKey { x: 0px; y: 4 * Look.u; glyph: "x"; size: 28; }
+        Icon { x: 38 * Look.u; y: 4 * Look.u; name: "dots"; size: 28; ink: Look.ink-2; }
+        Touch { clicked => { root.gear(); } }
+    }
+
+    // the words about the row in front
+    // (one line, or two of them at the size without Larger text: more has no room over the foot)
+    tells-long := T { visible: false; text: root.tells; size: 24; }
+    if root.tells != "" && root.open == "" : Lines {
+        x: Look.ox + (root.row-x + 24) * Look.u; y: Look.oy + 889 * Look.u; width: 1043 * Look.u; height: 66 * Look.u;
+        text: root.tells; size: root.noted || tells-long.preferred-width > 1043 * Look.u ? 24 / Look.fs : 24; overflow: elide; color: Look.ink-2; opacity: root.come;
+    }
+
+    // ---- what a row opens
+    property <float> drop-w: Math.clamp(widest.preferred-width / Look.u + 150, 434, 900);
+    widest := VerticalLayout {
+        visible: false;
+        if root.open == "drop" : VerticalLayout { for c in root.now.choices : T { text: c.label; size: 30; overflow: clip; } }
+        if root.open == "gear" : VerticalLayout { for c in root.now.actions : T { text: c.label; size: 30; overflow: clip; } }
+    }
+    property <int> drops: root.open == "drop" ? root.now.choices.length : root.open == "gear" ? root.now.actions.length : 0;
+    property <float> drop-h: Math.min(root.drops, 10) * 72;
+    property <float> drop-y: Math.clamp(root.top-y + (root.cur - root.first) * 98 + 13 - Math.min(drop.current, 4) * 72, 130, Math.max(130, 954 - root.drop-h));
+    Rectangle { visible: root.dropped > 0; background: Look.scrim; opacity: 0.34 * root.dropped; }
+    if root.open == "drop" || root.open == "gear" : TouchArea { clicked => { root.shut(); } }
+    Rectangle {
+        visible: root.open == "drop" || root.open == "gear";
+        opacity: self.visible ? 1 : 0;
+        animate opacity { duration: Motion.dur(150); easing: ease-out; }
+        x: Look.ox + (root.row-x + root.row-w - 16 - root.drop-w) * Look.u; y: Look.oy + root.drop-y * Look.u; width: root.drop-w * Look.u; height: root.drop-h * Look.u;
+        Panel { width: 100%; height: 100%; }
+        drop := RowList {
+            width: 100%; height: 100%;
+            pitch: 72; inset: 34; rules: false;
+            count: root.drops;
+            line(i) => { return root.drop-line(i); }
+            on: root.on-top && (root.open == "drop" || root.open == "gear");
+            chosen => { root.act(); }
+        }
+    }
+
+    picker := PadPicker {
+        visible: root.picked > 0;
+        opacity: root.picked;
+        width: parent.width; height: parent.height;
+        entry: root.now;
+        pick(id) => { root.open = ""; Forms.choose-id(root.now.id, id); }
+        toggle(id) => { Forms.toggle-id(root.now.id, id); }
+    }
+
+    if root.open == "ring" : Rectangle {
+        TouchArea { clicked => { root.shut(); } }
+        Rectangle {
+            x: Look.ox + 460 * Look.u; y: Look.oy + 130 * Look.u; width: 1000 * Look.u; height: 850 * Look.u;
+            Panel { width: 100%; height: 100%; }
+            T { x: 0px; y: 32 * Look.u; width: parent.width; height: 56 * Look.u; horizontal-alignment: center; text: root.now.text != "" ? root.now.text : root.now.label; size: 36; }
+            Slices {
+                x: 0px; y: 110 * Look.u; width: parent.width; height: 640 * Look.u;
+                labels: Forms.current.ring; on: root.pvk; radius: 290; wide: 220;
+                mid: root.pvk < Forms.current.ring.length ? Forms.current.ring[root.pvk] : "";
+                pressable: true;
+                pressed(i) => { root.pvk = i; }
+            }
+            T { x: 0px; y: 770 * Look.u; width: parent.width; height: 40 * Look.u; horizontal-alignment: center; text: root.now.flag ? Lco.tr("Letting go in the middle cancels") : ""; size: 24; color: Look.ink-3; }
+        }
+    }
+}

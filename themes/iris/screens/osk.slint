@@ -1,0 +1,47 @@
+// The keyboard as a layer: "osk" (a text of the console: the search, a name) and "text-entry" (a field of a form). One screen for both.
+// Key map: A press, X backspace, Y space, LB/RB cursor, LT capitals, left stick symbols, RT or Start done, B cancel.
+import { Taps } from "../components/look.slint";
+import { Lco, Input, Nav, TextEntry } from "@lco/api.slint";
+import { Over } from "../components/sheet.slint";
+import { Keyboard } from "../components/keyboard.slint";
+
+export component Screen inherits Over {
+    zone: k.part == 4 ? "suggestions" : "keys";
+    own-back: true;
+    own-shoulder: true;
+    // the search page behind stays readable
+    shade: Nav.route == "search" ? 0 : 0.34;
+
+    function bump() { if (!root.repeating) { Lco.sound("bump"); } }
+
+    k := Keyboard {
+        open: root.on-top;
+        // the search page has the field
+        dock: Nav.route == "search" && TextEntry.owner == "search" ? 163 : 0;
+        moved => { Taps.step("move"); }
+        stuck => { root.bump(); }
+        typed => { Lco.sound("key"); }
+        pressed-outside => { TextEntry.cancel(); }
+    }
+    fs := FocusScope {
+        width: 0px;
+        height: 0px;
+        focus-on-click: false;
+        key-pressed(e) => { return k.raw(e.text, e.modifiers.control || e.modifiers.alt || e.modifiers.meta) ? accept : reject; }
+    }
+    focused => { fs.focus(); }
+    left => { k.across(-1); }
+    right => { k.across(1); }
+    up => { k.along(-1, root.repeating); }
+    down => { k.along(1, root.repeating); }
+    activate => { k.press(); }
+    secondary => { k.lit(1, 0); TextEntry.press("backspace"); }
+    shoulder(d) => { k.lit(d < 0 ? 2 : 3, 0); TextEntry.press(d < 0 ? "left" : "right"); }
+    trigger(d) => {
+        if (Input.last-device != "pad") { TextEntry.move-cursor(d * 100000); }
+        else if (d < 0) { k.lit(2, 1); k.symbols(); }
+        else { k.lit(3, 1); k.third(); }
+    }
+    options => { TextEntry.commit(); }
+    back => { if (!k.from-suggestions()) { TextEntry.cancel(); } }
+}

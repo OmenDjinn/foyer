@@ -12,7 +12,7 @@ pub const PLACES: [(&str, &str, &str); 3] = [
     (
         "ludusavi",
         "Where Ludusavi keeps its own",
-        "With the backups you make in Ludusavi itself, as its own settings say: how many, how packed, its cloud.",
+        "The same backups as in Ludusavi's own window. Only these can go to its cloud.",
     ),
     (
         "own",

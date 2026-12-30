@@ -381,11 +381,9 @@ pub(super) fn answer(h: &Rc<Live>, ev: E) -> Value {
                 h.put("Params", "preview-id", s(&id));
             }
         }
-        // keep one choice of a select parameter; an id it does not offer, or the one saved, is ignored
+        // keep one choice of a select parameter, or "true" or "false" of a toggle (1.57); what it does not offer, or what is saved, is ignored
         E::ParamsSet { key, id } => {
-            if h.option_ids(&key).iter().any(|(o, _)| *o == id)
-                && h.value(&key).as_deref() != Some(id.as_str())
-            {
+            if h.offers(&key, &id) && h.value(&key).as_deref() != Some(id.as_str()) {
                 h.accept();
                 h.set_param(&key, &id);
             }

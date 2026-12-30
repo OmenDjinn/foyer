@@ -180,7 +180,10 @@ export component FormPage inherits Page {
         if root.noted && !root.calib : TextCounter { x: root.rx + 14 * Lco.px; baseline: 580 * Lco.px; cap: 11.4 * Lco.px; color: Look.counter-in; shadow: #00000059; text: Forms.current.footer; width: Math.min(self.text-width, root.rw - 60 * Lco.px); }
         // ---- the words about the row in front
         if !root.calib && !root.message && root.tells != "" : Rectangle {
-            x: root.rx + 14 * Lco.px; y: 0px; width: root.rw - (list.slots < root.rows.length ? 50 : 28) * Lco.px; height: 720 * Lco.px;
+            // an open list that is too tall to stay above them: they end where it begins, unless it leaves them hardly any room
+            property <length> beside: box.x - root.rx - 26 * Lco.px;
+            x: root.rx + 14 * Lco.px; y: 0px; height: 720 * Lco.px;
+            width: root.on-sub && box.y + box.height > 490 * Lco.px && self.beside >= 260 * Lco.px ? self.beside : root.rw - (list.slots < root.rows.length ? 50 : 28) * Lco.px;
             // air between the last row and its help
             property <length> top: root.rows-end + 11 * Lco.px;
             property <length> free: root.foot - self.top;
@@ -239,7 +242,8 @@ export component FormPage inherits Page {
             width: root.on-pairs || root.typed(root.owner) ? 640 * Lco.px : Math.clamp(words.preferred-width + 74 * Lco.px, 230 * Lco.px, 640 * Lco.px);
             height: (8 + 34 * self.fit + (self.more ? 14 : 0)) * Lco.px;
             x: root.rx + root.rw - 10 * Lco.px - self.width;
-            y: Math.clamp(list.bar-y + 4 * Lco.px - Math.min(root.on-pairs ? 0 : root.picked(root.owner), 4) * 34 * Lco.px, 118 * Lco.px, Math.max(118 * Lco.px, 588 * Lco.px - self.height));
+            // (up to ten lines have room above the words about the row)
+            y: Math.clamp(list.bar-y + 4 * Lco.px - Math.min(root.on-pairs ? 0 : root.picked(root.owner), 4) * 34 * Lco.px, 118 * Lco.px, Math.max(118 * Lco.px, (self.height <= 372 * Lco.px ? 490 : 588) * Lco.px - self.height));
             border-radius: 6 * Lco.px; background: #0e1c28; border-width: 1px; border-color: #ffffff4d;
         }
         drop := RowList {

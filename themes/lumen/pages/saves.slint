@@ -106,7 +106,7 @@ export component Screen inherits Sheet {
     title: Lco.tr("Save backups");
     line: root.game ? Backups.detail-name : root.read ? Backups.line : "";
     nothing: root.missing ? Lco.tr("Ludusavi was not found") : "";
-    nothing-line: root.missing ? Lco.tr("Foyer backs up the saves of your games with Ludusavi. Install it, for example from Flathub, and start Foyer again.") : "";
+    nothing-line: root.missing ? Lco.tr("Foyer backs up the saves of your games with Ludusavi. Install it with Foyer Setup, page Save backups, or take the one from Flathub. Then start Foyer again.") : "";
     nothing-sign: "save";
 
     property <int> cursor: Backups.cursor;
@@ -146,6 +146,8 @@ export component Screen inherits Sheet {
     tertiary => { if (root.read) { Lco.sound("accept"); Backups.act("back-up"); } else { root.bump(); } }
     secondary => { if (root.game) { Lco.sound("accept"); Backups.act("lock"); } else { root.bump(); } }
     options => { if (root.game) { Lco.sound("accept"); Backups.act("note"); } else { root.bump(); } }
+    // Select deletes the backup in front
+    view => { if (root.game) { Lco.sound("accept"); Backups.act("delete"); } else { root.bump(); } }
 
     if !root.missing && !root.read : Busy { x: (root.width - self.width) / 2; y: Look.oy + 500 * Look.u; size: 56; }
 

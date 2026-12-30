@@ -1560,7 +1560,7 @@ impl MockApp {
             })
             .collect();
         let apps = vec![
-            item("app:browser", "app", "Web browser", "Brave")
+            item("app:browser", "app", "Web browser", "Brave Origin")
                 .set("icon", "source-web")
                 .set("state", "ready")
                 .build(),
@@ -2206,6 +2206,8 @@ impl MockApp {
         sg("System", "clock-24h", b(true));
         sg("System", "charging", b(false));
         sg("System", "net-ok", b(true));
+        sg("System", "net-kind", s("wifi"));
+        sg("System", "net-level", n(3.0));
         sg("System", "volume", n(0.6));
         sg("Attract", "clock-text", s("21:40"));
         sg("Attract", "elapsed-s", n(12.0));
