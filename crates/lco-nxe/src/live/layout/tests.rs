@@ -776,7 +776,7 @@ fn layout_places_are_told_from_the_launch_options_and_other_settings() {
 }
 
 #[test]
-fn the_more_options_hold_six_rows_and_settings_has_the_controller_pages() {
+fn the_more_options_hold_seven_rows_and_settings_has_the_controller_pages() {
     use super::super::{FORMS, MORE};
     assert_eq!(
         MORE,
@@ -785,6 +785,7 @@ fn the_more_options_hold_six_rows_and_settings_has_the_controller_pages() {
             "game.saves",
             "game.modes",
             "game.controllers",
+            "game.start-with",
             "game.properties",
             "game.hide"
         ]

@@ -227,7 +227,8 @@ export component Theme inherits Window {
     property <float> told: root.prompts == "never" || (root.prompts != "always" && root.home && Nav.layer == "none" && !root.arranges) ? 0 : 1;
     /// what lies behind the prompts is a picture or a list: the foot of the window goes dark there, under the menus and over the pages
     property <bool> foot: root.arranges || root.covered || (root.home && Nav.layer != "none") || ((root.home || Nav.route == "game") && Here.pushed > Here.lift + 60) || Nav.zone == "next" || Nav.zone == "over";
-    if root.full && Nav.route != "splash" && Nav.layer != "main-menu" : Prompts {
+    // (the start of a game draws its own, but for the question which way it starts)
+    if root.full && (Nav.route != "splash" || Here.asks) && Nav.layer != "main-menu" : Prompts {
         width: root.width; height: root.height; strength: root.told * (root.in-parts ? root.words-in : 1);
         // Start on the page of the downloads is for all of them, and the app says what it does now ("Pause all", "Resume all", "Clear the done ones")
         word(h) => { return h.glyph == "start" && Nav.page == "downloads" && Nav.layer == "none" && Downloads.all-text != "" ? Downloads.all-text : h.label; }

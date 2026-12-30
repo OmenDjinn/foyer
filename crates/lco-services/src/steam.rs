@@ -1,16 +1,26 @@
-//! Steam's own questions answered in the console: the agreement of a game and the "Processing Vulkan
-//! shaders" wait are shown in the NXE style, and the Steam client stays out of sight while a Steam
-//! game starts and runs. The Millennium plugin `lutris-console` tells what Steam waits for
-//! (`lco_core::steam_bridge`); the console answers. The agreement is never accepted by itself: only
-//! the Accept button writes `eula-accept`, every time. SPDX-License-Identifier: GPL-3.0-only
+//! Steam's own questions answered in the console: the agreement of a game, the way to start one that has
+//! more than one (regular or VR), and the "Processing Vulkan shaders" wait are pages of the console, and
+//! the Steam client stays out of sight while a Steam game starts and runs. The Millennium plugin
+//! `lutris-console` tells what Steam waits for (`lco_core::steam_bridge`); the console answers. The
+//! agreement is never accepted by itself: only the Accept button writes `eula-accept`, every time.
+//! SPDX-License-Identifier: GPL-3.0-only
+
+use std::borrow::Cow;
 
 use lco_core::steam_bridge::{self as bridge, Answer, BridgeState, Prompt};
+use lco_core::steam_starts::{self, Way};
 use lco_core::tracker::RunningGame;
 
 /// How long an answer may take to have its effect before Steam's own dialog is shown instead.
 pub const TAKE_MS: u64 = 10_000;
 /// Longest agreement text put into the page (the rest is read in Steam).
 pub const BODY_CAP: usize = 30_000;
+
+/// The id of the page "How do you want to start it?".
+pub const START: &str = "steam-start";
+/// The box of the page "How do you want to start it?", in Steam's own words, and what it says under it.
+pub const ALWAYS: &str = "Always use this option";
+pub const ALWAYS_NOTE: &str = "You can change it later in the game's options";
 
 /// What the splash says while the console starts Steam for a Steam game.
 pub const STARTING_STEAM: &str = "Starting Steam...";
@@ -32,6 +42,7 @@ pub fn sign_in_message(now: &str, waiting: bool) -> Option<&'static str> {
 pub enum Kind {
     Eula,
     Shaders,
+    Start,
 }
 
 impl Kind {
@@ -40,7 +51,14 @@ impl Kind {
         match self {
             Kind::Eula => "steam-eula",
             Kind::Shaders => "steam-shaders",
+            Kind::Start => START,
         }
+    }
+    /// Whether this is the id of one of these dialogs.
+    pub fn is_dialog(id: &str) -> bool {
+        [Kind::Eula, Kind::Shaders, Kind::Start]
+            .iter()
+            .any(|k| k.dialog_id() == id)
     }
 }
 
@@ -51,11 +69,20 @@ pub struct View {
     pub action_id: String,
     pub title: String,
     pub body: String,
-    pub buttons: Vec<&'static str>,
+    pub buttons: Vec<Cow<'static, str>>,
     /// 0..1, or -1 when the amount is not known
     pub progress: f64,
     pub default_index: usize,
     pub cancel_index: usize,
+    /// the ways to start the game: the first buttons are these, in this order (none on the other pages)
+    pub starts: Vec<Way>,
+    /// they are few and their words are short: a theme may show them as large tiles
+    pub tiles: bool,
+    /// "Always use this option": ticked or not (`None`: the page has no such box)
+    pub always: Option<bool>,
+    /// the game Steam asks about: its name as the console knows it (may be empty), and its appid
+    pub game: String,
+    pub appid: u32,
 }
 
 /// What the console does after a look at the bridge or a press.
@@ -112,14 +139,20 @@ pub struct Machine {
     pub fallback: bool,
     /// the launch whose Steam asks for a sign-in ([`Machine::sign_in`])
     pub signing_in: Option<u64>,
+    /// the box the user ticked or unticked: the action it belongs to, and how it stands
+    pub always: Option<(String, bool)>,
     /// what the hide worker was told last: (hiding, plugin alive)
     pub hide: Option<(bool, bool)>,
 }
+
+/// The button that accepts an agreement.
+const ACCEPT: &str = "Accept";
 
 pub fn key_of(p: &Prompt) -> Option<(Kind, String)> {
     match p {
         Prompt::Eula { action_id, .. } => Some((Kind::Eula, action_id.clone())),
         Prompt::Shaders { action_id, .. } => Some((Kind::Shaders, action_id.clone())),
+        Prompt::Start { action_id, .. } => Some((Kind::Start, action_id.clone())),
         Prompt::Other { .. } => None,
     }
 }
@@ -133,10 +166,13 @@ pub fn cut(t: &str, max: usize) -> (&str, bool) {
 }
 
 pub fn build(p: &Prompt, name: &str) -> Option<View> {
+    let game = name;
     let name = if name.is_empty() { "this game" } else { name };
     match p {
         Prompt::Eula {
-            action_id, eulas, ..
+            action_id,
+            eulas,
+            appid,
         } => {
             let mut text = String::new();
             for e in eulas {
@@ -166,9 +202,9 @@ pub fn build(p: &Prompt, name: &str) -> Option<View> {
             };
             // no text, no Accept: never offer to accept what cannot be read
             let buttons = if text.is_empty() {
-                vec!["Decline", "Open in Steam"]
+                vec!["Decline".into(), "Open in Steam".into()]
             } else {
-                vec!["Accept", "Decline", "Open in Steam"]
+                vec![ACCEPT.into(), "Decline".into(), "Open in Steam".into()]
             };
             let (default_index, cancel_index) = if text.is_empty() { (0, 0) } else { (1, 1) };
             Some(View {
@@ -180,13 +216,46 @@ pub fn build(p: &Prompt, name: &str) -> Option<View> {
                 progress: -1.0,
                 default_index,
                 cancel_index,
+                starts: vec![],
+                tiles: false,
+                always: None,
+                game: game.into(),
+                appid: *appid,
+            })
+        }
+        Prompt::Start {
+            action_id,
+            appid,
+            starts,
+            start,
+        } => {
+            let (ways, tiles) = steam_starts::question(starts, game);
+            let kept = start.and_then(|i| ways.iter().position(|w| w.index == i));
+            Some(View {
+                kind: Kind::Start,
+                action_id: action_id.clone(),
+                title: "How do you want to start it?".into(),
+                body: format!("{name} can be started in more than one way."),
+                buttons: ways
+                    .iter()
+                    .map(|w| w.words().into())
+                    .chain(["Cancel launch".into()])
+                    .collect(),
+                progress: -1.0,
+                default_index: kept.unwrap_or(0),
+                cancel_index: ways.len(),
+                starts: ways,
+                tiles,
+                always: Some(kept.is_some()),
+                game: game.into(),
+                appid: *appid,
             })
         }
         Prompt::Shaders {
             action_id,
             done,
             total,
-            ..
+            appid,
         } => {
             let (progress, count) = if *total > 0 {
                 let p = (*done as f64 / *total as f64).clamp(0.0, 1.0);
@@ -202,11 +271,16 @@ pub fn build(p: &Prompt, name: &str) -> Option<View> {
                     "Steam is getting the shaders of {name} ready. The first time this takes a few minutes. \
                      Skip starts the game now; it may stutter at first.{count}"
                 ),
-                buttons: vec!["Skip", "Cancel launch"],
+                buttons: vec!["Skip".into(), "Cancel launch".into()],
                 progress,
                 default_index: 0,
                 // B does nothing: the page stays until Skip, Cancel launch or the shaders are done
                 cancel_index: 2,
+                starts: vec![],
+                tiles: false,
+                always: None,
+                game: game.into(),
+                appid: *appid,
             })
         }
         Prompt::Other { .. } => None,
@@ -315,8 +389,14 @@ impl Machine {
             (Some(p), Some(k)) => {
                 self.other = None;
                 if !(self.fallback || self.sent.is_some() || self.dismissed.as_ref() == Some(&k))
-                    && let Some(v) = build(p, i.name)
+                    && let Some(mut v) = build(p, i.name)
                 {
+                    if let (Some(on), Some((_, set))) = (
+                        v.always.as_mut(),
+                        self.always.as_ref().filter(|a| a.0 == k.1),
+                    ) {
+                        *on = *set;
+                    }
                     if self.shown.as_ref() == Some(&k) {
                         if self.last.as_ref() != Some(&v) {
                             fx.push(Fx::Update(v.clone()));
@@ -356,23 +436,39 @@ impl Machine {
         fx
     }
 
+    /// Whether button `i` of the page starts the game in one of its ways.
+    pub fn starts_at(&self, i: usize) -> bool {
+        self.last.as_ref().is_some_and(|v| i < v.starts.len())
+    }
+
+    /// The user ticked or unticked "Always use this option" on the page.
+    pub fn set_always(&mut self, on: bool) -> Vec<Fx> {
+        match &mut self.last {
+            Some(v) if self.shown.is_some() && v.always == Some(!on) => {
+                v.always = Some(on);
+                self.always = Some((v.action_id.clone(), on));
+                vec![Fx::Update(v.clone())]
+            }
+            _ => vec![],
+        }
+    }
+
     /// The user chose a button of the page; the page closes itself.
     pub fn pick(&mut self, i: usize, now: u64) -> Vec<Fx> {
         let Some(k) = self.shown.take() else {
             return vec![];
         };
+        let page = self.last.take();
         // an unreadable agreement has no Accept button: the others move up one place
         let i = if k.0 == Kind::Eula
-            && self
-                .last
+            && page
                 .as_ref()
-                .is_some_and(|v| !v.buttons.contains(&"Accept"))
+                .is_some_and(|v| !v.buttons.iter().any(|b| b == ACCEPT))
         {
             i + 1
         } else {
             i
         };
-        self.last = None;
         let mut fx = vec![];
         // (the answer, whether the launch is cancelled with it)
         let reply = match (k.0, i) {
@@ -383,11 +479,24 @@ impl Machine {
                 self.steam_way(&mut fx);
                 None
             }
+            (Kind::Start, i) => {
+                let way = page
+                    .as_ref()
+                    .and_then(|v| Some((v.starts.get(i)?, v.always)));
+                Some(match way {
+                    Some((w, always)) => {
+                        let (index, remember) = (w.index, always == Some(true));
+                        (Answer::LaunchOption { index, remember }, false)
+                    }
+                    None => (Answer::Cancel, true),
+                })
+            }
             (Kind::Shaders, 0) => Some((Answer::SkipShaders, false)),
             (Kind::Shaders, 1) => Some((Answer::Cancel, true)),
             (Kind::Shaders, _) => {
                 // not a button: the page stays
                 self.shown = Some(k);
+                self.last = page;
                 return vec![];
             }
         };

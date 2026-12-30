@@ -42,7 +42,7 @@ If you do not use the menu entries, just start the new file and delete the old o
 After an update, whichever way:
 
 - The packages the wizard installed are still the old ones. `--setup` offers newer ones when the new file has some.
-- If you use the Steam add-on, run it again (see below).
+- The Steam add-on in Steam is still the old one, too. `--setup` offers the newer one, or run `--steam-addon` again (see below).
 
 ## What it needs from the system
 
@@ -87,7 +87,8 @@ runs. So the add-on is put in place once, for your user (it needs `jq` and [Mill
 
     ./Foyer-<version>-x86_64.AppImage --steam-addon --restart     # --uninstall takes it out
 
-Run it again after an update of the AppImage, for the add-on's own files. The small program is renewed by itself.
+Run it again after an update of the AppImage, for the add-on's own files, or let `--setup` do it: its first page says when the
+add-on in Steam is not the one of this file. The small program is renewed by itself.
 `--theme-tool` starts the theme checker (`lco-theme`) of the image.
 
 It uses the same settings and data folders as an installed Foyer (`~/.config/lutris-console`, `~/.local/share/lutris-console`), but its

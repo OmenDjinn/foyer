@@ -175,6 +175,11 @@ fn dialog_spec_of(r: &Value) -> DialogSpec {
         subject_kind: tx(r, "subject-kind"),
         confirm: fl(r, "confirm"),
         progress_text: tx(r, "progress-text"),
+        choices: choices_of(&field(r, "choices")),
+        choices_short: fl(r, "choices-short"),
+        tick_text: tx(r, "tick-text"),
+        tick_note: tx(r, "tick-note"),
+        ticked: fl(r, "ticked"),
     }
 }
 fn toast_of(r: &Value) -> ToastItem {

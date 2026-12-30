@@ -688,7 +688,7 @@ fn theme_api14_golden() {
     assert_eq!(a.manifest.as_ref().unwrap().api_version(), (1, 4));
     assert_eq!(
         (lco_themes::vocab::API_MAJOR, lco_themes::vocab::API_MINOR),
-        (1, 58)
+        (1, 59)
     );
     // its generated block reads the two 1.4 members
     let src = std::fs::read_to_string(themes.join("_golden-api14/theme.slint")).unwrap();

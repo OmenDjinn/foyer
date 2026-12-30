@@ -245,6 +245,7 @@ Nothing was taken from an icon set.
 * `icons/search.svg`
 * `icons/settings.svg`
 * `icons/shaders.svg`
+* `icons/shield.svg`
 * `icons/shift.svg`
 * `icons/shoulder.svg`
 * `icons/shuffle.svg`
@@ -304,6 +305,7 @@ Nothing was taken from an icon set.
 * `icons/user.svg`
 * `icons/users.svg`
 * `icons/video.svg`
+* `icons/vr.svg`
 * `icons/warn.svg`
 * `icons/warning.svg`
 * `icons/web.svg`

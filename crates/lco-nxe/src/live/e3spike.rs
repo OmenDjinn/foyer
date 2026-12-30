@@ -2779,6 +2779,8 @@ mod tests {
         if let Value::Struct(f) = &mut d {
             f.set_field("buttons".into(), rows(vec![s("Stop"), s("Keep playing")]));
             f.set_field("progress".into(), n(0.5));
+            let choice = made_full(lco_api::mirror::Choice::default().to_value());
+            f.set_field("choices".into(), rows(vec![choice]));
         }
         d
     }

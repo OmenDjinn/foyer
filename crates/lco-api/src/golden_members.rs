@@ -97,7 +97,10 @@
 //! * `themes/_golden-api156/theme.slint` reads every member added after 1.54 (`Scenery.cover-key`, `cover` and `has-cover`; 1.55 was never
 //!   published). It is a group of `split()`; `themes/_golden-api156/members-1.56.txt` is the snapshot of the whole 1.56 surface
 //!   (`write_the_1_56_snapshot`).
-//! * `themes/_golden-api157/theme.slint` reads every member added after 1.56 (`System.net-kind` and `net-level`).
+//! * `themes/_golden-api157/theme.slint` reads every member added after 1.56 (`System.net-kind` and `net-level`);
+//!   `themes/_golden-api157/members-1.57.txt` is the snapshot of the whole 1.57 surface (`write_the_1_57_snapshot`; 1.58 added no member).
+//! * `themes/_golden-api159/theme.slint` reads every member added after 1.57 (the choices and the box of `DialogSpec`, `Dialog.tick`). From here
+//!   on a version is no group of `split()` any more: `added()` gives what is in one snapshot and not in the one before.
 //! * Bless after a deliberate additive change: `LCO_BLESS_GOLDEN=1 cargo test -p lco-api golden_members`.
 //!   Snapshot of 1.0 from an old api.slint: `LCO_SNAPSHOT_FROM=<file> cargo test -p lco-api write_the_1_0_snapshot -- --ignored`.
 
@@ -448,7 +451,7 @@ fn the_1_3_surface_is_still_in_api_slint() {
 
 /// members of the current api.slint split into 1.0, added in 1.1 to 1.4, added in 1.6, added in
 /// 1.7, added in 1.8, added in 1.9, added in 1.10, added in 1.11, added in 1.12, added in 1.13, added in 1.14, added in 1.15,
-/// added in 1.17 (1.16 adds nothing), added in 1.18, added in 1.19, added in 1.20, added in 1.21, added in 1.22, added in 1.23, added in 1.24, added in 1.25, added in 1.26, added in 1.27, added in 1.28, added in 1.29, added in 1.30 ... 1.35, 1.37 ... 1.44, 1.46, 1.49, 1.51 ... 1.54, 1.56 (one group each) and added since (1.57)
+/// added in 1.17 (1.16 adds nothing), added in 1.18, added in 1.19, added in 1.20, added in 1.21, added in 1.22, added in 1.23, added in 1.24, added in 1.25, added in 1.26, added in 1.27, added in 1.28, added in 1.29, added in 1.30 ... 1.35, 1.37 ... 1.44, 1.46, 1.49, 1.51 ... 1.54, 1.56 (one group each) and added since (1.57 and later: `added`)
 fn split() -> [Vec<Member>; 50] {
     let (_, _, ms) = parse(&api_src());
     let snaps = [
@@ -4839,13 +4842,68 @@ fn golden_members_1_56_references_what_1_56_added() {
     );
 }
 
+fn snapshot_157_path() -> std::path::PathBuf {
+    themes_dir().join("_golden-api157/members-1.57.txt")
+}
+
+/// Freezes the 1.57 surface (the whole of api.slint at 1.57, and at 1.58).
+fn snapshot_157_lines() -> BTreeSet<String> {
+    lco_themes::members::read_list(&std::fs::read_to_string(snapshot_157_path()).unwrap())
+}
+
+#[test]
+#[ignore = "run by hand to (re)write the 1.57 snapshot from the current api.slint (LCO_SNAPSHOT_FROM to take another file)"]
+fn write_the_1_57_snapshot() {
+    let text = match std::env::var("LCO_SNAPSHOT_FROM") {
+        Ok(from) => std::fs::read_to_string(from).unwrap(),
+        Err(_) => api_src(),
+    };
+    let (structs, globals, ms) = parse(&text);
+    let mut lines: BTreeSet<String> = ms.iter().map(Member::line).collect();
+    lines.extend(structs.iter().map(|s| format!("struct {s}")));
+    lines.extend(globals.iter().map(|g| format!("global {g}")));
+    std::fs::write(
+        snapshot_157_path(),
+        lines.into_iter().collect::<Vec<_>>().join("\n") + "\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_1_57_surface_is_still_in_api_slint() {
+    let (structs, globals, now) = parse(&api_src());
+    let mut now: BTreeSet<String> = now.iter().map(Member::line).collect();
+    now.extend(structs.iter().map(|s| format!("struct {s}")));
+    now.extend(globals.iter().map(|g| format!("global {g}")));
+    let snap = snapshot_157_lines();
+    assert!(
+        snap.len() > snapshot_156_lines().len(),
+        "the 1.57 snapshot is short: {}",
+        snap.len()
+    );
+    let gone: Vec<&String> = snap.difference(&now).collect();
+    assert!(
+        gone.is_empty(),
+        "1.57 members that were removed, renamed or retyped in api.slint (an edit inside major version 1 is not allowed): {gone:#?}"
+    );
+}
+
+/// The members of the current api.slint that `before` has not and `with` has (`None`: that no snapshot has yet, the version being built).
+fn added(before: &BTreeSet<String>, with: Option<&BTreeSet<String>>) -> Vec<Member> {
+    let (_, _, all) = parse(&api_src());
+    let new = |m: &Member| {
+        let l = m.line();
+        !before.contains(&l) && with.is_none_or(|w| w.contains(&l))
+    };
+    all.into_iter().filter(new).collect()
+}
+
 /// 1.57: the network in words and bars (`System.net-kind` and `net-level`). What else 1.57 added are words of a theme.toml and of the
 /// settings: see `vocab::API_MINOR`.
 #[test]
 fn golden_members_1_57_references_what_1_57_added() {
     let (structs, globals, _) = parse(&api_src());
-    let mut parts: Vec<Vec<Member>> = split().into_iter().collect();
-    let new = parts.pop().unwrap();
+    let new = added(&snapshot_156_lines(), Some(&snapshot_157_lines()));
     let lines: Vec<String> = new.iter().map(Member::line).collect();
     assert_eq!(
         lines,
@@ -4855,6 +4913,31 @@ fn golden_members_1_57_references_what_1_57_added() {
     check_or_bless(
         "_golden-api157/theme.slint",
         generate(&structs, &globals, &new, "GoldenMembers157"),
+    );
+}
+
+/// 1.59: a question with several equal answers and a box to tick (Steam's "which way to start this game"). 1.58 added only a word
+/// (`Backups.act("delete")`).
+#[test]
+fn golden_members_1_59_references_what_1_59_added() {
+    let (structs, globals, _) = parse(&api_src());
+    let new = added(&snapshot_157_lines(), None);
+    let lines: Vec<String> = new.iter().map(Member::line).collect();
+    assert_eq!(
+        lines,
+        [
+            "field DialogSpec.choices: [Choice]",
+            "field DialogSpec.choices-short: bool",
+            "field DialogSpec.tick-text: string",
+            "field DialogSpec.tick-note: string",
+            "field DialogSpec.ticked: bool",
+            "callback Dialog.tick(bool) -> ",
+        ],
+        "1.59 added members"
+    );
+    check_or_bless(
+        "_golden-api159/theme.slint",
+        generate(&structs, &globals, &new, "GoldenMembers159"),
     );
 }
 
@@ -5565,6 +5648,7 @@ fn both_golden_themes_compile_and_run_against_the_current_api() {
         "_golden-api154",
         "_golden-api156",
         "_golden-api157",
+        "_golden-api159",
     ] {
         let (inst, _) =
             super::contract_tests::instantiate(&themes_dir().join(t).join("theme.slint"));

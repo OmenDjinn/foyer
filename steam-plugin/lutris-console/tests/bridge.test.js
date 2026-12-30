@@ -80,7 +80,7 @@ function fakeSteam(opts = {}) {
 function makeBridge(steam, opts = {}) {
   const { api } = load();
   const reports = [];
-  const backend = { answers: [], fetchText: opts.fetchText };
+  const backend = { answers: [], fetchText: opts.fetchText, kept: [], done: 0 };
   let t = 1_000_000;
   const bridge = api.lcoCreateBridge({
     steam: () => steam,
@@ -90,13 +90,17 @@ function makeBridge(steam, opts = {}) {
         const a = backend.answers.shift();
         return a ? JSON.stringify(a) : "null";
       }
+      if (method === "SaveStart") return backend.kept.push(JSON.parse(args.payload)), "true";
+      if (method === "DoneWishes") return backend.done++, "true";
       if (method === "FetchText") return backend.fetchText ? backend.fetchText(JSON.parse(args.payload).url) : '{"ok":false}';
       throw new Error("unknown method " + method);
     },
     now: () => (t += 10),
     stack: opts.stack,
     dialogs: opts.dialogs,
-    later: (f) => f(),
+    startWindows: opts.startWindows,
+    localize: opts.localize,
+    later: opts.later || ((f) => f()),
     fetch: opts.fetch === undefined ? async (u) => (opts.urls && opts.urls.push(u), { ok: true, text: async () => JSON.stringify({ content: "<p>Terms &amp; <b>conditions</b></p>" }) }) : opts.fetch,
     DOMParser: undefined,
     schedule: undefined,
@@ -419,6 +423,386 @@ const ESC_STACK = [
     b2.backend.answers.push({ v: 1, id: "7", do: "eula-decline", nonce: "w-nolist" });
     await b2.bridge.tick();
     assert.strictEqual(s2.calls.filter((c) => c[0] === "CancelGameAction").length, 1);
+  });
+
+  /* ---- which way to start ---- */
+
+  const VR_GAME = "1234560";
+  const WAYS = [
+    { nIndex: 0, eType: 1, strDescription: "#Steam_LaunchOption_Game", strGameName: "Blue Harbor", bIsVRLaunchOption: false },
+    { nIndex: 1, eType: 16, strDescription: "#Steam_LaunchOption_openxr", strGameName: "Blue Harbor", bIsVRLaunchOption: true },
+  ];
+  const WORDS = { "#Steam_LaunchOption_Game": "Play %1$s", "#Steam_LaunchOption_openxr": "Launch %1$s in OpenXR Mode" };
+
+  /* a Steam that has launch options and the storage its remembered starts are in */
+  function startSteam(ways = WAYS, kept = {}) {
+    const s = fakeSteam();
+    s.kept = Object.assign({}, kept);
+    s.ways = ways;
+    s.Apps.GetLaunchOptionsForApp = async (app) => (calls(s, "GetLaunchOptionsForApp", app), s.ways);
+    s.Storage = {
+      GetString: async (k) => {
+        if (!(k in s.kept)) throw new Error("not found"); /* as Steam's does for a key that is not there */
+        return s.kept[k];
+      },
+      SetString: async (k, v) => (calls(s, "SetString", k, v), void (s.kept[k] = v)),
+      DeleteKey: async (k) => (calls(s, "DeleteKey", k), void delete s.kept[k]),
+    };
+    return s;
+  }
+  const calls = (s, ...c) => s.calls.push(c);
+  const only = (s, ...names) => s.calls.filter((c) => names.includes(c[0]));
+  const asks = (id = 7) => [{ nGameActionID: id, gameid: VR_GAME, strActionName: "LaunchApp", strTaskName: "ShowLaunchOption", bWaitingForUI: true }];
+  const keyOf = (ways = WAYS, app = VR_GAME) => load().api.lcoStartKey(app, ways);
+
+  /* a launch that stands at the question, its options read */
+  async function askedBridge(s, opts = {}) {
+    const b = makeBridge(s, Object.assign({ localize: (t) => WORDS[t] }, opts));
+    s.active = [{ nGameActionID: 7, gameid: VR_GAME, strActionName: "LaunchApp", strTaskName: "UpdatingAppInfo" }];
+    await b.bridge.tick();
+    s.active = asks();
+    s.handlers.request(7, VR_GAME, "LaunchApp", "ShowLaunchOption", "");
+    return b;
+  }
+
+  await test("the key of a remembered start is Steam's own", async () => {
+    const { api } = load();
+    /* the hashes come from another program (Java's String.hashCode in Python, over UTF-16 units) */
+    assert.strictEqual(api.lcoStartKey(1234560, WAYS), "Apps\\1234560\\DefaultLaunchOption\\26958170");
+    assert.strictEqual(api.lcoStartKey("1", [{ strDescription: "Spiel \u00e4\u00df \ud83c\udfae", nIndex: 0 }]), "Apps\\1\\DefaultLaunchOption\\15055ee9");
+    assert.strictEqual(api.lcoStartKey(1, [{ nIndex: 1 }]), "Apps\\1\\DefaultLaunchOption\\828b3bb3", "a hash with its top bit set");
+    assert.strictEqual(api.lcoStartKey(1, []), "Apps\\1\\DefaultLaunchOption\\b62");
+  });
+
+  await test("a way to start: the game's own words stay, Steam's tokens are read in its language", async () => {
+    const { api } = load();
+    const plain = (o) => JSON.parse(JSON.stringify(o));
+    assert.deepStrictEqual(plain(api.lcoStartOf(WAYS[1], (t) => WORDS[t])),
+      { index: 1, type: 16, vr: true, token: "#Steam_LaunchOption_openxr", text: "Launch Blue Harbor in OpenXR Mode" });
+    assert.deepStrictEqual(plain(api.lcoStartOf({ nIndex: 2, eType: 0, strDescription: "Play (DirectX 12)", strGameName: "X" }, () => { throw new Error("not asked"); })),
+      { index: 2, type: 0, vr: false, token: "", text: "Play (DirectX 12)" });
+    /* a token nobody knows, and a language file that throws: no text, the token says what it is */
+    assert.strictEqual(api.lcoStartOf(WAYS[0], () => undefined).text, "");
+    assert.strictEqual(api.lcoStartOf(WAYS[0], () => { throw new Error("gone"); }).text, "");
+    assert.strictEqual(api.lcoStartOf({ nIndex: 0, strDescription: "#a", strGameName: "$& $1" }, () => "Play %1$s").text, "Play $& $1");
+  });
+
+  await test("the question which way to start is passed on with its options, once they are read", async () => {
+    const s = startSteam();
+    const b = await askedBridge(s);
+    assert.strictEqual(b.bridge.buildState().actions[0].request, null, "withheld while the options are read");
+    await settle(b);
+    const a = b.last().actions[0];
+    assert.strictEqual(a.request, "ShowLaunchOption");
+    assert.strictEqual(a.start, -1);
+    assert.deepStrictEqual(a.starts, [
+      { index: 0, type: 1, vr: false, token: "#Steam_LaunchOption_Game", text: "Play Blue Harbor" },
+      { index: 1, type: 16, vr: true, token: "#Steam_LaunchOption_openxr", text: "Launch Blue Harbor in OpenXR Mode" },
+    ]);
+    assert.strictEqual(only(s, "GetLaunchOptionsForApp").length, 1, "read once");
+    assert.deepStrictEqual(only(s, "ContinueGameAction", "CancelGameAction", "SetString", "DeleteKey"), [], "nothing is chosen here");
+    assert.deepStrictEqual(b.backend.kept.map((k) => [k.appid, k.start, k.options.length]), [[1234560, -1, 2]]);
+  });
+
+  await test("a slow Steam: the question waits for its options, however long they take", async () => {
+    const s = startSteam();
+    let give;
+    s.Apps.GetLaunchOptionsForApp = () => new Promise((r) => (give = r));
+    const b = await askedBridge(s);
+    await settle(b);
+    b.advance(60000);
+    await settle(b);
+    assert.strictEqual(b.last().actions[0].request, null);
+    give(WAYS);
+    await settle(b);
+    assert.strictEqual(b.last().actions[0].request, "ShowLaunchOption");
+    assert.strictEqual(b.last().actions[0].starts.length, 2);
+  });
+
+  await test("a start Steam remembers is left to Steam; a request that stays open is passed on after all", async () => {
+    const s = startSteam(WAYS, { [keyOf()]: "1" });
+    const b = await askedBridge(s);
+    await settle(b);
+    let a = b.last().actions[0];
+    assert.strictEqual(a.request, null);
+    assert.deepStrictEqual(a.starts, []);
+    assert.deepStrictEqual(b.backend.kept.map((k) => k.start), [1], "the console learns what is remembered");
+    b.advance(11000);
+    await b.bridge.tick();
+    a = b.last().actions[0];
+    assert.strictEqual(a.request, "ShowLaunchOption");
+    assert.strictEqual(a.start, 1);
+    /* a remembered start that is not among the options counts as none */
+    const s2 = startSteam(WAYS, { [keyOf()]: "2" });
+    const b2 = await askedBridge(s2);
+    await settle(b2);
+    assert.strictEqual(b2.last().actions[0].request, "ShowLaunchOption");
+    assert.strictEqual(b2.last().actions[0].start, -1);
+  });
+
+  await test("the question is over with Steam's next task, whatever that is called", async () => {
+    const s = startSteam(WAYS, { [keyOf()]: "1" });
+    const b = await askedBridge(s);
+    await settle(b);
+    s.active = [{ nGameActionID: 7, gameid: VR_GAME, strActionName: "LaunchApp", strTaskName: "ShowInterstitials" }];
+    await b.bridge.tick();
+    b.advance(60000);
+    await b.bridge.tick();
+    assert.strictEqual(b.last().actions[0].request, null);
+  });
+
+  await test("options that cannot be read: the request goes on without them, for Steam's own window", async () => {
+    for (const ways of [[], null, new Error("gone")]) {
+      const s = startSteam();
+      s.Apps.GetLaunchOptionsForApp = async () => { if (ways instanceof Error) throw ways; return ways; };
+      const b = await askedBridge(s);
+      await settle(b);
+      assert.strictEqual(b.last().actions[0].request, "ShowLaunchOption");
+      assert.deepStrictEqual(b.last().actions[0].starts, []);
+      b.backend.answers.push({ v: 1, id: "7", do: "launch-option", index: 0, remember: true, nonce: "o0" });
+      await settle(b);
+      assert.deepStrictEqual(only(s, "ContinueGameAction", "SetString"), [], "nothing can be answered");
+    }
+    const s = startSteam();
+    delete s.Apps.GetLaunchOptionsForApp;
+    const b = await askedBridge(s);
+    await settle(b);
+    assert.strictEqual(b.last().actions[0].request, "ShowLaunchOption");
+  });
+
+  await test("the console's choice: Steam goes on with it once, and remembers it only with the tick", async () => {
+    for (const remember of [true, false]) {
+      const s = startSteam();
+      const b = await askedBridge(s);
+      await settle(b);
+      b.backend.answers.push({ v: 1, id: "7", do: "launch-option", index: 1, remember, nonce: "o1" });
+      await settle(b);
+      assert.deepStrictEqual(only(s, "ContinueGameAction"), [["ContinueGameAction", 7, "1"]]);
+      assert.deepStrictEqual(only(s, "SetString"), remember ? [["SetString", keyOf(), "1"]] : []);
+      assert.deepStrictEqual(only(s, "DeleteKey"), remember ? [] : [["DeleteKey", keyOf()]]);
+      assert.strictEqual(b.last().ack, "o1");
+      assert.strictEqual(b.last().actions[0].request, null, "Steam still listing the task does not bring it back");
+      assert.deepStrictEqual(b.backend.kept.map((k) => k.start), remember ? [-1, 1] : [-1]);
+      b.backend.answers.push({ v: 1, id: "7", do: "launch-option", index: 0, remember: true, nonce: "o2" });
+      await settle(b);
+      assert.strictEqual(only(s, "ContinueGameAction").length, 1, "a second answer does nothing");
+    }
+  });
+
+  await test("only a way that was shown can be chosen, and only while Steam asks", async () => {
+    const s = startSteam();
+    const b = await askedBridge(s);
+    b.backend.answers.push({ v: 1, id: "7", do: "launch-option", index: 1, remember: true, nonce: "early" });
+    await b.bridge.tick();
+    await settle(b);
+    for (const index of [2, -1, null, undefined, "1", 0.5, NaN]) {
+      b.backend.answers.push({ v: 1, id: "7", do: "launch-option", index, remember: true, nonce: "w" + index });
+      await b.bridge.tick();
+    }
+    assert.deepStrictEqual(only(s, "ContinueGameAction", "SetString", "DeleteKey"), []);
+    /* another question of the same launch is not answered with it */
+    s.active[0].strTaskName = "ShowEula";
+    s.handlers.request(7, VR_GAME, "LaunchApp", "ShowEula", "");
+    await settle(b);
+    b.backend.answers.push({ v: 1, id: "7", do: "launch-option", index: 1, remember: true, nonce: "late" });
+    await b.bridge.tick();
+    assert.deepStrictEqual(only(s, "ContinueGameAction", "SetString"), []);
+  });
+
+  await test("a choice Steam refuses can be made again; one that is not remembered still starts the game", async () => {
+    const s = startSteam();
+    let fail = true;
+    const go = s.Apps.ContinueGameAction;
+    s.Apps.ContinueGameAction = async (...a) => { if (fail) throw new Error("renamed"); return go(...a); };
+    s.Storage.SetString = async () => { throw new Error("full"); };
+    const b = await askedBridge(s);
+    await settle(b);
+    b.backend.answers.push({ v: 1, id: "7", do: "launch-option", index: 1, remember: true, nonce: "r1" });
+    await b.bridge.tick();
+    await b.bridge.tick();
+    assert.notStrictEqual(b.last().ack, "r1");
+    assert.strictEqual(b.last().actions[0].request, "ShowLaunchOption");
+    fail = false;
+    b.backend.answers.push({ v: 1, id: "7", do: "launch-option", index: 1, remember: true, nonce: "r2" });
+    await settle(b);
+    assert.deepStrictEqual(only(s, "ContinueGameAction"), [["ContinueGameAction", 7, "1"]]);
+    assert.strictEqual(b.last().ack, "r2");
+    assert.deepStrictEqual(b.backend.kept.map((k) => k.start), [-1], "the console is not told it is remembered");
+  });
+
+  /* Steam's own window with the question: closing it cancels the launch a moment later, as Steam's does */
+  const fakeWindow = (s, id, closed = []) => ({ closed, Close() { closed.push(id); s.Apps.CancelGameAction(id); } });
+
+  await test("Steam's own start window is closed after the console's answer, and the launch goes on", async () => {
+    const s = startSteam();
+    const open = [];
+    const looks = [];
+    const b = await askedBridge(s, { startWindows: () => open.slice(), later: (f, ms) => looks.push([f, ms]) });
+    const own = fakeWindow(s, 7);
+    open.push(own);
+    await settle(b);
+    assert.deepStrictEqual(own.closed, [], "it stands until the answer: it is the way out when the console fails");
+    b.backend.answers.push({ v: 1, id: "7", do: "launch-option", index: 1, remember: false, nonce: "c1" });
+    await settle(b);
+    assert.deepStrictEqual(own.closed, [7]);
+    assert.strictEqual(only(s, "CancelGameAction").length, 0, "the closed window's cancel does not reach Steam");
+    s.Apps.CancelGameAction(7); /* the window is gone only now */
+    assert.strictEqual(only(s, "CancelGameAction").length, 0);
+    /* a window that was still being built is closed by a later look, the first one not twice */
+    const late = fakeWindow(s, 7);
+    open.push(late);
+    assert.deepStrictEqual(looks.map((l) => l[1]), [400, 1500, 5000]);
+    looks[1][0]();
+    assert.deepStrictEqual([own.closed, late.closed], [[7], [7]]);
+    /* later a cancel is the user's */
+    b.advance(4000);
+    s.Apps.CancelGameAction(7);
+    assert.strictEqual(only(s, "CancelGameAction").length, 1);
+    /* the launch is over: nothing is closed any more */
+    s.handlers.end(7);
+    const next = fakeWindow(s, 9);
+    open.push(next);
+    looks[2][0]();
+    assert.deepStrictEqual(next.closed, []);
+  });
+
+  await test("another game's start window stays", async () => {
+    const s = startSteam();
+    const other = fakeWindow(s, 5);
+    const open = [other];
+    const looks = [];
+    const b = await askedBridge(s, { startWindows: () => open.slice(), later: (f) => looks.push(f) });
+    await settle(b);
+    b.backend.answers.push({ v: 1, id: "7", do: "launch-option", index: 0, remember: false, nonce: "c2" });
+    await settle(b);
+    /* a second game asks before the later looks */
+    s.active.push({ nGameActionID: 8, gameid: "620", strActionName: "LaunchApp", strTaskName: "ShowLaunchOption", bWaitingForUI: true });
+    s.handlers.request(8, "620", "LaunchApp", "ShowLaunchOption", "");
+    const second = fakeWindow(s, 8);
+    open.push(second);
+    looks.forEach((f) => f());
+    assert.deepStrictEqual([other.closed, second.closed], [[], []]);
+    /* a list that cannot be read, and a window that throws, do not stop an answer */
+    const s2 = startSteam();
+    const b2 = await askedBridge(s2, { startWindows: () => { throw new Error("no list"); } });
+    await settle(b2);
+    b2.backend.answers.push({ v: 1, id: "7", do: "launch-option", index: 0, remember: false, nonce: "c3" });
+    await settle(b2);
+    assert.strictEqual(b2.last().ack, "c3");
+  });
+
+  await test("a cancel in the console leaves the other dialogs of Steam alone", async () => {
+    /* at the question itself, and at a request that comes after a start Steam remembers */
+    for (const remembered of [false, true]) {
+      const s = startSteam(WAYS, remembered ? { [keyOf()]: "1" } : {});
+      const other = fakeDialog(s, 5);
+      const b = await askedBridge(s, { dialogs: () => [other] });
+      await settle(b);
+      if (remembered) {
+        s.active = [{ nGameActionID: 7, gameid: VR_GAME, strActionName: "LaunchApp", strTaskName: "ProcessingShaderCache", bWaitingForUI: true }];
+        await b.bridge.tick();
+        s.handlers.request(7, VR_GAME, "LaunchApp", "ShaderPreCaching", "");
+        await b.bridge.tick();
+      }
+      b.backend.answers.push({ v: 1, id: "7", do: "cancel", nonce: "o1" });
+      await settle(b);
+      assert.strictEqual(b.last().ack, "o1");
+      assert.deepStrictEqual(other.keys, []);
+      assert.deepStrictEqual(only(s, "CancelGameAction"), [["CancelGameAction", 7]], "no other launch is cancelled");
+    }
+  });
+
+  await test("the console's cancel at the question reaches Steam", async () => {
+    const s = startSteam();
+    const b = await askedBridge(s);
+    await settle(b);
+    b.backend.answers.push({ v: 1, id: "7", do: "cancel", nonce: "x1" });
+    await settle(b);
+    assert.deepStrictEqual(only(s, "CancelGameAction", "ContinueGameAction", "SetString", "DeleteKey"), [["CancelGameAction", 7]]);
+  });
+
+  await test("what Steam's own page remembered meanwhile is read again when the launch is over", async () => {
+    const s = startSteam();
+    const b = await askedBridge(s);
+    await settle(b);
+    s.kept[keyOf()] = "0"; /* the user answered in Steam's window, with the tick */
+    s.handlers.end(7);
+    s.active = [];
+    await settle(b);
+    assert.deepStrictEqual(b.backend.kept.map((k) => k.start), [-1, 0]);
+  });
+
+  await test("a change made in the console's menu goes to Steam, also one from before its start", async () => {
+    const s = startSteam(WAYS, { [keyOf()]: "0" });
+    const b = makeBridge(s, { localize: (t) => WORDS[t] });
+    b.backend.answers.push({ do: "start-wishes", apps: { 1234560: 1, bad: 1, 7: "1", 8: 1.5, 9: -2 } });
+    await settle(b);
+    assert.deepStrictEqual(only(s, "SetString"), [["SetString", keyOf(), "1"]]);
+    assert.strictEqual(s.kept[keyOf()], "1");
+    assert.deepStrictEqual(b.backend.kept.map((k) => [k.appid, k.start]), [[1234560, 1]]);
+    assert.strictEqual(b.backend.done, 1);
+    /* "Ask every time" */
+    b.backend.answers.push({ do: "start-wishes", apps: { 1234560: -1 } });
+    await settle(b);
+    assert.deepStrictEqual(s.kept, {});
+    assert.deepStrictEqual(b.backend.kept.map((k) => k.start), [1, -1]);
+    assert.strictEqual(b.backend.done, 2);
+    assert.deepStrictEqual(only(s, "ContinueGameAction", "CancelGameAction"), []);
+  });
+
+  await test("a change waits for a Steam that is not ready, and ends with a way that is gone", async () => {
+    const s = startSteam();
+    s.ways = []; /* nobody is signed in yet */
+    const b = makeBridge(s);
+    b.backend.answers.push({ do: "start-wishes", apps: { 1234560: 1 } });
+    await settle(b);
+    assert.strictEqual(b.backend.done, 0);
+    s.ways = WAYS;
+    const set = s.Storage.SetString;
+    s.Storage.SetString = async () => {}; /* taken, but not kept */
+    await settle(b);
+    assert.strictEqual(b.backend.done, 0);
+    s.Storage.SetString = set;
+    await settle(b);
+    assert.strictEqual(s.kept[keyOf()], "1");
+    assert.strictEqual(b.backend.done, 1);
+    /* the game has other ways now: the wish is dropped, the console learns the new ones */
+    b.backend.answers.push({ do: "start-wishes", apps: { 1234560: 5 } });
+    await settle(b);
+    assert.strictEqual(b.backend.done, 2);
+    assert.strictEqual(only(s, "SetString").length, 1);
+    /* it is not tried for ever */
+    s.ways = [];
+    b.backend.answers.push({ do: "start-wishes", apps: { 1234560: 0 } });
+    await settle(b, 160);
+    assert.strictEqual(b.backend.done, 3);
+  });
+
+  await test("the console may ask what Steam remembers now", async () => {
+    const s = startSteam(WAYS, { [keyOf()]: "1" });
+    const b = makeBridge(s);
+    b.backend.answers.push({ v: 1, id: "", do: "look-start", appid: 1234560, nonce: "l1" });
+    await settle(b);
+    assert.strictEqual(b.last().ack, "l1");
+    assert.deepStrictEqual(b.backend.kept.map((k) => [k.appid, k.start]), [[1234560, 1]]);
+    b.backend.answers.push({ v: 1, id: "", do: "look-start", appid: "x", nonce: "l2" });
+    await settle(b);
+    assert.strictEqual(only(s, "GetLaunchOptionsForApp").length, 1);
+    /* the same again is not written again */
+    b.backend.answers.push({ v: 1, id: "", do: "look-start", appid: 1234560, nonce: "l3" });
+    await settle(b);
+    assert.strictEqual(b.backend.kept.length, 1);
+  });
+
+  await test("a Steam without its storage still starts the chosen way", async () => {
+    const s = startSteam();
+    delete s.Storage;
+    const b = await askedBridge(s);
+    await settle(b);
+    b.backend.answers.push({ v: 1, id: "7", do: "launch-option", index: 1, remember: true, nonce: "n0" });
+    await settle(b);
+    assert.deepStrictEqual(only(s, "ContinueGameAction"), [["ContinueGameAction", 7, "1"]]);
+    assert.strictEqual(b.last().ack, "n0");
   });
 
   await test("stop puts CancelGameAction back", async () => {

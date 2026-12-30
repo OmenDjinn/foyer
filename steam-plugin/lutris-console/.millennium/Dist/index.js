@@ -12,8 +12,9 @@ const MILLENNIUM_IS_CLIENT_MODULE=!0,pluginName="lutris-console";function Initia
  * the user gave by pressing Accept. Every SteamClient call is wrapped, so a Steam update that renames
  * something only makes this plugin quiet, it never breaks Steam.
  */
-const LCO_VERSION = "0.1.0";
+const LCO_VERSION = "0.2.0";
 const LCO_EULA_REQUEST = "ShowEula";
+const LCO_START_REQUEST = "ShowLaunchOption"; /* a game with more than one way to start: which one? */
 const LCO_SHADER_TASK = "ProcessingShaderCache";
 const LCO_EULA_TEXT_CAP = 200 * 1024;
 const LCO_FAST_MS = 300;
@@ -27,7 +28,12 @@ const LCO_PREPARE_TIMEOUT_MS = 3500; /* all of the preparation: past this the la
 const LCO_RESTORE_FALLBACK_MS = 20000; /* restore even when no GameActionEnd comes */
 const LCO_VERIFY_MS = 3000; /* a second look after a restore, for a plugin that restores a copy of our line */
 const LCO_STRAY_CANCEL_MS = 5000; /* how long after an agreement request Steam's own early cancel is dropped */
-const LCO_CLOSE_CANCEL_MS = 3000; /* how long after closing Steam's dialog of an accepted agreement its cancels are dropped */
+const LCO_CLOSE_CANCEL_MS = 3000; /* how long after closing Steam's own window of an answered request its cancels are dropped */
+const LCO_START_GRACE_MS = 10000; /* a start Steam remembers is Steam's to use: only a request still open after this is passed on */
+const LCO_START_LOOKS_MS = [400, 1500, 5000]; /* Steam may still be building its window when the console has answered: looked for again */
+const LCO_STARTS_MAX = 40; /* ways to start of one game that are passed on */
+const LCO_START_TEXT_CAP = 300;
+const LCO_WISH_TRIES = 150; /* beats a change of the remembered start is tried for (about five minutes) */
 /* the tasks of Steam's LaunchApp action (sp.js, LaunchAppTask_t); used to tell the task from the action name */
 const LCO_KNOWN_TASKS = new Set([
   "Starting", "ConnectingToSteam", "RequestingLicense", "UpdatingAppInfo", "UpdatingAppTicket",
@@ -96,6 +102,37 @@ function lcoDropBb(text) {
     .replace(/\[(?:br|hr)\s*\/?\]/gi, "\n")
     .replace(/\[\/(?:h[1-6]|p|list|olist|quote|code|table|tr)\]/gi, "\n")
     .replace(/\[\/?(?:b|i|u|s|strike|h[1-6]|p|list|olist|quote|code|noparse|spoiler|table|tr|th|td|url|img|center|color|size|font)(?:=[^\]\n]*)?\]/gi, "");
+}
+
+/* The key Steam keeps the remembered start of a game under (SteamClient.Storage): the appid and a 32 bit hash of
+ * the options exactly as they came, so that a game whose options changed is asked about again. */
+function lcoStartKey(appid, options) {
+  const text = JSON.stringify(options);
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = ((h << 5) - h + text.charCodeAt(i)) | 0;
+  return "Apps\\" + appid + "\\DefaultLaunchOption\\" + (h < 0 ? h + 4294967296 : h).toString(16);
+}
+
+/* One way to start as the console gets it. Steam's description is the game's own words, or one of its tokens
+ * ("#Steam_LaunchOption_Game", "Play %1$s"); `text` is what Steam's own page would say. */
+function lcoStartOf(option, localize) {
+  const o = option || {};
+  const words = String(o.strDescription || "");
+  const token = words.startsWith("#") ? words : "";
+  let text = words;
+  if (token) {
+    let known;
+    try {
+      known = localize ? localize(token) : undefined;
+    } catch (e) {
+      known = undefined;
+    }
+    text = typeof known === "string" ? known.replace(/%1\$s/g, () => String(o.strGameName || "")) : "";
+  }
+  return {
+    index: Number(o.nIndex), type: Number(o.eType) || 0, vr: !!o.bIsVRLaunchOption, token,
+    text: lcoCap(text.trim(), LCO_START_TEXT_CAP),
+  };
 }
 
 /* An HTML agreement as plain text. DOM-based when a DOMParser exists, else tags are stripped by pattern. */
@@ -260,6 +297,7 @@ function lcoLauncherWords(out) {
  *   callBackend(method, args) -> Promise<string>   the Lua backend
  *   now()          unix ms
  *   fetch, DOMParser   for the agreement text (either may be missing)
+ *   localize(token)    Steam's words for one of its tokens (may be missing)
  *   schedule(fn, ms) -> handle, cancel(handle)
  *   log(...)
  */
@@ -281,6 +319,10 @@ function lcoCreateBridge(deps) {
   let closing = null; /* the action whose Steam dialog is being closed right now */
   const later = deps.later || ((f, ms) => setTimeout(f, ms));
   let recovered = false;
+  /* the remembered starts the console wants changed, appid -> {index (-1: ask), tries} */
+  const wishes = new Map();
+  let applying = false;
+  const noted = new Map(); /* appid -> what the backend keeps of its ways to start, as JSON */
 
   const log = deps.log || (() => {});
   const steam = () => {
@@ -299,7 +341,8 @@ function lcoCreateBridge(deps) {
       e = {
         id: key, numId: Number(id), gameid: String(gameid ?? ""), appid, rawApp: lcoRawAppId(gameid, appid),
         action: "", task: "", details: "", request: null, requestAt: 0, done: 0, total: 0, eulas: [], eulaState: null,
-        suppressed: null, accepting: false, accepted: false, before: null, closedAt: 0, since: deps.now(), seenAt: deps.now(),
+        starts: null, startSeen: false,
+        suppressed: null, accepting: false, accepted: false, before: null, windows: null, closedAt: 0, since: deps.now(), seenAt: deps.now(),
       };
       actions.set(key, e);
     } else if (gameid !== undefined && gameid !== null && e.gameid === "") {
@@ -310,14 +353,17 @@ function lcoCreateBridge(deps) {
     return e;
   }
 
-  /* a new task ends the pending request, unless it is itself a request or the request's own name */
+  /* A new task ends the pending request, unless it is itself a request or the request's own name. The question which
+   * way to start ends with any other task: Steam answers it by itself when it remembers a start, and a Show* task
+   * may come next. */
   function setTask(e, task) {
     if (!task || task === e.task) return;
     e.task = task;
-    if (e.request && task !== e.request && !task.startsWith("Show")) {
+    if (e.request && task !== e.request && (!task.startsWith("Show") || e.request === LCO_START_REQUEST)) {
       e.request = null;
       e.eulaState = null;
       e.eulas = [];
+      e.starts = null;
     }
     if (e.suppressed && task !== e.suppressed) e.suppressed = null;
   }
@@ -328,8 +374,10 @@ function lcoCreateBridge(deps) {
       e.request = request || null;
       e.requestAt = deps.now();
       e.before = request === LCO_EULA_REQUEST ? dialogsNow() : null;
+      e.windows = request === LCO_START_REQUEST ? startWindowsNow() : null;
       e.eulaState = null;
       e.eulas = [];
+      e.starts = null;
       e.accepting = false;
     }
   }
@@ -370,6 +418,8 @@ function lcoCreateBridge(deps) {
       const ended = actions.get(String(id));
       actions.delete(String(id));
       if (ended && ended.appid) restoreLaunchOptions(String(ended.appid)).catch(() => {});
+      /* Steam's own page may have remembered another start meanwhile */
+      if (ended && ended.startSeen) refreshStart(ended.rawApp);
       flushSoon();
     });
     if (sc.GameSessions && sc.GameSessions.RegisterForAppLifetimeNotifications) {
@@ -566,9 +616,10 @@ function lcoCreateBridge(deps) {
     wrapped = null;
   }
 
-  /* CancelGameAction is wrapped for one thing: Steam's own agreement window cancels the launch in its first
-   * moment (lcoStrayCancel). That one call is dropped, so the request stays open for the user's answer, here or in
-   * Steam's window. Every other cancel goes through as it came. */
+  /* CancelGameAction is wrapped for two calls that nobody made on purpose. Steam's own agreement window cancels the
+   * launch in its first moment (lcoStrayCancel): dropped, so the request stays open for the user's answer, here or
+   * in Steam's window. And a window of Steam that this plugin closes, because the console has answered its question,
+   * cancels the launch on its way out. Every other cancel goes through as it came. */
   function wrapCancel(sc) {
     const apps = sc.Apps;
     if (wrappedCancel || typeof apps.CancelGameAction !== "function") return;
@@ -576,13 +627,13 @@ function lcoCreateBridge(deps) {
     const wrapper = function (id, ...rest) {
       try {
         if (!stopped && closing === String(id)) {
-          /* the plugin is closing Steam's dialog of a request the console has answered: its cancel is not a press */
-          log("cancel from Steam's closed agreement dialog dropped", String(id));
+          /* the plugin is closing Steam's window of a request the console has answered: its cancel is not a press */
+          log("cancel from Steam's closed window dropped", String(id));
           return undefined;
         }
         const e = stopped ? undefined : actions.get(String(id));
-        if (e && e.accepted && deps.now() - e.closedAt < LCO_CLOSE_CANCEL_MS) {
-          log("cancel after Steam's agreement dialog was closed dropped", String(id));
+        if (e && e.closedAt && deps.now() - e.closedAt < LCO_CLOSE_CANCEL_MS) {
+          log("cancel after Steam's own window was closed dropped", String(id));
           return undefined;
         }
         /* in the first moment of the request, and after the console's Accept (Steam's dialog is closed then,
@@ -665,6 +716,205 @@ function lcoCreateBridge(deps) {
       }
       later(() => log(el.isConnected ? "Steam's agreement dialog is still open" : "Steam's agreement dialog closed", e.id), 700);
     }
+  }
+
+  /* ---- which way to start ----
+   * A game can have more than one launch option (a regular one and one for VR, two graphics interfaces, an editor).
+   * At every launch of such a game Steam raises ShowLaunchOption; its own page looks whether the user has ticked
+   * "Always use this option", then answers by itself or asks. The console asks in Steam's place: it gets the
+   * options, answers with one of them, and the tick is kept where Steam keeps it, so it counts in both.
+   * Nothing is ever chosen here: without an answer Steam's own page stands as it would without the plugin. */
+
+  function storage() {
+    const sc = steam();
+    const st = sc && sc.Storage;
+    return st && typeof st.GetString === "function" && typeof st.SetString === "function" && typeof st.DeleteKey === "function" ? st : null;
+  }
+
+  /* the remembered index under this key, -1 when Steam would ask (a key that is not there may throw) */
+  async function keptStart(key) {
+    const st = storage();
+    if (!st) return -1;
+    let text = null;
+    try {
+      text = await lcoWithTimeout(Promise.resolve(st.GetString(key)), LCO_DETAILS_TIMEOUT_MS);
+    } catch (err) {
+      return -1;
+    }
+    return typeof text === "string" && /^\d{1,4}$/.test(text) ? Number(text) : -1;
+  }
+
+  /* Remembers a start in Steam's own place (-1: forgets it, and Steam asks again). True when Steam has it so. */
+  async function keepStart(key, index) {
+    const st = storage();
+    if (!st) return false;
+    let why = null;
+    try {
+      if (index >= 0) await st.SetString(key, String(index));
+      else await st.DeleteKey(key); /* Steam calls it an error when the key is not there: that is as asked */
+    } catch (err) {
+      why = err;
+    }
+    const kept = (await keptStart(key)) === index;
+    if (why && !kept) log("the start was not remembered", String(why.message || why));
+    return kept;
+  }
+
+  /* The ways to start an app and the one Steam remembers, null when Steam gives none. */
+  async function readStarts(rawApp) {
+    const sc = steam();
+    if (!sc || !sc.Apps || typeof sc.Apps.GetLaunchOptionsForApp !== "function") return null;
+    const raw = await lcoWithTimeout(Promise.resolve(sc.Apps.GetLaunchOptionsForApp(rawApp)), LCO_DETAILS_TIMEOUT_MS);
+    if (!Array.isArray(raw) || !raw.length) return null;
+    const options = raw.slice(0, LCO_STARTS_MAX).map((o) => lcoStartOf(o, deps.localize)).filter((o) => Number.isSafeInteger(o.index) && o.index >= 0);
+    if (!options.length) return null;
+    const key = lcoStartKey(rawApp, raw);
+    const kept = await keptStart(key);
+    return { key, options, start: options.some((o) => o.index === kept) ? kept : -1 };
+  }
+
+  /* What the console's menu shows of a game (its row "Start with..."), kept by the backend in a file. */
+  function noteStart(appid, got) {
+    const entry = { appid, start: got.start, options: got.options };
+    const text = JSON.stringify(entry);
+    if (noted.get(appid) === text) return;
+    backendCall("SaveStart", entry, LCO_BACKEND_TIMEOUT_MS * 4).then(
+      () => noted.set(appid, text),
+      (err) => log("the ways to start were not kept", String(err)),
+    );
+  }
+
+  /* looks again what Steam remembers for an app */
+  function refreshStart(rawApp) {
+    readStarts(rawApp).then(
+      (got) => {
+        if (got) noteStart(rawApp, got);
+      },
+      (err) => log("the ways to start were not read", String(err)),
+    );
+  }
+
+  /* The options of a pending request, once. Until they are there the request is not passed on. */
+  function loadStarts(e) {
+    const mine = { state: "loading", key: "", options: [], start: -1 };
+    e.starts = mine;
+    e.startSeen = true;
+    readStarts(e.rawApp)
+      .then((got) => {
+        if (!got) {
+          mine.state = "failed";
+          return;
+        }
+        Object.assign(mine, got, { state: "ready" });
+        log("ways to start", e.appid, got.options.length, "remembered", got.start, "key", got.key);
+        noteStart(e.rawApp, got);
+      })
+      .catch((err) => {
+        mine.state = "failed";
+        log("the ways to start were not read", String(err));
+      })
+      .then(() => flushSoon());
+  }
+
+  /* Whether the user has to choose: the options are read, and Steam does not use a remembered one by itself. */
+  function startOpen(e) {
+    const s = e.starts;
+    if (!s || s.state === "loading") return false;
+    return s.state !== "ready" || s.start < 0 || deps.now() - e.requestAt >= LCO_START_GRACE_MS;
+  }
+
+  /* Steam's own windows that ask which way to start: its radio buttons are called LaunchOption */
+  function startWindows() {
+    if (deps.startWindows) return deps.startWindows();
+    const out = [];
+    const pm = typeof window !== "undefined" ? window.g_PopupManager : undefined;
+    if (!pm || typeof pm.GetPopups !== "function") return out;
+    for (const popup of pm.GetPopups()) {
+      try {
+        const doc = popup.window && popup.window.document;
+        if (doc && doc.querySelector('input[type="radio"][name="LaunchOption"]')) out.push(popup);
+      } catch (err) {
+        /* a window that is going away */
+      }
+    }
+    return out;
+  }
+
+  /* the ones that were there before the request: another game's */
+  function startWindowsNow() {
+    try {
+      return new Set(startWindows());
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /* Closes Steam's own window of a start question the console has answered. A closed window cancels the launch;
+   * wrapCancel drops that. Steam may still be building it, so it is looked for a few times. A window that is
+   * missed goes by itself when the launch is over. */
+  function closeStartWindows(e) {
+    const before = e.windows;
+    e.windows = null;
+    if (!before) return;
+    const look = () => {
+      const asked = [...actions.values()].some((a) => a !== e && a.request === LCO_START_REQUEST);
+      if (stopped || asked || actions.get(e.id) !== e) return;
+      let found = [];
+      try {
+        found = startWindows().filter((w) => !before.has(w));
+      } catch (err) {
+        return;
+      }
+      for (const w of found) {
+        before.add(w);
+        e.closedAt = deps.now();
+        closing = e.id;
+        try {
+          w.Close();
+          log("Steam's own start window closed", e.id);
+        } catch (err) {
+          log("Steam's own start window not closed", String(err));
+        } finally {
+          closing = null;
+        }
+      }
+    };
+    look();
+    for (const ms of LCO_START_LOOKS_MS) later(look, ms);
+  }
+
+  /* Changes of the remembered start the user made in the console's menu, Steam running or not: the console leaves
+   * them in a file, the backend hands them over. */
+  function takeWishes(apps) {
+    if (!apps || typeof apps !== "object") return;
+    for (const key of Object.keys(apps)) {
+      const index = apps[key];
+      if (/^\d+$/.test(key) && Number.isSafeInteger(index) && index >= -1) wishes.set(key, { index, tries: 0 });
+    }
+  }
+
+  /* Tried at every beat until Steam has them: right after its start it may not know its user yet. */
+  async function applyWishes() {
+    for (const [key, w] of [...wishes]) {
+      let done = false;
+      try {
+        const got = await readStarts(Number(key));
+        if (got && w.index >= 0 && !got.options.some((o) => o.index === w.index)) {
+          log("a start that is no longer there", key, w.index);
+          done = true;
+        } else if (got && (await keepStart(got.key, w.index))) {
+          got.start = w.index;
+          log("start remembered", key, w.index);
+          done = true;
+        }
+        if (done) noteStart(Number(key), got);
+      } catch (err) {
+        /* the next beat */
+      }
+      if (wishes.get(key) !== w) continue; /* a newer one came meanwhile */
+      if (done || ++w.tries >= LCO_WISH_TRIES) wishes.delete(key);
+    }
+    if (!wishes.size) await backendCall("DoneWishes", {}, LCO_BACKEND_TIMEOUT_MS * 4);
   }
 
   /* the console's own cancel: straight to Steam, past the wrapper */
@@ -791,10 +1041,14 @@ function lcoCreateBridge(deps) {
       if (e.eulaState === "loading" || e.eulaState === null) request = null;
       else if (e.eulaState === "failed") request = "ShowEulaUnavailable";
     }
+    /* a start request without its options (`starts` empty) is one only Steam's own window can answer */
+    const ways = request === LCO_START_REQUEST && startOpen(e) ? e.starts : null;
+    if (request === LCO_START_REQUEST && !ways) request = null;
     return {
       id: e.id, appid: e.appid, action: e.action, task: e.task, request,
       done: e.done, total: e.total,
       eulas: request === LCO_EULA_REQUEST ? e.eulas : [],
+      starts: ways ? ways.options : [], start: ways ? ways.start : -1,
       since: e.since,
     };
   }
@@ -829,11 +1083,37 @@ function lcoCreateBridge(deps) {
   }
 
   async function perform(ans) {
+    if (ans.do === "look-start") {
+      /* the game's menu opens in the console: is what it knows still so? */
+      if (Number.isSafeInteger(ans.appid) && ans.appid > 0) refreshStart(ans.appid);
+      return true;
+    }
     const sc = steam();
     const e = actions.get(String(ans.id));
     if (!sc || !sc.Apps || !e) return false;
     const apps = sc.Apps;
     switch (ans.do) {
+      case "launch-option": {
+        /* the way the user chose in the console: one of those that were shown, and only once */
+        const s = e.starts;
+        if (e.request !== LCO_START_REQUEST || !s || s.state !== "ready" || e.accepting) return false;
+        if (!s.options.some((o) => o.index === ans.index)) return false;
+        e.accepting = true;
+        try {
+          await apps.ContinueGameAction(e.numId, String(ans.index));
+        } catch (err) {
+          e.accepting = false;
+          throw err;
+        }
+        e.suppressed = LCO_START_REQUEST;
+        e.request = null;
+        closeStartWindows(e);
+        /* as Steam's own page does after Play: the choice is remembered, or an older one forgotten */
+        const keep = ans.remember === true ? ans.index : -1;
+        if (!(await keepStart(s.key, keep))) log("Steam does not remember the start as asked", e.appid, keep);
+        noteStart(e.rawApp, { options: s.options, start: await keptStart(s.key) });
+        return true;
+      }
       case "eula-accept": {
         /* only the agreement that was shown, and only once */
         if (e.request !== LCO_EULA_REQUEST || e.eulaState !== "ready" || e.accepting) return false;
@@ -884,6 +1164,7 @@ function lcoCreateBridge(deps) {
       await poll();
       for (const e of actions.values()) {
         if (e.request === LCO_EULA_REQUEST && e.eulaState === null) loadEulas(e);
+        if (e.request === LCO_START_REQUEST && !e.starts) loadStarts(e);
       }
       const state = buildState();
       let out = null;
@@ -902,7 +1183,16 @@ function lcoCreateBridge(deps) {
       } else if (out && typeof out === "object") {
         ans = out;
       }
-      if (ans) await handleAnswer(ans);
+      if (ans && ans.do === "start-wishes") takeWishes(ans.apps);
+      else if (ans) await handleAnswer(ans);
+      if (wishes.size && !applying) {
+        applying = true;
+        applyWishes()
+          .catch((err) => log("the remembered start was not changed", String(err)))
+          .then(() => {
+            applying = false;
+          });
+      }
       const sig = JSON.stringify(state.actions.map((a) => [a.id, a.task, a.request]));
       if (sig !== lastSig) {
         lastSig = sig;
@@ -984,6 +1274,7 @@ function lcoStartBridge() {
       now: () => Date.now(),
       fetch: typeof fetch === "function" ? (u) => fetch(u, { credentials: "include" }) : undefined,
       DOMParser: typeof DOMParser === "function" ? DOMParser : undefined,
+      localize: (token) => (window.LocalizationManager ? window.LocalizationManager.LocalizeString(token, true) : undefined),
       schedule: (fn, ms) => setTimeout(fn, ms),
       cancel: (h) => clearTimeout(h),
       log: (...a) => console.log("[lutris-console]", ...a),
@@ -996,7 +1287,7 @@ function lcoStartBridge() {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { lcoStripOwn, lcoPlainCommand, lcoComposeOptions, lcoRestoreTarget, lcoLauncherWords, lcoCreateBridge, lcoHtmlToText, lcoAppIdOf, lcoPickTask, lcoPickRequest, lcoStrayCancel, lcoStartBridge };
+  module.exports = { lcoStripOwn, lcoPlainCommand, lcoComposeOptions, lcoRestoreTarget, lcoLauncherWords, lcoCreateBridge, lcoHtmlToText, lcoAppIdOf, lcoPickTask, lcoPickRequest, lcoStrayCancel, lcoStartKey, lcoStartOf, lcoStartBridge };
 }
 
 /* the bridge does not depend on Millennium's panel code below working */
@@ -1014,7 +1305,7 @@ let PluginEntryPointMain = function () {
           {
             label: "Foyer",
             description:
-              "Bridges Steam's launch prompts (agreement, shader processing) to Foyer. Nothing to set.",
+              "Bridges Steam's launch prompts (agreement, which way to start, shader processing) to Foyer. Nothing to set.",
             focusable: false,
           },
         ),

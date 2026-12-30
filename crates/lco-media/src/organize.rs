@@ -29,6 +29,8 @@ pub struct Facts {
     pub controllers: bool,
     /// its graphics settings are known, so that they can be kept as modes
     pub modes: bool,
+    /// 1.59: it has more than one way to start (regular or VR); the one it starts with
+    pub start_with: Option<String>,
     /// 1.31: Nexus Mods is there ("Find mods on Nexus")
     pub nexus: bool,
     /// 1.33: a mod manager extension has something for the game (the Mods slot of its page is filled)
@@ -113,6 +115,9 @@ pub fn menu(f: &Facts) -> Vec<MenuRow> {
             "pad",
             "Remap, gyro".into(),
         );
+    }
+    if let Some(way) = &f.start_with {
+        add("game.start-with", "Start with...", "play", way.clone());
     }
     if f.mods {
         add("ext.mods", "Mods", "extensions", none());

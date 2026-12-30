@@ -338,6 +338,9 @@ impl MockApp {
             }
             ("Nav", "close-layer") | ("Actions", "close") => close_top(),
             ("Actions", "open-sub") => changed = open_sub(&arg_s(0)),
+            ("Dialog", "tick") => {
+                self.state.borrow_mut().dialog_ticked = Some(arg_s(0) == "true");
+            }
             ("Dialog", "respond")
             | ("Dialog", "cancel")
             | ("Picker", "cancel")

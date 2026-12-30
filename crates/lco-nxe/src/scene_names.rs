@@ -136,7 +136,7 @@ fn every_global_member_the_host_names_is_in_the_compiled_scene() {
     // 201 with Captures.nudge and .act and GuideMenu.share-drop, 1.34; 202 with GuideMenu.nudge, 1.35;
     // 205 with the three of ModList, 1.38; 206 with GuideMenu.menu-close, 1.39;
     // 213 with the seven of ModsMenu, 1.40; 220 with the seven of Gallery, 1.42; 223 with GamePage.look and the two of Video, 1.49; 225 with the two of the library's tabs;
-    // 231 with the three of Toasts and the three that arrange a channel; 235 with the four of Backups, 1.54)
+    // 231 with the three of Toasts and the three that arrange a channel; 235 with the four of Backups, 1.54; 236 with Dialog.tick, 1.59)
     let events = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("src/live/e3spike/events.rs"),
     )
@@ -145,8 +145,8 @@ fn every_global_member_the_host_names_is_in_the_compiled_scene() {
     let table = &table[..table.find("\n];").unwrap()];
     assert_eq!(
         table.matches("(\"").count(),
-        235,
-        "the ANSWERED table is 235 pairs"
+        236,
+        "the ANSWERED table is 236 pairs"
     );
     // a global only the overlay host answers (its layer, "browser", is refused by the console): each callback the
     // theme calls must be named in the overlay's table instead (`CALLS` in lco-overlay's web.rs)

@@ -89,7 +89,10 @@ pub const API_MAJOR: u32 = 1;
 /// not 16; and in a theme.toml `[guide] levels`, `[overlay] close_ms`, `[notices] seconds` and `sound`, `entrance` at an option of a
 /// select and at a toggle, and `first` at a `[[param]]`; `Params.set` of a toggle; and the word "show:<id>" of `Gallery.act`.
 /// 1.58 adds, never changes: the word "delete" of `Backups.act`.
-pub const API_MINOR: u32 = 58;
+///
+/// 1.59 adds, never changes: a question with several equal answers and a box to tick (`DialogSpec.choices`, `choices-short`, `tick-text`,
+/// `tick-note` and `ticked`, `Dialog.tick`), for Steam's question which way to start a game.
+pub const API_MINOR: u32 = 59;
 
 /// The settings of the console itself that stand on the settings pages in every theme, by key: a theme may declare a `[[param]]` of
 /// that key (its own value then), or leave one out with `[settings] without` (1.49).

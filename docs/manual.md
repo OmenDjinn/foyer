@@ -11,8 +11,8 @@ Foyer updates itself: Settings › Updates. It asks before it downloads, and the
 - **A copy in your home folder** (put there by `scripts/install.sh`, see [building.md](building.md)) updates the same way.
 - **An Arch package** you built yourself (`packaging/arch`) is not changed. Foyer only tells you that a newer version is out.
 
-The programs the setup wizard installed are not part of an update. Start Foyer Setup again after one: its first page names
-those that have a newer version, and **Update** installs them.
+The programs the setup wizard installed and the Steam add-on are not part of an update. Start Foyer Setup again after one: its first
+page names those that have a newer version, and **Update** installs them.
 
 If you close Foyer Setup before the end the first time, the next start of the AppImage opens it again on the page where
 you stopped. **Open Foyer anyway** in the "Welcome back" box stops that, and so does **Open Foyer** on the last page.
@@ -181,6 +181,23 @@ back to it. Its captures stay on the Captures page.
 A game you hide in Steam's own library is hidden here as well, and shown again when you show it there. Only installed games come into it. One that you show
 again here stays shown, whatever Steam says. The switch "Hide what is hidden in Steam" is on the same page.
 
+## Games with more than one way to start
+
+Some Steam games can start in more than one way: regular or in VR, with another graphics interface, with an editor. Steam asks which one every time, and
+Foyer shows that question itself, so it can be answered with the controller. **X** ticks "Always use this option": the game then starts this way without
+asking. **B** calls the start off.
+
+To change it later, open the game's menu (**Start**) and go to More options › **Start with...**. "Ask every time" brings the question back. It is Steam's
+own setting: what you choose here counts when you start the game in Steam, and the other way round. The row is there once Foyer has seen how the game can
+start, which is after its first start or the second time you open its menu while Steam runs.
+
+This needs the Steam add-on, version 0.2.0 or newer. With an older one, or without it, Steam's own window asks, as before. Updates of Foyer do not renew the
+add-on. Foyer Setup does: its first page offers the newer one, and Steam starts again for it. The same from a terminal:
+
+    ~/Applications/Foyer.AppImage --steam-addon --restart
+    # with a package:
+    /usr/share/lutris-console/scripts/install-steam-plugin.sh --restart
+
 ## Search and rules
 
 Library search ignores letter case and does not handle accents. The rules of smart
@@ -208,9 +225,9 @@ through your key and Foyer's download queue. What else the protocol has is not s
 Extensions run in a bubblewrap sandbox when `bwrap` works (`LCO_EXT_SANDBOX=off` turns it off; there is no settings switch yet). Without `bwrap` they run as normal programs and the permission screen says so. Programs an extension starts through `host.exec` are never sandboxed. `lco-ext run` starts an extension as you, not in a sandbox, and asks first (`--yes` skips). Consent is bound to the whole manifest and, for a folder in your extensions folder, to every file in it: updating an extension that changes any file asks again, and every user extension asked once more when this consent format (v3, which hashes every byte of up to 20,000 files and 512 MiB) arrived. Extensions have no network of their own: the sandbox has an empty network, and the only way out is `host.http`, limited to the names the permission screen showed. The consent, removal, command-setting, open-link and run-command questions are drawn by the console's own window, not by the theme, and only keys that window receives answer them (a theme cannot press a key); **Working:** the kind `mods`, the settings page with its buttons, the events `downloads.done`, `settings.changed` and `app.stopping`, and the folder poll (10 s). **In the protocol, but not used by the console yet:** fields, badges and achievements of a game, entries in a game's menu, library sources, panels other than the mods page, the events about games, `app.started`, `host.toast` and `host.ui.prompt`.
 
 **Themes.** NXE, Lumen and Iris come with Foyer. Change from one to the other under Settings › Customization › Theme, or on the Themes page (in
-NXE behind the Themes tile of Home, there one step to the right; in Lumen and Iris the card Themes under Welcome). Foyer starts again behind a screen of the other one, which takes a second or two, and keeps it. Lumen (`themes/lumen/`, Theme API 1.56) has its own sounds, its own quiet music and
+NXE behind the Themes tile of Home, there one step to the right; in Lumen and Iris the card Themes under Welcome). Foyer starts again behind a screen of the other one, which takes a second or two, and keeps it. Lumen (`themes/lumen/`, Theme API 1.59) has its own sounds, its own quiet music and
 settings of its own (Settings › Customization › Dashboard, and Settings › Accessibility); its pictures, icons, sounds and music are made by
-`scripts/make-lumen-*.py`; only the typeface, Noto Sans, comes from elsewhere (`themes/lumen/NOTICE.md`). Iris (`themes/iris/`, Theme API 1.58) is a plain
+`scripts/make-lumen-*.py`; only the typeface, Noto Sans, comes from elsewhere (`themes/lumen/NOTICE.md`). Iris (`themes/iris/`, Theme API 1.59) is a plain
 look on white with large square games, round buttons below and its own sounds; it has no music. **Dark mode** makes it black: the first switch
 in Settings › Customization › Dashboard, and a button on the Themes page. Its pictures, signs and sounds are
 made by `scripts/make-iris-*.py` (`themes/iris/NOTICE.md`). A theme is a folder of Slint files with a `theme.toml`; your own go in

@@ -1,6 +1,6 @@
 // Where the user was: pages are built when they come and are gone when they have left, this stays.
 
-import { Nav, Params, Session } from "@lco/api.slint";
+import { Dialog, Nav, Params, Session } from "@lco/api.slint";
 
 export global Here {
     /// what A on a game's tile does, as the user chose it: "play" starts it, "page" opens its page
@@ -16,6 +16,8 @@ export global Here {
             Nav.go("game", key);
         }
     }
+    // ---- the question which way a game starts lies over the page of the start: that page draws no prompts of its own then
+    out property <bool> asks: Nav.layer == "dialog" && Dialog.spec.choices.length > 0;
     // ---- Home
     /// the channel in front: 0 the games. The others have places of their own (theme.toml)
     in-out property <int> tab: 0;

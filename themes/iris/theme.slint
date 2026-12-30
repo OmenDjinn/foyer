@@ -97,7 +97,8 @@ export component Theme inherits Window {
 
     property <bool> full: !Lco.overlay;
     // (the clock is the ring's: with a ring that stands still nothing at rest asks for a frame)
-    ambient := Ambient { on: root.full && Nav.route != "splash" && Wheel.moves; fps: 30; }
+    // (it stands still while a game starts, but for the question which way)
+    ambient := Ambient { on: root.full && (Nav.route != "splash" || Here.asks) && Wheel.moves; fps: 30; }
     property <float> t: ambient.t;
     property <float> s: ambient.strength;
     changed t => { Clock.t = root.t; }
@@ -168,9 +169,10 @@ export component Theme inherits Window {
         if (root.under-start != "") { covered.start(); covered.restart(); }
     }
     covered := Timer { interval: Math.max(1ms, Motion.dur(720)); running: false; triggered => { self.running = false; root.under-start = ""; } }
-    // after a start that was called off the prompts wait until the black has gone
-    property <float> after-start: root.begins ? 0 : 1;
-    animate after-start { duration: root.begins ? 0ms : Motion.dur(120); delay: root.begins ? 0ms : Motion.dur(120); }
+    // after a start that was called off the prompts wait until the black has gone; the question which way a game starts has its own
+    property <bool> wordless: root.begins && !Here.asks;
+    property <float> after-start: root.wordless ? 0 : 1;
+    animate after-start { duration: root.wordless ? 0ms : Motion.dur(120); delay: root.wordless ? 0ms : Motion.dur(120); }
 
     // ---- from back to front
     // (what stands behind the black of the beginning is not to be pressed blindly)
@@ -255,7 +257,7 @@ export component Theme inherits Window {
         x: 0;
         y: 0;
         width: root.width; height: root.height; strength: root.told * root.after-start * (root.home ? Here.words-in : 1);
-        light: Nav.layer == "power" || (Nav.layer == "dialog" && (root.under1 == "power" || (Nav.page == "gallery" && Gallery.preview-id != ""))) || (Nav.layer == "none" && ((Here.viewing && (Nav.route == "game" || Nav.route == "details")) || (Nav.page == "gallery" && Gallery.preview-id != "")));
+        light: (Here.asks && root.begins) || Nav.layer == "power" || (Nav.layer == "dialog" && (root.under1 == "power" || (Nav.page == "gallery" && Gallery.preview-id != ""))) || (Nav.layer == "none" && ((Here.viewing && (Nav.route == "game" || Nav.route == "details")) || (Nav.page == "gallery" && Gallery.preview-id != "")));
         main: Nav.page == "gallery" && Nav.zone == "tabs" && Nav.layer == "none" && !Gallery.menu-open && Gallery.preview-id == "" ? Lco.tr("Select") : "";
         // Start on the page of the downloads is for all of them, and the app says what it does now ("Pause all", "Resume all", "Clear the done ones")
         word(h) => { return h.glyph == "start" && Nav.page == "downloads" && Nav.layer == "none" && Downloads.all-text != "" ? Downloads.all-text : h.label; }

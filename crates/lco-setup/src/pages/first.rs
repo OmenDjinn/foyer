@@ -287,7 +287,7 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
         push(step);
     }
 
-    let parts = ctx.newer_parts();
+    let parts = ctx.updates();
     // what cannot be done here is not a thing to do, and what is optional is not "needed"
     let (away, needs): (Vec<Step>, Vec<Step>) =
         needs.into_iter().partition(|s| s.unavailable.is_some());
@@ -304,7 +304,7 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
         0 if s.sudo != Sudo::Ready || ctx.sudo_refused => {
             "Nothing from your PC is missing. See the row about administrator rights.".to_owned()
         }
-        0 if parts.is_some() => {
+        0 if !parts.is_empty() => {
             "Nothing from your PC is missing. Some parts of Foyer have an update.".to_owned()
         }
         0 => "Everything Foyer needs from your PC is ready.".to_owned(),
@@ -334,7 +334,7 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
     )
     .block(Some("Your system"), entries(untried.into_iter().collect()))
     .block(Some("Needs doing"), entries(needs))
-    .block(Some("Newer versions"), entries(parts.into_iter().collect()))
+    .block(Some("Newer versions"), entries(parts))
     .block(Some("Optional"), entries(optional))
     .block(Some("Not on this PC"), entries(away))
     .block(Some("Already ready"), entries(ready))
@@ -826,6 +826,64 @@ fn installer(ctx: &Ctx) -> Option<String> {
     })
 }
 
+/// The row that puts the add-on into Steam, or a newer one in the place of the one there. Page 1 shows it as well when it is an update.
+fn plugin(ctx: &Ctx, id: &'static str) -> Step {
+    let f = ctx.facts;
+    let a = &f.addon;
+    let installed = a.files && a.enabled;
+    let mut step = Step::new(
+        id,
+        "Foyer's add-on",
+        "The part Foyer talks to",
+        installed && !a.older,
+    );
+    if step.ready {
+        return step;
+    }
+    step.older = installed;
+    step.why = if step.older {
+        "This Foyer comes with a newer one. Steam restarts to load it."
+    } else {
+        "The part Foyer talks to. Steam restarts to load it."
+    }
+    .into();
+    step = match installer(ctx) {
+        Some(line) => step.cmd(Cmd::Line { line, stop: false }),
+        None => step.unavailable("Not from this folder"),
+    };
+    step = step
+        .after(!(a.millennium && a.settings), "Steam")
+        .after(!a.jq, "jq");
+    if f.game_running || f.steam.downloading {
+        step = step.unavailable(if f.game_running {
+            "A game is running"
+        } else {
+            "Steam is downloading"
+        });
+    }
+    // it only knows the words of the English Steam
+    if foreign(ctx) {
+        step.unavailable = Some("English Steam only".into());
+    }
+    step
+}
+
+fn foreign(ctx: &Ctx) -> bool {
+    let language = ctx.facts.steam.language.as_deref();
+    language.is_some_and(|l| l != "english")
+}
+
+/// The add-on in Steam is not the one that came with this Foyer, and Foyer's own update leaves it as it is. Where something else has to
+/// come first (Millennium was taken out, or jq), its own page says so: page 1 could not do anything about it.
+pub(super) fn newer_addon(ctx: &Ctx) -> Option<Step> {
+    if ctx.notes.skips(PageId::SteamAddon) || foreign(ctx) {
+        return None;
+    }
+    let mut step = plugin(ctx, "pc.addon");
+    step.name = "Steam add-on".into();
+    (step.older && step.wait.is_none()).then_some(step)
+}
+
 pub(super) fn addon(ctx: &Ctx) -> Page {
     let f = ctx.facts;
     let a = &f.addon;
@@ -870,31 +928,6 @@ pub(super) fn addon(ctx: &Ctx) -> Page {
             .button("Open Steam", Action::Start("addon.start".into()))
     };
     let installed = a.files && a.enabled;
-    let mut plugin = Step::new(
-        "addon.plugin",
-        "Foyer's add-on",
-        "The part Foyer talks to",
-        installed,
-    );
-    if !installed {
-        plugin.why = "The part Foyer talks to. Steam restarts to load it.".into();
-        match installer(ctx) {
-            Some(line) => plugin = plugin.line(line),
-            None => plugin = plugin.unavailable("Not from this folder"),
-        }
-        if let Some(Cmd::Line { stop, .. }) = &mut plugin.cmd {
-            *stop = false;
-        }
-        plugin = plugin.after(!loaded, "Steam").after(!a.jq, "jq");
-        if f.game_running || s.downloading {
-            let word = if f.game_running {
-                "A game is running"
-            } else {
-                "Steam is downloading"
-            };
-            plugin = plugin.unavailable(word);
-        }
-    }
     let check = Step::new(
         "addon.check",
         "Check that it answers",
@@ -917,9 +950,9 @@ pub(super) fn addon(ctx: &Ctx) -> Page {
         let jq = Step::new("addon.jq", "jq", "The add-on's installer needs it.", false);
         rows.push(ctx.repo(jq, &["jq"]).into());
     }
-    rows.push(plugin.into());
+    rows.push(plugin(ctx, "addon.plugin").into());
     rows.push(check.into());
-    if s.language.as_deref().is_some_and(|l| l != "english") {
+    if foreign(ctx) {
         for e in &mut rows {
             if let Entry::Step(step) = e
                 && !step.ready
@@ -930,7 +963,7 @@ pub(super) fn addon(ctx: &Ctx) -> Page {
     }
     let mut page = Page::titled(
         "Steam add-on",
-        "Answers Steam's licence and shader windows from your controller, and carries frame limits to Steam games.",
+        "Answers Steam's licence, shader and launch option windows from your controller, and carries frame limits to Steam games.",
     )
     .note(
         "What changes",

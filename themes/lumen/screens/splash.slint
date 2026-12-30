@@ -8,6 +8,7 @@ import { T, Lines } from "../components/type.slint";
 import { Icon, PadKey } from "../components/icon.slint";
 import { Touch } from "../components/parts.slint";
 import { DoorArt } from "../components/door-art.slint";
+import { Here } from "../components/state.slint";
 
 export component Screen inherits Page {
     route: "splash";
@@ -230,8 +231,8 @@ export component Screen inherits Page {
         }
     }
 
-    // the prompts of the page: the root draws none here
-    if root.s.can-cancel || root.s.failed || root.s.name == "" : Rectangle {
+    // the prompts of the page: the root draws none here, but those of the question which way the game starts
+    if (root.s.can-cancel || root.s.failed || root.s.name == "") && !Here.asks : Rectangle {
         x: Look.ox + 1875 * root.u - self.width;
         y: Look.oy + 1008 * root.u;
         width: word.x + word.width;

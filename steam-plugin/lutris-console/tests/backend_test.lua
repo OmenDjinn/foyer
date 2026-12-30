@@ -1,5 +1,6 @@
 -- Tests of backend/main.lua with stub Millennium modules. Run: luajit tests/backend_test.lua (from the plugin dir)
--- The directory it writes into is a fresh temporary one; XDG_RUNTIME_DIR is read for the state_dir check only.
+-- Everything it writes goes into a fresh temporary directory: the runtime and state directories are set to it for
+-- this process, so the entry points that find their own never touch the ones of the console on this PC.
 
 local failures, count = 0, 0
 local function check(name, cond, extra)
@@ -72,6 +73,10 @@ function json.encode(v)
   if t == "number" or t == "boolean" then return tostring(v) end
   if t == "table" then
     local parts = {}
+    if #v > 0 then
+      for i = 1, #v do parts[i] = json.encode(v[i]) end
+      return "[" .. table.concat(parts, ",") .. "]"
+    end
     for k, x in pairs(v) do parts[#parts + 1] = json.encode(tostring(k)) .. ":" .. json.encode(x) end
     table.sort(parts)
     return "{" .. table.concat(parts, ",") .. "}"
@@ -98,6 +103,14 @@ package.preload["http"] = function()
   return { get = function(url, opts) http_calls[#http_calls + 1] = { url = url, opts = opts } return http_answer end }
 end
 
+local tmp = os.tmpname(); os.remove(tmp)
+local ffi = require("ffi")
+ffi.cdef("int setenv(const char *name, const char *value, int overwrite);")
+for name, sub in pairs({ XDG_RUNTIME_DIR = "/run", XDG_STATE_HOME = "/state" }) do
+  os.execute("mkdir -p '" .. tmp .. sub .. "'")
+  ffi.C.setenv(name, tmp .. sub, 1)
+end
+
 local mod = assert(loadfile("backend/main.lua"))()
 
 local function readfile(p)
@@ -108,7 +121,6 @@ end
 local function writefile(p, s) local f = assert(io.open(p, "wb")); f:write(s); f:close() end
 local function exists(p) local f = io.open(p, "rb"); if f then f:close() return true end return false end
 
-local tmp = os.tmpname(); os.remove(tmp)
 local dir = tmp .. "/lutris-console/steam"
 os.execute("mkdir -p '" .. dir .. "'")
 
@@ -120,7 +132,7 @@ check("report returns null with no answer", r == "null", r)
 local st = readfile(dir .. "/state.json")
 check("state.json written", st ~= nil)
 local d = json.decode(st)
-check("state.json is valid json with the plugin version", d.plugin == "0.1.0" and d.v == 1 and d.at == 1700000000000, st)
+check("state.json is valid json with the plugin version", d.plugin == "0.2.0" and d.v == 1 and d.at == 1700000000000, st)
 check("empty lists stay lists", st:find('"actions":[]', 1, true) and st:find('"running":[]', 1, true), st)
 check("no tmp left", not exists(dir .. "/state.json.tmp"))
 
@@ -132,7 +144,7 @@ check("content kept", d2.ack == "abc" and d2.actions[1].eulas[1].text == "a\nb" 
 
 -- an empty object still gives a valid state
 mod._report("{}", dir)
-check("empty object", json.decode(readfile(dir .. "/state.json")).plugin == "0.1.0")
+check("empty object", json.decode(readfile(dir .. "/state.json")).plugin == "0.2.0")
 
 local function nowms() return string.format("%d", os.time() * 1000) end
 -- the answer is handed over once and deleted
@@ -163,6 +175,37 @@ check("bad payload leaves the state", readfile(dir .. "/state.json") == before)
 -- the global entry point never raises
 check("global Report", type(Report) == "function" and Report(payload) ~= nil)
 check("global Report survives garbage", Report(42) == "null")
+
+-- a change of the remembered start comes the same way, after the answers
+local kept = tmp .. "/state/lutris-console/steam-plugin"
+check("the files that stay are in the state directory", mod._originals_dir() == kept, mod._originals_dir())
+os.execute("mkdir -p '" .. kept .. "'")
+local wish = kept .. "/start-wishes.json"
+writefile(wish, '{"v":1,"apps":{"1234560":1}}')
+writefile(mod._state_dir() .. "/answer.json", '{"v":1,"id":"7","do":"cancel","nonce":"first","at":' .. nowms() .. '}')
+check("the answer goes first", json.decode(Report(payload)).nonce == "first" and exists(wish))
+local w = json.decode(Report(payload))
+check("then the changes", w["do"] == "start-wishes" and w.apps["1234560"] == 1)
+check("they are kept until Steam has them", not exists(wish) and exists(wish .. ".taken"))
+check("handed over once", Report(payload) == "null")
+mod._reload_wishes()
+check("what an earlier session left is handed over again", json.decode(Report(payload)).apps["1234560"] == 1)
+writefile(wish, '{"v":1,"apps":{"1234560":-1,"620":2}}')
+local w2 = json.decode(Report(payload))
+check("a newer file takes the older one's place", w2.apps["1234560"] == -1 and w2.apps["620"] == 2 and not exists(wish))
+check("done", DoneWishes() == "true" and not exists(wish .. ".taken") and Report(payload) == "null")
+mod._reload_wishes()
+check("nothing is left for the next session", Report(payload) == "null")
+writefile(wish, '{"v":1,"apps":{"x":1,"5":"1"}}')
+check("a file without a change goes", Report(payload) == "null" and not exists(wish) and not exists(wish .. ".taken"))
+writefile(wish, "{oops")
+check("so does a broken one", Report(payload) == "null" and not exists(wish) and not exists(wish .. ".taken"))
+check("a report into another directory leaves them alone", (function()
+  writefile(wish, '{"v":1,"apps":{"1234560":1}}')
+  local out = mod._report(payload, dir)
+  os.remove(wish)
+  return out == "null"
+end)())
 
 -- html to text
 local html = '<html><head><style>p{color:red}</style><SCRIPT type="x">var a = "<b>";</SCRIPT></head><body><h1>Terms</h1><p>You &amp; we agree&nbsp;to <b>this</b>.</p><!-- c --><div>Line&#65;</div><br>End</body></html>'
@@ -289,6 +332,24 @@ check("store file removed when empty", not exists(odir .. "/originals.json"))
 writefile(odir .. "/originals.json", "{oops")
 check("malformed store reads as empty", mod._list_originals(odir) == "{}")
 check("global originals functions never raise", SaveOriginal(nil) == "false" and TakeOriginal(nil) == "null" and type(ListOriginals()) == "string")
+
+-- the ways to start ------------------------------------------------------------------------------------
+local ways = '[{"index":0,"type":1,"vr":false,"token":"#Steam_LaunchOption_Game","text":"Play X"},{"index":1,"type":16,"vr":true,"token":"","text":"VR"}]'
+local starts = kept .. "/starts.json"
+local function kept_starts() return json.decode(readfile(starts)).apps end
+check("a game's ways are kept", SaveStart('{"appid":1234560,"start":-1,"options":' .. ways .. '}') == "true"
+  and kept_starts()["1234560"].start == -1 and kept_starts()["1234560"].options[2].text == "VR"
+  and kept_starts()["1234560"].options[2].vr == true and kept_starts()["1234560"].options[1].index == 0, readfile(starts))
+check("a second game stands beside it", SaveStart('{"appid":"620","start":1,"options":' .. ways .. '}') == "true"
+  and kept_starts()["620"].start == 1 and kept_starts()["1234560"].start == -1)
+check("the newest counts", SaveStart('{"appid":1234560,"start":1,"options":' .. ways .. '}') == "true" and kept_starts()["1234560"].start == 1)
+check("a game with one way left has nothing to choose", SaveStart('{"appid":620,"start":-1,"options":[{"index":0}]}') == "true" and kept_starts()["620"] == nil)
+check("the last one takes the file with it", SaveStart('{"appid":1234560,"start":-1,"options":[]}') == "true" and not exists(starts))
+check("a game that was not there writes nothing", SaveStart('{"appid":1,"start":-1,"options":[]}') == "true" and not exists(starts))
+writefile(starts, "{oops")
+check("a broken file is written anew", SaveStart('{"appid":5,"start":0,"options":' .. ways .. '}') == "true" and kept_starts()["5"].start == 0)
+check("bad input is refused", SaveStart(nil) == "false" and SaveStart("zzz") == "false" and SaveStart('{"appid":"x","options":[]}') == "false"
+  and SaveStart('{"appid":1}') == "false")
 
 os.execute("rm -rf '" .. tmp .. "'")
 print(string.format("%d checks, %d failed", count, failures))

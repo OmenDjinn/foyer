@@ -64,6 +64,8 @@ export component RowList inherits Rectangle {
     in property <float> size: 30;
     /// where the words begin and end, from the row's edges
     in property <float> inset: 24;
+    /// of the light on the row in front
+    in property <float> corner: 4;
     /// thin lines between the rows
     in property <bool> rules: true;
     in-out property <int> current;
@@ -155,8 +157,8 @@ export component RowList inherits Rectangle {
     init => { root.light(); root.place(); }
 
     clip: true;
-    Beam { visible: root.count > 0; still: root.jumped; y: (root.at-a - root.scroll) * root.pitch * Look.u; height: root.pitch * Look.u; on: root.on && root.turn; }
-    Beam { visible: root.count > 0; still: root.jumped; y: (root.at-b - root.scroll) * root.pitch * Look.u; height: root.pitch * Look.u; on: root.on && !root.turn; }
+    Beam { visible: root.count > 0; still: root.jumped; corner: root.corner; y: (root.at-a - root.scroll) * root.pitch * Look.u; height: root.pitch * Look.u; on: root.on && root.turn; }
+    Beam { visible: root.count > 0; still: root.jumped; corner: root.corner; y: (root.at-b - root.scroll) * root.pitch * Look.u; height: root.pitch * Look.u; on: root.on && !root.turn; }
     for k in root.slots : r := Rectangle {
         property <int> i: root.base + k;
         property <Line> d: root.line(self.i);

@@ -15,6 +15,9 @@ use std::collections::BTreeMap;
 /// Where our package is copied to before its command names it. No `$HOME` in any command.
 pub(crate) const CACHE: &str = "~/.cache/foyer-setup";
 
+const NOT_BY_FOYER: &str =
+    "This Foyer comes with a newer version. Updating Foyer itself does not install it.";
+
 /// A row's command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Cmd {
@@ -395,7 +398,7 @@ impl Ctx<'_> {
 
     /// The parts of ours that are here in an older version than the ones that came with this Foyer, all in one row. Foyer's own update
     /// leaves them as they are. Lutris and InputPlumber are not among them: replacing those has conditions, which their pages see to.
-    pub fn newer_parts(&self) -> Option<Step> {
+    fn newer_parts(&self) -> Option<Step> {
         const PARTS: [(&str, &str); 5] = [
             ("foyer-presentmon", "PresentMon"),
             ("foyer-recorder", "Recorder"),
@@ -412,11 +415,18 @@ impl Ctx<'_> {
         if names.is_empty() {
             return None;
         }
-        let why =
-            "This Foyer comes with a newer version. Updating Foyer itself does not install it.";
-        let mut step = Step::new("pc.parts", &names.join(", "), why, false).cmd(Cmd::Ours(files));
+        let mut step =
+            Step::new("pc.parts", &names.join(", "), NOT_BY_FOYER, false).cmd(Cmd::Ours(files));
         step.older = true;
         Some(self.after_the_basics(step))
+    }
+
+    /// What Foyer's own update left in an older version: a row each for its packages and for the add-on in Steam.
+    pub fn updates(&self) -> Vec<Step> {
+        self.newer_parts()
+            .into_iter()
+            .chain(first::newer_addon(self))
+            .collect()
     }
 
     /// Community packages: from the system's own lists where it has them all, else through the AUR helper.

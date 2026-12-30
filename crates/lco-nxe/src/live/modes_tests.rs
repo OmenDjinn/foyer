@@ -14,6 +14,6 @@ fn nothing_is_put_into_a_game_that_runs_and_a_test_has_no_modes_of_its_own_accor
     let live = include_str!("../live.rs");
     assert!(live.contains("\"submenu\" if p.starts_with(modes::MENU)"));
     assert!(live.contains("id if self.modes_invoke(id, &key) => {}"));
-    assert!(live.contains("of(saves::MENU).or(of(modes::MENU))"));
+    assert!(live.contains("of(saves::MENU).or(of(modes::MENU)).or(of(starts::MENU))"));
     assert!(include_str!("search.rs").contains("e.owner.starts_with(modes::MENU)"));
 }

@@ -23,8 +23,8 @@ no member.
 
 Only the first two ask or change anything, and only when they hold the app lock and are not a test run.
 
-Not part of an update: the Steam add-on (`steam-plugin/`), the Arch packages of the setup wizard (InputPlumber, Lutris,
-PresentMon and the others; Foyer Setup offers the newer ones on its first page), the browser (a PC that still has the
+Not part of an update: the Steam add-on (`steam-plugin/`) and the Arch packages of the setup wizard (InputPlumber, Lutris,
+PresentMon and the others), which Foyer Setup offers in their newer versions on its first page; the browser (a PC that still has the
 regular Brave is asked at Home, and a terminal window puts Brave Origin in its place: `crates/lco-core/src/apps/swap.rs`),
 and the two links `amethyst` and
 `msvc-runtime`. Never touched: anything of the user's (`state.db`, `backups/`, `nxe/`,

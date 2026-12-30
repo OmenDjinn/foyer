@@ -246,7 +246,9 @@ mirror!(
     DialogSpec { id: String = "id", kind: String = "kind", title: String = "title", body: String = "body",
         buttons: Vec<String> = "buttons", default_index: i32 = "default-index",
         danger_index: i32 = "danger-index", cancel_index: i32 = "cancel-index", progress: f32 = "progress",
-        subject_name: String = "subject-name", subject_picture: Image = "subject-picture", subject_has_picture: bool = "subject-has-picture", subject_initial: String = "subject-initial", subject_kind: String = "subject-kind", confirm: bool = "confirm", progress_text: String = "progress-text" } ; sentinel { danger_index = -1, progress = -1.0 }
+        subject_name: String = "subject-name", subject_picture: Image = "subject-picture", subject_has_picture: bool = "subject-has-picture", subject_initial: String = "subject-initial", subject_kind: String = "subject-kind", confirm: bool = "confirm", progress_text: String = "progress-text",
+        choices: Vec<Choice> = "choices", choices_short: bool = "choices-short",
+        tick_text: String = "tick-text", tick_note: String = "tick-note", ticked: bool = "ticked" } ; sentinel { danger_index = -1, progress = -1.0 }
 );
 mirror!(
     /// A notification.

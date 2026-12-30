@@ -124,10 +124,7 @@ fn apply(pc: &Fake, line: &str) {
             pc.file("/usr/lib32/libGLX_nvidia.so.0", "");
         }
     } else if line.contains("--steam-addon") {
-        pc.file(
-            ".local/share/millennium/plugins/lutris-console/plugin.json",
-            "{}",
-        );
+        pc.addon(demo::PLUGINS, "0.2.0");
         pc.file(
             ".config/millennium/config.json",
             "{\"plugins\":{\"enabledPlugins\":[\"lutris-console\"]}}",

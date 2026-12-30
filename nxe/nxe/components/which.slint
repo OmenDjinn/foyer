@@ -1,0 +1,205 @@
+// The question which of several things it shall be (`DialogSpec.choices`): Steam asks which way to start a game, for instance. A few short answers
+// stand side by side on large plates, more of them or longer ones in a list; under them is the box to tick that goes with the answer. The title
+// stands above the panel; the panel is as wide and as tall as its content and stands in the middle of the page, as the compact question does
+// (quit-ask.slint).
+import { DialogSpec, Lco } from "@lco/api.slint";
+import { OverRows, OverBar, OverPrompts } from "overlay.slint";
+import { TextDialog, TextGuide, Type } from "text.slint";
+import { Icons } from "icons.slint";
+import { Look, Mouse } from "look.slint";
+
+/// The box with its words, on the bar when it is in front.
+component Tick inherits Rectangle {
+    in property <string> text;
+    in property <bool> ticked;
+    in property <bool> on;
+    in property <float> bar-strength: 1;
+    callback pressed();
+    callback came();
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.ticked;
+    accessible-action-default => { root.pressed(); }
+    height: 43 * Lco.px;
+    property <bool> was: root.on;
+    changed was => { if (root.on) { bar.land(); } }
+    bar := OverBar { visible: root.on; strength: root.bar-strength; }
+    Rectangle {
+        x: 8 * Lco.px; y: (root.height - self.height) / 2; width: 23 * Lco.px; height: 23 * Lco.px;
+        border-radius: 3 * Lco.px; background: #0e161e90; border-width: 1.6 * Lco.px; border-color: root.on ? #ffffff : #9fb0c0;
+        if root.ticked : Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 18 * Lco.px; height: 18 * Lco.px; source: Lco.icon("check"); colorize: #ffffff; }
+    }
+    TextGuide { x: 46.7 * Lco.px; baseline: 30.8 * Lco.px; embolden: Type.own ? 0 : 0.004; color: root.on ? #ffffff : Look.over-row; text: root.text; width: Math.min(self.text-width, root.width - 60 * Lco.px); }
+    TouchArea {
+        pointer-event(e) => { if (e.kind == PointerEventKind.move && Mouse.moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) { root.came(); } }
+        clicked => { root.pressed(); }
+    }
+}
+
+/// How high the words of a plate are when they are as wide as it lets them.
+component Probe inherits TextGuide { visible: false; x: 0px; baseline: 0px; pitch: 27 * Lco.px; wrap: word-wrap; overflow: clip; }
+
+/// The inside of the panel. The host puts it in an `Overlay` whose slab it gives by `slab-x`, `slab-y`, `slab-w` and `slab-h` of this component.
+export component WhichLayout inherits Rectangle {
+    in property <DialogSpec> d;
+    /// the layer is drawn (the rows exist)
+    in property <bool> shown: true;
+    in property <bool> live: true;
+    in property <float> bar-strength: 1;
+    /// the answer
+    callback chosen(int);
+    /// the box is to be ticked (true) or not
+    callback tick(bool);
+    callback moved();
+    /// the cursor is on the box, else on the choice `cur`
+    out property <bool> on-box;
+    property <int> cur;
+    property <int> count: root.d.choices.length;
+    property <bool> tiles: root.d.choices-short;
+    property <bool> has-box: root.d.tick-text != "";
+    property <length> px: Lco.px;
+
+    // ---- the keys
+    /// a new question: the cursor stands on choice `i`
+    public function begin(i: int) {
+        root.on-box = false;
+        root.cur = Math.clamp(i, 0, Math.max(0, root.count - 1));
+        if (!root.tiles) { l.jump(root.cur); }
+    }
+    function put(box: bool) { root.on-box = box; if (!box && !root.tiles) { l.land-again(); } root.moved(); }
+    /// one step to the side or up and down; from the box under a list down goes round to its first row, as in every list here
+    public function go(dx: int, dy: int, repeating: bool) {
+        if (root.on-box) {
+            if (dy < 0) { root.put(false); }
+            else if (dy > 0 && !root.tiles && !repeating) { l.place(0); root.put(false); }
+        } else if (dy > 0 && root.has-box && (root.tiles || l.current >= root.count - 1)) {
+            root.put(true);
+        } else if (!root.tiles) {
+            if (dy != 0) { l.step(dy, repeating); }
+        } else if (dx != 0 && root.cur + dx >= 0 && root.cur + dx < root.count) {
+            root.cur += dx;
+            root.moved();
+        }
+    }
+    /// a screenful of a list, or its end
+    public function far(d: int, end: bool) { if (!root.tiles && !root.on-box) { if (end) { l.end(d > 0); } else { l.page(d); } } }
+    /// what the cursor is on: the answer, or the box
+    public function take() { if (root.on-box) { root.flip(); } else { root.chosen(root.tiles ? root.cur : l.current); } }
+    /// the box, wherever the cursor is
+    public function flip() { if (root.has-box) { root.tick(!root.d.ticked); } }
+
+    // ---- what the panel is made of
+    // the plates: as high as the one with the most words
+    property <length> tile: (root.count > 3 ? 172 : root.count == 3 ? 196 : 232) * root.px;
+    property <length> gap: 14 * root.px;
+    property <length> span: root.count * root.tile + (root.count - 1) * root.gap;
+    property <length> room: root.tile - 20 * root.px;
+    pure function label(i: int) -> string { return root.tiles && i < root.count ? root.d.choices[i].label : ""; }
+    pure function words(i: int, high: length) -> length { return Math.max(27 * root.px, high) + (root.tiles && i < root.count && root.d.choices[i].detail != "" ? 23 * root.px : 0px); }
+    p0 := Probe { width: root.room; text: root.label(0); }
+    p1 := Probe { width: root.room; text: root.label(1); }
+    p2 := Probe { width: root.room; text: root.label(2); }
+    p3 := Probe { width: root.room; text: root.label(3); }
+    property <length> tile-high: 112 * root.px + Math.max(root.words(0, p0.height), root.words(1, p1.height), root.words(2, p2.height), root.words(3, p3.height)) + 18 * root.px;
+    // the list: wider where a row has much to say
+    widest := HorizontalLayout {
+        visible: false;
+        width: 10px;
+        height: 10px;
+        VerticalLayout { for c in root.tiles ? [] : root.d.choices : TextGuide { text: c.label + (c.detail != "" ? "      " + c.detail : ""); } }
+    }
+    property <bool> pictured: !root.tiles && (root.d.subject-has-picture || root.d.subject-initial != "");
+    property <length> head: root.tiles ? 56 * root.px : root.pictured ? 88 * root.px : 56 * root.px;
+    property <length> note: root.has-box && !root.tiles && root.d.tick-note != "" ? 24 * root.px : 0px;
+    property <length> foot: (root.has-box ? 14 * root.px + 43 * root.px : 0px) + root.note + 20 * root.px;
+    property <int> rows: Math.clamp(Math.floor((525 * root.px - root.head - root.foot) / (42 * root.px)), 1, Math.max(1, root.count));
+    // ---- the panel
+    out property <length> slab-w: root.tiles ? Math.max(546.9 * root.px, root.span + 70 * root.px) : Math.clamp(widest.preferred-width + 152 * root.px, 546.9 * root.px, 1010 * root.px);
+    out property <length> slab-x: 639.2 * root.px - root.slab-w / 2;
+    out property <length> slab-h: root.head + (root.tiles ? root.tile-high : root.rows * 42 * root.px) + root.foot;
+    out property <length> slab-y: Math.max(70 * root.px, 356 * root.px - root.slab-h / 2);
+    property <length> body-y: root.slab-y + root.head;
+    property <length> bar-x: root.slab-x + 35.5 * root.px;
+    property <length> bar-w: root.slab-w - 69.5 * root.px;
+
+    // ---- the question's sign beside its title, and what it is about
+    Image { x: root.slab-x + 4.2 * root.px; y: root.slab-y - 40.9 * root.px; width: 32 * root.px; height: 32 * root.px; source: @image-url("../assets/signs/dialog-question.svg"); }
+    if root.pictured : Rectangle {
+        x: root.bar-x; y: root.slab-y + 20 * root.px; width: 54 * root.px; height: 54 * root.px;
+        clip: true; background: #2b3642; border-radius: 3 * root.px;
+        if root.d.subject-has-picture : Image { width: 100%; height: 100%; image-fit: cover; source: root.d.subject-picture; }
+        if !root.d.subject-has-picture : TextGuide { x: (parent.width - self.width) / 2; baseline: parent.height / 2 + 9 * root.px; cap: 24 * root.px; color: #9fb0c0; text: root.d.subject-initial; width: Math.min(self.text-width, 48 * root.px); }
+        Rectangle { border-width: 1.5 * root.px; border-color: #ffffff1c; border-radius: 3 * root.px; }
+    }
+    TextGuide {
+        x: root.bar-x + (root.pictured ? 70 : 2) * root.px; baseline: root.slab-y + (root.pictured ? 55.5 : 38) * root.px; cap: 18.4 * root.px; spacing: 0.02; embolden: Type.own ? 0 : 0.014; color: #e6edf6;
+        text: root.d.subject-name != "" ? root.d.subject-name : root.d.body; width: Math.min(self.text-width, root.slab-x + root.slab-w - 35 * root.px - self.x);
+    }
+
+    // ---- the plates
+    for c[i] in root.tiles && root.shown ? root.d.choices : [] : plate := Rectangle {
+        property <bool> on: !root.on-box && root.cur == i;
+        property <bool> was: self.on;
+        changed was => { if (plate.on) { bar.land(); } }
+        property <color> ink: !c.enabled ? #8a97a3 : self.on ? #ffffff : Look.over-row;
+        x: 639.2 * root.px - root.span / 2 + i * (root.tile + root.gap);
+        y: root.body-y;
+        width: root.tile;
+        height: root.tile-high;
+        accessible-role: button;
+        accessible-label: c.detail != "" ? c.label + ", " + c.detail : c.label;
+        accessible-action-default => { root.chosen(i); }
+        Rectangle { visible: !plate.on || root.bar-strength < 1; border-radius: 4 * root.px; background: #26313d; border-width: 1 * root.px; border-color: #46535f; }
+        bar := OverBar { visible: plate.on; strength: root.bar-strength; }
+        if Icons.has-row(c.icon) : Image { x: (parent.width - self.width) / 2; y: 22 * root.px; width: 74 * root.px; height: 74 * root.px; source: Lco.icon(c.icon); colorize: plate.ink; }
+        said := TextGuide {
+            x: 10 * root.px; baseline: 131 * root.px; pitch: 27 * root.px; embolden: Type.own ? 0 : 0.004; color: plate.ink; wrap: word-wrap; horizontal-alignment: center;
+            width: root.room; text: c.label;
+        }
+        if c.detail != "" : TextDialog {
+            x: 10 * root.px; baseline: said.baseline + said.height - 27 * root.px + 22 * root.px; cap: 13.6 * root.px; color: plate.on ? #e2efd8 : #9fb0c0; horizontal-alignment: center;
+            width: root.room; text: c.detail;
+        }
+        TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.move && !plate.on && Mouse.moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) { root.cur = i; root.on-box = false; root.moved(); }
+            }
+            clicked => { root.cur = i; root.on-box = false; root.chosen(i); }
+        }
+    }
+
+    // ---- the list
+    l := OverRows {
+        shown: root.shown && !root.tiles;
+        count: root.tiles ? 0 : root.count;
+        active: !root.on-box;
+        bar-x: root.bar-x; bar-w: root.bar-w;
+        side-x: root.bar-x + 21 * root.px; icon: 27 * root.px; ink-x: root.bar-x + 46.7 * root.px;
+        row-of(i) => { return { text: root.d.choices[i].label, value: root.d.choices[i].detail, icon: root.d.choices[i].icon, off: !root.d.choices[i].enabled }; }
+        first-y: root.body-y;
+        fit: root.rows;
+        arrow-x: root.slab-x + root.slab-w - 51 * root.px; arrow-y: root.body-y + root.rows * 42 * root.px + 4 * root.px;
+        bar-strength: root.on-box ? 1 : root.bar-strength;
+        pointed(i) => { root.on-box = false; }
+        moved(i) => { root.moved(); }
+        chosen(i) => { root.on-box = false; root.chosen(i); }
+    }
+
+    // ---- the box
+    if root.has-box && !root.tiles : Rectangle { x: root.bar-x + 6 * root.px; y: root.body-y + root.rows * 42 * root.px + 7 * root.px; width: root.bar-w - 70 * root.px; height: 1.5 * root.px; background: #4a5866; }
+    if root.has-box : Tick {
+        x: root.bar-x;
+        y: root.body-y + (root.tiles ? root.tile-high : root.rows * 42 * root.px) + 14 * root.px;
+        width: root.bar-w;
+        text: root.d.tick-text;
+        ticked: root.d.ticked;
+        on: root.on-box;
+        bar-strength: root.bar-strength;
+        came => { if (!root.on-box) { root.put(true); } }
+        pressed => { root.on-box = true; root.flip(); }
+    }
+    if root.note > 0px : TextDialog { x: root.bar-x + 46.7 * root.px; baseline: root.slab-y + root.slab-h - 25 * root.px; cap: 13.6 * root.px; color: #9fb0c0; text: root.d.tick-note; width: Math.min(self.text-width, root.bar-w - 60 * root.px); }
+
+    OverPrompts { big: true; first-x: root.slab-x + 16.6 * root.px; center-y: root.slab-y + root.slab-h + 19.4 * root.px; live: root.live; }
+}

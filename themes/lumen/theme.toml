@@ -3,7 +3,7 @@
 id = "lumen"
 name = "Lumen"
 version = "1.0.0"
-api = "1.56"
+api = "1.59"
 entry = "theme.slint"
 complete = true
 summary = "One row of games, their pictures all over the screen, a control bar over the running game."
@@ -709,6 +709,12 @@ without = ["category-deck", "category-wall", "fact", "welcome"]
 # what lies over a page
 "menu" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
 "dialog/dialog" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
+# which of several things it shall be (the way to start a game): on one of them, and on the box to tick under them
+"dialog/choices" = [{ key = "a", label = "Select" }, { key = "b", label = "Cancel" }]
+"dialog/choices-tick" = [{ key = "a", label = "Select" }, { key = "x", label = "Tick the box" }, { key = "b", label = "Cancel" }]
+"dialog/choices-untick" = [{ key = "a", label = "Select" }, { key = "x", label = "Untick the box" }, { key = "b", label = "Cancel" }]
+"dialog/tick" = [{ key = "a", label = "Tick the box" }, { key = "b", label = "Cancel" }]
+"dialog/untick" = [{ key = "a", label = "Untick the box" }, { key = "b", label = "Cancel" }]
 "osk/keys" = [{ key = "a", label = "Type" }, { key = "x", label = "Backspace" }, { key = "y", label = "Space" }, { key = "rt", label = "Done" }, { key = "b", label = "Cancel" }]
 "osk/suggestions" = [{ key = "a", label = "Pick" }, { key = "x", label = "Backspace" }, { key = "b", label = "Back" }]
 "text-entry/keys" = [{ key = "a", label = "Type" }, { key = "x", label = "Backspace" }, { key = "y", label = "Space" }, { key = "rt", label = "Done" }, { key = "b", label = "Cancel" }]

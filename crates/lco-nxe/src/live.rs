@@ -108,6 +108,7 @@ mod shared;
 mod side;
 mod spotify;
 mod start_page;
+mod starts;
 mod steam;
 mod tester;
 mod theme_page;
@@ -3595,6 +3596,7 @@ impl Live {
                 }
                 self.menu_before.borrow_mut().get_or_insert(was);
                 self.mods_options(p);
+                self.starts_look(&self.selected.borrow());
             }
             "submenu" if p.starts_with(saves::MENU) => {
                 if !self.saves_menu(&p[saves::MENU.len()..]) {
@@ -3603,6 +3605,11 @@ impl Live {
             }
             "submenu" if p.starts_with(modes::MENU) => {
                 if !self.modes_menu(&p[modes::MENU.len()..]) {
+                    return;
+                }
+            }
+            "submenu" if p.starts_with(starts::MENU) => {
+                if !self.starts_menu(&p[starts::MENU.len()..]) {
                     return;
                 }
             }
@@ -3743,6 +3750,7 @@ impl Live {
             launch: self.launch_there(&key),
             controllers: true,
             modes: self.modes_there(&key),
+            start_with: self.starts_hint(&key),
             // only a game a mod manager extension looks after that is switched on. 1.40: one row, the menu with Browse and Manage; an
             // older theme has the two pages
             nexus: self.mods_menu_is_flat() && mods,
@@ -3846,7 +3854,8 @@ impl Live {
             && top.as_deref() == Some("context-menu")
         {
             let of = |m| key.strip_prefix(m);
-            self.context_menu(of(saves::MENU).or(of(modes::MENU)).unwrap_or(&key));
+            let of = of(saves::MENU).or(of(modes::MENU)).or(of(starts::MENU));
+            self.context_menu(of.unwrap_or(&key));
         }
         self.menu_gone();
         self.push_layer();
@@ -4135,6 +4144,7 @@ impl Live {
             "game.steamgrid" => self.open_layer("submenu", &key),
             "game.saves" => self.open_layer("submenu", &format!("{}{key}", saves::MENU)),
             "game.modes" => self.open_layer("submenu", &format!("{}{key}", modes::MENU)),
+            "game.start-with" => self.open_layer("submenu", &format!("{}{key}", starts::MENU)),
             "game.mods" => self.nexus_for_game(&key),
             "ext.mods" => self.mods_open(&key),
             "game.menu" => self.open_layer("context-menu", &key),
@@ -4277,6 +4287,7 @@ impl Live {
             id if self.share_invoke(id) => {}
             id if self.saves_invoke(id, &key) => {}
             id if self.modes_invoke(id, &key) => {}
+            id if self.starts_invoke(id, &key) => {}
             id if self.nexus_invoke(id, &key) => {}
             id if id.starts_with("modman.") => self.modman_menu_do(id),
             _ => {}
@@ -4924,40 +4935,59 @@ impl Live {
         // the spec names the game (a theme with a plain dialog screen shows this title); the NXE dialog screen shows the fixed
         // "Stop the game?" / "Close the app?" over the panel instead and draws the name inside it
         let title = lco_core::guide::stop_title(kind, name);
-        // the game stands in the panel: its name and its picture (the dialog screen draws a letter for a tile that is only generated)
-        let game = self
-            .values
-            .borrow()
-            .get(key)
-            .cloned()
-            .unwrap_or(Value::Void);
-        let tile = field(&game, "tile");
-        let has = matches!(tile, Value::Image(_))
-            && !matches!(field(&game, "tile-generated"), Value::Bool(true));
+        // the game stands in the panel: its name and its picture
         let shown = match (name.is_empty(), kind) {
             (false, _) => name,
             (true, lco_core::guide::SUBJECT_APP) => "App",
             (true, _) => lco_core::steam_names::FALLBACK_NAME,
         };
-        // a Steam game on no shelf has no tile: Steam's own cached cover stands in
-        let picture = if has {
-            Some(tile)
-        } else {
-            find_running(&self.running.borrow(), key)
-                .and_then(|r| r.steam_appid)
-                .and_then(lco_core::steam_names::cover)
-                .and_then(|p| load(&p))
-                // 1.49: an app has its program's icon, in a theme of its own
-                .or_else(|| media_icons::own(key))
-                .map(Value::Image)
-        };
+        let picture = self.game_picture(key, || {
+            find_running(&self.running.borrow(), key).and_then(|r| r.steam_appid)
+        });
         self.ask_with("stop", &title, body, &buttons, Some((shown, kind, picture)));
+    }
+    /// The picture that stands for a game or an app in a question: its tile (`None` for one that is only generated: the dialog screen
+    /// draws a letter then). A Steam game on no shelf has no tile: Steam's own cached cover of `appid` stands in.
+    fn game_picture(&self, key: &str, appid: impl FnOnce() -> Option<u32>) -> Option<Value> {
+        let game = self.values.borrow().get(key).cloned();
+        let game = game.unwrap_or(Value::Void);
+        let tile = field(&game, "tile");
+        if matches!(tile, Value::Image(_)) && field(&game, "tile-generated") != b(true) {
+            return Some(tile);
+        }
+        appid()
+            .and_then(lco_core::steam_names::cover)
+            .and_then(|p| load(&p))
+            // 1.49: an app has its program's icon, in a theme of its own
+            .or_else(|| media_icons::own(key))
+            .map(Value::Image)
+    }
+    /// The `subject-` fields of a question's spec: what it is about, its kind ("game" | "app") and its picture (when it has one).
+    fn subject(
+        &self,
+        name: &str,
+        kind: &str,
+        picture: Option<Value>,
+    ) -> Vec<(&'static str, Value)> {
+        // only a name without a picture gets its initial
+        let initial = if picture.is_some() {
+            String::new()
+        } else {
+            lco_core::guide::initial(name)
+        };
+        let mut f = vec![
+            ("subject-name", s(name)),
+            ("subject-kind", s(kind)),
+            ("subject-initial", s(&initial)),
+            ("subject-has-picture", b(picture.is_some())),
+        ];
+        f.extend(picture.map(|p| ("subject-picture", p)));
+        f
     }
     fn ask(self: &Rc<Live>, id: &str, title: &str, body: &str, buttons: &[&str]) {
         self.ask_with(id, title, body, buttons, None);
     }
-    /// `ask` for a question about one thing: its name, its kind ("game" | "app") and its picture (when it has one) go
-    /// into the spec's subject fields.
+    /// `ask` for a question about one thing: its name, its kind and its picture ([`Self::subject`]).
     fn ask_with(
         self: &Rc<Live>,
         id: &str,
@@ -4981,19 +5011,7 @@ impl Live {
             ),
         ];
         if let Some((name, kind, picture)) = subject {
-            f.push(("subject-name", s(name)));
-            f.push(("subject-kind", s(kind)));
-            // only a name without a picture gets its initial
-            let initial = if picture.is_some() {
-                String::new()
-            } else {
-                lco_core::guide::initial(name)
-            };
-            f.push(("subject-initial", s(&initial)));
-            f.push(("subject-has-picture", b(picture.is_some())));
-            if let Some(p) = picture {
-                f.push(("subject-picture", p));
-            }
+            f.extend(self.subject(name, kind, picture));
         }
         self.dialog_shows(id, &f);
     }
@@ -5035,6 +5053,7 @@ impl Live {
         let id = std::mem::take(&mut *self.dialog.borrow_mut());
         let yes = match id.as_str() {
             saves_page::DELETE => self.backups_goes(i),
+            steam::START => self.steam_starts_at(i),
             _ => i == CONFIRM_YES,
         };
         self.sound(if yes { "accept-layer" } else { "back-layer" });
@@ -5078,7 +5097,7 @@ impl Live {
             "ext-consent" | "ext-remove" | "ext-command" => {
                 self.ext_answered(&id, i == CONFIRM_YES)
             }
-            "steam-eula" | "steam-shaders" => self.steam_answered(i),
+            "steam-eula" | "steam-shaders" | steam::START => self.steam_answered(i),
             "layout-reset" if i == CONFIRM_YES => self.layout_reset_yes(),
             "layout-delete" if i == CONFIRM_YES => self.layout_delete_yes(),
             "profile-delete" if i == CONFIRM_YES => self.layout_profile_delete_yes(),
@@ -5400,11 +5419,12 @@ const ONE_PRESS: Duration = Duration::from_millis(30);
 /// games under the search field while one types
 const SEARCH_PICKS: usize = 4;
 /// What goes under "More options" on a game's menu, in this order.
-const MORE: [&str; 6] = [
+const MORE: [&str; 7] = [
     "game.steamgrid",
     "game.saves",
     "game.modes",
     "game.controllers",
+    "game.start-with",
     "game.properties",
     "game.hide",
 ];

@@ -2,7 +2,7 @@
 //!
 //! Modules: [`paths`], [`library`], [`media`], [`launch`], [`tracker`], [`stop`],
 //! [`config`], [`guide`], [`guide_chord`], [`categories`], [`policy`], [`lutris_helper`], [`lutris_probe`], [`mask`],
-//! [`own_memory`], [`steam_bridge`], [`steam_env`], [`steam_hidden`], [`steam_login`], [`steam_reclaim`], [`steam_start`], [`lutris_env`], [`yaml_watch`], [`self_exe`]. See `docs/api.md` in the repository for the overview.
+//! [`own_memory`], [`steam_bridge`], [`steam_env`], [`steam_hidden`], [`steam_login`], [`steam_reclaim`], [`steam_start`], [`steam_starts`], [`lutris_env`], [`yaml_watch`], [`self_exe`]. See `docs/api.md` in the repository for the overview.
 //!
 //! Hard rules for this crate:
 //! * Lutris data is read only, with ONE exception: [`categories`] writes `pga.db` (the `favorite` and
@@ -82,6 +82,7 @@ pub mod steam_names;
 pub mod steam_reclaim;
 pub mod steam_shortcuts;
 pub mod steam_start;
+pub mod steam_starts;
 pub mod stop;
 pub mod tracker;
 pub mod trash;

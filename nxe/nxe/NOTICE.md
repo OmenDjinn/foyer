@@ -110,7 +110,7 @@ Entertainment; the licence above does not cover them, and neither company has to
 
 ## Pictures (assets/ and icons/)
 Made for this theme by the project's own scripts (`scripts/nxe/` has those that are still used): sky and floor from a model of lights, the backdrops in `assets/skies/` by `scripts/nxe/make-skies.py` (soft lights, bokeh, rings, ribbons, stars; original, fixed seeds), pictograms, prompts, the orb (`scripts/nxe/make-orb.py`: a ball with a green F of light; large, and with a light behind it, for the entrance by `scripts/make-entrance.py`), rings and
-parts from shapes written in code, the people in `assets/figures/` from pictures of our own figure, which is made by scripts too (the part pictures for hat, scarf, bag, costume, the held item, the shoes and their colour, second colours, patterns and prints, and the card `card-extras`, by `scripts/nxe/make-part-icons.py`). GPL-3.0-only.
+parts from shapes written in code, the people in `assets/figures/` from pictures of our own figure, which is made by scripts too (the part pictures for hat, scarf, bag, costume, the held item, the shoes and their colour, second colours, patterns and prints, and the card `card-extras`, by `scripts/nxe/make-part-icons.py`; the signs of the ways to start a game, `icons/` book, gamepad, globe, question, shield, sliders, speed, users and vr, by `scripts/nxe/make-way-icons.py`). GPL-3.0-only.
 * `assets/entrance/ball.png`
 * `assets/entrance/glow.png`
 * `assets/figures/beam-0.png`
@@ -595,6 +595,7 @@ parts from shapes written in code, the people in `assets/figures/` from pictures
 * `assets/working/block.svg`
 * `assets/working/dots.svg`
 * `assets/working/ring.svg`
+* `icons/book.svg`
 * `icons/check.svg`
 * `icons/dirty.svg`
 * `icons/down.svg`
@@ -605,6 +606,8 @@ parts from shapes written in code, the people in `assets/figures/` from pictures
 * `icons/folder-minus.svg`
 * `icons/folder-plus.svg`
 * `icons/folder.svg`
+* `icons/gamepad.svg`
+* `icons/globe.svg`
 * `icons/home.svg`
 * `icons/info.svg`
 * `icons/library.svg`
@@ -619,6 +622,7 @@ parts from shapes written in code, the people in `assets/figures/` from pictures
 * `icons/play.svg`
 * `icons/power.svg`
 * `icons/puzzle.svg`
+* `icons/question.svg`
 * `icons/refresh.svg`
 * `icons/remove.svg`
 * `icons/runner-cartridge.svg`
@@ -636,6 +640,9 @@ parts from shapes written in code, the people in `assets/figures/` from pictures
 * `icons/runner.svg`
 * `icons/search.svg`
 * `icons/settings.svg`
+* `icons/shield.svg`
+* `icons/sliders.svg`
+* `icons/speed.svg`
 * `icons/star.svg`
 * `icons/stop.svg`
 * `icons/swap.svg`
@@ -644,6 +651,8 @@ parts from shapes written in code, the people in `assets/figures/` from pictures
 * `icons/undo.svg`
 * `icons/up.svg`
 * `icons/user-x.svg`
+* `icons/users.svg`
+* `icons/vr.svg`
 
 ## Sounds (assets/sounds/)
 Made for this theme by the project's own script `scripts/nxe/sounds.py` from sine waves and noise that the script computes itself; no

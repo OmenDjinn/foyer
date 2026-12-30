@@ -283,7 +283,7 @@ fn version_line() -> String {
 /// boot guard). The old default was ERROR only: the journal of the user's 51-minute run on
 /// 2026-11-26 held two lines and none of the facts. Theme lines (`lco::theme`) and extension
 /// lines (`lco_ext`) stay at warn, so a chatty theme or extension cannot flood the journal.
-const DEFAULT_LOG: &str = "warn,lutris_console=info,lco_core=info,lco_input=info,lco_themes=info,lco_desktop=info,lco_state=info,lco_rules=info,lco_nxe=info,lco_media=info,lco_avatar=info,lco_update=info,lco::theme=warn";
+const DEFAULT_LOG: &str = "warn,lutris_console=info,lco_core=info,lco_services=info,lco_input=info,lco_themes=info,lco_desktop=info,lco_state=info,lco_rules=info,lco_nxe=info,lco_media=info,lco_avatar=info,lco_update=info,lco::theme=warn";
 
 /// `RUST_LOG` when it is set and not empty, else [`DEFAULT_LOG`].
 fn log_filter(rust_log: Option<&str>) -> tracing_subscriber::EnvFilter {

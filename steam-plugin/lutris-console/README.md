@@ -6,9 +6,10 @@ console without Steam's windows coming up. It has two parts:
 - `.millennium/Dist/index.js` runs inside Steam (SharedJSContext). It watches `SteamClient.Apps` game actions
   and reports them every 300 ms while one is active, every 2 s otherwise.
 - `backend/main.lua` writes the report to a file and hands the console's answer back. It also supplies the launch
-  wrapper's words and keeps the launch options it replaced, so they can be put back (see Launch wrapper).
+  wrapper's words and keeps the launch options it replaced, so they can be put back (see Launch wrapper), and it
+  keeps the ways to start a game for the console's menu (see Which way to start).
 
-The console side is `crates/lco-core/src/steam_bridge.rs`.
+The console side is `crates/lco-core/src/steam_bridge.rs` and `steam_starts.rs` beside it.
 
 ## Protocol
 
@@ -17,9 +18,10 @@ Directory: `$XDG_RUNTIME_DIR/lutris-console/steam/` (fallback `/tmp/lutris-conso
 `state.json`, written by the plugin (temporary file, then rename):
 
 ```json
-{"plugin":"0.1.0","v":1,"at":1700000000000,"ack":null,
+{"plugin":"0.2.0","v":1,"at":1700000000000,"ack":null,
  "actions":[{"id":"7","appid":1234,"action":"LaunchApp","task":"ShowEula","request":"ShowEula",
-             "done":0,"total":0,"eulas":[{"id":"..","version":3,"url":"..","text":".."}],"since":1700000000000}],
+             "done":0,"total":0,"eulas":[{"id":"..","version":3,"url":"..","text":".."}],
+             "starts":[],"start":-1,"since":1700000000000}],
  "running":[620]}
 ```
 
@@ -29,7 +31,8 @@ Directory: `$XDG_RUNTIME_DIR/lutris-console/steam/` (fallback `/tmp/lutris-conso
 {"v":1,"id":"7","do":"eula-accept","nonce":"...","at":1700000000000}
 ```
 
-`do` is one of `eula-accept`, `eula-decline`, `skip-shaders`, `cancel`, `show-steam`. The backend renames
+`do` is one of `eula-accept`, `eula-decline`, `launch-option` (with `"index"` and `"remember"`), `skip-shaders`,
+`cancel`, `show-steam`, `look-start` (with `"appid"`; it belongs to no action). The backend renames
 `answer.json` away, reads it, deletes it and returns it to the frontend. The frontend does it once and reports
 the nonce as `ack` in the next state. The plugin counts as alive while `at` is under 6 s old; the console falls
 back to showing Steam's own dialog when it is not.
@@ -41,11 +44,39 @@ back to showing Steam's own dialog when it is not.
   `ShowEulaUnavailable` (the console treats it as a prompt it cannot show). Accept calls `MarkEulaAccepted` for
   each agreement, then `ContinueGameAction(id, "ShowEula")`. Decline calls `CancelGameAction(id)`. Nothing is
   ever accepted without an answer from the console, and the console asks every time.
+- Which way to start (`ShowLaunchOption`): a game with more than one launch option. See below.
 - Shaders (`ProcessingShaderCache`): the state carries `done` and `total`. `skip-shaders` calls
   `ContinueGameAction(id, "SkipShaders")`.
 - `running` lists the app ids Steam reports as running.
 - Steam's own dialog may still exist for a moment (or stay) next to the console's; that is Steam's window and
   is hidden by the console's other steps.
+
+## Which way to start
+
+A game can have more than one launch option: a regular one and one for VR, two graphics interfaces, an editor. At
+every launch of such a game Steam raises `ShowLaunchOption`. Its own page reads the options
+(`GetLaunchOptionsForApp`) and looks whether the user has ticked "Always use this option"; then it goes on with the
+remembered one, or asks.
+
+- The plugin reads the same options and the same tick. With nothing remembered it passes the request on, with the
+  options in `starts` (`{"index":1,"type":16,"vr":true,"token":"#Steam_LaunchOption_openxr","text":".."}`: `type` is
+  Steam's `ELaunchOptionType`, `token` is empty when the words are the game's own, `text` is what Steam's page would
+  say) and `start` = -1. A remembered start is Steam's to use: the request is held back, and passed on only when it
+  is still open after 10 s (`start` is the remembered index then).
+- `launch-option` calls `ContinueGameAction(id, "<index>")`, once, for an index that was in the list. With
+  `"remember": true` the choice is stored, else an older one is deleted, as Steam's own page does.
+- The tick is kept where Steam keeps it, so it counts in Steam and in the console, and the game's properties in Steam
+  show it: `SteamClient.Storage`, key `Apps\<appid>\DefaultLaunchOption\<hash>`, the hash being the 32 bit string hash
+  (`h * 31 + c`) of the options as JSON. A game whose options changed is asked about again.
+- Steam's own window with the question stands until the console has answered (it is the way out when the console
+  cannot show the question, or its options could not be read: `starts` is empty then). After the answer the plugin
+  closes it; the cancel a closed window sends is dropped.
+- For the console's menu the backend keeps what the plugin learned in `starts.json`, beside `originals.json`:
+  `{"v":1,"apps":{"<appid>":{"start":-1,"options":[..]}}}`, for games with two or more options. It is brought up to date
+  at every launch that raises the question, and on `look-start`.
+- A change made in that menu is in `start-wishes.json` there, `{"v":1,"apps":{"<appid>":1}}` (-1: ask every time),
+  written by the console, whether Steam runs or not. `Report` hands it over as `{"do":"start-wishes","apps":{..}}`; the
+  plugin tries it at every beat until Steam has it, and `DoneWishes` removes the file.
 
 ## Launch wrapper
 
@@ -96,6 +127,10 @@ left original is restored by the same rule (`ListOriginals`, then `TakeOriginal`
 and enables it in `~/.config/millennium/config.json` (backed up first, edited only while Steam is down).
 `--restart` shuts Steam down, installs and starts Steam again (never with `-silent`, which left it windowless and
 logged off); `--uninstall` reverses it.
+
+Raise the version with every change, in `plugin.json`, `index.js`, `main.lua` and the example above. Foyer Setup offers its
+own copy to everybody whose files are not the same, unless the version there is higher: without a new number an older Foyer
+would put its older add-on over a newer one.
 
 ## Tests
 

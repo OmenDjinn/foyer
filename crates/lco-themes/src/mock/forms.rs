@@ -137,6 +137,9 @@ impl MockApp {
                     .set("confirm", false)
                     .build();
             }
+            MockCase::StartDialog | MockCase::StartDialogLong => {
+                return self.start_dialog(default_index);
+            }
             _ => {}
         }
         self.sc("DialogSpec")
@@ -163,6 +166,68 @@ impl MockApp {
             .set("subject-picture", px(7, 64, 64))
             .set("subject-kind", "game")
             .set("confirm", true)
+            .build()
+    }
+
+    /// 1.59: Steam asks which way to start a game that has more than one.
+    fn start_dialog(&self, default_index: i32) -> Value {
+        let short = self.case == MockCase::StartDialog;
+        let ways: &[(&str, &str, &str)] = if short {
+            &[("Play", "", "gamepad"), ("Play in VR", "", "vr")]
+        } else {
+            &[
+                ("Play", "", "gamepad"),
+                ("Play in VR", "OpenXR", "vr"),
+                ("Play in VR", "Oculus", "vr"),
+                ("Safe mode", "", "shield"),
+                (
+                    "Restore the settings (this can fix problems)",
+                    "Settings",
+                    "sliders",
+                ),
+                ("Level editor", "", "edit"),
+                ("Dedicated server", "Runs without a picture", "globe"),
+                ("Benchmark", "", "speed"),
+            ]
+        };
+        let choice = |(i, (label, note, icon)): (usize, &(&str, &str, &str))| {
+            self.sc("Choice")
+                .set("id", i.to_string())
+                .set("label", *label)
+                .set("detail", *note)
+                .set("icon", *icon)
+                .set("enabled", true)
+                .build()
+        };
+        let choices = ways.iter().enumerate().map(choice).collect();
+        let words = ways.iter().map(|w| match w.1 {
+            "" => w.0.to_string(),
+            note => format!("{} ({note})", w.0),
+        });
+        let buttons: Vec<String> = words.chain(["Cancel launch".to_string()]).collect();
+        let ticked = self.state.borrow().dialog_ticked;
+        self.sc("DialogSpec")
+            .set("id", "steam-start")
+            .set("kind", "confirm")
+            .set("title", "How do you want to start it?")
+            .set("body", "Game 00 can be started in more than one way.")
+            .set("buttons", buttons)
+            .set("default-index", default_index)
+            .set("danger-index", -1)
+            .set("cancel-index", ways.len() as i32)
+            .set("progress", -1.0f32)
+            .set("progress-text", "")
+            .set("subject-name", "Game 00")
+            .set("subject-initial", "")
+            .set("subject-has-picture", true)
+            .set("subject-picture", px(7, 64, 64))
+            .set("subject-kind", "game")
+            .set("confirm", false)
+            .set("choices", ApiSchema::model(choices))
+            .set("choices-short", short)
+            .set("tick-text", "Always use this option")
+            .set("tick-note", "You can change it later in the game's options")
+            .set("ticked", ticked.unwrap_or(!short))
             .build()
     }
 

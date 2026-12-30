@@ -2,8 +2,10 @@
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
+use super::bundle::vercmp;
 use crate::host::Host;
 use lco_core::apps::{self, swap};
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -54,6 +56,8 @@ pub struct Addon {
     pub settings: bool,
     pub files: bool,
     pub enabled: bool,
+    /// It is in use, but not in the version that came with this Foyer, nor in a newer one.
+    pub older: bool,
     /// The add-on wrote its heartbeat in the last seconds.
     pub answers: bool,
 }
@@ -280,9 +284,46 @@ pub(super) fn steam(host: &dyn Host, installed: &Installed, procs: &[Vec<String>
     }
 }
 
-pub(super) fn addon(host: &dyn Host, installed: &Installed) -> Addon {
+/// Every file below a folder, as paths from there.
+fn files_below(host: &dyn Host, dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut open = vec![PathBuf::new()];
+    while let Some(at) = open.pop() {
+        let names = host.list(&dir.join(&at));
+        if names.is_empty() {
+            found.push(at);
+        } else {
+            open.extend(names.iter().map(|n| at.join(n)));
+        }
+    }
+    found
+}
+
+/// Is the add-on in `there` another one than ours, and not a newer version? The files decide, for the version was not raised with
+/// every change.
+fn addon_older(host: &dyn Host, there: &Path, ours: &Path) -> bool {
+    let version = |dir: &Path| {
+        let text = host.read(&dir.join("plugin.json"))?;
+        let v = serde_json::from_str::<serde_json::Value>(&text).ok()?;
+        Some(v.get("version")?.as_str()?.to_owned())
+    };
+    // nothing came with this Foyer
+    let Some(new) = version(ours) else {
+        return false;
+    };
+    let newer = version(there).is_some_and(|v| vercmp(&v, &new) == Ordering::Greater);
+    !newer
+        && files_below(host, ours).iter().any(|f| {
+            let (new, old) = (ours.join(f), there.join(f));
+            // an empty folder is no file
+            host.read(&new).is_some() && !host.same(&new, &old)
+        })
+}
+
+/// `share`: where this Foyer keeps its files, in the image or below /usr.
+pub(super) fn addon(host: &dyn Host, installed: &Installed, share: &Path) -> Addon {
     let home = host.home();
-    let data = data_home(host);
+    let there = data_home(host).join("millennium/plugins/lutris-console");
     let config = home.join(".config/millennium/config.json");
     let enabled = host
         .read(&config)
@@ -305,6 +346,8 @@ pub(super) fn addon(host: &dyn Host, installed: &Installed) -> Addon {
         .read(&dir.join(lco_core::steam_bridge::STATE_FILE))
         .and_then(|t| serde_json::from_str::<lco_core::steam_bridge::BridgeState>(&t).ok())
         .is_some_and(|s| lco_core::steam_bridge::alive(&s, lco_core::steam_bridge::now_ms()));
+    let files = host.exists(&there.join("plugin.json"));
+    let ours = share.join("lutris-console/steam-plugin/lutris-console");
     Addon {
         millennium: installed.keys().any(|k| k.starts_with("millennium"))
             || host
@@ -313,8 +356,9 @@ pub(super) fn addon(host: &dyn Host, installed: &Installed) -> Addon {
                 .any(|f| f.starts_with("libmillennium")),
         jq: host.which("jq").is_some(),
         settings: host.exists(&config),
-        files: host.exists(&data.join("millennium/plugins/lutris-console/plugin.json")),
+        files,
         enabled,
+        older: files && enabled && addon_older(host, &there, &ours),
         answers,
     }
 }

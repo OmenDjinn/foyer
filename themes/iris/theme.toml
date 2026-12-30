@@ -3,7 +3,7 @@
 id = "iris"
 name = "Iris"
 version = "1.0.0"
-api = "1.58"
+api = "1.59"
 entry = "theme.slint"
 complete = true
 summary = "Large square games on a plain ground, round buttons below, a ring of colour, a panel over the running game."
@@ -790,6 +790,12 @@ without = ["category-deck", "category-wall", "fact", "welcome"]
 # what lies over a page
 "menu" = [{ key = "b", label = "Back" }, { key = "a", label = "Select" }]
 "dialog/dialog" = [{ key = "b", label = "Back" }, { key = "a", label = "Select" }]
+# which of several things it shall be (the way to start a game): on one of them, and on the box to tick under them
+"dialog/choices" = [{ key = "b", label = "Cancel" }, { key = "a", label = "Select" }]
+"dialog/choices-tick" = [{ key = "x", label = "Tick the box" }, { key = "b", label = "Cancel" }, { key = "a", label = "Select" }]
+"dialog/choices-untick" = [{ key = "x", label = "Untick the box" }, { key = "b", label = "Cancel" }, { key = "a", label = "Select" }]
+"dialog/tick" = [{ key = "b", label = "Cancel" }, { key = "a", label = "Tick the box" }]
+"dialog/untick" = [{ key = "b", label = "Cancel" }, { key = "a", label = "Untick the box" }]
 "osk/keys" = [{ key = "x", label = "Backspace" }, { key = "y", label = "Space" }, { key = "rt", label = "Done" }, { key = "b", label = "Cancel" }, { key = "a", label = "Type" }]
 "osk/suggestions" = [{ key = "x", label = "Backspace" }, { key = "b", label = "Back" }, { key = "a", label = "Pick" }]
 "text-entry/keys" = [{ key = "x", label = "Backspace" }, { key = "y", label = "Space" }, { key = "rt", label = "Done" }, { key = "b", label = "Cancel" }, { key = "a", label = "Type" }]

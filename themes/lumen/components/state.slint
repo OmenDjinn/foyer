@@ -1,6 +1,10 @@
 // Where the user was: pages are built when they come and are gone when they have left, this stays.
 
+import { Dialog, Nav } from "@lco/api.slint";
+
 export global Here {
+    // ---- the question which way a game starts lies over the page of the start: that page draws no prompts of its own then
+    out property <bool> asks: Nav.layer == "dialog" && Dialog.spec.choices.length > 0;
     // ---- Home
     /// 0 the games, 1 the media, 2 the tools: also the index of the channel
     in-out property <int> tab: 0;

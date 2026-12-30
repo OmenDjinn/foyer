@@ -3,7 +3,7 @@
 id = "nxe"
 name = "NXE"
 version = "1.0.0"
-api = "1.58"
+api = "1.59"
 entry = "theme.slint"
 complete = true
 summary = "A console dashboard of 2008: a green stage, rows that go back into the room, slates, an avatar of your own."
@@ -1992,3 +1992,41 @@ label = "Back"
 [[hints."home/spotify/note"]]
 key = "b"
 label = "Back"
+
+# which of several things it shall be (the way to start a game): on one of them, and on the box to tick under them
+[[hints."dialog/choices"]]
+key = "a"
+label = "Select"
+[[hints."dialog/choices"]]
+key = "b"
+label = "Cancel"
+[[hints."dialog/choices-tick"]]
+key = "a"
+label = "Select"
+[[hints."dialog/choices-tick"]]
+key = "b"
+label = "Cancel"
+[[hints."dialog/choices-tick"]]
+key = "x"
+label = "Tick the box"
+[[hints."dialog/choices-untick"]]
+key = "a"
+label = "Select"
+[[hints."dialog/choices-untick"]]
+key = "b"
+label = "Cancel"
+[[hints."dialog/choices-untick"]]
+key = "x"
+label = "Untick the box"
+[[hints."dialog/tick"]]
+key = "a"
+label = "Tick the box"
+[[hints."dialog/tick"]]
+key = "b"
+label = "Cancel"
+[[hints."dialog/untick"]]
+key = "a"
+label = "Untick the box"
+[[hints."dialog/untick"]]
+key = "b"
+label = "Cancel"

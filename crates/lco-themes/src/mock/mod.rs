@@ -100,6 +100,10 @@ pub enum MockCase {
     /// the dialog is a progress dialog (`kind` "progress", `progress` 0.4) that still has two
     /// buttons: "Hide" and "Cancel" (B answers Cancel)
     ProgressDialog,
+    /// the dialog asks which way to start the game (1.59): two choices short enough for tiles, a box to tick
+    StartDialog,
+    /// the same with eight choices of long words, some with a note, and the box ticked: a list
+    StartDialogLong,
     /// the launch splash after the game failed to start: `failed`, a `message`, no `can-cancel`
     SplashFailed,
     /// the Properties form with the pages of the launch options of the NXE host (1.7 "dlss" for a
@@ -139,6 +143,8 @@ const CASE_NAMES: &[(&str, MockCase)] = &[
     ("launch-pages", MockCase::LaunchPages),
     ("long-confirm", MockCase::LongConfirm),
     ("progress-dialog", MockCase::ProgressDialog),
+    ("start-dialog", MockCase::StartDialog),
+    ("start-dialog-long", MockCase::StartDialogLong),
     ("splash-failed", MockCase::SplashFailed),
     ("splash-slow", MockCase::SplashSlow),
 ];
@@ -191,6 +197,8 @@ impl MockCase {
             MockCase::LaunchPages,
             MockCase::LongConfirm,
             MockCase::ProgressDialog,
+            MockCase::StartDialog,
+            MockCase::StartDialogLong,
             MockCase::SplashFailed,
             MockCase::SplashSlow,
         ]);
@@ -361,6 +369,8 @@ pub struct MockState {
     /// the dialog's buttons in the order of the NXE host (`[Stop, Cancel]`, `danger-index` 0,
     /// `cancel-index` 1) instead of the console's (`[Cancel, Stop]`, 1 and 0)
     pub dialog_stop_first: bool,
+    /// the box of the dialog as the theme left it (`Dialog.tick`); `None`: as the case has it
+    pub dialog_ticked: Option<bool>,
     /// the target the theme opened the context menu for (`Nav.open-layer("context-menu", <id>)`):
     /// a game key, a collection id, "" (the Undo menu of 6.0) or another 1.2 target; `None` when
     /// the layer was set by the page (`set_page`): the selected game's menu
@@ -513,6 +523,7 @@ impl MockApp {
                 toggled_favourites_len: 0,
                 dialog_default: 0,
                 dialog_stop_first: false,
+                dialog_ticked: None,
                 menu_target: None,
             }),
             flags: Cell::new(MockFlags::default()),

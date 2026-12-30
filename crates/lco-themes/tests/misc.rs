@@ -358,7 +358,6 @@ const STRUCT_ALLOW: &[&str] = &[
     "ActionItem.icon",
     "ActionItem.danger",
     "Badge.icon",
-    "Choice.icon",
     "Collection.covers",
     "Collection.icon",
     "ExtensionInfo.author",

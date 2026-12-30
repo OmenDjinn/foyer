@@ -1,5 +1,6 @@
 // Questions, notices, errors and the progress of a job: one plate in the middle over the dimmed page, its answers side by side along its foot,
-// parted by thin lines. The answers stand as the host ordered them; which of them says yes is never guessed.
+// parted by thin lines. The answers stand as the host ordered them; which of them says yes is never guessed. A question with choices (which way to
+// start a game) has a plate of its own: components/which.slint.
 import { Dialog, DialogSpec, Input, Lco, Motion, Nav, Session } from "@lco/api.slint";
 import { Look, Taps } from "../components/look.slint";
 import { T, Lines } from "../components/type.slint";
@@ -8,10 +9,11 @@ import { Bar, Busy } from "../components/parts.slint";
 import { Over, Panel } from "../components/sheet.slint";
 import { DoorArt } from "../components/door-art.slint";
 import { Answer } from "../components/quit-ask.slint";
+import { Which } from "../components/which.slint";
 
 export component Screen inherits Over {
     layer: "dialog";
-    zone: "dialog";
+    zone: !root.which ? "dialog" : ways.on-box ? (root.d.ticked ? "untick" : "tick") : root.d.tick-text == "" ? "choices" : root.d.ticked ? "choices-untick" : "choices-tick";
     own-back: true;
     own-shoulder: true;
     shade: 0.34;
@@ -21,6 +23,8 @@ export component Screen inherits Over {
     /// the app it asks about, when it is the one that runs: its tile is known, and its sign where the desktop has no icon
     property <string> app;
     property <int> cur: 0;
+    /// it is not about yes or no, but about which of several things it shall be
+    property <bool> which: root.d.choices.length > 0;
     property <length> off: 0px;
     property <DialogSpec> incoming: Dialog.spec;
     property <int> count: root.d.buttons.length;
@@ -84,10 +88,15 @@ export component Screen inherits Over {
             && Dialog.spec.buttons.length == root.d.buttons.length;
         root.d = Dialog.spec;
         root.app = self.of-app();
-        if (!same) { root.cur = Math.max(0, Math.min(root.d.buttons.length - 1, root.d.default-index)); root.off = 0px; }
+        if (!same) { root.start(); }
+    }
+    function start() {
+        root.cur = Math.max(0, Math.min(root.d.buttons.length - 1, root.d.default-index));
+        root.off = 0px;
+        ways.begin(root.d.default-index);
     }
     changed incoming => { if (root.on-top) { root.take(); } }
-    init => { root.d = Dialog.spec; root.app = root.of-app(); root.cur = Math.max(0, Math.min(root.d.buttons.length - 1, root.d.default-index)); }
+    init => { root.d = Dialog.spec; root.app = root.of-app(); root.start(); }
     focused => { root.take(); }
 
     function scroll(by: length) -> bool {
@@ -115,30 +124,42 @@ export component Screen inherits Over {
             Lco.sound("bump");
         }
     }
-    left => { root.move(-1); }
-    right => { root.move(1); }
-    up => { root.turn(-1); }
-    down => { root.turn(1); }
-    wheel(n) => { root.scroll(n * 80 * root.u); }
-    shoulder(n) => { if (root.most > 0px) { root.roll(n * (root.body-h - 40 * root.u)); } else if (!root.repeating) { Lco.sound("bump"); } }
-    trigger(n) => { if (root.most > 0px) { root.roll(n * 100000 * root.u); } else if (!root.repeating) { Lco.sound("bump"); } }
-    activate => { if (root.cur >= 0 && root.cur < root.count) { Dialog.respond(root.cur); } }
+    left => { if (root.which) { ways.go(-1, 0, root.repeating); } else { root.move(-1); } }
+    right => { if (root.which) { ways.go(1, 0, root.repeating); } else { root.move(1); } }
+    up => { if (root.which) { ways.go(0, -1, root.repeating); } else { root.turn(-1); } }
+    down => { if (root.which) { ways.go(0, 1, root.repeating); } else { root.turn(1); } }
+    wheel(n) => { if (root.which) { ways.go(root.d.choices-short ? n : 0, root.d.choices-short ? 0 : n, true); } else { root.scroll(n * 80 * root.u); } }
+    shoulder(n) => { if (root.which) { ways.far(n, false, root.repeating); } else if (root.most > 0px) { root.roll(n * (root.body-h - 40 * root.u)); } else if (!root.repeating) { Lco.sound("bump"); } }
+    trigger(n) => { if (root.which) { ways.far(n, true, root.repeating); } else if (root.most > 0px) { root.roll(n * 100000 * root.u); } else if (!root.repeating) { Lco.sound("bump"); } }
+    activate => { if (root.which) { ways.take(); } else if (root.cur >= 0 && root.cur < root.count) { Dialog.respond(root.cur); } }
+    secondary => { if (root.which) { ways.flip(); } else { Lco.sound("bump"); } }
     back => { Dialog.cancel(); }
     beside => { if (root.on-top) { Dialog.cancel(); } }
 
     // it only fades, in ten frames
     property <float> up-to: root.on-top && root.age > 0 ? 1 : 0;
     animate up-to { duration: Motion.dur(root.on-top ? 167 : 117); easing: ease-out; }
+    // over a menu again, or under another layer: gone at once, never both at half strength
+    property <float> seen: !root.on-top && Nav.layer != "none" ? 0 : root.on-top && root.covered ? 1 : root.up-to;
 
+    ways := Which {
+        visible: root.which;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        opacity: root.seen;
+        d: root.d;
+        chosen(i) => { Dialog.respond(i); }
+        tick(on) => { Dialog.tick(on); }
+    }
     Panel {
+        visible: !root.which;
         width: root.wide;
         height: root.tall;
         border-radius: 16 * root.u;
         background: Look.panel-flat;
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
-        // over a menu again, or under another layer: gone at once, never both at half strength
-        opacity: !root.on-top && Nav.layer != "none" ? 0 : root.on-top && root.covered ? 1 : root.up-to;
+        opacity: root.seen;
 
         if root.pictured : Rectangle {
             x: root.beside-picture ? root.words-x - 184 * root.u : (parent.width - self.width) / 2;
@@ -237,7 +258,7 @@ export component Screen inherits Over {
             if root.d.progress >= 0 : T { x: 0px; y: 22 * root.u; width: parent.width; height: 32 * root.u; text: root.d.progress-text; size: 24; color: Look.ink-3; horizontal-alignment: center; }
         }
         // the answers, over a thin line, a thin line between two
-        for label[i] in root.d.buttons : Answer {
+        for label[i] in root.which ? [] : root.d.buttons : Answer {
             property <length> top: parent.height - root.buttons-h + (root.side ? 0px : i * root.answer-h);
             x: root.side ? i * root.answer : 0px;
             y: self.top;

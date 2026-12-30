@@ -13,6 +13,7 @@ fn facts() -> Facts {
         launch: false,
         controllers: false,
         modes: false,
+        start_with: None,
         nexus: false,
         mods: false,
     }
@@ -187,6 +188,23 @@ fn graphics_modes_stand_between_the_saves_and_the_controller_layout() {
     assert_eq!(at("game.modes"), at("game.saves") + 1);
     assert_eq!(at("game.controllers"), at("game.modes") + 1);
     assert!(!ids(&facts()).contains(&"game.modes"));
+}
+
+#[test]
+fn start_with_says_the_way_and_stands_after_the_controller_layout() {
+    let f = Facts {
+        controllers: true,
+        launch: true,
+        start_with: Some("Play in VR".into()),
+        ..facts()
+    };
+    let l = ids(&f);
+    let at = |id: &str| l.iter().position(|x| *x == id).unwrap();
+    assert_eq!(at("game.start-with"), at("game.controllers") + 1);
+    assert_eq!(at("game.properties"), at("game.start-with") + 1);
+    let row = menu(&f).remove(at("game.start-with"));
+    assert_eq!((row.label, &*row.hint), ("Start with...", "Play in VR"));
+    assert!(!ids(&facts()).contains(&"game.start-with"));
 }
 
 #[test]

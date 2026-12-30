@@ -12,6 +12,10 @@
 -- Launch wrapper: Launcher(payload) hands back the words the frontend puts in front of a Steam game's launch
 -- options for one launch (the console's lco-steam-env, see the README); SaveOriginal / TakeOriginal /
 -- ListOriginals keep the launch options the frontend replaced, so a Steam crash can be undone at the next load.
+--
+-- Which way to start: SaveStart keeps what the frontend learned about a game with more than one launch option (the
+-- options, and the one Steam remembers) in starts.json, for the console's menu. When the user changes the remembered
+-- one there, the console writes start-wishes.json; Report hands that over, DoneWishes says Steam has it.
 
 local logger = require("logger")
 local millennium = require("millennium")
@@ -21,7 +25,7 @@ local ok_http, http = pcall(require, "http")
 if not ok_fs then fs = nil end
 if not ok_http then http = nil end
 
-local VERSION = "0.1.0"
+local VERSION = "0.2.0"
 local MAX_STATE_BYTES = 1024 * 1024
 local MAX_TEXT_BYTES = 200 * 1024
 local MAX_ANSWER_AGE_MS = 15000
@@ -131,8 +135,12 @@ local function build_state(payload)
   return head .. "," .. body .. "}"
 end
 
-local function report(payload, dir)
-  dir = dir or state_dir()
+local originals_dir, take_wishes -- below, with the files that outlive a session
+
+local function report(payload, dir, kept)
+  if not dir then
+    dir, kept = state_dir(), originals_dir()
+  end
   local text = build_state(payload)
   if not text then
     log_warn("Report: bad payload")
@@ -143,7 +151,9 @@ local function report(payload, dir)
   if not ok then
     log_warn("Report: could not write state.json: " .. tostring(err))
   end
-  return take_answer(dir)
+  local answer = take_answer(dir)
+  if answer ~= "null" or not kept then return answer end
+  return take_wishes(kept)
 end
 
 -- Report(payload): payload is a JSON string. Returns the console's answer as JSON text or "null".
@@ -333,7 +343,7 @@ end
 
 -- The originals live outside the runtime directory (that one is gone after a reboot, and a freeze is when
 -- the launch options are left changed): $XDG_STATE_HOME or ~/.local/state, in lutris-console/steam-plugin.
-local function originals_dir()
+originals_dir = function()
   local base = os.getenv("XDG_STATE_HOME")
   if not base or base == "" then
     local home = os.getenv("HOME")
@@ -405,6 +415,85 @@ local function list_originals(dir)
   return json.encode(out)
 end
 
+-- Which way to start ---------------------------------------------------------------------------------------
+--
+-- Two files beside the originals, each with one writer. starts.json is this backend's:
+-- {"v":1,"apps":{"<appid>":{"start":-1,"options":[{"index":0,"type":1,"vr":false,"token":"..","text":".."},..]}}}.
+-- start-wishes.json is the console's: {"v":1,"apps":{"<appid>":<index, or -1 for "ask every time">}}. It is renamed to
+-- start-wishes.json.taken while the frontend works on it and removed when Steam has it all, so a change made while
+-- Steam is closed, or lost with a Steam that crashed, is still made.
+
+local function load_starts(dir)
+  local text = read_all(dir .. "/starts.json")
+  if not text then return {} end
+  local ok, v = pcall(json.decode, text)
+  if not ok or type(v) ~= "table" or type(v.apps) ~= "table" then return {} end
+  return v.apps
+end
+
+-- SaveStart({"appid":..,"start":..,"options":[..]}): "true" when kept. A game with fewer than two ways has none
+-- to choose from: its entry goes.
+local function save_start(payload, dir)
+  local req = payload_table(payload)
+  local key = req and app_key(req.appid)
+  if not key or type(req.options) ~= "table" then return "false" end
+  dir = dir or originals_dir()
+  local apps = load_starts(dir)
+  if #req.options >= 2 then
+    apps[key] = { start = tonumber(req.start) or -1, options = req.options }
+  elseif apps[key] ~= nil then
+    apps[key] = nil
+  else
+    return "true"
+  end
+  if next(apps) == nil then
+    os.remove(dir .. "/starts.json")
+    return "true"
+  end
+  ensure_dir(dir)
+  return write_atomic(dir .. "/starts.json", json.encode({ v = 1, apps = apps })) and "true" or "false"
+end
+
+local wishes_resumed = false
+
+-- The console's changes as an answer for the frontend, {"do":"start-wishes","apps":{..}}, or "null". The console puts
+-- everything that is still open into each file it writes, so a newer file takes the older one's place.
+take_wishes = function(dir)
+  local path = dir .. "/start-wishes.json"
+  local taken = path .. ".taken"
+  local first = not wishes_resumed
+  wishes_resumed = true
+  local probe = io.open(path, "rb")
+  if probe then
+    probe:close()
+    if not os.rename(path, taken) then return "null" end
+  elseif not first then
+    return "null"
+  end
+  -- (the first look after a load also takes up what an earlier session left unfinished)
+  local text = read_all(taken)
+  if not text then return "null" end
+  local ok, v = pcall(json.decode, text)
+  local apps = {}
+  if ok and type(v) == "table" and type(v.apps) == "table" then
+    for k, index in pairs(v.apps) do
+      if app_key(k) and type(index) == "number" then apps[k] = index end
+    end
+  end
+  if next(apps) == nil then
+    log_warn("ignored a start-wishes.json with nothing in it")
+    os.remove(taken)
+    return "null"
+  end
+  return json.encode({ ["do"] = "start-wishes", apps = apps })
+end
+
+-- DoneWishes(): Steam has the changes the frontend was given.
+local function done_wishes(dir)
+  os.remove((dir or originals_dir()) .. "/start-wishes.json.taken")
+  return "true"
+end
+
 local function guarded(name, fallback, fn)
   return function(...)
     local ok, res = pcall(fn, ...)
@@ -419,6 +508,8 @@ end
 SaveOriginal = guarded("SaveOriginal", "false", function(payload) return save_original(payload) end)
 TakeOriginal = guarded("TakeOriginal", "null", function(payload) return take_original(payload) end)
 ListOriginals = guarded("ListOriginals", "{}", function() return list_originals() end)
+SaveStart = guarded("SaveStart", "false", function(payload) return save_start(payload) end)
+DoneWishes = guarded("DoneWishes", "false", function() return done_wishes() end)
 -- Launcher(payload): payload is {"appid":..}; the wrapper's words or "". Never raises.
 Launcher = guarded("Launcher", "", function(payload)
   local req = payload_table(payload)
@@ -460,4 +551,8 @@ return {
   _take_original = take_original,
   _list_originals = list_originals,
   _originals_dir = originals_dir,
+  _save_start = save_start,
+  _take_wishes = take_wishes,
+  _done_wishes = done_wishes,
+  _reload_wishes = function() wishes_resumed = false end,
 }

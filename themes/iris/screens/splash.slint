@@ -137,8 +137,8 @@ export component Screen inherits Page {
         }
     }
 
-    // the prompts of the page: the root draws none here
-    if root.s.can-cancel || root.s.failed || root.s.name == "" : Rectangle {
+    // the prompts of the page: the root draws none here, but those of the question which way the game starts
+    if (root.s.can-cancel || root.s.failed || root.s.name == "") && !Here.asks : Rectangle {
         x: Look.ox + 1847 * root.u - self.width;
         y: Look.oy + 1001 * root.u;
         width: word.x + word.width;

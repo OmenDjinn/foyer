@@ -62,6 +62,7 @@ pub(super) const ANSWERED: &[(&str, &str)] = &[
     ("Creations", "forget"),
     ("Dialog", "cancel"),
     ("Dialog", "respond"),
+    ("Dialog", "tick"),
     ("Downloads", "act"),
     ("Downloads", "refresh"),
     ("Downloads", "select"),
@@ -686,6 +687,7 @@ pub(super) fn answer(h: &Rc<Live>, ev: E) -> Value {
         E::CapturesAct { what } => h.captures_act(&what),
         E::GuideMenuShareDrop { what } => h.captures_drop(&what),
         E::DialogRespond { index } => h.answered(i64::from(index)),
+        E::DialogTick { on } => h.dialog_ticked(on),
         // B and Escape on a question: the one decision of which button answers (`lco_core::ui_words::dialog_cancel`)
         E::DialogCancel {} => {
             let spec = h.get("Dialog", "spec");
@@ -1105,7 +1107,7 @@ mod tests {
         let cb = all_callbacks();
         assert!(reg.is_disjoint(&cb), "{:?}", reg.intersection(&cb));
         assert!(table.is_subset(&cb));
-        assert_eq!((table.len(), reg.len()), (235, 20));
+        assert_eq!((table.len(), reg.len()), (236, 20));
         let not_yet = not_yet_variants();
         for (g, n) in cb.difference(&table) {
             let v = variant(g, n).unwrap_or_else(|| panic!("{g}.{n} does not decode"));
@@ -1130,13 +1132,13 @@ mod tests {
         assert_eq!(rest.len(), 67);
         let variants: BTreeSet<_> = rest.iter().map(|(g, n)| variant(g, n).unwrap()).collect();
         assert_eq!(variants, not_yet);
-        // 235 answered events (the four of Backups, 1.54, GamePage.look and the two of Video, 1.49, with the two of the library's tabs, the three of the list of notices and the three that arrange a channel; the three of the captures, 1.34, GuideMenu.nudge, 1.35, the three of ModList, 1.38, and
+        // 236 answered events (Dialog.tick, 1.59, the four of Backups, 1.54, GamePage.look and the two of Video, 1.49, with the two of the library's tabs, the three of the list of notices and the three that arrange a channel; the three of the captures, 1.34, GuideMenu.nudge, 1.35, the three of ModList, 1.38, and
         // GuideMenu.menu-close, 1.39, the seven of ModsMenu, 1.40, and the seven of Gallery, 1.42, are the last), one arm each (more than one pair is never the same variant)
         let ans: BTreeSet<_> = ANSWERED
             .iter()
             .map(|(g, n)| variant(g, n).unwrap())
             .collect();
-        assert_eq!(ans.len(), 235);
+        assert_eq!(ans.len(), 236);
     }
 
     /// The decoded numbers are what the closures made of the same Slint numbers: the clamps and casts (`ix`, `i64::from`,

@@ -24,6 +24,8 @@ pub(super) struct Run {
     pub code: Option<i32>,
     /// "Install all missing" goes on on this page.
     all: Option<PageId>,
+    /// It said "Update": it goes on with updates only.
+    updates: bool,
     tried: BTreeSet<String>,
     stop_after: bool,
     /// Something was run since the window opened.
@@ -116,7 +118,7 @@ impl Wizard {
     /// Restarting Steam or the controller service under a game would take the game with it.
     fn under_a_game(&self, rows: &[&str]) -> bool {
         rows.iter()
-            .any(|r| matches!(*r, "addon.plugin" | "pads.inputplumber"))
+            .any(|r| matches!(*r, "addon.plugin" | "pc.addon" | "pads.inputplumber"))
             // looked at now: the last facts may be minutes old
             && crate::facts::game_running(&crate::facts::processes(self.host.as_ref()))
     }
@@ -192,6 +194,13 @@ impl Wizard {
         })
     }
 
+    /// Nothing but updates of what is there?
+    fn updates(&self, job: &Job) -> bool {
+        let ids: Vec<&str> = job.rows.iter().map(|r| r.0).collect();
+        self.built(job.page)
+            .is_some_and(|page| pages::only_updates(&page, &ids))
+    }
+
     fn next_job(&self, id: PageId) -> Option<Job> {
         if self.notes.skips(id) {
             return None;
@@ -218,11 +227,8 @@ impl Wizard {
             return Vec::new();
         };
         // the button says "Update" then: it does that and nothing more
-        let update = self.built(self.page).is_some_and(|page| {
-            let ids: Vec<&str> = job.rows.iter().map(|r| r.0).collect();
-            pages::only_updates(&page, &ids)
-        });
-        self.run.all = (!update).then_some(self.page);
+        self.run.updates = self.updates(&job);
+        self.run.all = Some(self.page);
         self.run.tried.clear();
         self.start(job)
     }
@@ -374,7 +380,10 @@ impl Wizard {
             None => self.outcome(code, failed, &job),
         });
         let go_on = !failed && code == 0 && !self.run.stop_after && self.run.all == Some(job.page);
-        if go_on && let Some(next) = self.next_job(job.page) {
+        if go_on
+            && let Some(next) = self.next_job(job.page)
+            && (!self.run.updates || self.updates(&next))
+        {
             // never the same line twice in one go
             if !self.run.tried.contains(&next.cmd.line()) {
                 return self.start(next);

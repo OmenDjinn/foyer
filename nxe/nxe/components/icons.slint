@@ -251,7 +251,16 @@ export global Icons {
     }
     /// is there a sign for this icon name of the app (ActionItem.icon and others; the runner pictures)? Lco.icon() cannot say it, it draws a placeholder for a name it does not know: `if Icons.has-row(a.icon) : Image { source: Lco.icon(a.icon); colorize: ...; }`. The files are the theme's icons/ folder.
     pure public function has-row(name: string) -> bool {
-        return name == "check"
+        return name == "book"
+            || name == "gamepad"
+            || name == "globe"
+            || name == "question"
+            || name == "shield"
+            || name == "sliders"
+            || name == "speed"
+            || name == "users"
+            || name == "vr"
+            || name == "check"
             || name == "dirty"
             || name == "down"
             || name == "edit"

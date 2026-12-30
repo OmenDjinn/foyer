@@ -1,6 +1,6 @@
 use super::*;
 
-use lco_core::steam_bridge::{Eula, SteamAction};
+use lco_core::steam_bridge::{Eula, StartOption, SteamAction};
 use lco_core::tracker::RunningGame;
 
 const T0: u64 = 1_000_000;
@@ -265,6 +265,197 @@ fn the_page_closes_when_the_action_ends_or_the_game_stops() {
     );
 }
 
+/// Steam asks which way to start a game that has a regular and a VR start.
+fn start_action(start: Option<u32>) -> SteamAction {
+    let way = |index, kind, token: &str| StartOption {
+        index,
+        kind,
+        vr: kind == 16,
+        token: format!("#Steam_LaunchOption_{token}"),
+        text: "Steam's words".into(),
+    };
+    SteamAction {
+        id: "9".into(),
+        appid: 1_234_560,
+        action: "LaunchApp".into(),
+        task: bridge::START_REQUEST.into(),
+        request: Some(bridge::START_REQUEST.into()),
+        // (Steam's indexes need not begin at 0)
+        starts: vec![way(3, 1, "Game"), way(5, 16, "openxr")],
+        start,
+        ..Default::default()
+    }
+}
+
+/// The page is up at `T0`.
+fn asked(start: Option<u32>) -> (Machine, View) {
+    let mut m = Machine::default();
+    let st = state(T0, vec![start_action(start)]);
+    let fx = look(&mut m, T0, true, Some(&st));
+    assert!(fx.contains(&Fx::Raise));
+    let v = shows(&fx).cloned().expect("the page");
+    (m, v)
+}
+
+fn chosen(index: u32, remember: bool) -> Vec<Fx> {
+    vec![Fx::Answer {
+        action_id: "9".into(),
+        answer: Answer::LaunchOption { index, remember },
+    }]
+}
+
+#[test]
+fn a_game_with_two_starts_asks_how() {
+    let (m, v) = asked(None);
+    assert_eq!(v.kind, Kind::Start);
+    assert_eq!((v.appid, v.tiles, v.always), (1_234_560, true, Some(false)));
+    let labels: Vec<&str> = v.starts.iter().map(|w| w.label.as_str()).collect();
+    assert_eq!(labels, ["Play", "Play in VR"]);
+    // an older theme has the same as buttons, B is the last one
+    assert_eq!(v.buttons, ["Play", "Play in VR", "Cancel launch"]);
+    assert_eq!((v.default_index, v.cancel_index), (0, 2));
+    assert!(v.body.contains("Hades") && v.game == "Hades");
+    assert!(m.starts_at(0) && m.starts_at(1) && !m.starts_at(2));
+}
+
+#[test]
+fn each_way_starts_the_game_with_steams_own_index() {
+    for (i, index) in [(0, 3), (1, 5)] {
+        let (mut m, _) = asked(None);
+        assert_eq!(m.pick(i, T0 + 10), chosen(index, false));
+        // on its way: the page is not made again
+        let at = T0 + 300;
+        let st = state(at, vec![start_action(None)]);
+        assert!(look(&mut m, at, true, Some(&st)).is_empty());
+    }
+}
+
+#[test]
+fn b_calls_the_launch_off_and_chooses_nothing() {
+    for i in [2, 7] {
+        let (mut m, _) = asked(None);
+        assert_eq!(
+            m.pick(i, T0 + 10),
+            [
+                Fx::Answer {
+                    action_id: "9".into(),
+                    answer: Answer::Cancel
+                },
+                Fx::CancelLaunch
+            ]
+        );
+    }
+}
+
+#[test]
+fn the_box_is_ticked_and_goes_with_the_choice() {
+    let (mut m, _) = asked(None);
+    let fx = m.set_always(true);
+    assert!(matches!(fx.as_slice(), [Fx::Update(v)] if v.always == Some(true)));
+    assert!(m.set_always(true).is_empty(), "it is ticked already");
+    // the next looks keep it, also when something took the page down
+    let again = |m: &mut Machine, at| look(m, at, true, Some(&state(at, vec![start_action(None)])));
+    assert!(again(&mut m, T0 + 300).is_empty());
+    m.gone();
+    let v = shows(&again(&mut m, T0 + 600)).cloned().unwrap();
+    assert_eq!(v.always, Some(true));
+    assert_eq!(m.pick(1, T0 + 700), chosen(5, true));
+
+    // off again
+    let (mut m, _) = asked(None);
+    m.set_always(true);
+    m.set_always(false);
+    assert_eq!(m.pick(1, T0 + 10), chosen(5, false));
+
+    // the next launch is another question
+    let mut next = start_action(None);
+    next.id = "10".into();
+    m.set_always(true);
+    let v = shows(&look(
+        &mut m,
+        T0 + 900,
+        true,
+        Some(&state(T0 + 900, vec![next])),
+    ))
+    .cloned()
+    .unwrap();
+    assert_eq!(v.always, Some(false));
+}
+
+#[test]
+fn a_start_steam_remembers_is_ticked_and_in_front() {
+    let (mut m, v) = asked(Some(5));
+    assert_eq!((v.default_index, v.always), (1, Some(true)));
+    assert!(matches!(m.set_always(false).as_slice(), [Fx::Update(_)]));
+    assert_eq!(m.pick(0, T0 + 10), chosen(3, false));
+    // one that is none of the options is none
+    let (_, v) = asked(Some(4));
+    assert_eq!((v.default_index, v.always), (0, Some(false)));
+}
+
+#[test]
+fn only_this_page_has_the_box() {
+    let mut m = Machine::default();
+    assert!(m.set_always(true).is_empty(), "no page");
+    let st = state(T0, vec![shader_action(1, 8)]);
+    let v = shows(&look(&mut m, T0, true, Some(&st))).cloned().unwrap();
+    assert_eq!((v.always, v.starts.len()), (None, 0));
+    assert!(m.set_always(true).is_empty());
+    assert!(!m.starts_at(0));
+    // B on the shader page is no button: nothing about the page changes
+    assert!(m.pick(2, T0 + 5).is_empty());
+    let st = state(T0 + 300, vec![shader_action(1, 8)]);
+    assert!(look(&mut m, T0 + 300, true, Some(&st)).is_empty());
+}
+
+#[test]
+fn steam_asks_itself_when_the_page_cannot() {
+    // the options could not be read
+    let mut m = Machine::default();
+    let mut a = start_action(None);
+    a.starts.clear();
+    let fx = look(&mut m, T0, true, Some(&state(T0, vec![a])));
+    assert_eq!(fx, [Fx::ShowSteam]);
+    // or the choice had no effect
+    let (mut m, _) = asked(None);
+    m.pick(0, T0);
+    let at = T0 + TAKE_MS;
+    let fx = look(&mut m, at, true, Some(&state(at, vec![start_action(None)])));
+    assert_eq!(fx, [Fx::ShowSteam]);
+    // Steam goes on (its next task is no question): the console hides it again
+    let fx = look(
+        &mut m,
+        at + 300,
+        true,
+        Some(&state(
+            at + 300,
+            vec![SteamAction {
+                id: "9".into(),
+                task: "CreatingProcess".into(),
+                ..Default::default()
+            }],
+        )),
+    );
+    assert_eq!(
+        fx,
+        [
+            Fx::ClearAnswer,
+            Fx::Hide {
+                on: true,
+                alive: true
+            }
+        ]
+    );
+}
+
+#[test]
+fn the_dialogs_are_known_by_their_ids() {
+    for k in [Kind::Eula, Kind::Shaders, Kind::Start] {
+        assert!(Kind::is_dialog(k.dialog_id()));
+    }
+    assert!(!Kind::is_dialog("stop") && !Kind::is_dialog(""));
+}
+
 #[test]
 fn a_sent_answer_is_cleared_when_the_action_ends() {
     let mut m = Machine::default();
@@ -419,12 +610,15 @@ fn the_answers_are_written_as_the_plugin_reads_them() {
     run(&mut m2, state(T0, vec![eula_action()]), 1, T0);
     let mut m3 = Machine::default();
     run(&mut m3, state(T0, vec![shader_action(1, 2)]), 0, T0);
+    let mut m4 = Machine::default();
+    run(&mut m4, state(T0, vec![start_action(None)]), 1, T0);
     assert_eq!(
         got,
         [
             ("7".to_string(), "eula-accept".to_string()),
             ("7".to_string(), "eula-decline".to_string()),
             ("8".to_string(), "skip-shaders".to_string()),
+            ("9".to_string(), "launch-option".to_string()),
         ]
     );
     let _ = std::fs::remove_dir_all(&d);

@@ -2,7 +2,7 @@
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Cmd, Ctx, Entry, Page, Step, page, quote, rest};
+use super::{Cmd, Ctx, Entry, NOT_BY_FOYER, Page, Step, page, quote, rest};
 use crate::facts::Updates;
 use crate::model::*;
 
@@ -190,8 +190,10 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
             .into(),
         );
     }
-    if let Some(parts) = ctx.newer_parts() {
-        let s = Step::new("end.parts", &parts.name, &parts.why, false);
+    let updates = ctx.updates();
+    if !updates.is_empty() {
+        let names: Vec<&str> = updates.iter().map(|s| s.name.as_str()).collect();
+        let s = Step::new("end.parts", &names.join(", "), NOT_BY_FOYER, false);
         needs.push(
             s.hand()
                 .word("Update")

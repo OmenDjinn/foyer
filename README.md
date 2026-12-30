@@ -18,7 +18,7 @@ Foyer is a full-screen, **controller-first console** for the PC games in your **
 
 | Feature | What you get |
 |---|---|
-| **Your library** | Reads Lutris's list of games and starts them through Lutris, so your runners, Proton or Wine versions and launch options apply. Games you hide in Steam are hidden here too. |
+| **Your library** | Reads Lutris's list of games and starts them through Lutris, so your runners, Proton or Wine versions and launch options apply. Games you hide in Steam are hidden here too. When a Steam game can start in more than one way, for example in VR, Foyer asks you which. |
 | **Three looks** | **NXE**: a 3D dashboard with rows of channels, avatar figures, and game pages with details, trailers and collections. **Lumen**: one calm row of tiles over full-screen art, with the page of each game under it. **Iris**: one row of large square games and one bar of round buttons on plain white, or on black in dark mode. |
 | **Cinema mode** | A game's page with its trailer playing over the whole screen behind it. |
 | **Your own pictures** | Covers, backgrounds and logos from SteamGridDB, with your own key. Each look keeps its own choice. Lumen has square covers in its rows and a portrait one beside the game in front, Iris has square covers. |

@@ -1,8 +1,9 @@
-//! Steam's own questions answered in the console: the agreement of a game and the "Processing Vulkan
-//! shaders" wait are shown in the NXE style, and the Steam client stays out of sight while a Steam
-//! game starts and runs. The Millennium plugin `lutris-console` tells what Steam waits for
-//! (`lco_core::steam_bridge`); the console answers. The agreement is never accepted by itself: only
-//! the Accept button writes `eula-accept`, every time. SPDX-License-Identifier: GPL-3.0-only
+//! Steam's own questions answered in the console: the agreement of a game, the way to start one that has
+//! more than one (regular or VR) and the "Processing Vulkan shaders" wait are pages of the theme, and the
+//! Steam client stays out of sight while a Steam game starts and runs. The Millennium plugin
+//! `lutris-console` tells what Steam waits for (`lco_core::steam_bridge`); the console answers. The
+//! agreement is never accepted by itself: only the Accept button writes `eula-accept`, every time.
+//! SPDX-License-Identifier: GPL-3.0-only
 use super::*;
 use lco_core::steam_bridge::{self as bridge};
 use lco_desktop::steam_hide::SteamHide;
@@ -33,6 +34,8 @@ pub(super) struct Steam {
     m: RefCell<Machine>,
     /// the bridge's folder (the tracker reads it too)
     pub(super) dir: PathBuf,
+    /// the same when it is not the bridge's: see [`own_dir`]
+    pub(super) own: Option<PathBuf>,
     /// the worker that owns `SteamHide`: its calls block on D-Bus
     worker: RefCell<Option<mpsc::Sender<Job>>>,
     /// told when the worker has ended (its last call unhides Steam)
@@ -40,14 +43,26 @@ pub(super) struct Steam {
     timer: Timer,
 }
 
+/// The folder that stands in for the bridge's where Steam's questions are only tried (`NXE_STEAM_DIR`). A test always has one, which is
+/// not there until the test makes it: it never reads or answers the Steam of this computer.
+fn own_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Some(std::env::temp_dir().join(format!("lco-nxe-steam-{}-{n}", std::process::id())))
+    }
+    #[cfg(not(test))]
+    std::env::var_os("NXE_STEAM_DIR").map(PathBuf::from)
+}
+
 impl Default for Steam {
     fn default() -> Self {
+        let own = own_dir();
         Steam {
             m: Default::default(),
-            // the render and the tests of the page read another directory
-            dir: std::env::var_os("NXE_STEAM_DIR")
-                .map(PathBuf::from)
-                .unwrap_or_else(bridge::dir),
+            dir: own.clone().unwrap_or_else(bridge::dir),
+            own,
             worker: Default::default(),
             done: Default::default(),
             timer: Timer::default(),
@@ -416,11 +431,7 @@ impl Live {
     fn steam_active(&self) -> (bool, String, bool) {
         if self.trial {
             // only the drive of the page (NXE_STEAM_DIR) turns it on
-            return (
-                std::env::var_os("NXE_STEAM_DIR").is_some(),
-                "Hades".into(),
-                false,
-            );
+            return (self.steam.own.is_some(), "Hades".into(), false);
         }
         use lco_core::tracker::SteamPhase;
         let running = self.running.borrow();
@@ -446,7 +457,7 @@ impl Live {
         (false, String::new(), false)
     }
 
-    fn steam_tick(self: &Rc<Live>) {
+    pub(super) fn steam_tick(self: &Rc<Live>) {
         let (mut active, mut name, playing) = self.steam_active();
         let launching = self.steam_launching();
         let mut m = self.steam.m.borrow_mut();
@@ -496,8 +507,7 @@ impl Live {
                 Fx::ClearAnswer => bridge::clear_answer(&self.steam.dir),
                 Fx::Close => {
                     bridge::clear_answer(&self.steam.dir);
-                    let id = self.dialog.borrow().clone();
-                    if (id == Kind::Eula.dialog_id() || id == Kind::Shaders.dialog_id())
+                    if Kind::is_dialog(&self.dialog.borrow())
                         && self.layers.borrow().last().is_some_and(|l| l.0 == "dialog")
                     {
                         self.dialog.borrow_mut().clear();
@@ -537,31 +547,89 @@ impl Live {
     }
 
     fn steam_page(&self, v: &View) {
-        self.put(
-            "Dialog",
-            "spec",
-            self.made(
-                "dialog",
-                &[
-                    ("id", s(v.kind.dialog_id())),
-                    (
-                        "kind",
-                        s(if v.kind == Kind::Shaders {
-                            "progress"
-                        } else {
-                            "confirm"
-                        }),
-                    ),
-                    ("title", s(&v.title)),
-                    ("body", s(&v.body)),
-                    ("buttons", rows(v.buttons.iter().map(|t| s(t)).collect())),
-                    ("default-index", n(v.default_index as f64)),
-                    ("danger-index", n(-1.0)),
-                    ("cancel-index", n(v.cancel_index as f64)),
-                    ("progress", n(v.progress)),
-                ],
+        let mut f = vec![
+            ("id", s(v.kind.dialog_id())),
+            (
+                "kind",
+                s(if v.kind == Kind::Shaders {
+                    "progress"
+                } else {
+                    "confirm"
+                }),
             ),
-        );
+            ("title", s(&v.title)),
+            ("body", s(&v.body)),
+            ("buttons", rows(v.buttons.iter().map(|t| s(t)).collect())),
+            ("default-index", n(v.default_index as f64)),
+            ("danger-index", n(-1.0)),
+            ("cancel-index", n(v.cancel_index as f64)),
+            ("progress", n(v.progress)),
+        ];
+        if v.kind == Kind::Start {
+            let (key, name) = self.steam_asked(v);
+            let picture = self.game_picture(&key, || Some(v.appid));
+            f.extend(self.subject(&name, lco_core::guide::SUBJECT_GAME, picture));
+            let ways = v.starts.iter().enumerate();
+            // (its place is what `Dialog.respond` takes)
+            let ways = ways.map(|(i, w)| {
+                self.made(
+                    "choice",
+                    &[
+                        ("id", s(&i.to_string())),
+                        ("label", s(&w.label)),
+                        ("detail", s(&w.note)),
+                        ("icon", s(w.sign)),
+                        ("enabled", b(true)),
+                    ],
+                )
+            });
+            f.push(("choices", rows(ways.collect())));
+            f.push(("choices-short", b(v.tiles)));
+        }
+        if let Some(on) = v.always {
+            f.push(("tick-text", s(ALWAYS)));
+            f.push(("tick-note", s(ALWAYS_NOTE)));
+            f.push(("ticked", b(on)));
+        }
+        self.put("Dialog", "spec", self.made("dialog", &f));
+    }
+
+    /// The game Steam asks about: its key in the library and its name. A launch of the console knows its game; one that Steam was
+    /// asked for elsewhere is found by its appid.
+    fn steam_asked(&self, v: &View) -> (String, String) {
+        let launching = self.launching.borrow();
+        let ours = launching.as_ref();
+        let ours = ours.filter(|l| l.appid.is_none_or(|a| a == v.appid));
+        let rows = self.rows.borrow();
+        let row = match ours {
+            Some(l) => rows.iter().find(|r| r.key == l.key),
+            None => {
+                let appid = v.appid.to_string();
+                rows.iter()
+                    .find(|r| r.runner == "steam" && r.appid == appid)
+            }
+        };
+        row.map_or_else(
+            || (String::new(), v.game.clone()),
+            |r| (r.key.clone(), r.name.clone()),
+        )
+    }
+
+    /// Whether this button of the open question starts the game (and does not call the launch off).
+    pub(super) fn steam_starts_at(&self, i: i64) -> bool {
+        usize::try_from(i).is_ok_and(|i| self.steam.m.borrow().starts_at(i))
+    }
+
+    /// `Dialog.tick` (1.59): the box of the open question was ticked or unticked.
+    pub(super) fn dialog_ticked(self: &Rc<Live>, on: bool) {
+        if *self.dialog.borrow() != START {
+            return;
+        }
+        let fx = self.steam.m.borrow_mut().set_always(on);
+        if !fx.is_empty() {
+            self.sound(if on { "accept" } else { "back" });
+        }
+        self.steam_apply(fx);
     }
 
     /// The page's button: Dialog.respond with the id of a Steam page.
@@ -589,6 +657,10 @@ impl Live {
     }
 
     fn steam_job(&self, j: Job) {
+        // (a test hides nobody's Steam)
+        if cfg!(test) {
+            return;
+        }
         let mut w = self.steam.worker.borrow_mut();
         if w.is_none() {
             let (tx, rx) = mpsc::channel::<Job>();

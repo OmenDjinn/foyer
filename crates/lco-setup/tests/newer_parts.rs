@@ -77,7 +77,7 @@ const PADS: (&str, &str, &str) = ("foyer-inputplumber", "0.85.0-3", "0.85.0-2");
 
 #[test]
 fn one_press_on_page_one_brings_the_newer_parts() {
-    let mut walk = Walk::new(demo::updated());
+    let mut walk = Walk::new(behind(&[PRESENTMON, STEAMGRID]));
     let view = walk.page(PageId::YourPc);
     let row = walk.row(PageId::YourPc, "pc.parts").expect("no row");
     assert_eq!(row.name, "PresentMon, Artwork inside Lutris");

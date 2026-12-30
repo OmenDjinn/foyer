@@ -195,6 +195,106 @@ fn other_requests_are_reported_as_they_are() {
     );
 }
 
+/// What the plugin 0.2.0 writes for a game with two ways to start.
+const WAYS: &str = r##"{"v":1,"plugin":"0.2.0","at":1000000,"actions":[{"id":"7","appid":1234560,"action":"LaunchApp",
+    "task":"ShowLaunchOption","request":"ShowLaunchOption","done":0,"total":0,"eulas":[],"start":-1,"since":999,
+    "starts":[{"index":0,"type":1,"vr":false,"token":"#Steam_LaunchOption_Game","text":"Play Blue Harbor"},
+              {"index":1,"type":16,"vr":true,"token":"#Steam_LaunchOption_openxr","text":"Launch Blue Harbor in OpenXR Mode"}]}]}"##;
+
+#[test]
+fn a_game_with_more_than_one_start_is_a_prompt_with_its_options() {
+    let mut s = state(WAYS);
+    let Some(Prompt::Start {
+        action_id,
+        appid,
+        starts,
+        start,
+    }) = pending_prompt(&s, None)
+    else {
+        panic!("{s:?}")
+    };
+    assert_eq!((action_id.as_str(), appid, start), ("7", 1_234_560, None));
+    assert_eq!(
+        starts[1],
+        StartOption {
+            index: 1,
+            kind: 16,
+            vr: true,
+            token: "#Steam_LaunchOption_openxr".into(),
+            text: "Launch Blue Harbor in OpenXR Mode".into()
+        }
+    );
+    s.actions[0].start = Some(1);
+    assert!(matches!(
+        pending_prompt(&s, None),
+        Some(Prompt::Start { start: Some(1), .. })
+    ));
+    // no options: Steam's own window has to ask
+    s.actions[0].starts.clear();
+    assert!(matches!(
+        pending_prompt(&s, None),
+        Some(Prompt::Other { request, .. }) if request == START_REQUEST
+    ));
+}
+
+#[test]
+fn a_remembered_start_is_an_index_or_none() {
+    for (json, want) in [
+        ("-1", None),
+        ("0", Some(0)),
+        ("2.0", Some(2)),
+        ("null", None),
+        ("\"1\"", None),
+        ("0.5", None),
+        ("1e99", None),
+    ] {
+        let s = state(&format!(r#"{{"actions":[{{"id":"1","start":{json}}}]}}"#));
+        assert_eq!(s.actions[0].start, want, "{json}");
+    }
+    // an older plugin says nothing of it
+    assert_eq!(state(FULL).actions[0].start, None);
+    assert!(state(FULL).actions[0].starts.is_empty());
+}
+
+#[test]
+fn a_chosen_start_is_written_with_its_index_and_the_tick() {
+    let d = tempfile::tempdir().unwrap();
+    let read = || -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(d.path().join(ANSWER_FILE)).unwrap()).unwrap()
+    };
+    for remember in [true, false] {
+        let a = Answer::LaunchOption { index: 1, remember };
+        let n = answer(d.path(), "7", a).unwrap();
+        let v = read();
+        assert_eq!(v["do"], "launch-option");
+        assert_eq!((&v["id"], &v["index"]), (&"7".into(), &1.into()));
+        assert_eq!(v["remember"], remember);
+        assert_eq!((&v["v"], &v["nonce"]), (&1.into(), &n.into()));
+    }
+    // the other answers have neither
+    answer(d.path(), "7", Answer::Cancel).unwrap();
+    assert!(read().get("index").is_none() && read().get("remember").is_none());
+}
+
+#[test]
+fn a_look_never_takes_the_place_of_an_answer() {
+    let d = tempfile::tempdir().unwrap();
+    let read = || -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(d.path().join(ANSWER_FILE)).unwrap()).unwrap()
+    };
+    look_start(d.path(), 1_234_560).unwrap();
+    let v = read();
+    assert_eq!(
+        (&v["do"], &v["appid"]),
+        (&"look-start".into(), &1_234_560.into())
+    );
+    assert_eq!((&v["id"], &v["v"]), (&"".into(), &1.into()));
+    assert!(v["at"].as_u64().unwrap() > 0 && !v["nonce"].as_str().unwrap().is_empty());
+    answer(d.path(), "7", Answer::EulaDecline).unwrap();
+    look_start(d.path(), 5).unwrap();
+    assert_eq!(read()["do"], "eula-decline");
+}
+
 #[test]
 fn no_prompt_for_a_plain_launch_or_blank_request() {
     assert_eq!(
@@ -259,6 +359,10 @@ fn every_answer_has_its_wire_name() {
     let names: Vec<_> = [
         Answer::EulaAccept,
         Answer::EulaDecline,
+        Answer::LaunchOption {
+            index: 0,
+            remember: false,
+        },
         Answer::SkipShaders,
         Answer::Cancel,
         Answer::ShowSteam,
@@ -270,6 +374,7 @@ fn every_answer_has_its_wire_name() {
         [
             "eula-accept",
             "eula-decline",
+            "launch-option",
             "skip-shaders",
             "cancel",
             "show-steam"

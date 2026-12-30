@@ -32,6 +32,8 @@ struct State {
 
 const HOME: &str = "/demo/home";
 const IMAGE: &str = "/tmp/.mount_Foyer";
+/// Where Millennium looks for Steam's add-ons.
+pub const PLUGINS: &str = ".local/share/millennium/plugins";
 
 /// Our packages as the image brings them.
 const PACKAGES: [&str; 7] = [
@@ -97,6 +99,20 @@ impl Fake {
     pub fn behind(&self, name: &str, now: &str, before: &str) {
         self.delete(&format!("/var/lib/pacman/local/{name}-{now}"));
         self.package(&[&format!("{name} {before}")]);
+    }
+
+    /// Puts Foyer's Steam add-on into this folder, in this version.
+    pub fn addon(&self, folder: &str, version: &str) {
+        for (file, text) in [
+            ("plugin.json", format!("{{\"version\": \"{version}\"}}")),
+            ("backend/main.lua", format!("local VERSION = {version:?}")),
+            (
+                ".millennium/Dist/index.js",
+                format!("const V = {version:?}"),
+            ),
+        ] {
+            self.file(&format!("{folder}/lutris-console/{file}"), &text);
+        }
     }
 
     /// Sets the permissions of a file, as `chmod` would.
@@ -286,6 +302,10 @@ pub fn fresh() -> Fake {
         &format!("{IMAGE}/usr/share/foyer-setup/SCSKiller-x86_64.AppImage"),
         "scskiller",
     );
+    pc.addon(
+        &format!("{IMAGE}/usr/share/lutris-console/steam-plugin"),
+        "0.2.0",
+    );
     pc.file("Downloads/Foyer.AppImage", "foyer image");
     pc
 }
@@ -378,10 +398,7 @@ pub fn done() -> Fake {
     pc.file(".cache/foyer-setup/scskiller-version.txt", "1.0\n");
     pc.file(".cache/foyer-setup/presentmon.csv", "a,b\n1,2\n");
     pc.file(".cache/foyer-setup/test.mp4", &"x".repeat(20_000));
-    pc.file(
-        ".local/share/millennium/plugins/lutris-console/plugin.json",
-        "{}",
-    );
+    pc.addon(PLUGINS, "0.2.0");
     pc.file(
         ".config/millennium/config.json",
         "{\"plugins\":{\"enabledPlugins\":[\"lutris-console\"]}}",
@@ -410,11 +427,12 @@ pub fn done() -> Fake {
     pc
 }
 
-/// The same PC after an update of Foyer: two of its packages are still the ones from before.
+/// The same PC after an update of Foyer: two of its packages and the add-on in Steam are still the ones from before.
 pub fn updated() -> Fake {
     let pc = done();
     pc.behind("foyer-presentmon", "0.1.0-2", "0.1.0-1");
     pc.behind("foyer-steamgrid", "0.3.0-4", "0.3.0-3");
+    pc.addon(PLUGINS, "0.1.0");
     pc
 }
 

@@ -104,6 +104,7 @@ events! {
     "Actions"."close" => ActionsClose {},
     "Dialog"."respond" => DialogRespond { index: i32 },
     "Dialog"."cancel" => DialogCancel {},
+    "Dialog"."tick" => DialogTick { on: bool },
     "Picker"."pick" => PickerPick { index: i32 },
     "Picker"."toggle" => PickerToggle { index: i32 },
     "Picker"."done" => PickerDone {},

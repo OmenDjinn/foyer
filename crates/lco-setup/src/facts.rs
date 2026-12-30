@@ -140,8 +140,9 @@ impl Facts {
         let share = image
             .clone()
             .map_or_else(|| PathBuf::from("/usr"), |i| i.join("usr"))
-            .join("share/foyer-setup");
-        let scsk_image = share.join("SCSKiller-x86_64.AppImage");
+            .join("share");
+        let brought = share.join("foyer-setup");
+        let scsk_image = brought.join("SCSKiller-x86_64.AppImage");
         let procs = programs::processes(host);
         let (system, steam, pads) = std::thread::scope(|s| {
             let system = s.spawn(|| system::gather(host, &installed, &procs));
@@ -177,11 +178,11 @@ impl Facts {
         Facts {
             system,
             unmet,
-            bundle: bundle::packages(host, &share.join("packages")),
+            bundle: bundle::packages(host, &brought.join("packages")),
             scsk: programs::scsk(host, Some(&scsk_image)),
             scskiller_image: host.exists(&scsk_image).then_some(scsk_image),
             lutris,
-            addon: programs::addon(host, &installed),
+            addon: programs::addon(host, &installed, &share),
             programs,
             steam,
             pads,
