@@ -440,6 +440,29 @@ fn the_covers_table_is_checked() {
     }
 }
 
+/// 1.53: how large the pictures of a place are drawn; 1.56: that of the upright cover of the game in front.
+#[test]
+fn the_pictures_table_is_checked() {
+    let fx = Fx::new();
+    let of = |id: &str, t: &str| {
+        let toml = format!("[covers]\nshape = \"square\"\n[pictures]\n{t}\n");
+        diags(&fx, &theme(&fx, id, "1.56", &toml, &[]))
+            .into_iter()
+            .filter(|d| d.file == "theme.toml")
+            .collect::<Vec<_>>()
+    };
+    let ds = of("front", "front = [242, 363]\nlast = [420, 320]");
+    assert!(ds.is_empty(), "{ds:#?}");
+    for (id, bad) in [
+        ("front-one", "front = 363"),
+        ("front-half", "front = [242]"),
+        ("front-none", "front = [0, 363]"),
+        ("front-key", "fronts = [242, 363]"),
+    ] {
+        assert!(!of(id, bad).is_empty(), "{bad} was not noticed");
+    }
+}
+
 /// 1.49: the shape of the wall of captures and how large its pictures are drawn.
 #[test]
 fn the_gallery_table_is_checked() {

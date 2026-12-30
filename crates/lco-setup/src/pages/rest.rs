@@ -61,7 +61,7 @@ fn switch(id: &str, name: &str, why: &str, on: bool) -> Entry {
 pub(super) fn recording(ctx: &Ctx) -> Page {
     let f = ctx.facts;
     let p = &f.programs;
-    let have = !p.recorder_broken && (f.ours_current("foyer-recorder") || p.recorder);
+    let have = !p.recorder_broken && f.good("foyer-recorder", p.recorder);
     let recorder = Step::new(
         "record.ours",
         "Our recorder",
@@ -187,7 +187,7 @@ pub(super) fn presentmon(ctx: &Ctx) -> Page {
     // the package of that name is another version, without the limits Foyer sets
     let other = f.has("presentmon-linux");
     let have = !p.presentmon_broken
-        && (f.ours_current("foyer-presentmon") || p.presentmon && !other)
+        && f.good("foyer-presentmon", p.presentmon && !other)
         && p.presentmon_layer;
     let mut ours = Step::new(
         "pm.ours",
@@ -256,7 +256,7 @@ pub(super) fn presentmon(ctx: &Ctx) -> Page {
     )
     .note(
         "Why ours",
-        "The published version lacks parts that Foyer needs.",
+        "It is the version Foyer was tested with. Older ones lack parts that Foyer needs.",
     )
     .note(
         "What changes",
@@ -451,7 +451,7 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
             "x.aria2",
             "aria2",
             "Fetches files for Foyer.",
-            !p.aria2_broken && (f.ours_current("foyer-aria2") || p.aria2),
+            !p.aria2_broken && f.good("foyer-aria2", p.aria2),
         ),
         "",
     );
@@ -530,7 +530,8 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
         "2. Make an API key there, copy it and paste it below.",
     ]);
     artwork.push(art.into());
-    let mod_ready = p.steamgrid && f.lutris.steamgrid_on;
+    let steamgrid = f.good("foyer-steamgrid", p.steamgrid);
+    let mod_ready = steamgrid && f.lutris.steamgrid_on;
     let mut covers = Step::new(
         "x.covers",
         "Artwork inside Lutris",
@@ -539,7 +540,7 @@ pub(super) fn extras(ctx: &Ctx) -> Page {
     )
     .not_in_all();
     if !mod_ready {
-        covers = if p.steamgrid {
+        covers = if steamgrid {
             covers.line("/usr/lib/lutris-steamgrid/install.sh")
         } else if f.lutris_newer() {
             covers.unavailable("Needs our Lutris")

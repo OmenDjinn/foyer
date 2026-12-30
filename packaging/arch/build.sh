@@ -21,7 +21,7 @@ for p in "$@"; do
       | tar --null -T - --owner=0 --group=0 --sort=name --transform "s,^,foyer-$v/,S" -czf "$OUT/work/foyer/foyer-$v.tar.gz")
   fi
   if [[ $p == foyer-presentmon ]]; then
-    # a working tree too: the version Foyer uses is in no public commit yet. Of its submodules only what the build reads
+    # a working tree too, for its submodules: only what the build reads of them
     v=$(sed -n 's/^pkgver=//p' "$HERE/$p/PKGBUILD"); c=${FOYER_PRESENTMON_CLONE:?names the folder of presentmon-linux to build from}
     (cd "$c" && { git ls-files -z -co --exclude-standard -- . ':!third_party'; git ls-files -z --recurse-submodules -- third_party \
         | grep -zv '^third_party/pyrofling/Granite/'

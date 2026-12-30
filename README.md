@@ -21,7 +21,7 @@ Foyer is a full-screen, **controller-first console** for the PC games in your **
 | **Your library** | Reads Lutris's list of games and starts them through Lutris, so your runners, Proton or Wine versions and launch options apply. Games you hide in Steam are hidden here too. |
 | **Two looks** | **NXE**: a 3D dashboard with rows of channels, avatar figures, and game pages with details, trailers and collections. **Lumen**: one calm row of tiles over full-screen art, with the page of each game under it. |
 | **Cinema mode** | A game's page with its trailer playing over the whole screen behind it. |
-| **Your own pictures** | Covers, backgrounds and logos from SteamGridDB, with your own key. Each look keeps its own choice, and Lumen uses square covers. |
+| **Your own pictures** | Covers, backgrounds and logos from SteamGridDB, with your own key. Each look keeps its own choice, and Lumen has square covers in its rows and a portrait one beside the game in front. |
 | **Guide over the game** | Tap the guide button while a game runs to open it. Hold it and the game fades out to the dashboard. Pause or mute the game while you are away, or quit it. |
 | **Controllers** | Controller order, button layouts per game and per player, gyro aim and stick calibration, through InputPlumber. |
 | **Clips and screenshots** | Save screenshots and recordings. With background recording switched on (it is off at first), the last minutes of a game are kept, so you can save a clip afterwards. |
@@ -50,7 +50,7 @@ Trailers are off until you switch on **Online details** under Settings › Custo
 
 | NXE | Lumen |
 |:---:|:---:|
-| ![Home in NXE: a row of tiles under a night sky, with the last played game, the player's card and their avatar standing beside it](docs/pictures/home.jpg) | ![Home in Lumen: a row of square covers at the top, the art of Cyberpunk 2077 over the whole screen, and its Continue button](docs/pictures/lumen-home.jpg) |
+| ![Home in NXE: a row of tiles under a night sky, with the last played game, the player's card and their avatar standing beside it](docs/pictures/home.jpg) | ![Home in Lumen: a row of square covers at the top, the art of Cyberpunk 2077 over the whole screen, its portrait cover and its Continue button](docs/pictures/lumen-home.jpg) |
 | **Home** | **Home** |
 | ![The Games row in NXE: Cyberpunk 2077 in front as a wide picture, the covers of the next games behind it](docs/pictures/games.jpg) | ![A game's page in Lumen: how far the story is, news, ProtonDB, reviews and the time played](docs/pictures/lumen-page.jpg) |
 | **Games** | **A game's page** |
@@ -78,17 +78,17 @@ Foyer has been used on Arch-based Linux with an NVIDIA card. Other set-ups are u
 
 ## Download
 
-1. Take **`Foyer-0.2.1-x86_64.AppImage`** from [**Releases**](https://github.com/OmenDjinn/foyer/releases/latest). You do not need the other files there: Foyer reads some of them when it updates itself. You can check the download against `SHA256SUMS`.
+1. Take **`Foyer-0.2.2-x86_64.AppImage`** from [**Releases**](https://github.com/OmenDjinn/foyer/releases/latest). You do not need the other files there: Foyer reads some of them when it updates itself. You can check the download against `SHA256SUMS`.
 2. Make it runnable (or right click it, Properties, Permissions):
    ```sh
-   chmod +x Foyer-0.2.1-x86_64.AppImage
+   chmod +x Foyer-0.2.2-x86_64.AppImage
    ```
 3. Start it. The first start opens **Foyer Setup**, a wizard that explains the rest. It shows what it will run before you run it. If you close it before the end, the next start opens it again where you stopped, with **Open Foyer anyway** to stop that.
 
 To keep a copy in `~/Applications` and add Foyer to the app menu:
 
 ```sh
-./Foyer-0.2.1-x86_64.AppImage --install
+./Foyer-0.2.2-x86_64.AppImage --install
 ```
 
 If it does not start and the message names FUSE, install your distribution's `fuse3` package.

@@ -3,11 +3,11 @@
 # recorder and its window. Optional: Foyer hides its frame pages without it. The layer sleeps in every program until a game is
 # started with PRESENTMON_LAYER=1, which Foyer does only for games that ask for it.
 pkgname=foyer-presentmon
-pkgver=0.1.0
-pkgrel=4
+pkgver=0.2.1
+pkgrel=1
 pkgdesc='Frame limits, frame time recordings and the readout over games for Foyer (presentmon-linux)'
 arch=(x86_64)
-url='https://github.com/OmenDjinn/presentmon-linux' # this version of it is in the release of Foyer
+url='https://github.com/OmenDjinn/presentmon-linux'
 license=(MIT)
 provides=("presentmon-linux=$pkgver")
 conflicts=(presentmon-linux)
@@ -17,9 +17,9 @@ depends=('glibc>=2.43' hicolor-icon-theme kglobalaccel kirigami kirigami-addons 
 makedepends=(cmake extra-cmake-modules glslang libdrm lld ninja)
 # !lto: the layer hides everything but its entry point through its own link options
 options=(!lto !debug)
-# The working tree of a clone on this PC, packed by build.sh (FOYER_PRESENTMON_CLONE): this version is commit f5625fe, whose overlay
-# starts hidden (Foyer's page and guide count on that); not public yet.
-# A release names its tag here.
+# The working tree of a clone on this PC, packed by build.sh (FOYER_PRESENTMON_CLONE), which has the submodules the build reads: the public
+# tag v0.2.1 (commit 4b378dd). Its overlay starts hidden (Foyer's page and guide count on that), and since 0.2.1 the layer does not crash
+# a game any more when Mesa's device-select layer comes after it, as it can with every AMD and Intel driver.
 # Cousine-OFL.txt: the licence of the font Dear ImGui carries in the layer, which its source only names
 source=("$pkgname-$pkgver.tar.gz" Cousine-OFL.txt)
 sha256sums=('SKIP' 'SKIP')

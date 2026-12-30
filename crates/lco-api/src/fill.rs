@@ -1365,6 +1365,12 @@ pub struct SceneryState {
     pub logo_rev: i32,
     /// `Scenery.logo-place`
     pub place: LogoPlace,
+    /// `Scenery.cover-key` (1.56), written after the two below: it says whose they are
+    pub cover_key: String,
+    /// `Scenery.cover` (1.56)
+    pub cover: Image,
+    /// `Scenery.has-cover` (1.56)
+    pub has_cover: bool,
 }
 
 /// Everything a theme can read.
@@ -1579,6 +1585,10 @@ impl ApiState {
             has_logo,
             logo_rev: sc.logo_rev,
             place,
+            // (made by the host itself: nothing here says otherwise)
+            cover_key: std::mem::take(&mut sc.cover_key),
+            cover: std::mem::take(&mut sc.cover),
+            has_cover: sc.has_cover,
         };
     }
 

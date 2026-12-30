@@ -635,6 +635,44 @@ fn what_is_set_in_a_theme_stays_in_it() {
     assert!(!t.contains_key("store"));
 }
 
+/// 1.56: a theme made a setting of what it kept by itself until then. What was chosen there stays chosen, until something is set.
+#[test]
+fn a_new_setting_begins_with_what_the_theme_kept() {
+    let more = r#"
+        [[param]]
+        key = "wall"
+        label = "Wall"
+        kind = "select"
+        default = "a"
+        options = [{ id = "a", label = "A" }, { id = "b", label = "B" }, { id = "c", label = "C" }]
+        [[param]]
+        key = "steps"
+        label = "Steps"
+        kind = "number"
+        default = 3
+    "#;
+    let r = rig_with(true, more);
+    let is = |k: &str| text(&r.ask("Params", "text-of", k));
+    assert_eq!(is("wall"), "a");
+    r.say("ThemeStore", "set", &["wall", "b"]);
+    r.say("ThemeStore", "set", &["steps", "5"]);
+    assert_eq!((is("wall"), is("steps")), ("b".into(), "3".into()));
+    // the theme counted them
+    r.say("ThemeStore", "set", &["wall", "2"]);
+    assert_eq!(is("wall"), "c");
+    // one it does not offer is nothing
+    for none in ["z", "3", ""] {
+        r.say("ThemeStore", "set", &["wall", none]);
+        assert_eq!(is("wall"), "a");
+    }
+    // from then on it is a setting as all are
+    r.say("ThemeStore", "set", &["wall", "b"]);
+    r.say("Params", "set", &["wall", "a"]);
+    assert_eq!(is("wall"), "a");
+    r.say("ThemeStore", "set", &["wall", "c"]);
+    assert_eq!(is("wall"), "a");
+}
+
 /// The picker opens the settings of the theme in front: a page that lists them, also where the theme names no section.
 #[test]
 fn the_settings_of_a_theme_have_a_page() {
@@ -861,7 +899,7 @@ fn what_is_switched_off_in_the_theme_file_is_nowhere() {
     let shown = ids(&r, "Channels", "list");
     assert_eq!(
         shown,
-        ["welcome", "mine", "games", "apps", "categories", "tools"]
+        ["welcome", "mine", "games", "apps", "tools", "categories"]
     );
     let all = r.live.toml["channel"].as_array().unwrap().iter();
     let off: Vec<&str> = all
@@ -1128,14 +1166,14 @@ fn every_theme_has_pictures_of_its_own() {
     put(&d("logos/1-a.none"), "");
     put(&d("squares/1-a.jpg"), "square");
 
-    let nxe = Folders::of(&start(None), false);
+    let nxe = Folders::of(&start(None), false, false);
     assert_eq!((&nxe.heroes, &nxe.logos), (&d("heroes"), &d("logos")));
     assert_eq!(
         (nxe.covers, nxe.squares, nxe.look),
         (d("covers"), d("squares"), None)
     );
 
-    let own = Folders::of(&start(Some("lumen")), true);
+    let own = Folders::of(&start(Some("lumen")), true, false);
     assert_eq!(own.heroes, d("themes/lumen/heroes"));
     assert_eq!(own.covers, d("themes/lumen/covers"));
     assert_eq!(own.squares, d("themes/lumen/squares"));
@@ -1147,13 +1185,13 @@ fn every_theme_has_pictures_of_its_own() {
 
     put(&d("heroes/1-a.jpg"), "two");
     put(&d("heroes/2-b.jpg"), "new");
-    Folders::of(&start(Some("lumen")), true);
+    Folders::of(&start(Some("lumen")), true, false);
     assert_eq!(read(&mine), "one");
     assert!(!own.heroes.join("2-b.jpg").exists());
     put(&mine, "three");
     assert_eq!(read(&d("heroes/1-a.jpg")), "two");
     // another one begins with what NXE has now, and one that draws Lutris' covers has the same as NXE
-    let other = Folders::of(&start(Some("other")), false);
+    let other = Folders::of(&start(Some("other")), false, false);
     assert_eq!(read(&other.heroes.join("1-a.jpg")), "two");
     assert_eq!(other.covers, d("covers"));
     assert_eq!(other.squares, d("themes/other/squares"));
@@ -1165,6 +1203,23 @@ fn every_theme_has_pictures_of_its_own() {
     let left: Vec<_> = std::fs::read_dir(&own.covers).unwrap().flatten().collect();
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].file_name(), "11-b-m1.jpg");
+
+    // 1.56: it shows the upright one of the game in front. What the mod said before that ("none is like the square") is asked again,
+    // once; what it says from then on stays
+    let note = own.covers.join("12-c-m1.none");
+    let there = || (note.exists(), own.covers.join("11-b-m1.jpg").exists());
+    put(&note, "");
+    Folders::of(&start(Some("lumen")), true, false);
+    assert_eq!(there(), (true, true));
+    Folders::of(&start(Some("lumen")), true, true);
+    assert_eq!(there(), (false, true));
+    put(&note, "");
+    Folders::of(&start(Some("lumen")), true, true);
+    assert_eq!(there(), (true, true));
+    // the covers of Lutris are not a theme's to change
+    put(&d("covers/12-c-m1.none"), "");
+    Folders::of(&start(Some("other")), false, true);
+    assert!(d("covers/12-c-m1.none").exists() && !d("covers/.front").exists());
 }
 
 /// Each theme lays its pages out in its own way: the logo places of NXE are none of another theme, and the other way round.

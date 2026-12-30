@@ -290,6 +290,7 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
         push(step);
     }
 
+    let parts = ctx.newer_parts();
     // what cannot be done here is not a thing to do, and what is optional is not "needed"
     let (away, needs): (Vec<Step>, Vec<Step>) =
         needs.into_iter().partition(|s| s.unavailable.is_some());
@@ -305,6 +306,9 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
         // no "ready" while a row warns that installing may be refused
         0 if s.sudo != Sudo::Ready || ctx.sudo_refused => {
             "Nothing from your PC is missing. See the row about administrator rights.".to_owned()
+        }
+        0 if parts.is_some() => {
+            "Nothing from your PC is missing. Some parts of Foyer have an update.".to_owned()
         }
         0 => "Everything Foyer needs from your PC is ready.".to_owned(),
         1 => "One thing needs doing before anything is installed.".to_owned(),
@@ -333,6 +337,7 @@ pub(super) fn your_pc(ctx: &Ctx) -> Page {
     )
     .block(Some("Your system"), entries(untried.into_iter().collect()))
     .block(Some("Needs doing"), entries(needs))
+    .block(Some("Newer versions"), entries(parts.into_iter().collect()))
     .block(Some("Optional"), entries(optional))
     .block(Some("Not on this PC"), entries(away))
     .block(Some("Already ready"), entries(ready))

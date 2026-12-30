@@ -3,7 +3,7 @@
 id = "nxe"
 name = "NXE"
 version = "1.0.0"
-api = "1.54"
+api = "1.56"
 entry = "theme.slint"
 complete = true
 summary = "A console dashboard of 2008: a green stage, rows that go back into the room, slates, an avatar of your own."
@@ -206,16 +206,16 @@ id = "apps"
 label = "Media"
 items = ["app:browser", "app:youtube", "spotify", "page:gallery", "page:downloads"]
 
-[[channel]]
-id = "categories"
-label = "Collections"
-items = ["categories"]
-
 # (PresentMon, SCSKiller and Ludusavi have a tile only where they are found)
 [[channel]]
 id = "tools"
 label = "Tools"
 items = ["extensions", "page:presentmon", "page:shaders", "page:saves"]
+
+[[channel]]
+id = "categories"
+label = "Collections"
+items = ["categories"]
 
 # (switched off: all of it is on Home and in Settings. `enabled = true` here and at the slot "background-system" brings it back)
 [[channel]]

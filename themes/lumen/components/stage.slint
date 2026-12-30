@@ -4,7 +4,8 @@ import { Lco, Library, Motion, Nav, Params, Scenery, Session, Video } from "@lco
 import { Ease, Timeline } from "@lco/motion.slint";
 import { Look, Clock } from "look.slint";
 import { Here } from "state.slint";
-import { WelcomeArt, DoorArt } from "board.slint";
+import { DoorArt } from "door-art.slint";
+import { WelcomeArt } from "welcome-art.slint";
 
 /// One picture dissolves into the next; the new one settles from a little too large. (measured: 1.6 % in 400 ms)
 export component Dissolve inherits Rectangle {

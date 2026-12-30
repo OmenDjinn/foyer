@@ -235,11 +235,12 @@ fn rules_on_every_page_of_every_pc() {
     empty.strip_image();
     empty.image = None;
     empty.appimage = None;
-    let mut all: Vec<Fake> = ["fresh", "half", "done", "gnome", "ubuntu"]
+    let mut all: Vec<Fake> = ["fresh", "half", "done", "updated", "gnome", "ubuntu"]
         .into_iter()
         .map(|n| match n {
             "half" => demo::half(),
             "done" => demo::done(),
+            "updated" => demo::updated(),
             "gnome" => demo::gnome(),
             "ubuntu" => demo::ubuntu(),
             _ => demo::fresh(),

@@ -92,6 +92,12 @@ impl Fake {
         }
     }
 
+    /// Puts an older version of a package in the place of the one that is installed.
+    pub fn behind(&self, name: &str, now: &str, before: &str) {
+        self.delete(&format!("/var/lib/pacman/local/{name}-{now}"));
+        self.package(&[&format!("{name} {before}")]);
+    }
+
     /// Sets the permissions of a file, as `chmod` would.
     pub fn chmod(&self, path: &str, mode: u32) {
         let path = Path::new(HOME).join(path);
@@ -401,6 +407,14 @@ pub fn done() -> Fake {
     pc
 }
 
+/// The same PC after an update of Foyer: two of its packages are still the ones from before.
+pub fn updated() -> Fake {
+    let pc = done();
+    pc.behind("foyer-presentmon", "0.1.0-2", "0.1.0-1");
+    pc.behind("foyer-steamgrid", "0.3.0-4", "0.3.0-3");
+    pc
+}
+
 /// GNOME on Arch.
 pub fn gnome() -> Fake {
     let mut pc = fresh();
@@ -430,13 +444,14 @@ pub fn ubuntu() -> Fake {
     pc
 }
 
-pub const NAMES: [&str; 5] = ["fresh", "half", "done", "gnome", "ubuntu"];
+pub const NAMES: [&str; 6] = ["fresh", "half", "done", "updated", "gnome", "ubuntu"];
 
 /// One of [`NAMES`]; anything else is "fresh".
 pub fn named(name: &str) -> Arc<dyn Host> {
     Arc::new(match name {
         "half" => half(),
         "done" => done(),
+        "updated" => updated(),
         "gnome" => gnome(),
         "ubuntu" => ubuntu(),
         _ => fresh(),

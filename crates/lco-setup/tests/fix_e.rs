@@ -236,6 +236,47 @@ fn a_presentmon_that_is_not_ours_is_not_called_ours() {
     assert!(row.why.contains("remove presentmon-linux"), "{}", row.why);
 }
 
+/// An update of Foyer does not bring its packages: that is for the wizard. So it must not call an older one ready because it runs.
+#[test]
+fn an_older_package_of_ours_is_offered_again() {
+    let of = [
+        (
+            PageId::Recording,
+            "record.ours",
+            "foyer-recorder",
+            "6.2.2-3",
+        ),
+        (PageId::Extras, "x.aria2", "foyer-aria2", "1.37.0-2"),
+        (PageId::Extras, "x.covers", "foyer-steamgrid", "0.3.0-4"),
+        (PageId::PresentMon, "pm.ours", "foyer-presentmon", "0.1.0-2"),
+        (PageId::Lutris, "lutris.ours", "foyer-lutris", "0.5.23-3"),
+        (
+            PageId::Controllers,
+            "pads.inputplumber",
+            "foyer-inputplumber",
+            "0.85.0-3",
+        ),
+    ];
+    for (page, id, name, now) in of {
+        let mut walk = Walk::new(demo::done());
+        assert_eq!(walk.row(page, id).state, State::Ready, "{name} {now}");
+        let (version, release) = now.rsplit_once('-').unwrap();
+        let before = release.parse::<u32>().unwrap() - 1;
+        let before = format!("{version}-{before}");
+        walk.pc.behind(name, now, &before);
+        walk.look();
+        let row = walk.row(page, id);
+        assert_ne!(row.state, State::Ready, "{name} {before}");
+        let line = row.command.unwrap_or_default();
+        assert!(line.contains("pacman -U"), "{name}: {line}");
+        assert!(line.contains(&format!("{name}-{now}")), "{name}: {line}");
+        // and one that is newer than ours is left alone
+        walk.pc.behind(name, &before, &format!("{version}-99"));
+        walk.look();
+        assert_eq!(walk.row(page, id).state, State::Ready, "{name} -99");
+    }
+}
+
 /// A PC whose user `kim` is in the groups given, without nano.
 fn without_nano(groups: &str) -> Fake {
     let pc = demo::fresh();

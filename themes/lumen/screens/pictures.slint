@@ -17,9 +17,9 @@ export component Screen inherits Sheet {
     title: Artwork.title != "" ? Artwork.title : Lco.tr("Pictures");
     line: Artwork.title != "" ? Lco.tr("Pictures") : "";
 
-    /// the order of the tabs: the wide picture behind, the name as a picture, the cover
-    property <int> section: Artwork.kind == "logo" ? 1 : Artwork.kind == "square" ? 2 : 0;
-    pure function kind-at(i: int) -> string { return i == 1 ? "logo" : i == 2 ? "square" : "hero"; }
+    /// the order of the tabs: the wide picture behind, the name as a picture, the square cover of the rows, the upright one at the right of Home
+    property <int> section: Artwork.kind == "logo" ? 1 : Artwork.kind == "square" ? 2 : Artwork.kind == "cover" ? 3 : 0;
+    pure function kind-at(i: int) -> string { return i == 1 ? "logo" : i == 2 ? "square" : i == 3 ? "cover" : "hero"; }
     property <int> count: Artwork.items.length;
     property <bool> saving: Artwork.state == "saving";
     property <bool> loading: Artwork.state == "loading";
@@ -33,7 +33,7 @@ export component Screen inherits Sheet {
     // ---- the shape of the kind, in design pixels
     property <int> cols: root.section == 0 ? 3 : root.section == 1 ? 5 : 7;
     property <float> cw: (Look.wide - (root.cols - 1) * 24) / root.cols;
-    property <float> ch: root.section == 0 ? root.cw * 0.323 : root.cw;
+    property <float> ch: root.section == 0 ? root.cw * 0.323 : root.section == 3 ? root.cw * 1.5 : root.cw;
 
     changed section => { cells.jump(0); }
     function bump() { if (!root.repeating) { Lco.sound("bump"); } }
@@ -46,7 +46,7 @@ export component Screen inherits Sheet {
     up => { root.step(0, -1); }
     down => { root.step(0, 1); }
     wheel(d) => { cells.step(0, d); }
-    shoulder(d) => { root.turn(Math.mod(root.section + d + 3, 3)); }
+    shoulder(d) => { root.turn(Math.mod(root.section + d + 4, 4)); }
     trigger(d) => { if (root.count > 0) { cells.jump(d > 0 ? root.count - 1 : 0); Lco.sound("move"); cells.moved(cells.current); } else { root.bump(); } }
     activate => { root.choose(); }
     secondary => { if (!root.saving) { Artwork.reset(Artwork.kind); } else { root.bump(); } }
@@ -57,9 +57,9 @@ export component Screen inherits Sheet {
         x: Look.ox + Look.left * Look.u - self.lead;
         y: Look.oy + 160 * Look.u;
         width: Look.wide * Look.u + 2 * self.lead;
-        count: 3;
+        count: 4;
         current: root.section;
-        name(i) => { return i == 0 ? Lco.tr("Wide picture") : i == 1 ? Lco.tr("Name") : Lco.tr("Cover"); }
+        name(i) => { return i == 0 ? Lco.tr("Wide picture") : i == 1 ? Lco.tr("Name") : i == 2 ? Lco.tr("Square cover") : Lco.tr("Portrait cover"); }
         pressed(i) => { root.turn(i); }
     }
     if (root.saving || root.loading) && root.count > 0 : Busy { x: Look.ox + 1700 * Look.u; y: Look.oy + 80 * Look.u; size: 44; }
@@ -68,7 +68,8 @@ export component Screen inherits Sheet {
     cells := Cells {
         y: Look.oy + 244 * Look.u;
         width: root.width;
-        height: 680 * Look.u;
+        // (whole lines only: two of the upright ones leave less room than the others)
+        height: (root.section == 3 ? 666 : 680) * Look.u;
         count: root.count;
         columns: root.cols;
         cell-w: root.cw;

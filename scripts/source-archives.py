@@ -286,6 +286,7 @@ def presentmon():
                               ("imgui", "https://github.com/ocornut/imgui"),
                               ("pyrofling", "https://github.com/Themaister/pyrofling")))
     days = sorted(set(git(repo, "log", "--format=%as").decode().split()))
+    named = f"foyer-presentmon-{pkgbuild('foyer-presentmon', 'pkgver')}"
     files["FOYER-CHANGES.md"] = ("100644", document(
         "presentmon-linux",
         f"{HANDLE}'s own program (https://github.com/OmenDjinn/presentmon-linux). This is commit {full}. It builds on:\n\n{pins}",
@@ -294,7 +295,7 @@ def presentmon():
          "Of pyrofling's Granite only the Vulkan headers and stb are here: the build reads nothing else of it."],
         "", build_words("foyer-presentmon", checkout=False) +
         "The PKGBUILD takes a tar file of this folder, named as its `source=` says, with a folder of the same name inside:\n\n"
-        "```\ncd .. && tar -czf foyer-presentmon-0.1.0.tar.gz --transform 's,^[^/]*,foyer-presentmon-0.1.0,' <this folder>\n"
+        f"```\ncd .. && tar -czf {named}.tar.gz --transform 's,^[^/]*,{named},' <this folder>\n"
         "```\n\nPut it into `foyer-packaging/` and run `makepkg -s` there.\n"))
     return files, repo, full
 

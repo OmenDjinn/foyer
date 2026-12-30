@@ -26,9 +26,11 @@ export struct Line {
     /// something of it has changed and is not saved: a dot
     mark: bool,
     danger: bool,
-    /// a small square picture before the text, in place of the sign
+    /// a small square picture before the text, in place of the sign (after the mark of a "check")
     picture: image,
     has-picture: bool,
+    /// the picture is 16:9
+    wide: bool,
     /// a disc of a colour at the right
     tint: color,
     has-tint: bool,
@@ -161,7 +163,8 @@ export component RowList inherits Rectangle {
         property <float> down: self.i - root.scroll;
         property <bool> head: self.d.kind == "head";
         property <bool> here: self.i == root.current;
-        property <float> before: self.d.has-picture ? 88 : self.d.icon != "" ? 60 : self.d.kind == "check" ? 46 : 0;
+        property <float> marked: self.d.kind == "check" ? 46 : 0;
+        property <float> before: self.d.has-picture ? self.marked + (self.d.wide ? 124 : 88) : self.d.icon != "" ? 60 : self.marked;
         // the chevron, at the far right of the row
         property <float> sign: self.d.opens && !self.head && self.d.kind != "switch" && self.d.kind != "bar" ? 40 : 0;
         property <length> room: (value.visible ? value.width + 28 * Look.u : self.d.kind == "switch" ? 92 * Look.u : self.d.has-tint ? 62 * Look.u : 0px) + self.sign * Look.u;
@@ -187,7 +190,7 @@ export component RowList inherits Rectangle {
         if root.rules && !r.head && r.down > 0.5 && root.line(r.i - 1).kind != "head" : Rectangle { x: root.inset * Look.u; width: root.width - 2 * root.inset * Look.u; height: 2 * Look.u; background: Look.line; y: 0px; }
         if r.d.has-picture : Rectangle {
             // (whole pixels: the overlay has no filter, and its host makes the picture exactly so large)
-            x: root.inset * Look.u; y: (parent.height - self.height) / 2; width: Math.round(64 * Look.u / 1phx) * 1phx; height: self.width; border-radius: 6 * Look.u; clip: true; background: Look.panel-flat;
+            x: (root.inset + r.marked) * Look.u; y: (parent.height - self.height) / 2; width: Math.round((r.d.wide ? 100 : 64) * Look.u / 1phx) * 1phx; height: r.d.wide ? 56 * Look.u : self.width; border-radius: 6 * Look.u; clip: true; background: Look.panel-flat;
             Image { width: 100%; height: 100%; source: r.d.picture; image-fit: cover; }
         }
         if !r.d.has-picture && r.d.icon != "" : Icon { x: root.inset * Look.u; y: (parent.height - self.height) / 2; name: r.d.icon; size: 38; ink: r.d.off ? Look.ink-4 : r.d.danger ? Look.danger : Look.ink; }

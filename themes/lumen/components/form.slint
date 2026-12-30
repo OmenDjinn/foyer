@@ -8,6 +8,7 @@ import { T, Lines } from "type.slint";
 import { Line, RowList } from "list.slint";
 import { PadTester } from "pad-test.slint";
 import { CalibrationPanel } from "pad-calib.slint";
+import { WelcomeArt } from "welcome-art.slint";
 
 /// What a form tells about the thing it is for.
 component Facts inherits Rectangle {
@@ -134,7 +135,10 @@ export component FormPage inherits Sheet {
         }
         let c = root.of.choices[i];
         let own = root.typed(root.of) && i == root.of.choices.length - 1;
-        return { text: c.label, value: own ? root.of.text : "", kind: "check", on: root.of.kind == "multichoice" ? c.checked : own || i == root.of.selected, off: !c.enabled, tint: c.color, has-tint: c.has-color };
+        return {
+            text: c.label, value: own ? root.of.text : "", kind: "check", on: root.of.kind == "multichoice" ? c.checked : own || i == root.of.selected, off: !c.enabled, tint: c.color, has-tint: c.has-color,
+            picture: root.of-art ? WelcomeArt.small(i) : root.no-picture, has-picture: root.of-art, wide: true,
+        };
     }
 
     // ---- the cursor. The app answers where it goes
@@ -342,12 +346,15 @@ export component FormPage inherits Sheet {
     property <bool> was-pairs;
     property <FormRow> of: root.on-drop ? root.owner : root.was-owner;
     property <bool> of-pairs: root.on-drop ? root.on-pairs : root.was-pairs;
+    /// its choices are backdrops: each is shown beside its name
+    property <bool> of-art: root.of.id == "welcome-art";
+    property <image> no-picture;
     changed owner => { if (root.on-drop) { root.was-owner = root.owner; } }
     changed on-drop => { if (root.on-drop) { root.was-owner = root.owner; } }
     changed on-pairs => { if (root.on-drop) { root.was-pairs = root.on-pairs; } }
     property <float> dropped: root.on-drop ? 1 : 0;
     animate dropped { duration: Motion.dur(root.on-drop ? 160 : 100); easing: ease-out; }
-    property <float> drop-w: root.of-pairs ? 900 : Math.clamp(widest.preferred-width / Look.u + 150, 434, 900);
+    property <float> drop-w: root.of-pairs ? 900 : Math.clamp(widest.preferred-width / Look.u + 150 + (root.of-art ? 124 : 0), 434, 900);
     widest := VerticalLayout { visible: false; if root.dropping && !root.of-pairs : VerticalLayout { for c[i] in root.of.choices : T { text: root.typed(root.of) && i == root.of.choices.length - 1 ? c.label + "    " + root.of.text : c.label; size: 30; overflow: clip; } } }
     property <bool> dropping: root.on-drop || root.dropped > 0;
     property <int> drops: !root.dropping ? 0 : root.of-pairs ? root.of.pairs.length + 1 : root.of.choices.length;

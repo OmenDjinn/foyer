@@ -3,7 +3,7 @@
 id = "lumen"
 name = "Lumen"
 version = "1.0.0"
-api = "1.54"
+api = "1.56"
 entry = "theme.slint"
 complete = true
 summary = "One row of games, their pictures all over the screen, a control bar over the running game."
@@ -25,6 +25,10 @@ aspects = ["16:9", "16:10", "21:9", "32:9"]
 # the games stand as squares everywhere: a cover made as one, or all of the upright one, never a piece cut out of it
 [covers]
 shape = "square"
+
+# only the game in front shows its upright one too, at the right of its picture on Home: so large at most, always so high, nothing cut off
+[pictures]
+front = [242, 363]
 
 [screens]
 implemented = ["home", "library", "collection", "hidden", "game", "details", "search", "settings", "properties", "extensions", "theme-picker", "attract", "splash", "panel", "pictures", "main-menu", "context-menu", "submenu", "add-to-category", "power", "dialog", "osk", "text-entry", "filter", "logo", "toast"]
@@ -430,6 +434,16 @@ default = "rows"
 section = "Dashboard"
 options = [{ id = "rows", label = "On" }, { id = "none", label = "Off" }]
 help = "The wide picture of the game in front, all over the screen. From SteamGridDB, through the SteamGrid mod of Lutris and its key."
+
+# (before 1.56 the page itself kept this under the same name, as the number of the option: their order stays)
+[[param]]
+key = "welcome-art"
+label = "Backdrop of Welcome"
+kind = "select"
+default = "dusk"
+section = "Dashboard"
+options = [{ id = "dusk", label = "Dusk" }, { id = "horizon", label = "Horizon" }, { id = "northern-lights", label = "Northern lights" }, { id = "blue-night", label = "Blue night" }]
+help = "Start on the page Welcome changes it too, and moves the cards there."
 
 [[param]]
 key = "accent"

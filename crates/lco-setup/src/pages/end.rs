@@ -36,8 +36,8 @@ fn complete(ctx: &Ctx, id: PageId) -> bool {
     let steps = page.steps();
     let needed: Vec<_> = steps.iter().filter(|s| s.required).collect();
     if needed.is_empty() && !NEEDED.contains(&id) {
-        // an optional part counts when all of its installing is done, tests aside
-        steps.iter().filter(|s| s.all).all(|s| s.ready)
+        // an optional part counts when all of its installing is done, tests aside; one with an update is there, too
+        steps.iter().filter(|s| s.all).all(|s| s.ready || s.older)
     } else {
         needed.iter().all(|s| s.ready)
     }
@@ -187,6 +187,16 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
             .not_in_all()
             .button("Restart now", Action::Restart)
             .into(),
+        );
+    }
+    if let Some(parts) = ctx.newer_parts() {
+        let s = Step::new("end.parts", &parts.name, &parts.why, false);
+        needs.push(
+            s.hand()
+                .word("Update")
+                .not_in_all()
+                .button("Show", Action::Go(PageId::YourPc))
+                .into(),
         );
     }
     let unread = !f.pads.names.is_empty() && !f.pads.readable;

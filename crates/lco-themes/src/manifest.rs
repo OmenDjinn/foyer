@@ -320,7 +320,7 @@ pub struct Manifest {
     pub covers: Option<CoversSpec>,
     /// `[entrance]` (API 1.54)
     pub entrance: Option<EntranceSpec>,
-    /// 1.53, `[pictures]`: how large the pages draw the pictures the host makes for one place: `last`, `side`
+    /// 1.53, `[pictures]`: how large the pages draw the pictures the host makes for one place: `last`, `side`; 1.56: `front`
     pub pictures: Option<BTreeMap<String, (u32, u32)>>,
     /// `[gallery]` (API 1.49)
     pub gallery: Option<GallerySpec>,

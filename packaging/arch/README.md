@@ -20,7 +20,7 @@ Build them all, without root and without changing the system:
 
 `FOYER_LUTRIS_CLONE`, `FOYER_RECORDER_CLONE`, `FOYER_ARIA2_CLONE`, `FOYER_STEAMGRID_CLONE` and `FOYER_INPUTPLUMBER_CLONE` name a
 clone on this PC to build from instead of the public source. Only the Lutris one is public in the state used here, so the others
-are needed. The source of each changed program goes out with a release of Foyer (`scripts/source-archives.py`). `FOYER_PRESENTMON_CLONE` names a folder whose files are packed as they are, committed or not.
+of these are needed. The source of each changed program goes out with a release of Foyer (`scripts/source-archives.py`). `FOYER_PRESENTMON_CLONE` names a clone of presentmon-linux at the public tag its `PKGBUILD` names, with its submodules; the files are packed as they lie there.
 
 - The build runs in a sandbox at `/build` with settings for any 64-bit PC (`makepkg.conf`), so no path or processor setting of
   the building PC gets in. Programs are linked with lld: GNU ld marks them for the processor of the building system.

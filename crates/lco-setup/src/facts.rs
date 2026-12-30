@@ -241,6 +241,15 @@ impl Facts {
                 .is_none_or(|b| bundle::vercmp(have, &b.version) != std::cmp::Ordering::Less)
         })
     }
+
+    /// Is this program good as it is? Our package has to be as new as the one that came with the wizard: what is wrong with an older
+    /// one is repaired in it, and nothing else brings it. Without our package, one from anywhere else will do if it is there.
+    pub fn good(&self, ours: &str, there: bool) -> bool {
+        match self.has(ours) {
+            true => self.ours_current(ours),
+            false => there,
+        }
+    }
 }
 
 #[cfg(test)]

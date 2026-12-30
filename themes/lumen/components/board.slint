@@ -1,6 +1,6 @@
 // What lies under a tile of Home that is no game: the cards of Welcome, the short library, or a door with a word about what is behind it.
 // Each takes the keys through move() and activate(), as the page of a game does.
-import { Actions, CaptureItem, Channel, ChannelItem, Channels, DownloadItem, Downloads, Gallery, Lco, Motion, Music, Nav, PadItem, Pads, Params, Profile, Shaders, System, ThemeStore, Themes } from "@lco/api.slint";
+import { Actions, CaptureItem, Channel, ChannelItem, Channels, DownloadItem, Downloads, Gallery, Lco, Motion, Music, Nav, PadItem, Pads, Params, Profile, Shaders, System, Themes } from "@lco/api.slint";
 import { Look } from "look.slint";
 import { T, Lines } from "type.slint";
 import { Icon } from "icon.slint";
@@ -10,13 +10,8 @@ import { GameCover } from "cover.slint";
 import { Cover } from "row.slint";
 import { Here } from "state.slint";
 import { DoorArt } from "door-art.slint";
+import { WelcomeArt } from "welcome-art.slint";
 export { DoorArt }
-
-/// The backdrop of Welcome, as the user chose it on this page (kept for this look). The stage draws `picture` while `chosen` is above 0.
-export global WelcomeArt {
-    in-out property <int> chosen: 0;
-    out property <image> picture: self.chosen == 1 ? @image-url("../assets/art/welcome-2.jpg") : self.chosen == 2 ? @image-url("../assets/art/welcome-3.jpg") : @image-url("../assets/art/welcome-4.jpg");
-}
 
 // ---------------------------------------------------------------- what a large card shows. All fill the card (504 x 328).
 
@@ -425,7 +420,6 @@ export component Board inherits Rectangle {
     changed there => { root.watch-music(); }
     init => {
         if (root.there) { root.watch-music(); }
-        WelcomeArt.chosen = ThemeStore.get("welcome-art") == "2" ? 2 : ThemeStore.get("welcome-art") == "1" ? 1 : ThemeStore.get("welcome-art") == "3" ? 3 : 0;
         root.art-at = WelcomeArt.chosen;
     }
     // the page was left in the middle of arranging (another tab, the top line)
@@ -486,8 +480,7 @@ export component Board inherits Rectangle {
     }
     function choose-art(n: int) {
         root.art-at = n;
-        WelcomeArt.chosen = n;
-        ThemeStore.set("welcome-art", "" + n);
+        WelcomeArt.choose(n);
         Lco.sound("accept");
     }
     public function activate() {
@@ -524,7 +517,7 @@ export component Board inherits Rectangle {
     /// Start: the state in which the cards are arranged, and out of it
     public function options() {
         if (root.editing) { root.done(); }
-        else if (root.cards.arrange) { root.editing = true; root.on-art = false; Lco.sound("open"); }
+        else if (root.cards.arrange) { root.editing = true; root.on-art = false; root.art-at = WelcomeArt.chosen; Lco.sound("open"); }
         else { Lco.sound("bump"); }
     }
     function done() { root.stop(); Lco.sound("close"); }
@@ -563,7 +556,7 @@ export component Board inherits Rectangle {
     }
     if root.editing && root.pushed <= 340 : T {
         x: Look.ox + 172 * Look.u; y: Look.oy + (446 - root.pushed) * Look.u; width: 800 * Look.u; height: 40 * Look.u;
-        text: root.held != "" ? Lco.tr("Carry it where it belongs.") : Lco.tr("Pick up a card, or choose a backdrop.");
+        text: root.held != "" ? Lco.tr("Carry it where it belongs.") : root.on-art ? Lco.tr("They are in Settings too, under Dashboard.") : Lco.tr("Pick up a card, or choose a backdrop.");
         size: 30; color: Look.ink-2;
         // (what belongs to the heading goes with it)
         opacity: Here.under-name(372 - root.pushed);
@@ -578,7 +571,7 @@ export component Board inherits Rectangle {
             border-radius: 8 * Look.u;
             Rectangle {
                 border-radius: parent.border-radius; clip: true;
-                Image { width: 100%; height: 100%; image-fit: cover; source: n == 0 ? Lco.asset("backdrop-welcome") : n == 1 ? @image-url("../assets/art/welcome-2.jpg") : n == 2 ? @image-url("../assets/art/welcome-3.jpg") : @image-url("../assets/art/welcome-4.jpg"); }
+                Image { width: 100%; height: 100%; image-fit: cover; source: WelcomeArt.small(n); }
                 if WelcomeArt.chosen == n : Rectangle {
                     x: parent.width - 44 * Look.u; y: 8 * Look.u; width: 36 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.ink;
                     Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "check"; size: 24; ink: Look.night; }

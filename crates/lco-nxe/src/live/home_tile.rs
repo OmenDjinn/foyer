@@ -86,7 +86,7 @@ impl Live {
     }
 
     /// A size of `[pictures]`, in pixels of the window. None without the key, and before the window has its size.
-    fn picture_size(&self, key: &str) -> Option<Size> {
+    pub(super) fn picture_size(&self, key: &str) -> Option<Size> {
         let size = self
             .toml
             .get("pictures")?
@@ -101,6 +101,7 @@ impl Live {
     pub(super) fn home_sized(self: &Rc<Live>) {
         if self.toml.contains_key("pictures") {
             self.channels();
+            self.front_sized();
         }
     }
 

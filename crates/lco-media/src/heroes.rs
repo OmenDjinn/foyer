@@ -4,7 +4,8 @@
 //! The games' logos, which lie on those pictures as they do in Steam, come the same way.
 //! So do the large upright covers: Lutris keeps them at 264x352, a third of what a box is drawn with; and the wide
 //! ones, into which the box in front turns. The square ones are the small pictures of the games in every theme, and the
-//! covers in one that shows the games as squares.
+//! covers in one that shows the games as squares. Such a theme may show the upright cover of the game in front, too (1.56): the same
+//! files once more, handed out one by one and as high as it draws them.
 //! SPDX-License-Identifier: GPL-3.0-only
 use crate::data::{self, Art};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
@@ -14,6 +15,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -30,6 +32,8 @@ const ASKED: usize = 48;
 const COVERS_ASKED: usize = 100;
 /// no cover is wider
 const COVER_WIDTH: u32 = 660;
+/// A cover whose width is more of its height than this is no upright one: Lutris has square and wide pictures as covers, too.
+const UPRIGHT: f64 = 0.9;
 /// no wide cover is wider (SteamGridDB has them so)
 const WIDE_WIDTH: u32 = 920;
 /// No logo is wider, or taller than it makes them.
@@ -53,6 +57,14 @@ pub enum Kind {
         originals: PathBuf,
         /// they are shown as squares ([`data::square_cover`]): these are for the games that have no square one
         squares: bool,
+        /// The theme shows them upright, too ([`Kind::Upright`]). The program finds the one that goes with the square cover that was
+        /// chosen, and says that there is none when no cover is like it; for such a theme it gives the best one then.
+        any: bool,
+    },
+    /// The same files for the game in front (1.56), as pictures of the height that [`Heroes::set_high`] names. Where there is none it is
+    /// the cover that Lutris has (Ask.cover), if that is an upright one.
+    Upright {
+        originals: PathBuf,
     },
     /// Asked for as the covers are, but whatever Lutris has.
     Square,
@@ -191,8 +203,17 @@ impl Program {
 }
 
 impl Kind {
-    fn covers(&self) -> bool {
+    /// Those of all games are wanted, and not just of the last few that were in front.
+    fn of_all(&self) -> bool {
         matches!(self, Kind::Cover { .. } | Kind::Square)
+    }
+    /// The program ends when it has answered.
+    fn covers(&self) -> bool {
+        self.of_all() || matches!(self, Kind::Upright { .. })
+    }
+    /// See [`Kind::Cover`].
+    fn any(&self) -> bool {
+        matches!(self, Kind::Upright { .. } | Kind::Cover { any: true, .. })
     }
     fn ending(&self) -> &'static str {
         if *self == Kind::Logo { "png" } else { "jpg" }
@@ -221,6 +242,8 @@ struct State {
 
 struct Shared {
     kind: Kind,
+    /// how high upright covers are handed out, in pixels; 0: as they are
+    high: AtomicU32,
     dir: PathBuf,
     program: Option<Program>,
     state: Mutex<State>,
@@ -242,6 +265,7 @@ impl Heroes {
     ) -> Heroes {
         let shared = Arc::new(Shared {
             kind,
+            high: AtomicU32::new(0),
             dir,
             program,
             state: Mutex::default(),
@@ -268,7 +292,7 @@ impl Heroes {
         s.queue.retain(|j| j.ask.id != ask.id);
         s.queue.push_front(Job { ask, unpack });
         // who steps through a thousand games does not want them all
-        if !self.shared.kind.covers() {
+        if !self.shared.kind.of_all() {
             s.queue.truncate(24);
         }
         self.shared.wake.notify_one();
@@ -280,6 +304,10 @@ impl Heroes {
             .dir
             .join(format!("{}.{}", name(id, slug), s.kind.ending()));
         p.is_file().then_some(p)
+    }
+    /// How high the theme draws the covers of [`Kind::Upright`], in pixels of its window. No cover is made larger than it is.
+    pub fn set_high(&self, px: u32) {
+        self.shared.high.store(px, Ordering::Relaxed);
     }
     /// SteamGridDB has just answered somebody else: it can be asked again, whatever there was before.
     pub fn reached(&self) {
@@ -335,6 +363,7 @@ impl Shared {
             let made = match self.kind {
                 Kind::Hero | Kind::Wide { .. } => unpack(&file).map(Said::Picture),
                 Kind::Logo => logo(&file).map(Said::Picture),
+                Kind::Upright { .. } => self.upright(&file).map(Said::Picture),
                 Kind::Cover { squares: false, .. } => data::cover(&file)
                     .map(Said::Cover)
                     .ok_or_else(|| "no picture".to_string()),
@@ -346,7 +375,7 @@ impl Shared {
                 Ok(p) => (self.said)(job.ask.id, p),
                 Err(e) => {
                     tracing::warn!("{}: {e}", file.display());
-                    (self.said)(job.ask.id, Said::Nothing);
+                    self.without(&job, Said::Nothing);
                 }
             }
             return;
@@ -356,8 +385,34 @@ impl Shared {
             .and_then(|m| m.modified())
             .is_ok_and(|t| t.elapsed().is_ok_and(|e| e < NONE_HOLDS));
         if known_none || !self.request(job.ask.clone(), job.unpack) {
-            (self.said)(job.ask.id, Said::Nothing);
+            self.without(&job, Said::Nothing);
         }
+    }
+    /// The program has no picture for this, or not now: `said` is to be told. In place of an upright cover there is the one Lutris has.
+    fn without(&self, job: &Job, said: Said) {
+        let Kind::Upright { .. } = self.kind else {
+            return (self.said)(job.ask.id, said);
+        };
+        // (one that was only to be fetched is not in front)
+        if !job.unpack {
+            return;
+        }
+        let own = job.ask.cover.as_ref().and_then(|c| c.file.as_deref());
+        let own = own.map(|f| (f, self.upright(f)));
+        (self.said)(
+            job.ask.id,
+            match own {
+                Some((_, Ok(p))) => Said::Picture(p),
+                Some((f, Err(e))) => {
+                    tracing::debug!("{}: {e}", f.display());
+                    said
+                }
+                None => said,
+            },
+        );
+    }
+    fn upright(&self, p: &Path) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+        upright(p, self.high.load(Ordering::Relaxed))
     }
     /// false: nobody can be asked
     fn request(self: &Arc<Shared>, ask: Ask, unpack: bool) -> bool {
@@ -397,6 +452,10 @@ impl Shared {
                 line["cover"] = f.into();
             }
         }
+        // (an older program does not know the word and answers as it always has)
+        if self.kind.any() {
+            line["any"] = true.into();
+        }
         let sent = s
             .child
             .as_mut()
@@ -420,7 +479,7 @@ impl Shared {
                 Kind::Hero => WIDTH.to_string(),
                 Kind::Logo => LOGO_WIDTH.to_string(),
                 Kind::Wide { .. } => WIDE_WIDTH.to_string(),
-                Kind::Cover { .. } => COVER_WIDTH.to_string(),
+                Kind::Cover { .. } | Kind::Upright { .. } => COVER_WIDTH.to_string(),
                 Kind::Square => data::SQUARE.to_string(),
             })
             .stdin(Stdio::piped())
@@ -430,7 +489,7 @@ impl Shared {
             Kind::Hero => &mut c,
             Kind::Logo => c.args(["--kind", "logo"]),
             Kind::Square => c.args(["--kind", "square"]),
-            Kind::Cover { originals, .. } => {
+            Kind::Cover { originals, .. } | Kind::Upright { originals } => {
                 c.args(["--kind", "cover", "--originals"]).arg(originals)
             }
             Kind::Wide { originals } => c.args(["--kind", "wide", "--originals"]).arg(originals),
@@ -455,6 +514,7 @@ impl Shared {
             Kind::Hero => "wide pictures",
             Kind::Logo => "logos",
             Kind::Cover { .. } => "large covers",
+            Kind::Upright { .. } => "upright covers",
             Kind::Square => "square covers",
             Kind::Wide { .. } => "wide covers",
         }
@@ -488,7 +548,7 @@ impl Shared {
         let key = s.no_key;
         self.wake.notify_one();
         self.rest(s);
-        (self.said)(id, if key { Said::NoKey } else { Said::Nothing });
+        self.without(&job, if key { Said::NoKey } else { Said::Nothing });
     }
     /// The covers' program has nothing left to do: it ends with its input.
     fn rest(&self, mut s: MutexGuard<'_, State>) {
@@ -522,11 +582,11 @@ impl Shared {
         if !s.ended {
             s.not_before = Some(Instant::now() + REST);
         }
-        let left: Vec<i64> = s.asked.drain().map(|(id, _)| id).collect();
+        let left: Vec<Job> = s.asked.drain().map(|(_, job)| job).collect();
         drop(s);
         self.wake.notify_one();
-        for id in left {
-            (self.said)(id, Said::Nothing);
+        for job in left {
+            self.without(&job, Said::Nothing);
         }
     }
 }
@@ -609,6 +669,24 @@ fn logo(p: &Path) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
         *o = Rgba8Pixel::new(on(r, o.r), on(g, o.g), on(b, o.b), on(a, o.a));
     }
     Ok(out)
+}
+
+/// All of an upright cover, `high` pixels high; 0, and one that is not so high: as it is.
+fn upright(p: &Path, high: u32) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+    let i = decode(p)?;
+    let (w, h) = (i.width(), i.height());
+    if f64::from(w) > UPRIGHT * f64::from(h) {
+        return Err(format!("{w}x{h} is no upright cover"));
+    }
+    let i = if high > 0 && h > high {
+        let wide = (f64::from(w) * f64::from(high) / f64::from(h)).round() as u32;
+        i.resize_exact(wide.max(1), high, image::imageops::FilterType::CatmullRom)
+    } else {
+        i
+    }
+    .into_rgba8();
+    let (w, h) = i.dimensions();
+    Ok(SharedPixelBuffer::clone_from_slice(i.as_raw(), w, h))
 }
 
 fn unpack(p: &Path) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {

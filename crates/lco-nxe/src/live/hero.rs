@@ -67,6 +67,7 @@ impl Live {
             return;
         }
         self.wide_look();
+        self.front_look();
         self.decks_look();
         self.music_look();
         if self.logo_edit.get() != 0 {
@@ -403,6 +404,7 @@ impl Live {
             wides += usize::from(!stay);
             stay
         });
+        self.front_prune();
         tracing::info!(
             "pictures pruned while away: {heroes} heroes, {logos} logos, {wides} wide covers"
         );
@@ -411,6 +413,7 @@ impl Live {
     pub(super) fn hero_back(&self) {
         self.hero_rest();
         self.wide_rest();
+        self.front_rest();
     }
     // ---- the page of a start (1.49)
     /// The game `id` starts, or a picture of it has come: the page of the start has its wide picture and its logo, also

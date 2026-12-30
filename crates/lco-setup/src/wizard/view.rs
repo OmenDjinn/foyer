@@ -12,12 +12,12 @@ use crate::shell;
 /// The "Install all missing" of a page, where its footer has that button.
 fn offered(page: &Page) -> Option<(Cmd, Vec<&'static str>)> {
     pages::batch(page).filter(|(_, ids)| {
-        // a page that cannot be skipped is only held up by what it needs
+        // a page that cannot be skipped is only held up by what it needs, and by an update
         page.skip_text.is_some()
             || page
                 .steps()
                 .iter()
-                .any(|s| s.required && ids.contains(&s.id))
+                .any(|s| (s.required || s.older) && ids.contains(&s.id))
     })
 }
 
@@ -62,7 +62,11 @@ impl Wizard {
                 .map_or(self.config.in_game_overlay, |v| *v == 0);
             return if on { Mark::Done } else { Mark::Skipped };
         }
-        let needed: Vec<&Step> = page.steps().into_iter().filter(|s| s.required).collect();
+        let steps = page.steps();
+        if steps.iter().any(|s| s.older) {
+            return Mark::Number;
+        }
+        let needed: Vec<&Step> = steps.into_iter().filter(|s| s.required).collect();
         let ready = !needed.is_empty() && needed.iter().all(|s| s.ready) && id != PageId::Finish;
         if ready || (needed.is_empty() && self.passed.contains(&id)) {
             Mark::Done
@@ -173,6 +177,7 @@ impl Wizard {
             } else {
                 (State::Optional, "Optional")
             };
+            let word = if step.older { "Update" } else { word };
             (state, step.word.clone().unwrap_or_else(|| word.to_owned()))
         };
         let shown = running || matches!(state, State::Missing | State::Optional | State::Hand);
@@ -252,8 +257,10 @@ impl Wizard {
     }
 
     /// The words on the button that runs `ids`.
-    fn batch_label(&self, ids: &[&str]) -> &'static str {
-        if ids.len() > 1 || matches!(self.page, PageId::YourPc | PageId::Lutris) {
+    fn batch_label(&self, page: &Page, ids: &[&str]) -> &'static str {
+        if pages::only_updates(page, ids) {
+            "Update"
+        } else if ids.len() > 1 || matches!(self.page, PageId::YourPc | PageId::Lutris) {
             "Install all missing"
         } else {
             "Install"
@@ -276,7 +283,7 @@ impl Wizard {
             button("Open Foyer", Action::OpenFoyer)
         } else if let Some((_, ids)) = batch {
             enabled = self.run.job.is_none();
-            button(self.batch_label(&ids), Action::RunAll)
+            button(self.batch_label(page, &ids), Action::RunAll)
         } else {
             if self.page == PageId::Lutris && self.facts.as_ref().is_some_and(|f| f.system.arch) {
                 // what cannot be had at all does not hold the user here
@@ -442,11 +449,11 @@ impl Wizard {
         let runs = page
             .as_ref()
             .is_some_and(|p| p.steps().iter().any(|s| s.runnable()));
-        let batch = page.as_ref().and_then(offered).map(|(_, ids)| {
-            format!(
-                "Press Run or {}. Every command shows here before and while it runs.",
-                self.batch_label(&ids)
-            )
+        let batch = page.as_ref().and_then(|p| {
+            let label = self.batch_label(p, &offered(p)?.1);
+            Some(format!(
+                "Press Run or {label}. Every command shows here before and while it runs."
+            ))
         });
         let (head, text) = match self.page {
             _ if self.listening == Some(true) => (

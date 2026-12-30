@@ -211,6 +211,7 @@ fn covers_are_asked_for_all_at_once_and_the_program_ends() {
     let kind = Kind::Cover {
         originals: "/kept".into(),
         squares: false,
+        any: false,
     };
     let (h, rx) = start_as(kind, &d.0, Some(p));
     // more than are asked for at once
@@ -237,6 +238,7 @@ fn covers_are_asked_for_all_at_once_and_the_program_ends() {
     assert!(read("args").ends_with("--width 660 --kind cover --originals /kept\n"));
     assert!(read("lines").contains("\"cover\":\"/covers/x.jpg\""));
     assert!(read("lines").contains("\"mark\":\"m1\""));
+    assert!(!read("lines").contains("any"));
     // it is started anew for a later one; what is known is not asked for
     let n = read("lines").lines().count();
     std::fs::remove_file(d.0.join("out/3-x-m1.jpg")).expect("removed");
@@ -287,6 +289,7 @@ fn square_covers_are_asked_for_and_an_older_mod_has_none() {
     let kind = Kind::Cover {
         originals: "/kept".into(),
         squares: true,
+        any: true,
     };
     let (h, rx) = start_as(kind, &d.0, None);
     h.ask(cover(6, "m1"), true);
@@ -357,6 +360,79 @@ fn wide_covers_are_asked_for_with_the_banner() {
     assert!(read("args").ends_with("--width 920 --kind wide --originals /kept\n"));
     assert_eq!(read("lines").lines().count(), 1);
     assert!(read("lines").contains("\"cover\":\"/covers/x.jpg\""));
+}
+
+/// 1.56: the upright cover of the game in front is as high as the theme draws it, and whole.
+#[test]
+fn upright_covers_come_as_high_as_they_are_drawn() {
+    let d = dir("upright");
+    let src = d.0.join("src.jpg");
+    picture(&src, 600, 900);
+    // 5 has one; there is none for the others
+    let p = script(
+        &d.0,
+        &format!(
+            "#!/bin/sh\necho \"$@\" >> '{0}/args'\nwhile read -r l; do echo \"$l\" >> '{0}/lines'\n\
+             i=${{l#*'\"id\":\"'}}; i=${{i%%'\"'*}}\n\
+             if [ $i = 5 ]; then cp '{1}' \"$2/5-x-m1.jpg\"; echo '{{\"id\": \"5\", \"file\": \"x\"}}'\n\
+             else echo \"{{\\\"id\\\": \\\"$i\\\", \\\"none\\\": true}}\"; fi; done; : > '{0}/ended'\n",
+            d.0.display(),
+            src.display()
+        ),
+    );
+    let kind = || Kind::Upright {
+        originals: "/kept".into(),
+    };
+    let (h, rx) = start_as(kind(), &d.0, Some(p));
+    h.ask(cover(5, "m1"), true);
+    assert_eq!(next(&rx), (5, "600x900".into()));
+    for (high, want) in [(363, "242x363"), (726, "484x726"), (2000, "600x900")] {
+        h.set_high(high);
+        h.ask(cover(5, "m1"), true);
+        assert_eq!(next(&rx), (5, want.into()), "{high}");
+    }
+    let read = |f: &str| std::fs::read_to_string(d.0.join(f)).expect("a file");
+    assert!(read("args").ends_with("--width 660 --kind cover --originals /kept\n"));
+    assert_eq!(read("lines").lines().count(), 1);
+    assert!(read("lines").contains("\"any\":true") && read("lines").contains("\"mark\":\"m1\""));
+
+    // where there is none it is the cover Lutris has, if that is an upright one; one that is only to be fetched says nothing
+    h.set_high(363);
+    let of = |id, w, h: u32| {
+        let own = d.0.join(format!("own-{id}.jpg"));
+        picture(&own, w, h);
+        Ask {
+            cover: Some(Cover {
+                file: Some(own),
+                mark: "m1".into(),
+            }),
+            ..ask(id, "x")
+        }
+    };
+    let (small, wide, square) = (of(6, 264, 352), of(7, 460, 215), of(8, 512, 512));
+    h.ask(small.clone(), false);
+    h.ask(small.clone(), true);
+    h.ask(wide, true);
+    h.ask(square, true);
+    let mut got: Vec<_> = (0..3).map(|_| next(&rx)).collect();
+    got.sort();
+    let want = [(6, "264x352"), (7, "nothing"), (8, "nothing")];
+    assert_eq!(got, want.map(|(id, t)| (id, t.to_string())));
+    // the program is not kept for the next one
+    let t = Instant::now();
+    while !d.0.join("ended").is_file() && t.elapsed() < Duration::from_secs(20) {
+        std::thread::yield_now();
+    }
+    assert!(d.0.join("ended").is_file(), "the program still runs");
+    // nor needed for that
+    let (h, rx) = start_as(kind(), &d.0, None);
+    h.set_high(176);
+    h.ask(small, true);
+    assert_eq!(next(&rx), (6, "132x176".into()));
+    // one that cannot be read
+    std::fs::write(d.0.join("out/9-x-m1.jpg"), "no picture").expect("a file");
+    h.ask(of(9, 264, 352), true);
+    assert_eq!(next(&rx), (9, "132x176".into()));
 }
 
 #[test]

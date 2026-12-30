@@ -49,7 +49,7 @@ After the walk it prints what changed since the goldens were made (see `golden/s
 | --- | --- |
 | n01-home | Home, after start-up |
 | n02-guide | the guide |
-| n03-games … n06-welcome | the Games, Media (n03a), Collections, Tools and Welcome channels |
+| n03-games … n06-welcome | the Games, Media (n03a), Tools (n05), Collections (n04) and Welcome channels, in the order the walk meets them |
 | n07-home-profile-card, n08-profile-blade | the profile card on Home, and its blade |
 | n09-game-overview, n10-game-about | a game page (game 900002), the Overview and About tabs |
 | n11 … n14 | Settings: Profile, Dashboard, Sound, Controllers |

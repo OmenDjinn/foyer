@@ -1269,6 +1269,10 @@ impl MockApp {
         sg("Scenery", "logo", Value::Image(px(42, 320, 120)));
         sg("Scenery", "logo-revision", n(1.0));
         sg("Scenery", "has-logo", b(true));
+        // (1.56)
+        sg("Scenery", "cover", Value::Image(px(44, 242, 363)));
+        sg("Scenery", "has-cover", b(true));
+        sg("Scenery", "cover-key", s(&format!("game:{key}")));
         sg(
             "Scenery",
             "logo-place",

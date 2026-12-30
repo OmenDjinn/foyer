@@ -19,7 +19,7 @@ holds the build file (`PKGBUILD`) of the Arch package Foyer installs.
 | InputPlumber 0.85.0 | <https://github.com/ShadowBlip/InputPlumber>, commit 0f4b199 | input layers, gyro and trigger control, seats for players, Bluetooth DualSense | `foyer-source-inputplumber-0.85.0.tar.gz` |
 | Lutris 0.5.23 | <https://github.com/lutris/lutris>, commit b9320331c | much less memory while a game runs; the game's exit code is kept | `foyer-source-lutris-0.5.23.tar.gz` |
 | SCSKiller 1.4.10 | <https://github.com/BlueHeisenberg/SCSKiller>, commit 70aa79d | runs better under Proton, sync of recordings, output for other programs | `foyer-source-scskiller-1.4.10.tar.gz` |
-| presentmon-linux 0.1.0 | our own, around <https://github.com/GameTechDev/PresentMon> | (ours) | `foyer-source-presentmon-linux-0.1.0.tar.gz` |
+| presentmon-linux 0.2.1 | our own, <https://github.com/OmenDjinn/presentmon-linux>, around <https://github.com/GameTechDev/PresentMon> | (ours) | `foyer-source-presentmon-linux-0.2.1.tar.gz` |
 | lutris-steamgrid 0.3.0 | our own, a mod for Lutris | (ours) | `foyer-source-lutris-steamgrid-0.3.0.tar.gz` |
 
 The aria2 and the recorder in the update package are the ones of the two Arch packages.

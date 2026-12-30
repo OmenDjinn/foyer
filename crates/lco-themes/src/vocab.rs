@@ -81,7 +81,11 @@ pub const API_MAJOR: u32 = 1;
 /// of the route "home"), the panel `page:saves` of a channel with the sign "saves", `ActionItem.sign` of the rows of `Actions.power`, and in a
 /// theme.toml the table `[entrance]`: what the screen shows while the console changes to this theme, and `enabled = false` at a
 /// `[[channel]]`, a `[[tip]]` or a `[[slot]]`: it stays in the file and is nowhere to be seen.
-pub const API_MINOR: u32 = 54;
+/// 1.55 was never published.
+/// 1.56 adds, never changes: `Scenery.cover-key`, `cover` and `has-cover` (the upright cover of the game in front, for a theme that names a
+/// size for it: `front` in the table `[pictures]` of its theme.toml), the `Artwork` kind "cover" in such a theme with square covers, and a
+/// `[[param]]` that begins with what the theme kept in `ThemeStore` under the same key.
+pub const API_MINOR: u32 = 56;
 
 /// The settings of the console itself that stand on the settings pages in every theme, by key: a theme may declare a `[[param]]` of
 /// that key (its own value then), or leave one out with `[settings] without` (1.49).

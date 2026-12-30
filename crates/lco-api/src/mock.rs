@@ -1620,6 +1620,9 @@ impl crate::services::Services for MockServices {
                 set: true,
                 ..Default::default()
             },
+            cover_key: "game:1".into(),
+            cover: Image::default(),
+            has_cover: true,
         }
     }
     fn wide(&self) -> crate::services::WideState {

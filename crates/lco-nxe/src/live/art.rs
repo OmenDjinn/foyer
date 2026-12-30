@@ -1,12 +1,13 @@
 //! The pictures of a game: the page to choose them from, and the changes the SteamGrid mod makes to them.
 //! SPDX-License-Identifier: GPL-3.0-only
 use super::*;
-use crate::choose::{self, Chooser, Item, KINDS, Want, kinds, label};
+use crate::choose::{self, Chooser, Covers, Item, KINDS, Want, kinds, label};
 
 const NO_KEY: &str =
     "SteamGridDB wants a key. In Lutris: right-click a game, SteamGrid, SteamGridDB API key.";
 const NO_GAME: &str = "SteamGridDB does not know this game.";
 const NO_PROGRAM: &str = "The SteamGrid mod of Lutris cannot be started.";
+const OLD_MOD: &str = "The SteamGrid mod of Lutris is too old for these. A newer one has them.";
 const BUSY: &str = "The last change is still being made.";
 
 #[derive(Default)]
@@ -74,11 +75,12 @@ impl Live {
             name: r.name.clone(),
             service: r.service.clone(),
             appid: r.appid.clone(),
+            mark: self.own_cover(r.id).mark,
         })
     }
     /// The kinds of pictures there are to choose from, each with its place in [`KINDS`].
     fn art_kinds(&self) -> impl Iterator<Item = (usize, (&'static str, &'static str))> {
-        kinds(self.square_covers())
+        kinds(self.shows_covers())
     }
     fn art_ask(&self, game: &choose::Game, want: &Want) -> Option<u64> {
         let (dirs, program) = self.art_menu.program.get()?;
@@ -366,7 +368,7 @@ impl Live {
             self.sound("accept");
             self.toast(&format!(
                 "This {} is in use.",
-                words(kind, self.square_covers())
+                words(kind, self.shows_covers())
             ));
         } else if self.art_change(&key, Want::Use { kind, pick }) {
             self.sound("accept");
@@ -410,6 +412,7 @@ impl Live {
             Said::Done(none) => none,
             Said::NoKey => return self.refuse(NO_KEY),
             Said::NoGame => return self.refuse(NO_GAME),
+            Said::NotKnown => return self.refuse(OLD_MOD),
             Said::Failed(e) => {
                 tracing::warn!("pictures of {}: {e}", c.id);
                 if e.starts_with("Can't reach SteamGridDB") {
@@ -440,9 +443,15 @@ impl Live {
                 ..
             } | Want::Reset(Some("hero" | "logo"))
         );
-        if self.square_covers() && !other {
+        // the upright ones go with the square one: they are asked for anew (the program has just put in the one that was chosen itself)
+        let upright = matches!(
+            c.want,
+            Want::Use { kind: "cover", .. } | Want::Reset(Some("cover"))
+        );
+        if self.square_covers() && !other && !upright {
             own_pictures::forget(&self.covers_dir, c.id);
         }
+        self.front_forget(c.id);
         self.hero_kept.borrow_mut().retain(|k| k.0 != c.id);
         self.logo_kept.borrow_mut().retain(|k| k.0 != c.id);
         self.wide_kept.borrow_mut().retain(|k| k.0 != c.id);
@@ -464,17 +473,17 @@ impl Live {
         self.reread();
         self.hero_look();
         self.sound("accept");
-        let (name, square) = (&c.name, self.square_covers());
+        let (name, shows) = (&c.name, self.shows_covers());
         self.toast(&match &c.want {
-            Want::Use { kind, .. } => format!("{} changed", label(kind, square)),
-            Want::Reset(Some(kind)) => format!("{} is back to default", label(kind, square)),
+            Want::Use { kind, .. } => format!("{} changed", label(kind, shows)),
+            Want::Reset(Some(kind)) => format!("{} is back to default", label(kind, shows)),
             Want::Reset(None) => format!("{name} has its default pictures again"),
             Want::Auto if none.len() == self.art_kinds().count() => {
                 format!("SteamGridDB has no pictures for {name}")
             }
             Want::Auto if none.is_empty() => format!("Pictures of {name} replaced"),
             Want::Auto => {
-                let l: Vec<String> = none.iter().map(|k| words(k, square)).collect();
+                let l: Vec<String> = none.iter().map(|k| words(k, shows)).collect();
                 format!(
                     "Pictures of {name} replaced; SteamGridDB has no {}",
                     l.join(" and no ")
@@ -585,7 +594,7 @@ impl Live {
                     }
                     Live::art_mark(sec);
                     if sec.items.is_empty() {
-                        let what = words(KINDS[i].0, self.square_covers());
+                        let what = words(KINDS[i].0, self.shows_covers());
                         format!("SteamGridDB has no {what} for this game.")
                     } else {
                         String::new()
@@ -593,6 +602,7 @@ impl Live {
                 }
                 Said::NoKey => NO_KEY.into(),
                 Said::NoGame => NO_GAME.into(),
+                Said::NotKnown => OLD_MOD.into(),
                 Said::Failed(e) => {
                     tracing::warn!("pictures of {}: {e}", p.game.id);
                     // another visit of the section tries again
@@ -623,6 +633,6 @@ fn art_note_state(note: &str) -> &'static str {
 }
 
 /// its name within a sentence
-fn words(kind: &str, square: bool) -> String {
-    label(kind, square).to_lowercase()
+fn words(kind: &str, shows: Covers) -> String {
+    label(kind, shows).to_lowercase()
 }

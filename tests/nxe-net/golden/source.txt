@@ -1,8 +1,8 @@
 # What the NXE net's goldens were made from (tests/nxe-net/run.sh --update writes it; every run prints
 # the lines that differ today). Sums are the first 16 hex digits of SHA-256.
-made 2026-12-29T22:12:38Z at git b8976444 plus uncommitted changes
-binary 416e052873f04dec
-nxe 4a1865ffe58cac66
-themes-lco e646634e034ba20c
-walk 09ac19b00cfffe5c
+made 2026-12-30T03:15:21Z at git 960ec63f plus uncommitted changes
+binary 211b74f7b1873ae2
+nxe cb8585a26f2f5ba7
+themes-lco 89f3084b4fd753ba
+walk 406220457814b015
 size 1280x720

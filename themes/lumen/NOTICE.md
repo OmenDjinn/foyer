@@ -298,6 +298,9 @@ its own numbers.
 * `assets/art/page-shaders.jpg`
 * `assets/art/page-spotify.jpg`
 * `assets/art/page.png`
+* `assets/art/small-welcome-2.jpg`
+* `assets/art/small-welcome-3.jpg`
+* `assets/art/small-welcome-4.jpg`
 * `assets/art/tile-browser.jpg`
 * `assets/art/tile-downloads.jpg`
 * `assets/art/tile-extensions.jpg`

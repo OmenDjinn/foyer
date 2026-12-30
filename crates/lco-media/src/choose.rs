@@ -19,22 +19,44 @@ pub const KINDS: [(&str, &str); 5] = [
     ("square", "Square cover"),
 ];
 
-/// The sections there are, each with its place in [`KINDS`] and its name. A theme that shows the games as squares (`square`) does not
-/// have the two covers of Lutris, which it does not show. Any other one has all: the square ones are its small pictures.
-pub fn kinds(square: bool) -> impl Iterator<Item = (usize, (&'static str, &'static str))> {
+/// Which covers of the games a theme shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Covers {
+    /// those of Lutris, upright and wide; the square ones are its small pictures
+    Lutris,
+    /// the square ones, and no others
+    Square,
+    /// the square ones, and an upright one of the game in front (1.56): both are the theme's own
+    SquareAndUpright,
+}
+
+impl Covers {
+    fn has(self, kind: &str) -> bool {
+        match self {
+            Covers::Lutris => true,
+            Covers::Square => !matches!(kind, "wide" | "cover"),
+            Covers::SquareAndUpright => kind != "wide",
+        }
+    }
+}
+
+/// The sections there are, each with its place in [`KINDS`] and its name. A theme that shows the games as squares does not have the two
+/// covers of Lutris, which it does not show. Any other one has all: the square ones are its small pictures.
+pub fn kinds(covers: Covers) -> impl Iterator<Item = (usize, (&'static str, &'static str))> {
     KINDS
         .into_iter()
         .enumerate()
-        .filter(move |(_, k)| !square || !matches!(k.0, "wide" | "cover"))
-        .map(move |(i, k)| (i, (k.0, label(k.0, square))))
+        .filter(move |(_, k)| covers.has(k.0))
+        .map(move |(i, k)| (i, (k.0, label(k.0, covers))))
 }
 
-/// What a section is called in a theme that shows the games as squares (`square`), or in any other one: there it says which cover.
-pub fn label(kind: &str, square: bool) -> &str {
-    if square && kind == "square" {
-        return "Cover";
+/// What a section is called in a theme that shows these covers: where there are two it says which one.
+pub fn label(kind: &str, covers: Covers) -> &str {
+    match (covers, kind) {
+        (Covers::Square, "square") => "Cover",
+        (Covers::SquareAndUpright, "cover") => "Portrait cover",
+        _ => KINDS.iter().find(|k| k.0 == kind).map_or(kind, |k| k.1),
     }
-    KINDS.iter().find(|k| k.0 == kind).map_or(kind, |k| k.1)
 }
 
 #[derive(Clone, Debug)]
@@ -45,8 +67,10 @@ pub struct Dirs {
     pub logos: PathBuf,
     /// the square covers
     pub squares: PathBuf,
-    /// the theme shows no other covers
-    pub square: bool,
+    /// the upright covers, where the theme has its own ([`Covers::SquareAndUpright`])
+    pub uprights: PathBuf,
+    /// what the theme shows of them
+    pub covers: Covers,
     /// where the mod keeps what it downloads in full size
     pub originals: PathBuf,
 }
@@ -58,6 +82,8 @@ pub struct Game {
     pub name: String,
     pub service: String,
     pub appid: String,
+    /// the word in the names of its upright covers ([`crate::heroes::Cover`])
+    pub mark: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -102,6 +128,8 @@ pub enum Said {
     NoKey,
     /// SteamGridDB does not know the game
     NoGame,
+    /// the mod does not know what was asked for: it is older than that
+    NotKnown,
     Failed(String),
 }
 
@@ -174,13 +202,14 @@ impl Drop for Chooser {
 }
 
 /// Where the square covers are, the program learns with every wish of a theme that shows no others. For any other theme it is told of
-/// them where the wish is about them, and with one word more where it is about all kinds there are.
+/// them where the wish is about them, and with one word more where it is about all kinds there are. A theme that has upright ones of its own
+/// beside them says where those are, and what their names end with.
 fn line(no: u64, game: &Game, want: &Want, dirs: &Dirs) -> serde_json::Value {
     let mut v = serde_json::json!({"n": no, "game": {
         "id": game.id.to_string(), "slug": game.slug, "name": game.name, "service": game.service, "appid": game.appid,
     }});
     let word = match want {
-        _ if dirs.square => Some("squares"),
+        _ if dirs.covers != Covers::Lutris => Some("squares"),
         Want::List { kind, .. } | Want::Use { kind, .. } | Want::Reset(Some(kind)) => {
             (*kind == "square").then_some("squares")
         }
@@ -189,6 +218,12 @@ fn line(no: u64, game: &Game, want: &Want, dirs: &Dirs) -> serde_json::Value {
     };
     if let Some(word) = word {
         v[word] = dirs.squares.to_string_lossy().into();
+    }
+    if dirs.covers == Covers::SquareAndUpright {
+        v["uprights"] = dirs.uprights.to_string_lossy().into();
+        v["game"]["mark"] = game.mark.clone().into();
+        // the best one where none is like the square: the same as when they are fetched ([`crate::heroes::Kind::Cover`])
+        v["game"]["any"] = true.into();
     }
     match want {
         Want::List { kind, page } => {
@@ -238,7 +273,9 @@ impl Shared {
     fn run(&self) -> Option<(Child, ChildStdin, ChildStdout)> {
         let p = &self.program;
         let d = &self.dirs;
-        for d in [&d.thumbs, &d.heroes, &d.logos, &d.squares] {
+        let uprights = (d.covers == Covers::SquareAndUpright).then_some(&d.uprights);
+        let all = [&d.thumbs, &d.heroes, &d.logos, &d.squares].into_iter();
+        for d in all.chain(uprights) {
             std::fs::create_dir_all(d)
                 .map_err(|e| tracing::warn!("{}: {e}", d.display()))
                 .ok()?;
@@ -317,6 +354,7 @@ fn read(v: &serde_json::Value) -> Said {
     match v["error"].as_str() {
         Some("key") => return Said::NoKey,
         Some("game") => return Said::NoGame,
+        Some("What is asked for is not known") => return Said::NotKnown,
         Some(e) => return Said::Failed(e.into()),
         None => {}
     }

@@ -304,7 +304,8 @@
       "description": "1.53: pictures of a game that the host makes for one place of the theme's pages, [width, height] in pixels of this theme's [design]: each comes exactly so large for the window, cut to fill it. The host makes none for a place that is not named",
       "properties": {
         "last": { "$ref": "#/$defs/pictureSize", "description": "ChannelItem.art of the panel \"last\": the wide picture of the game played last, with ChannelItem.logo" },
-        "side": { "$ref": "#/$defs/pictureSize", "description": "Library.side.picture, a \"wide\" or a \"hero\" one: what stands beside a list about the game in front. Without it the host leaves Library.side empty" }
+        "side": { "$ref": "#/$defs/pictureSize", "description": "Library.side.picture, a \"wide\" or a \"hero\" one: what stands beside a list about the game in front. Without it the host leaves Library.side empty" },
+        "front": { "$ref": "#/$defs/pictureSize", "description": "1.56: Scenery.cover: the upright cover of the game in front, on Home and on its page. Exactly so high, and as wide as its own shape makes it: nothing is cut off. Without it the host leaves Scenery.cover empty. A theme with [covers] shape = \"square\" that names it has \"cover\" in Artwork.kinds, too: its own upright cover" }
       }
     },
     "guide": {

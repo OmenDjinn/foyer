@@ -11,14 +11,15 @@ Foyer updates itself: Settings › Updates. It asks before it downloads, and the
 - **A copy in your home folder** (put there by `scripts/install.sh`, see [building.md](building.md)) updates the same way.
 - **An Arch package** you built yourself (`packaging/arch`) is not changed. Foyer only tells you that a newer version is out.
 
-The programs the setup wizard installed are not part of an update. Start Foyer Setup again after one: it offers newer ones when there are any.
+The programs the setup wizard installed are not part of an update. Start Foyer Setup again after one: its first page names
+those that have a newer version, and **Update** installs them.
 
 If you close Foyer Setup before the end the first time, the next start of the AppImage opens it again on the page where
 you stopped. **Open Foyer anyway** in the "Welcome back" box stops that, and so does **Open Foyer** on the last page.
 
 To open Foyer Setup again: with Foyer kept on this PC, use **Foyer Setup** in the menu. Without that, start the Foyer file with `--setup`:
 
-    ~/Downloads/Foyer-0.2.1-x86_64.AppImage --setup
+    ~/Downloads/Foyer-0.2.2-x86_64.AppImage --setup
 
 A version that does not start at all can be taken back from a terminal. With an AppImage (name your own file, if you never
 ran `--install`):
@@ -169,13 +170,19 @@ through your key and Foyer's download queue. What else the protocol has is not s
 Extensions run in a bubblewrap sandbox when `bwrap` works (`LCO_EXT_SANDBOX=off` turns it off; there is no settings switch yet). Without `bwrap` they run as normal programs and the permission screen says so. Programs an extension starts through `host.exec` are never sandboxed. `lco-ext run` starts an extension as you, not in a sandbox, and asks first (`--yes` skips). Consent is bound to the whole manifest and, for a folder in your extensions folder, to every file in it: updating an extension that changes any file asks again, and every user extension asked once more when this consent format (v3, which hashes every byte of up to 20,000 files and 512 MiB) arrived. Extensions have no network of their own: the sandbox has an empty network, and the only way out is `host.http`, limited to the names the permission screen showed. The consent, removal, command-setting, open-link and run-command questions are drawn by the console's own window, not by the theme, and only keys that window receives answer them (a theme cannot press a key); **Working:** the kind `mods`, the settings page with its buttons, the events `downloads.done`, `settings.changed` and `app.stopping`, and the folder poll (10 s). **In the protocol, but not used by the console yet:** fields, badges and achievements of a game, entries in a game's menu, library sources, panels other than the mods page, the events about games, `app.started`, `host.toast` and `host.ui.prompt`.
 
 **Themes.** NXE and Lumen come with Foyer. Change from one to the other under Settings › Customization › Theme, or on the Themes page (in
-NXE behind the Themes tile of Home, there one step to the right; in Lumen the card Themes under Welcome). Foyer starts again behind a screen of the other one, which takes a second or two, and keeps it. Lumen (`themes/lumen/`, Theme API 1.54) has its own sounds, its own quiet music and
+NXE behind the Themes tile of Home, there one step to the right; in Lumen the card Themes under Welcome). Foyer starts again behind a screen of the other one, which takes a second or two, and keeps it. Lumen (`themes/lumen/`, Theme API 1.56) has its own sounds, its own quiet music and
 settings of its own (Settings › Customization › Dashboard, and Settings › Accessibility); its pictures, icons, sounds and music are made by
 `scripts/make-lumen-*.py`; only the typeface, Noto Sans, comes from elsewhere (`themes/lumen/NOTICE.md`). A theme is a folder of Slint files with a `theme.toml`; your own go in
 `~/.local/share/lutris-console/themes/<id>/` and appear on the Themes page. A broken theme is refused with the reason, and the
 console falls back to NXE. Start at [docs/themes/README.md](themes/README.md). The API reference
 [docs/themes/api-reference.md](themes/api-reference.md) is generated from `themes/lco/api.slint`. The `lco-theme` tool
-checks a theme (`./Foyer-0.2.1-x86_64.AppImage --theme-tool` runs it from the AppImage).
+checks a theme (`./Foyer-0.2.2-x86_64.AppImage --theme-tool` runs it from the AppImage).
+
+**Pictures in Lumen.** The rows have square covers, and the game in front shows its portrait cover beside the time played. Start on a game ›
+More options › SteamGrid… › Browse pictures has all four to choose from: the wide picture, the name, the square cover and the portrait
+cover. X there goes back to the one Foyer finds by itself: for the portrait, the one that looks like the square you chose, else the best
+rated one. What you choose is chosen for Lumen only. The backdrop of the page Welcome is under Settings › Customization › Dashboard ›
+Backdrop of Welcome; Start on that page changes it too.
 
 ## Behaviour notes
 

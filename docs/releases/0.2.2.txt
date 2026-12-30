@@ -1,0 +1,5 @@
+- Games with PresentMon switched on no longer crash at the start on AMD and Intel graphics. For this, open Foyer Setup once after the update and press Update on its first page.
+- Lumen shows the portrait cover of the game in front. Choose another one under More options, SteamGrid, Browse pictures.
+- The backdrop of Lumen's Welcome page is a setting now: Customization, Dashboard.
+- In NXE, Tools now stands before Collections.
+- Foyer Setup names the packages that have a newer version and updates them all with one button.

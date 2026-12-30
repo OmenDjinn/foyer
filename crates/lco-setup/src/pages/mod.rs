@@ -69,6 +69,8 @@ pub(crate) struct Step {
     pub copy_only: bool,
     /// Its command cannot be copied: it only works while the window is open.
     pub no_copy: bool,
+    /// It is here and works, and a newer one came with this Foyer.
+    pub older: bool,
     /// Cannot be had here: the word that says why.
     pub unavailable: Option<String>,
     pub skipped: Option<String>,
@@ -310,6 +312,13 @@ pub(crate) fn batch(page: &Page) -> Option<(Cmd, Vec<&'static str>)> {
     line.first().map(|(id, c)| ((*c).clone(), vec![*id]))
 }
 
+/// Are these rows nothing but updates of what is there?
+pub(crate) fn only_updates(page: &Page, ids: &[&str]) -> bool {
+    let steps = page.steps();
+    ids.iter()
+        .all(|id| steps.iter().any(|s| s.id == *id && s.older))
+}
+
 pub(crate) use end::{how_many_missing, nothing_required_missing};
 pub(crate) use rest::{away_value, theme_music};
 
@@ -375,13 +384,37 @@ impl Ctx<'_> {
         match self.facts.bundle.get(name) {
             _ if step.ready => step,
             Some(p) => {
-                let older = self.facts.has(name);
-                let step = step.cmd(Cmd::Ours(vec![p.file.clone()]));
-                let step = self.after_the_basics(self.on_arch(step));
-                if older { step.word("Update") } else { step }
+                let mut step = step.cmd(Cmd::Ours(vec![p.file.clone()]));
+                step.older = self.facts.has(name);
+                self.after_the_basics(self.on_arch(step))
             }
             None => step.unavailable("Not in this version"),
         }
+    }
+
+    /// The parts of ours that are here in an older version than the ones that came with this Foyer, all in one row. Foyer's own update
+    /// leaves them as they are. Lutris and InputPlumber are not among them: replacing those has conditions, which their pages see to.
+    pub fn newer_parts(&self) -> Option<Step> {
+        const PARTS: [(&str, &str); 4] = [
+            ("foyer-presentmon", "PresentMon"),
+            ("foyer-recorder", "Recorder"),
+            ("foyer-steamgrid", "Artwork inside Lutris"),
+            ("foyer-aria2", "aria2"),
+        ];
+        let f = self.facts;
+        let (names, files): (Vec<&str>, Vec<String>) = PARTS
+            .into_iter()
+            .filter(|(p, _)| f.has(p) && !f.ours_current(p))
+            .filter_map(|(p, name)| Some((name, f.bundle.get(p)?.file.clone())))
+            .unzip();
+        if names.is_empty() {
+            return None;
+        }
+        let why =
+            "This Foyer comes with a newer version. Updating Foyer itself does not install it.";
+        let mut step = Step::new("pc.parts", &names.join(", "), why, false).cmd(Cmd::Ours(files));
+        step.older = true;
+        Some(self.after_the_basics(step))
     }
 
     /// Community packages: from the system's own lists where it has them all, else through the AUR helper.

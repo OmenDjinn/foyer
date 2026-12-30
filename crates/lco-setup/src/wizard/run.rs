@@ -217,7 +217,12 @@ impl Wizard {
         let Some(job) = self.next_job(self.page) else {
             return Vec::new();
         };
-        self.run.all = Some(self.page);
+        // the button says "Update" then: it does that and nothing more
+        let update = self.built(self.page).is_some_and(|page| {
+            let ids: Vec<&str> = job.rows.iter().map(|r| r.0).collect();
+            pages::only_updates(&page, &ids)
+        });
+        self.run.all = (!update).then_some(self.page);
         self.run.tried.clear();
         self.start(job)
     }

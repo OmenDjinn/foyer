@@ -224,6 +224,9 @@ family!(SceneryState, SceneryPart, push_scenery_part, push_scenery_state, SCENER
     LogoRevision(i32) set logo_rev "logo-revision",
     HasLogo(bool) set has_logo "has-logo",
     LogoPlace(LogoPlace) set place "logo-place",
+    Cover(slint::Image) set cover "cover",
+    HasCover(bool) set has_cover "has-cover",
+    CoverKey(String) set cover_key "cover-key",
 );
 
 // ---- WideCovers

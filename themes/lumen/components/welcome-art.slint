@@ -1,0 +1,14 @@
+// The backdrops of Welcome. Which one it is stands in the settings (the parameter "welcome-art"), where it can always be changed; the page
+// Welcome changes the same one while its cards are arranged.
+import { Lco, Params } from "@lco/api.slint";
+
+export global WelcomeArt {
+    /// 0: the one of the look, or the user's own in its place
+    out property <int> chosen: self.id == "horizon" ? 1 : self.id == "northern-lights" ? 2 : self.id == "blue-night" ? 3 : 0;
+    property <string> id: Params.text("welcome-art");
+    /// while `chosen` is above 0
+    out property <image> picture: self.chosen == 1 ? @image-url("../assets/art/welcome-2.jpg") : self.chosen == 2 ? @image-url("../assets/art/welcome-3.jpg") : @image-url("../assets/art/welcome-4.jpg");
+    /// 352 x 198, to choose from: the large ones would cost 8 MB each
+    public pure function small(n: int) -> image { return n == 1 ? @image-url("../assets/art/small-welcome-2.jpg") : n == 2 ? @image-url("../assets/art/small-welcome-3.jpg") : n == 3 ? @image-url("../assets/art/small-welcome-4.jpg") : Lco.asset("backdrop-welcome"); }
+    public function choose(n: int) { Params.set("welcome-art", n == 1 ? "horizon" : n == 2 ? "northern-lights" : n == 3 ? "blue-night" : "dusk"); }
+}

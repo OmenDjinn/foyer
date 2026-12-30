@@ -458,6 +458,15 @@ def tiles():
         print(f"tile-{name}.jpg {(OUT / f'tile-{name}.jpg').stat().st_size} bytes")
 
 
+def small_ones():
+    """The backdrops of Welcome to choose from, small: a list shows all of them at once."""
+    for n in (2, 3, 4):
+        name = f"small-welcome-{n}.jpg"
+        whole = Image.open(OUT / f"welcome-{n}.jpg").convert("RGB")
+        whole.resize((352, 198), Image.LANCZOS).save(OUT / name, "JPEG", quality=92, optimize=True)
+        print(f"{name} {(OUT / name).stat().st_size} bytes")
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "floor.svg").write_text(FLOOR)
@@ -471,6 +480,7 @@ def main():
         (OUT / f"{make.__name__}.png").write_bytes(data)
         print(f"{make.__name__}.png {len(data)} bytes")
     tiles()
+    small_ones()
 
 
 if __name__ == "__main__":

@@ -3,7 +3,8 @@
 //! NXE's are the ones there have always been: its covers are Lutris' own, and what else is chosen the SteamGrid mod keeps without
 //! a name. Another theme has folders of its own, and the mod keeps what is chosen in it under the theme's id ([`Program::look`]).
 //! The first time a theme is shown it has the wide pictures, logos and square covers that NXE has at that moment. After that neither
-//! follows the other. A theme that draws Lutris' covers (`[covers] shape` is not "square") shares these with NXE and with Lutris.
+//! follows the other. A theme that draws Lutris' covers (`[covers] shape` is not "square") shares these with NXE and with Lutris. One that
+//! draws squares has upright ones of its own: for the guide's cards, for the games without a square, and since 1.56 for the game in front.
 //! SPDX-License-Identifier: GPL-3.0-only
 use super::Start;
 use crate::heroes::Program;
@@ -23,8 +24,8 @@ pub(super) struct Folders {
 }
 
 impl Folders {
-    /// `square`: the theme shows the games as squares.
-    pub fn of(at: &Start, square: bool) -> Folders {
+    /// `square`: the theme shows the games as squares. `front`: it shows the upright cover of the game in front, too.
+    pub fn of(at: &Start, square: bool, front: bool) -> Folders {
         let beside = |n: &str| at.heroes.with_file_name(n);
         let Some(id) = at.theme_id.clone() else {
             return Folders {
@@ -44,6 +45,9 @@ impl Folders {
         ]
         .map(|(from, n)| begin(from, &own(n)))
         .contains(&true);
+        if square && front {
+            ask_again(&own("covers"));
+        }
         Folders {
             heroes: own("heroes"),
             logos: own("logos"),
@@ -99,6 +103,24 @@ fn begin(from: &Path, to: &Path) -> bool {
         tracing::warn!("{}: {e}", to.display());
     }
     made.is_ok()
+}
+
+/// Where the mod had no upright cover that is like the chosen square one it has left a note, and for two weeks nobody asks again. A
+/// theme that shows the upright one of the game in front takes any good one: when it does so for the first time, these notes go.
+fn ask_again(covers: &Path) {
+    let done = covers.join(".front");
+    if done.exists() {
+        return;
+    }
+    for f in std::fs::read_dir(covers).into_iter().flatten().flatten() {
+        if f.path().extension().is_some_and(|e| e == "none") {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+    let made = std::fs::create_dir_all(covers).and_then(|()| std::fs::write(&done, ""));
+    if let Err(e) = made {
+        tracing::warn!("{}: {e}", done.display());
+    }
 }
 
 /// What there is of a game in a folder of upright covers goes: they are to go with another square now.

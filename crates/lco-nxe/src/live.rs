@@ -57,6 +57,7 @@ mod ext_bridge;
 mod ext_form;
 mod favourites;
 mod forms;
+mod front_cover;
 mod gallery;
 mod guide_cards;
 mod guide_menu;
@@ -403,6 +404,8 @@ pub struct Live {
     /// the logos that lie on those pictures, as `hero_shown` and `hero_kept`
     logos: OnceCell<Heroes>,
     home_tile: home_tile::HomeTile,
+    /// the upright cover of the game in front (1.56, `[pictures] front`)
+    front_cover: front_cover::FrontCover,
     logo_shown: Cell<i64>,
     /// the game whose logo is being put somewhere else, 0 = none
     logo_edit: Cell<i64>,
@@ -837,6 +840,15 @@ impl Live {
     fn square_covers(&self) -> bool {
         self.square
     }
+    /// Which covers the theme shows: what there is to choose from on the page of a game's pictures.
+    fn shows_covers(&self) -> crate::choose::Covers {
+        use crate::choose::Covers;
+        match (self.square, front_cover::wanted(&self.toml)) {
+            (false, _) => Covers::Lutris,
+            (true, false) => Covers::Square,
+            (true, true) => Covers::SquareAndUpright,
+        }
+    }
     /// The `[[k]]` of theme.toml. One with `enabled = false` (1.54) is kept there and is not to be seen anywhere.
     fn list(&self, k: &str) -> Vec<toml::Table> {
         let all = self.toml.get(k).and_then(|v| v.as_array());
@@ -957,7 +969,8 @@ impl Live {
             .map_or_else(LutrisPaths::discover, |w| w.paths.clone());
         let audio = Audio::start(lco_audio::AudioConfig::from_env(Some(home)));
         let launcher = Launcher::resolve("").map_err(|e| e.to_string());
-        let own = own_pictures::Folders::of(at, square_covers(&toml));
+        let front = front_cover::wanted(&toml);
+        let own = own_pictures::Folders::of(at, square_covers(&toml), front);
         let live = Rc::new(Live {
             c: c.as_weak(),
             home: home.into(),
@@ -1079,6 +1092,7 @@ impl Live {
             hero_told: Cell::new(false),
             logos: OnceCell::new(),
             home_tile: Default::default(),
+            front_cover: Default::default(),
             logo_shown: Cell::new(0),
             logo_edit: Cell::new(0),
             logo_was: Cell::new(None),
@@ -1173,7 +1187,8 @@ impl Live {
                 heroes: own.heroes.clone(),
                 logos: own.logos.clone(),
                 squares: live.squares_dir.clone(),
-                square: live.square_covers(),
+                uprights: own.covers.clone(),
+                covers: live.shows_covers(),
                 originals: live.paths.cache_dir.join("steamgrid"),
             };
             live.art_menu.set(dirs, p.clone());
@@ -1204,19 +1219,31 @@ impl Live {
         if !trial {
             lco_media::presentmon::recorder::reap_stale_recorders();
         }
+        let of_covers = if live.square_covers() {
+            of_theme.clone()
+        } else {
+            program.clone()
+        };
         let _ = live.covers.set(Heroes::new(
             Kind::Cover {
                 originals: live.paths.cache_dir.join("steamgrid"),
                 squares: live.square_covers(),
+                any: front,
             },
             own.covers.clone(),
-            if live.square_covers() {
-                of_theme.clone()
-            } else {
-                program.clone()
-            },
+            of_covers.clone(),
             |id, said| post(move |h| h.cover_said(id, said)),
         ));
+        if front {
+            live.front_from(Heroes::new(
+                Kind::Upright {
+                    originals: live.paths.cache_dir.join("steamgrid"),
+                },
+                own.covers.clone(),
+                of_covers,
+                |id, said| post(move |h| h.front_said(id, said)),
+            ));
+        }
         let _ = live.squares.set(Heroes::new(
             Kind::Square,
             own.squares.clone(),
@@ -1464,7 +1491,10 @@ impl Live {
             })
             .unwrap_or_default();
         let key = str_of(p, "key");
-        let d = self.kept("params", &key).unwrap_or(d);
+        let d = self
+            .kept("params", &key)
+            .or_else(|| self.kept_before(p, &key))
+            .unwrap_or(d);
         let d = self.shared.value(&key, d);
         (key, str_of(p, "kind"), d)
     }
@@ -1506,6 +1536,17 @@ impl Live {
         self.kept_in(&self.kept_at(what, k), k)?
             .as_str()
             .map(String::from)
+    }
+    /// 1.56: what the theme kept in `ThemeStore` under the key of a select parameter that nobody has set yet: one of its choices, or the
+    /// number of one, from 0. The theme has made a setting of something it asked for in its own way before.
+    fn kept_before(&self, p: &toml::Table, k: &str) -> Option<String> {
+        let was = self.kept("store", k)?;
+        if str_of(p, "kind") != "select" {
+            return None;
+        }
+        let ids: Vec<String> = self.options(p).into_iter().map(|o| o.0).collect();
+        let nth = was.parse::<usize>().ok().and_then(|i| ids.get(i));
+        ids.iter().find(|id| **id == was).or(nth).cloned()
     }
     fn keep_word(&self, what: &str, k: &str, v: &str) {
         self.keep_in(

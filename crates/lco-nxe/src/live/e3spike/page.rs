@@ -369,6 +369,9 @@ fn build(g: &str, p: &str, v: &Value) -> Option<Part> {
             "logo-revision" => SceneryPart::LogoRevision(i(v)),
             "has-logo" => SceneryPart::HasLogo(b(v)),
             "logo-place" => SceneryPart::LogoPlace(logo_place_of(v)),
+            "cover" => SceneryPart::Cover(img(v.clone())),
+            "has-cover" => SceneryPart::HasCover(b(v)),
+            "cover-key" => SceneryPart::CoverKey(s(v)),
             _ => return None,
         }),
         "WideCovers" => Part::Wide(match p {
