@@ -1,0 +1,4 @@
+- Does Monster Hunter Wilds ignore your controller? Foyer Setup has a fix for it now, on the page Controllers.
+- Foyer Setup offers our InputPlumber (button layouts, gyro, stick calibration) also when your PC has a newer one.
+- Our InputPlumber takes over at once, no longer after the next start of the PC.
+- Both are in Foyer Setup: open it after this update.

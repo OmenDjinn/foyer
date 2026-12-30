@@ -18,6 +18,9 @@ pub(crate) const CACHE: &str = "~/.cache/foyer-setup";
 const NOT_BY_FOYER: &str =
     "This Foyer comes with a newer version. Updating Foyer itself does not install it.";
 
+/// What steaminput-shim is called here: by the game it is for.
+const STEAM_ONLY: &str = "Monster Hunter Wilds controller fix";
+
 /// A row's command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Cmd {
@@ -399,12 +402,13 @@ impl Ctx<'_> {
     /// The parts of ours that are here in an older version than the ones that came with this Foyer, all in one row. Foyer's own update
     /// leaves them as they are. Lutris and InputPlumber are not among them: replacing those has conditions, which their pages see to.
     fn newer_parts(&self) -> Option<Step> {
-        const PARTS: [(&str, &str); 5] = [
+        const PARTS: [(&str, &str); 6] = [
             ("foyer-presentmon", "PresentMon"),
             ("foyer-recorder", "Recorder"),
             ("foyer-steamgrid", "Artwork inside Lutris"),
             ("foyer-aria2", "aria2"),
             ("foyer-ludusavi", "Ludusavi Smart Sync"),
+            ("foyer-steaminput", STEAM_ONLY),
         ];
         let f = self.facts;
         let (names, files): (Vec<&str>, Vec<String>) = PARTS

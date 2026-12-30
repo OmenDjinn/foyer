@@ -36,7 +36,7 @@ const IMAGE: &str = "/tmp/.mount_Foyer";
 pub const PLUGINS: &str = ".local/share/millennium/plugins";
 
 /// Our packages as the image brings them.
-const PACKAGES: [&str; 7] = [
+const PACKAGES: [&str; 8] = [
     "foyer-lutris-0.5.23-3-any",
     "foyer-recorder-6.2.2-3-x86_64",
     "foyer-aria2-1.37.0-2-x86_64",
@@ -44,6 +44,7 @@ const PACKAGES: [&str; 7] = [
     "foyer-inputplumber-0.85.0-3-x86_64",
     "foyer-presentmon-0.1.0-2-x86_64",
     "foyer-ludusavi-0.32.2-1-x86_64",
+    "foyer-steaminput-0.1.0-1-x86_64",
 ];
 
 impl Fake {
@@ -355,6 +356,7 @@ pub fn done() -> Fake {
             "foyer-inputplumber 0.85.0-3",
             "foyer-presentmon 0.1.0-2",
             "foyer-ludusavi 0.32.2-1",
+            "foyer-steaminput 0.1.0-1",
             "steam 1.0.0-1",
             "umu-launcher 1.2-1",
             "yt-dlp 2026.1-1",
@@ -385,6 +387,7 @@ pub fn done() -> Fake {
         "presentmon",
         "spotify",
         "ludusavi-smartsync",
+        "steaminput-shim",
         "flatpak",
         "brave-origin",
         "aria2c",
@@ -436,17 +439,25 @@ pub fn updated() -> Fake {
     pc
 }
 
-/// Everything there but in the versions of the system: the normal Lutris, the regular Brave, and the Ludusavi from Flathub.
+/// Everything there but in the versions of the system: the normal Lutris and InputPlumber (a newer one than ours), the regular Brave, and
+/// the Ludusavi from Flathub. The controller fix has no version of the system.
 pub fn normal() -> Fake {
     let pc = done();
     pc.delete("/var/lib/pacman/local/foyer-lutris-0.5.23-3");
+    pc.delete("/var/lib/pacman/local/foyer-inputplumber-0.85.0-3");
+    pc.delete("/var/lib/pacman/local/foyer-steaminput-0.1.0-1");
+    pc.no_program(&["steaminput-shim"]);
     pc.delete("/var/lib/pacman/local/foyer-ludusavi-0.32.2-1");
     pc.no_program(&["ludusavi-smartsync"]);
     pc.file(
         ".local/share/flatpak/app/com.github.mtkennerly.ludusavi/current",
         "",
     );
-    pc.package(&["lutris 0.5.23-2", "brave-bin 1:1.101.63-1"]);
+    pc.package(&[
+        "lutris 0.5.23-2",
+        "inputplumber 0.86.0-1.1",
+        "brave-bin 1:1.101.63-1",
+    ]);
     pc.no_program(&["brave-origin"]);
     pc.program(&["brave"]);
     pc

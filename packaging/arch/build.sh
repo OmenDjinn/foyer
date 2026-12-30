@@ -8,7 +8,7 @@
 # FOYER_LUTRIS_CLONE, FOYER_RECORDER_CLONE, ... (the name of the package): a local clone of its source; without it the public one is fetched.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../.." && pwd)
-OUT=$(realpath -m "$1"); shift; [[ $# -gt 0 ]] || set -- foyer-lutris foyer-recorder foyer-aria2 foyer-steamgrid foyer-inputplumber foyer-presentmon foyer-ludusavi foyer
+OUT=$(realpath -m "$1"); shift; [[ $# -gt 0 ]] || set -- foyer-lutris foyer-recorder foyer-aria2 foyer-steamgrid foyer-inputplumber foyer-presentmon foyer-ludusavi foyer-steaminput foyer
 mkdir -p "$OUT/work" "$OUT/pkgs" "$OUT/home" "$OUT/cargo/registry"; cp "$HERE/makepkg.conf" "$OUT/"
 for p in "$@"; do
   mkdir -p "$OUT/work/$p"; cp "$HERE/$p/"* "$OUT/work/$p/"

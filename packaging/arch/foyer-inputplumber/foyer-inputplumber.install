@@ -1,3 +1,16 @@
+# A service that runs goes on with the program it was started with, here the one this package took the place of
+renew() {
+  [ -d /run/systemd/system ] || return 0
+  systemctl daemon-reload
+  systemctl try-restart inputplumber.service
+}
+
 post_install() {
-  echo 'foyer-inputplumber: turn it on with: sudo systemctl enable --now inputplumber'
+  renew
+  systemctl is-active --quiet inputplumber.service 2>/dev/null ||
+    echo 'foyer-inputplumber: turn it on with: sudo systemctl enable --now inputplumber'
+}
+
+post_upgrade() {
+  renew
 }

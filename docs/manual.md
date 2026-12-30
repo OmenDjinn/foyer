@@ -19,7 +19,7 @@ you stopped. **Open Foyer anyway** in the "Welcome back" box stops that, and so 
 
 To open Foyer Setup again: with Foyer kept on this PC, use **Foyer Setup** in the menu. Without that, start the Foyer file with `--setup`:
 
-    ~/Downloads/Foyer-0.2.3-x86_64.AppImage --setup
+    ~/Downloads/Foyer-0.2.4-x86_64.AppImage --setup
 
 A version that does not start at all can be taken back from a terminal. With an AppImage (name your own file, if you never
 ran `--install`):
@@ -234,7 +234,7 @@ made by `scripts/make-iris-*.py` (`themes/iris/NOTICE.md`). A theme is a folder 
 `~/.local/share/lutris-console/themes/<id>/` and appear on the Themes page. A broken theme is refused with the reason, and the
 console falls back to NXE. Start at [docs/themes/README.md](themes/README.md). The API reference
 [docs/themes/api-reference.md](themes/api-reference.md) is generated from `themes/lco/api.slint`. The `lco-theme` tool
-checks a theme (`./Foyer-0.2.3-x86_64.AppImage --theme-tool` runs it from the AppImage).
+checks a theme (`./Foyer-0.2.4-x86_64.AppImage --theme-tool` runs it from the AppImage).
 
 **Pictures in Lumen.** The rows have square covers, and the game in front shows its portrait cover beside the time played. Start on a game ›
 More options › SteamGrid… › Browse pictures has all four to choose from: the wide picture, the name, the square cover and the portrait

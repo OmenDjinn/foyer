@@ -50,12 +50,21 @@ If you had InputPlumber before Foyer, put the normal one back:
 
     sudo pacman -S inputplumber
 
-pacman asks to remove `foyer-inputplumber`. Answer `y`.
+pacman asks to remove `foyer-inputplumber`. Answer `y`. Then let the normal one take over:
+
+    sudo systemctl try-restart inputplumber
 
 If you did not have it before, remove it:
 
     sudo systemctl disable --now inputplumber
     sudo pacman -R foyer-inputplumber
+
+If you turned on the Monster Hunter Wilds controller fix, close the game and take the fix out of its folder first. Do it in this order: while the
+timer is on, it puts the fix back.
+
+    systemctl --user disable --now steaminput-shim.timer
+    steaminput-shim remove --all
+    sudo pacman -R foyer-steaminput
 
 ## 5. The other packages
 

@@ -1,0 +1,10 @@
+post_install() {
+  echo 'foyer-steaminput: turn it on with: systemctl --user enable --now steaminput-shim.timer'
+  echo 'Then switch Steam Input off for the game in Steam: Properties, Controller.'
+}
+
+pre_remove() {
+  # as root it cannot be done from here: each user has a Steam of their own
+  echo 'foyer-steaminput: the fix stays in the games that have it. To take it out, install this again and run:'
+  echo '  systemctl --user disable --now steaminput-shim.timer; steaminput-shim remove --all'
+}

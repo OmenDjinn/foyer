@@ -407,16 +407,31 @@ fn every_package_row_of_mine_waits_for_the_lock_and_updates() {
 
 // 11
 #[test]
-fn a_newer_inputplumber_is_left_alone() {
-    let pc = demo::fresh();
-    pc.package(&["inputplumber 0.99.0-1"]);
-    let mut w = Walk::new(pc);
-    let row = w.row(PageId::Controllers, "pads.inputplumber");
-    assert!(row.command.is_none() && row.buttons.is_empty(), "{row:?}");
-    assert_eq!(row.word, "Newer one here");
-    assert!(
-        row.why.contains("left alone") && !row.why.contains("answer y"),
-        "{}",
-        row.why
-    );
+fn ours_is_offered_beside_a_newer_inputplumber_too_and_says_what_it_lacks() {
+    let row = |theirs: &str| {
+        let pc = demo::fresh();
+        pc.up_to_date();
+        pc.package(&[theirs]);
+        Walk::new(pc).row(PageId::Controllers, "pads.inputplumber")
+    };
+    // Arch's, and CachyOS's with a release number of two parts
+    for (package, version) in [
+        ("inputplumber 0.86.0-1", "0.86.0"),
+        ("inputplumber 0.86.0-1.1", "0.86.0"),
+        ("inputplumber 1.2.0-1", "1.2.0"),
+    ] {
+        let row = row(package);
+        // it is the user's choice, and nothing Foyer cannot do without
+        assert_eq!(row.state, State::Optional, "{package}");
+        let line = row.command.unwrap_or_default();
+        assert!(line.contains("pacman -U"), "{package}: {line}");
+        assert!(line.contains("foyer-inputplumber-0.85.0"), "{line}");
+        let said = format!("Yours ({version}) is newer than the one ours is made from (0.85.0)");
+        assert!(row.why.contains(&said), "{}", row.why);
+        assert!(row.why.ends_with("answer y."), "{}", row.why);
+    }
+    // one that is as old as ours lacks nothing
+    let same = row("inputplumber 0.85.0-9");
+    assert!(same.command.is_some());
+    assert!(!same.why.contains("newer"), "{}", same.why);
 }

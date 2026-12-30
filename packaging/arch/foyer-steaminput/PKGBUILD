@@ -1,0 +1,37 @@
+# Maintainer: OmenDjinn
+# steaminput-shim: some games take controllers only from Steam (Monster Hunter Wilds), and ignore every pad when Steam does not pass it
+# on: with Steam Input off, or under a Proton that draws with Wayland. It puts a small version.dll beside the game's program, which gives
+# the game the pads that Wine sees. Games with anti-cheat are left alone. Nothing happens before the user turns the timer on.
+pkgname=foyer-steaminput
+pkgver=0.1.1
+pkgrel=1
+_commit=966e880 # branch foyer-package
+pkgdesc="Controller fix for games that listen to Steam Input only, such as Monster Hunter Wilds (steaminput-shim)"
+arch=(x86_64)
+url='https://github.com/OmenDjinn/foyer'
+license=(MIT)
+provides=("steaminput-shim=$pkgver")
+conflicts=(steaminput-shim)
+depends=(python systemd)
+makedepends=(git mingw-w64-gcc)
+optdepends=('libnotify: says when a game got the fix')
+install=foyer-steaminput.install
+options=(!strip !debug)
+# FOYER_STEAMINPUT_GIT: a clone on this PC to build from (build.sh). It is needed: the address after it is not public
+source=("steaminput::git+${FOYER_STEAMINPUT_GIT:-https://github.com/OmenDjinn/steaminput-shim.git}#commit=$_commit")
+sha256sums=('SKIP')
+
+build() {
+  make -C steaminput dll
+}
+
+check() {
+  make -C steaminput test
+}
+
+package() {
+  make -C steaminput DESTDIR="$pkgdir" PREFIX=/usr UNITDIR=/usr/lib/systemd/user install
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" steaminput/LICENSE
+  # what the compiler puts into every Windows program
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" /usr/share/licenses/mingw-w64-crt/COPYING.MinGW-w64-runtime.txt
+}

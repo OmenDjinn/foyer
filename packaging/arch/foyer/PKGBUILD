@@ -2,7 +2,7 @@
 # Foyer: the console, its themes NXE, Lumen and Iris, the theme checker, the Steam launch wrapper and the Steam add-on.
 # The program finds these files by where it runs from (crates/lco-base/src/installed.rs).
 pkgname=foyer
-pkgver=0.2.3
+pkgver=0.2.4
 pkgrel=1
 pkgdesc='Console-style dashboard for your Lutris and Steam games, driven by a controller'
 arch=(x86_64)
@@ -43,6 +43,7 @@ optdepends=(
   'brave-origin-bin: the web browser and YouTube TV'
   'flatpak: save backups with the Flatpak version of Ludusavi'
   'foyer-ludusavi: save backups, with smart sync between several PCs'
+  'foyer-steaminput: controllers in games that only listen to Steam Input, such as Monster Hunter Wilds'
   'foyer-inputplumber: button layouts, action sets, radial menus, gyro, stick calibration, player order'
   'foyer-presentmon: frame limits, recordings of frame times, the readout over games'
   'jq: to install the Steam add-on'

@@ -5,8 +5,8 @@
 
 One foyer-source-<program>-<version>.tar.gz each, of the commit its Arch package is built from, without history.
 The clones are named as for packaging/arch/build.sh: FOYER_ARIA2_CLONE, FOYER_RECORDER_CLONE,
-FOYER_INPUTPLUMBER_CLONE, FOYER_LUTRIS_CLONE, FOYER_STEAMGRID_CLONE, FOYER_PRESENTMON_CLONE, FOYER_LUDUSAVI_CLONE, and
-FOYER_SCSKILLER_CLONE.
+FOYER_INPUTPLUMBER_CLONE, FOYER_LUTRIS_CLONE, FOYER_STEAMGRID_CLONE, FOYER_PRESENTMON_CLONE, FOYER_LUDUSAVI_CLONE,
+FOYER_STEAMINPUT_CLONE, and FOYER_SCSKILLER_CLONE.
 The two git crates of InputPlumber come from cargo's store, so InputPlumber must have been built here once.
 
 It stops when an archive would hold the name or a private mail address of whoever made our commits, or a path of
@@ -315,6 +315,21 @@ def ludusavi():
          "The Arch package adds `foyer-packaging/older-math.c`, so that it runs with glibc 2.38."])
 
 
+def steaminput():
+    repo = clone("STEAMINPUT")
+    commit = pkgbuild("foyer-steaminput", "_commit")
+    full = git(repo, "rev-parse", f"{commit}^{{commit}}").decode().strip()
+    files = tree(repo, full)
+    files.update(packaging("foyer-steaminput"))
+    files["FOYER-CHANGES.md"] = ("100644", document(
+        "steaminput-shim",
+        f"No other program: it is {HANDLE}'s own code. This is commit {full}.",
+        day(repo, full),
+        ["Controllers in Proton games that only listen to Steam Input, when Steam does not pass the controller on."],
+        "", build_words("foyer-steaminput")))
+    return files, repo, full
+
+
 def scskiller():
     repo = clone("SCSKILLER")
     full = git(repo, "rev-parse", "299f6e46^{commit}").decode().strip()
@@ -399,6 +414,7 @@ PROGRAMS = {  # the name in the archive: (what collects it, the package that has
     "lutris-steamgrid": (steamgrid, "foyer-steamgrid"),
     "presentmon-linux": (presentmon, "foyer-presentmon"),
     "ludusavi": (ludusavi, "foyer-ludusavi"),
+    "steaminput-shim": (steaminput, "foyer-steaminput"),
     "scskiller": (scskiller, None),
 }
 

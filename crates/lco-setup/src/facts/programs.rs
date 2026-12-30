@@ -74,6 +74,10 @@ pub struct Pads {
     pub remappers: Vec<String>,
     pub ip_running: bool,
     pub ip_enabled: bool,
+    /// steaminput-shim, however it came here: controllers in games that only listen to Steam Input.
+    pub steam_only: bool,
+    /// Its timer is on, which puts it into those games.
+    pub steam_only_on: bool,
     /// The headers package the running kernel still needs for drivers built on this PC.
     pub headers_missing: Option<String>,
 }
@@ -448,6 +452,14 @@ pub(super) fn pads(host: &dyn Host, installed: &Installed, procs: &[Vec<String>]
         remappers,
         ip_running,
         ip_enabled: service(host, "is-enabled", "inputplumber"),
+        steam_only: host.which("steaminput-shim").is_some(),
+        steam_only_on: host
+            .run(
+                "systemctl",
+                &["--user", "is-enabled", "--quiet", "steaminput-shim.timer"],
+                Duration::from_secs(4),
+            )
+            .is_some_and(|(code, _)| code == 0),
         headers_missing: {
             let dir = Path::new("/usr/lib/modules").join(release.trim());
             (!host.exists(&dir.join("build")))

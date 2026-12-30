@@ -228,9 +228,14 @@ impl Facts {
         })
     }
 
-    /// The same for InputPlumber.
-    pub fn inputplumber_newer(&self) -> bool {
+    /// The installed InputPlumber and the one ours is made from, where the installed one is newer. Ours is offered all the same: the
+    /// distributions are ahead of it most of the time, and no version of theirs has what ours adds.
+    pub fn inputplumber_newer(&self) -> Option<(&str, &str)> {
+        let upstream = |v: &'_ str| v.rsplit_once('-').map_or(v.len(), |x| x.0.len());
+        let have = self.installed.get("inputplumber")?;
+        let ours = &self.bundle.get("foyer-inputplumber")?.version;
         self.newer(&["inputplumber"], "foyer-inputplumber")
+            .then(|| (&have[..upstream(have)], &ours[..upstream(ours)]))
     }
 
     fn newer(&self, theirs: &[&str], ours: &str) -> bool {

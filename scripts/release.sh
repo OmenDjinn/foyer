@@ -34,7 +34,7 @@ PAGE=${PAGE:-$NOTES}
 ARCH=$ROOT/packaging/arch
 # the changed programs: the name of the source archive, and the package it is built from
 PROGRAMS=(aria2:aria2 gpu-screen-recorder:recorder inputplumber:inputplumber ludusavi:ludusavi lutris:lutris lutris-steamgrid:steamgrid
-  presentmon-linux:presentmon scskiller:)
+  presentmon-linux:presentmon steaminput-shim:steaminput scskiller:)
 packages=()
 if [[ -n $PACKAGES ]]; then
   for p in "${PROGRAMS[@]}"; do

@@ -1051,6 +1051,29 @@ pub(super) fn overlay(ctx: &Ctx) -> Page {
     page
 }
 
+/// Games that take controllers from Steam alone. It changes the folder of a game, so it is never part of a button for more than this.
+fn steam_only(ctx: &Ctx) -> Step {
+    const OURS: &str = "foyer-steaminput";
+    let p = &ctx.facts.pads;
+    let have = ctx.facts.good(OURS, p.steam_only);
+    let mut step = Step::new(
+        "pads.steam-only",
+        super::STEAM_ONLY,
+        "This game takes controllers only from Steam, and can ignore yours. The fix puts a small file into the game's folder. Games with anti-cheat are left alone.",
+        have && p.steam_only_on,
+    )
+    .not_in_all();
+    if step.ready {
+        step.why = "It works from the next start of the game. In Steam, switch Steam Input off for the game: Properties, Controller.".into();
+        step
+    } else if have {
+        step.line("systemctl --user enable --now steaminput-shim.timer")
+            .word("Off")
+    } else {
+        ctx.ours(step, OURS)
+    }
+}
+
 pub(super) fn controllers(ctx: &Ctx) -> Page {
     let f = ctx.facts;
     let p = &f.pads;
@@ -1143,17 +1166,18 @@ pub(super) fn controllers(ctx: &Ctx) -> Page {
         current && enabled,
     )
     .not_in_all();
-    if f.inputplumber_newer() {
-        // as with Lutris, a newer one is never replaced by an older one
-        ip.why = "Yours is newer than ours, so it is left alone. The extra options of ours, such as radial menus and gyro, are not added.".into();
-        ip = ip.unavailable("Newer one here");
-    } else if !ip.ready {
+    if !ip.ready {
         if current {
             ip = ip
                 .line("sudo systemctl enable --now inputplumber")
                 .word("Off");
         } else {
             ip = ctx.ours(ip, "foyer-inputplumber");
+            if let Some((theirs, ours)) = f.inputplumber_newer() {
+                ip.why.push_str(&format!(
+                    " Yours ({theirs}) is newer than the one ours is made from ({ours}): ours does not know controllers and handhelds that were added since."
+                ));
+            }
             if f.has("inputplumber") {
                 ip.why
                     .push_str(" If pacman asks to remove inputplumber, answer y.");
@@ -1171,6 +1195,7 @@ pub(super) fn controllers(ctx: &Ctx) -> Page {
         }
     }
     optional.push(ip.into());
+    optional.push(steam_only(ctx).into());
     let headers = p.headers_missing.clone();
     // a driver built on this PC is not there until the kernel's headers are too
     let dkms = |mut step: Step, package: &str| -> Step {

@@ -1,10 +1,11 @@
 # Maintainer: OmenDjinn
 # InputPlumber 0.85.0 with the changes Foyer's controller pages use: button layouts, action sets, radial menus, gyro, stick
 # calibration, player order. It takes the place of the distribution's inputplumber. Foyer runs without it.
-# steaminput-shim, which the source brings along, is left out: it puts a file into game folders (anti-cheat).
+# steaminput-shim, which the source brings along, is a package of its own (foyer-steaminput): it puts a file into game folders, which is
+# the user's to decide.
 pkgname=foyer-inputplumber
 pkgver=0.85.0
-pkgrel=3
+pkgrel=4
 _commit=889c080 # branch lco-layers
 pkgdesc="Controller service of Foyer: layouts, action sets, menus, gyro and calibration (patched InputPlumber)"
 arch=(x86_64)
