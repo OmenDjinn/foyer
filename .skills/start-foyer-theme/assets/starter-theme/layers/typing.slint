@@ -1,0 +1,48 @@
+// The keyboard on the screen, for the search and for every field. The app keeps the text and says which keys there are.
+import { Input, Lco, Nav, TextEntry, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { OskGrid, TextEntryBox } from "@lco/widgets.slint";
+import { Style } from "@lco/style.slint";
+import { Look } from "../components/look.slint";
+
+export component TypingLayer inherits Page {
+    zone: "osk-keys";
+    focused => { keys.take-focus(); }
+    // what the search finds stays readable behind it
+    Rectangle { width: root.width; height: root.height; background: Tokens.scrim; opacity: Nav.route == "search" ? 0 : root.shown; TouchArea { clicked => { TextEntry.cancel(); } } }
+    Rectangle {
+        width: 1200 * Look.u;
+        height: column.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 70 * Look.u;
+        background: Tokens.surface;
+        border-radius: Tokens.radius-panel;
+        opacity: root.shown;
+        TouchArea { }
+        column := VerticalLayout {
+            padding: 32 * Look.u;
+            spacing: 24 * Look.u;
+            TextEntryBox {
+                title: TextEntry.title;
+                value: TextEntry.value;
+                placeholder: TextEntry.placeholder;
+                error: TextEntry.error;
+                cursor: TextEntry.cursor;
+                before-cursor: TextEntry.before-cursor;
+                shown: TextEntry.active;
+                st: Style.st;
+            }
+            keys := OskGrid {
+                rows: TextEntry.keys;
+                page: TextEntry.page;
+                multiline: TextEntry.multiline;
+                device: Input.last-device;
+                st: Style.st;
+                pressed(action) => { TextEntry.press(action); }
+                typed(text) => { TextEntry.type(text); }
+                moved(r, c) => { Lco.sound("move"); }
+                cancelled => { TextEntry.cancel(); }
+            }
+        }
+    }
+}

@@ -1,0 +1,68 @@
+// A question or a message of the app. The app orders the buttons, so never think that the first or the second means Yes: report the
+// index that was pressed. B is Dialog.cancel(). Left and Right choose a button, Up and Down read a long text.
+import { Dialog, DialogSpec, Lco, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Button, ProgressBar } from "@lco/widgets.slint";
+import { Style } from "@lco/style.slint";
+import { Look } from "../components/look.slint";
+
+export component DialogLayer inherits Page {
+    layer: "dialog";
+    zone: "buttons";
+    property <DialogSpec> d: Dialog.spec;
+    property <int> n: root.d.buttons.length;
+    property <int> at: 0;
+    function begin() { root.at = Math.clamp(root.d.default-index, 0, Math.max(0, root.n - 1)); words.content-y = 0px; }
+    // The app may put a new text or progress into the same question several times a second: the cursor stays on its button then.
+    property <string> question: root.d.id + "|" + root.d.title + "|" + root.n;
+    changed question => { root.begin(); }
+    init => { root.begin(); }
+    function read(by: length) { words.content-y = Math.min(0px, Math.max(words.height - words.content-height, words.content-y + by)); }
+
+    left => { if (root.at > 0) { root.at -= 1; Lco.sound("move"); } }
+    right => { if (root.at < root.n - 1) { root.at += 1; Lco.sound("move"); } }
+    up => { root.read(80 * Look.u); }
+    down => { root.read(-80 * Look.u); }
+    activate => { if (root.n > 0) { Dialog.respond(root.at); } }
+    secondary => { if (root.d.tick-text != "") { Dialog.tick(!root.d.ticked); } }
+    own-back: true;
+    back => { Dialog.cancel(); }
+
+    Rectangle { width: root.width; height: root.height; background: Tokens.scrim; opacity: root.shown; TouchArea { } }
+    Rectangle {
+        width: 1000 * Look.u;
+        height: column.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Tokens.surface;
+        border-radius: Tokens.radius-panel;
+        opacity: root.shown;
+        column := VerticalLayout {
+            padding: 40 * Look.u;
+            spacing: 28 * Look.u;
+            Text { text: root.d.title; color: Tokens.text; font-size: Look.size(36); font-weight: 700; wrap: word-wrap; }
+            if root.d.subject-name != "" : Text { text: root.d.subject-name; color: Tokens.accent; font-size: Look.size(28); overflow: elide; }
+            // a licence can be 30000 letters long: the text scrolls, the buttons stay
+            words := Flickable {
+                height: Math.min(460 * Look.u, body.preferred-height);
+                content-height: body.preferred-height;
+                body := Text { width: words.width; text: root.d.body; color: Tokens.text-dim; font-size: Look.size(26); wrap: word-wrap; }
+            }
+            if root.d.kind == "progress" && root.d.progress >= 0 : ProgressBar { height: 10 * Look.u; value: root.d.progress; fill: Tokens.accent; track: Tokens.surface-raised; }
+            if root.d.kind == "progress" && root.d.progress < 0 : Text { text: "Working..."; color: Tokens.text-dim; font-size: Look.size(26); }
+            if root.d.tick-text != "" : Text { text: (root.d.ticked ? "\u{2611}  " : "\u{2610}  ") + root.d.tick-text + "  (X)"; color: Tokens.text; font-size: Look.size(26); wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 20 * Look.u;
+                alignment: end;
+                for name[i] in root.d.buttons : Button {
+                    height: 68 * Look.u;
+                    label: name;
+                    kind: i == root.d.danger-index ? "danger" : "secondary";
+                    focused: i == root.at;
+                    st: Style.st;
+                    TouchArea { clicked => { Dialog.respond(i); } }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,30 @@
+// A page or a layer of the app this theme has no design for: say so, and let B leave. Page does the rest.
+import { Nav, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Heading, Look } from "../components/look.slint";
+
+export component Screen inherits Page {
+    in property <bool> of-layer: false;
+    /// the place the app is at has no screen of its own: false as soon as it has, before this screen is gone
+    in property <bool> needed;
+    zone: "page";
+    // which place that is: copied, and only while it is this screen's (see theme.slint, "Never `route: Nav.route`")
+    property <string> place: Nav.route + "|" + Nav.page + "|" + Nav.layer;
+    changed place => { root.take(); }
+    init => { root.take(); }
+    function take() {
+        if (!root.needed) { return; }
+        if (root.of-layer) { root.layer = Nav.layer; } else { root.route = Nav.route; root.page = Nav.page; }
+    }
+    Rectangle { width: root.width; height: root.height; background: Tokens.background; }
+    Heading { text: "Not in this theme"; line: root.layer != "" ? root.layer : root.page != "" ? root.page : root.route; }
+    Text {
+        x: Look.margin;
+        y: 200 * Look.u;
+        width: root.width - 2 * Look.margin;
+        text: "This theme has no page for this yet. Choose another theme on the page Themes to use it.";
+        color: Tokens.text-dim;
+        font-size: Look.size(30);
+        wrap: word-wrap;
+    }
+}

@@ -1,0 +1,45 @@
+// What was found. The typing is a layer of its own (layers/typing.slint): Search.begin("") opens it over this page.
+import { Library, Lco, Nav, Search, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { VGrid } from "@lco/widgets.slint";
+import { Style } from "@lco/style.slint";
+import { Heading, Look } from "../components/look.slint";
+
+export component Screen inherits Page {
+    route: "search";
+    zone: "grid";
+    own-back: true;
+    back => { Search.cancel(); }
+    own-search: true;
+    tertiary => { Search.begin(""); }
+    activate => { Search.begin(""); }
+    focused => { if (Search.results.length > 0) { grid.take-focus(); } }
+    property <int> n: Search.results.length;
+    changed n => { root.lco-focus(); }
+
+    Heading { text: Search.query != "" ? Search.query : "Search"; line: Search.count-text; }
+    grid := VGrid {
+        x: 0px;
+        y: 170 * Look.u;
+        width: root.width;
+        height: root.height - 260 * Look.u;
+        games: Search.results;
+        columns: 7;
+        gap: 24 * Look.u;
+        pad-x: Look.margin;
+        st: Style.st;
+        moved(i) => { Library.select-key(Search.results[i].key); Lco.sound("move"); }
+        activated(i) => { Nav.go("game", Search.results[i].key); }
+        menu(i) => { Nav.open-layer("context-menu", Search.results[i].key); }
+        search => { Search.begin(""); }
+        guide => { Nav.open-layer("main-menu", ""); }
+        cancelled => { Search.cancel(); }
+    }
+    if Search.results.length == 0 : Text {
+        x: Look.margin;
+        y: 190 * Look.u;
+        text: Search.empty-text;
+        color: Tokens.text-dim;
+        font-size: Look.size(30);
+    }
+}

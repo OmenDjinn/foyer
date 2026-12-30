@@ -1,0 +1,75 @@
+# Do the keys arrive? Every kind of move between pages and layers, and after each one a button that must do something. A theme in which
+# a screen that goes away keeps the keys looks right in a picture and answers no button.
+#   expect Global.property=VALUE   preview.sh compares it at the end and fails when it differs
+# The rows are found by counting (Down), in the lists as the app orders them: the menu of a game, the main menu, Settings.
+4000 call Nav.open-layer context-menu 900003
+500 expect Nav.layer=context-menu
+100 B
+500 expect Nav.layer=none
+100 call Nav.open-layer context-menu 900003
+500 Down
+200 Down
+200 Down
+200 A
+600 expect GuideMenu.menu-id=game.more
+100 A
+700 expect Nav.route=settings
+100 expect Nav.layer=none
+100 shot keys-from-menu
+100 B
+600 expect Nav.route=home
+100 Guide
+600 expect Nav.layer=main-menu
+100 Down
+200 Down
+200 Down
+200 A
+700 expect Nav.route=settings
+100 A
+500 A
+600 expect Nav.layer=text-entry
+100 B
+500 expect Nav.layer=none
+100 shot keys-in-settings
+100 B
+400 B
+600 expect Nav.route=home
+100 go library
+700 Select
+600 expect Nav.layer=filter
+100 B
+500 expect Nav.layer=none
+100 A
+700 expect Nav.route=game
+100 B
+600 expect Nav.route=library
+100 Y
+700 expect Nav.layer=osk
+100 type sleep
+500 Start
+700 expect Nav.route=search
+100 expect Nav.layer=none
+100 A
+700 expect Nav.route=game
+100 B
+500 expect Nav.route=search
+100 go home . downloads
+600 expect Nav.page=downloads
+100 B
+600 expect Nav.page=
+100 go game 900003
+500 call Nav.open-layer logo 900003
+600 expect Nav.layer=logo
+100 shot keys-unknown-layer
+100 B
+600 expect Nav.layer=none
+100 brave own
+700 expect Nav.layer=dialog
+100 B
+600 expect Nav.layer=none
+100 go home
+500 call Session.play 900001
+1200 expect Nav.route=splash
+100 B
+900 expect Nav.route=home
+300 quit

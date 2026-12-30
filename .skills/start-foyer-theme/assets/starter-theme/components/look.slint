@@ -1,0 +1,98 @@
+// What every screen shares: the design pixel, the text sizes and three small parts. Colours come from [tokens] in theme.toml.
+import { Lco, Tokens, Motion } from "@lco/api.slint";
+import { NavMath } from "@lco/nav.slint";
+
+export global Look {
+    /// one pixel of the 1920 x 1080 design, at every window size
+    out property <length> u: Lco.px;
+    /// the empty edge around every page
+    out property <length> margin: 80 * Lco.px;
+    /// where the cursor stands in the row of Home. A page is made anew each time it opens, a global stays: so B from a game comes back to it
+    in-out property <int> home-at: 0;
+    /// a text size in design pixels, never below the smallest readable one
+    public pure function size(px: float) -> length { return Math.max(Lco.min-text(), px * Lco.px); }
+}
+
+/// The heading of a page, with one quiet line under it.
+export component Heading inherits Rectangle {
+    in property <string> text;
+    in property <string> line;
+    x: 0px;
+    y: 48 * Look.u;
+    height: 110 * Look.u;
+    // `parent` works inside a component, not on its own root: the page is this Rectangle's width by default
+    Text { x: Look.margin; y: 0px; width: root.width - 2 * Look.margin; text: root.text; color: Tokens.text; font-size: Look.size(48); font-weight: 700; overflow: elide; }
+    Text { x: Look.margin; y: 66 * Look.u; width: root.width - 2 * Look.margin; text: root.line; color: Tokens.text-dim; font-size: Look.size(24); overflow: elide; }
+}
+
+/// One line of a RowList.
+export struct Row {
+    text: string,
+    value: string,
+    /// a heading between the rows: no cursor
+    head: bool,
+    /// it cannot be chosen now
+    off: bool,
+    /// a check mark
+    on: bool,
+}
+
+/// A list of rows with a cursor. The page that holds it takes the keys and calls step(); the text of row i comes from line(i).
+/// It builds only the rows that can be seen, so it is as quick with 500 rows as with 5.
+export component RowList inherits Rectangle {
+    in property <int> count;
+    in property <length> pitch: 68 * Look.u;
+    out property <int> current: 0;
+    pure callback line(int) -> Row;
+    /// the pointer pressed a row
+    callback chosen(int);
+    public function jump(i: int) { root.current = NavMath.clamp-index(i, root.count); }
+    /// true when the cursor moved
+    public function step(d: int) -> bool {
+        let was = root.current;
+        root.jump(root.current + d);
+        return root.current != was;
+    }
+    property <int> slots: NavMath.window-rows(root.height, root.pitch, 2);
+    property <int> first: NavMath.window-first(-strip.y, root.pitch, 2, root.count, root.slots);
+    clip: true;
+    strip := Rectangle {
+        x: 0px;
+        y: -NavMath.centered-scroll(root.current, root.pitch, 0px, root.count, root.height);
+        width: root.width;
+        height: root.count * root.pitch;
+        animate y { duration: Motion.move; easing: ease-out; }
+        for k in root.slots : slot := Rectangle {
+            property <int> i: NavMath.window-row(k, root.first, root.slots);
+            property <bool> real: slot.i >= 0 && slot.i < root.count;
+            property <Row> r: slot.real ? root.line(slot.i) : { };
+            property <bool> here: slot.real && slot.i == root.current && !slot.r.head;
+            visible: slot.real;
+            x: 0px;
+            y: slot.i * root.pitch;
+            width: root.width;
+            height: root.pitch;
+            Rectangle {
+                x: 0px; y: 3 * Look.u; width: parent.width; height: parent.height - 6 * Look.u;
+                border-radius: Tokens.radius;
+                background: slot.here ? Tokens.surface-raised : transparent;
+                border-width: slot.here ? Tokens.ring-width : 0px;
+                border-color: Tokens.ring-from;
+            }
+            name := Text {
+                x: slot.r.head ? 0px : 28 * Look.u; y: 0px; height: parent.height; vertical-alignment: center;
+                width: (slot.r.value != "" ? 0.55 : 0.92) * parent.width;
+                text: slot.r.text; overflow: elide;
+                color: slot.r.head ? Tokens.accent : slot.r.off ? Tokens.text-dim : Tokens.text;
+                font-size: Look.size(slot.r.head ? 24 : 28); font-weight: slot.r.head ? 700 : 400;
+            }
+            Text {
+                x: parent.width - self.width - 28 * Look.u; y: 0px; width: 0.38 * parent.width; height: parent.height;
+                vertical-alignment: center; horizontal-alignment: right;
+                text: slot.r.on ? "\u{2713}  " + slot.r.value : slot.r.value; overflow: elide;
+                color: slot.r.on ? Tokens.accent : Tokens.text-dim; font-size: Look.size(26);
+            }
+            TouchArea { clicked => { if (slot.real && !slot.r.head) { root.current = slot.i; root.chosen(slot.i); } } }
+        }
+    }
+}

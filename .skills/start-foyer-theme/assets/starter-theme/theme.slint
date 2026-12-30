@@ -1,0 +1,85 @@
+// The root of the theme. It draws the page the app is on (Nav.route), the layer that is open over it (Nav.layer), the button prompts
+// and the messages. The app decides where we are; this file only draws it.
+import { Input, Nav, Tokens } from "@lco/api.slint";
+export * from "@lco/api.slint";
+import { HintBar } from "@lco/widgets.slint";
+import { Style } from "@lco/style.slint";
+import { Look } from "components/look.slint";
+import { Messages } from "components/messages.slint";
+import { Screen as HomeScreen } from "screens/home.slint";
+import { Screen as LibraryScreen } from "screens/library.slint";
+import { Screen as GameScreen } from "screens/game.slint";
+import { Screen as SearchScreen } from "screens/search.slint";
+import { Screen as FormScreen } from "screens/form.slint";
+import { Screen as ThemePickerScreen } from "screens/theme-picker.slint";
+import { Screen as SplashScreen } from "screens/splash.slint";
+import { Screen as OtherScreen } from "screens/other.slint";
+import { MenuLayer } from "layers/menu.slint";
+import { DialogLayer } from "layers/dialog.slint";
+import { TypingLayer } from "layers/typing.slint";
+import { PickerLayer } from "layers/picker.slint";
+import { FilterLayer } from "layers/filter.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "Starter Theme";
+    title: "Foyer";
+    preferred-width: 1920px;
+    preferred-height: 1080px;
+    background: Tokens.background;
+    default-font-size: Look.size(26);
+
+    // Every screen is a Page (@lco/page.slint): it takes the keys by itself when Nav.focus-gen rises, which the app does together
+    // with this call. Both functions must exist.
+    public function lco-focus() { }
+    public function lco-clear-focus() { }
+
+    // One line for each page and each layer, with its id written out. Never `route: Nav.route` or `layer: Nav.layer`: a screen that goes
+    // away would then take the id of the one that comes, think it is in front and take the keys with it. Nobody has them after that.
+    // ---- the pages
+    // home has pages of its own (Nav.page: downloads, captures ...); this theme draws only its first one
+    if Nav.route == "home" && Nav.page == "" : HomeScreen { width: root.width; height: root.height; }
+    if Nav.route == "library" : LibraryScreen { route: "library"; width: root.width; height: root.height; }
+    if Nav.route == "collection" : LibraryScreen { route: "collection"; width: root.width; height: root.height; }
+    if Nav.route == "hidden" : LibraryScreen { route: "hidden"; width: root.width; height: root.height; }
+    if Nav.route == "game" : GameScreen { route: "game"; width: root.width; height: root.height; }
+    if Nav.route == "details" : GameScreen { route: "details"; width: root.width; height: root.height; }
+    if Nav.route == "search" : SearchScreen { width: root.width; height: root.height; }
+    if Nav.route == "settings" : FormScreen { route: "settings"; width: root.width; height: root.height; }
+    if Nav.route == "properties" : FormScreen { route: "properties"; width: root.width; height: root.height; }
+    if Nav.route == "theme-picker" : ThemePickerScreen { width: root.width; height: root.height; }
+    if Nav.route == "splash" : SplashScreen { width: root.width; height: root.height; }
+    // a page without a screen here (a newer app may have one more): never an empty window that B cannot leave
+    property <bool> known: (Nav.route == "home" && Nav.page == "") || Nav.route == "library" || Nav.route == "collection" || Nav.route == "hidden"
+        || Nav.route == "game" || Nav.route == "details" || Nav.route == "search" || Nav.route == "settings" || Nav.route == "properties"
+        || Nav.route == "theme-picker" || Nav.route == "splash";
+    if !root.known : OtherScreen { needed: !root.known; width: root.width; height: root.height; }
+
+    // ---- the layers: only the one on top has the keys. No layer is the word "none", not ""
+    if Nav.layer == "main-menu" : MenuLayer { layer: "main-menu"; width: root.width; height: root.height; }
+    if Nav.layer == "context-menu" : MenuLayer { layer: "context-menu"; width: root.width; height: root.height; }
+    if Nav.layer == "submenu" : MenuLayer { layer: "submenu"; width: root.width; height: root.height; }
+    if Nav.layer == "power" : MenuLayer { layer: "power"; width: root.width; height: root.height; }
+    if Nav.layer == "dialog" : DialogLayer { width: root.width; height: root.height; }
+    if Nav.layer == "osk" : TypingLayer { layer: "osk"; width: root.width; height: root.height; }
+    if Nav.layer == "text-entry" : TypingLayer { layer: "text-entry"; width: root.width; height: root.height; }
+    if Nav.layer == "add-to-category" : PickerLayer { width: root.width; height: root.height; }
+    if Nav.layer == "filter" : FilterLayer { width: root.width; height: root.height; }
+    // a layer nobody draws would swallow the keys: this one lets B close it
+    property <bool> known-layer: Nav.layer == "none" || Nav.layer == "main-menu" || Nav.layer == "context-menu" || Nav.layer == "submenu"
+        || Nav.layer == "power" || Nav.layer == "dialog" || Nav.layer == "osk" || Nav.layer == "text-entry" || Nav.layer == "add-to-category" || Nav.layer == "filter";
+    if !root.known-layer : OtherScreen { of-layer: true; needed: !root.known-layer; width: root.width; height: root.height; }
+
+    // ---- the button prompts of the page or layer in front: the words of [hints] in theme.toml, else the app's own
+    HintBar {
+        x: 0px;
+        y: parent.height - self.height;
+        width: parent.width;
+        hints: Input.hints;
+        glyph-set: Input.glyph-set;
+        device: Input.last-device;
+        st: Style.st;
+    }
+
+    // ---- messages, over everything
+    Messages { x: parent.width - self.width - Look.margin; y: 40 * Look.u; width: 560 * Look.u; height: self.preferred-height; }
+}

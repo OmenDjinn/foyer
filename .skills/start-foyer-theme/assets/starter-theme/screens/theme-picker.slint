@@ -1,0 +1,46 @@
+// Choosing another theme. Keep this page in your theme: without it a user could only leave it through the safe screen.
+import { Lco, ThemeInfo, Themes, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Heading, Look, RowList } from "../components/look.slint";
+
+export component Screen inherits Page {
+    route: "theme-picker";
+    zone: "list";
+    property <ThemeInfo> now: Themes.installed[list.current];
+    init => { list.jump(Themes.active-index); }
+    up => { if (list.step(-1)) { Lco.sound("move"); } }
+    down => { if (list.step(1)) { Lco.sound("move"); } }
+    // the app saves the choice and starts again with that theme
+    activate => { Themes.apply(root.now.id); }
+    // the settings the theme in front brings along ([[param]] in theme.toml)
+    secondary => { if (root.now.has-params) { Themes.open-params(root.now.id); } }
+
+    Heading { text: "Themes"; line: Themes.last-error; }
+    list := RowList {
+        x: Look.margin;
+        y: 180 * Look.u;
+        width: 760 * Look.u;
+        height: root.height - 280 * Look.u;
+        count: Themes.installed.length;
+        line(i) => { return { text: Themes.installed[i].name, value: Themes.installed[i].author, on: Themes.installed[i].active }; }
+        chosen(i) => { Themes.apply(root.now.id); }
+    }
+    Image {
+        visible: root.now.has-preview;
+        x: 920 * Look.u;
+        y: 200 * Look.u;
+        width: root.width - self.x - Look.margin;
+        height: self.width * 9 / 16;
+        source: root.now.preview;
+        image-fit: contain;
+    }
+    Text {
+        x: 920 * Look.u;
+        y: 760 * Look.u;
+        width: root.width - self.x - Look.margin;
+        text: root.now.summary;
+        color: Tokens.text-dim;
+        font-size: Look.size(26);
+        wrap: word-wrap;
+    }
+}

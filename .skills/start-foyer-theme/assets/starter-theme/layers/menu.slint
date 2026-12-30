@@ -1,0 +1,46 @@
+// The four menus: the main menu, the menu of a game, a menu opened from it, and power. The app words and orders the rows.
+import { ActionItem, Actions, GuideMenu, Input, Lco, Nav, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { ActionList } from "@lco/widgets.slint";
+import { Style } from "@lco/style.slint";
+import { Look } from "../components/look.slint";
+
+export component MenuLayer inherits Page {
+    zone: "list";
+    property <bool> of-game: root.layer == "context-menu" || root.layer == "submenu";
+    // "More options" of a game opens a small menu: its rows are GuideMenu.menu-items while GuideMenu.menu-id is not "". It takes the
+    // place of the list here. B closes it first: the app sees to that
+    property <bool> small: root.layer == "context-menu" && GuideMenu.menu-id != "";
+    property <int> was: 0;
+    changed small => { if (root.small) { root.was = list.current; list.current = 0; } else { list.current = root.was; } }
+    property <[ActionItem]> items: root.small ? GuideMenu.menu-items : root.of-game ? Actions.menu : root.layer == "power" ? Actions.power : Actions.main;
+    property <string> title: root.of-game ? Actions.menu-title : root.layer == "power" ? "Power" : "Menu";
+    focused => { list.take-focus(); }
+
+    Rectangle { width: root.width; height: root.height; background: Tokens.scrim; opacity: root.shown; TouchArea { clicked => { Nav.close-layer(); } } }
+    Rectangle {
+        x: root.layer == "main-menu" ? Look.margin : (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: 620 * Look.u;
+        height: Math.min(860 * Look.u, list.height + 130 * Look.u);
+        background: Tokens.surface;
+        border-radius: Tokens.radius-panel;
+        opacity: root.shown;
+        TouchArea { }
+        Text { x: 32 * Look.u; y: 28 * Look.u; width: parent.width - 64 * Look.u; text: root.title; color: Tokens.text; font-size: Look.size(32); font-weight: 700; overflow: elide; }
+        list := ActionList {
+            x: 16 * Look.u;
+            y: 100 * Look.u;
+            width: parent.width - 32 * Look.u;
+            max-list-h: 730 * Look.u;
+            items: root.items;
+            glyph-set: Input.glyph-set;
+            device: Input.last-device;
+            st: Style.st;
+            moved(i) => { Lco.sound("move"); }
+            // never look at an id to decide what a row is: hand it back as it came
+            invoked(id) => { if (root.of-game) { Actions.invoke-menu(id); } else { Actions.invoke(id, ""); } }
+            cancelled => { Nav.close-layer(); }
+        }
+    }
+}

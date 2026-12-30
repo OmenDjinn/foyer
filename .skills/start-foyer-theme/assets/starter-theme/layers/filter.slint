@@ -1,0 +1,56 @@
+// Sort, group, filter and saved filters of the library: the panel of the widget library, wired to the app.
+import { Lco, Library, Nav, Presets, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { FilterPanes } from "@lco/widgets.slint";
+import { Style } from "@lco/style.slint";
+import { Look } from "../components/look.slint";
+
+export component FilterLayer inherits Page {
+    layer: "filter";
+    zone: panes.zone;
+    focused => { panes.take-focus(); }
+    Rectangle { width: root.width; height: root.height; background: Tokens.scrim; opacity: root.shown; TouchArea { clicked => { Nav.close-layer(); } } }
+    Rectangle {
+        x: root.width - self.width - Look.margin;
+        y: 100 * Look.u;
+        width: 900 * Look.u;
+        height: root.height - 200 * Look.u;
+        background: Tokens.surface;
+        border-radius: Tokens.radius-panel;
+        opacity: root.shown;
+        TouchArea { }
+        panes := FilterPanes {
+            x: 24 * Look.u;
+            y: 24 * Look.u;
+            width: parent.width - 48 * Look.u;
+            height: parent.height - 48 * Look.u;
+            st: Style.st;
+            sorts: Library.sorts;
+            sort: Library.sort;
+            sort-desc: Library.sort-desc;
+            group-modes: Library.group-modes;
+            group-by: Library.group-by;
+            facets: Library.facets;
+            chips: Library.filters;
+            presets: Presets.items;
+            active-id: Presets.active-id;
+            dirty: Presets.dirty;
+            set-sort(id) => { Library.set-sort(id); }
+            toggle-sort-dir => { Library.toggle-sort-dir(); }
+            set-group(id) => { Library.set-group(id); }
+            cycle-facet(field, value) => { Library.cycle-facet(field, value); }
+            clear-facet(field) => { Library.clear-facet(field); }
+            search-facet(field) => { Library.search-facet(field); }
+            set-range(field, from, to) => { Library.set-range(field, from, to); }
+            remove-filter(id) => { Library.remove-filter(id); }
+            save-as-playlist => { Presets.save-as-playlist(); }
+            apply-preset(id) => { Presets.apply(id); }
+            save-new => { Presets.save-new(); }
+            overwrite(id) => { Presets.overwrite(id); }
+            rename-preset(id) => { Presets.rename(id); }
+            delete-preset(id) => { Presets.delete(id); }
+            moved(i) => { Lco.sound("move"); }
+            closed => { Nav.close-layer(); }
+        }
+    }
+}

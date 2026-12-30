@@ -1,0 +1,79 @@
+# The starter theme. Copy the whole folder, then change id, name, authors and summary (id = the name of the folder).
+# Every key: docs/themes/theme.schema.json
+id = "starter-theme"
+name = "Starter Theme"
+version = "0.1.0"
+api = "1.59"            # the highest Theme API minor this theme uses
+entry = "theme.slint"
+summary = "One row of recent games, a grid of all of them, and a page for each."
+authors = ["Your name"]
+license = "GPL-3.0-only"
+
+# sizes in the .slint files are pixels of this design: 40 * Look.u
+[design]
+width = 1920
+height = 1080
+
+# what theme.slint draws. Keep this list true: `lco-theme check` opens each one with test data
+[screens]
+implemented = ["home", "library", "collection", "hidden", "game", "details", "search", "settings", "properties", "theme-picker", "splash", "main-menu", "context-menu", "submenu", "power", "dialog", "osk", "text-entry", "add-to-category", "filter", "toast"]
+
+# the look as data: every screen reads these through the global Tokens, and the widgets through Style.st
+[tokens]
+background = "#101418"
+surface = "#1b2127"
+surface-sunken = "#0b0e11"
+surface-raised = "#2a323a"
+surface-pill = "#36404a"
+line = "#ffffff1f"
+text = "#f2f5f7"
+text-dim = "#a9b4be"
+accent = "#4fc3a1"
+accent-2 = "#3a9d81"
+text-on-accent = "#08110e"
+ring-from = "#4fc3a1"
+ring-to = "#a5e8d3"
+danger = "#e5686c"
+success = "#7ed491"
+warning = "#e8c35a"
+scrim = "#0b0e11d9"
+radius = 12
+radius-panel = 16
+radius-button = 10
+ring-width = 4
+font-size = 26
+
+# milliseconds as designed; the user's motion setting scales them, and 0 there means no movement
+[motion]
+focus_ms = 140
+move_ms = 200
+panel_ms = 160
+page_ms = 220
+focus_curve = "out-quad"
+page_curve = "swift"
+
+# the app's own question box takes these colours
+[confirm]
+background = "#1b2127"
+text = "#f2f5f7"
+accent = "#4fc3a1"
+danger = "#e5686c"
+
+# the button prompts, by "route/zone", "layer/zone" or "zone"; the zone is what the screen says in `zone:`. A zone without a table here
+# has the app's words
+[hints]
+"home/shelf" = [{ key = "a", label = "Open" }, { key = "start", label = "Options" }, { key = "y", label = "Search" }, { key = "guide", label = "Menu" }]
+"home/buttons" = [{ key = "a", label = "Open" }, { key = "y", label = "Search" }, { key = "guide", label = "Menu" }]
+"library/grid" = [{ key = "a", label = "Open" }, { key = "b", label = "Back" }, { key = "x", label = "Sort" }, { key = "start", label = "Options" }, { key = "select", label = "Filter" }, { key = "lb+rb", label = "List" }]
+"search/grid" = [{ key = "a", label = "Open" }, { key = "b", label = "Back" }, { key = "y", label = "Type" }]
+
+# a setting of this theme: the app lists it in Settings, screens/library.slint reads it with Params.num("columns")
+[[param]]
+key = "columns"
+label = "Games in one row of the library"
+kind = "slider"
+default = 7
+min = 4
+max = 10
+step = 1
+section = "Dashboard"

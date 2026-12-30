@@ -1,0 +1,25 @@
+// The messages that come and go. They take no key. A title (`head`) comes only when theme.toml has a table `[notices]`; without it the
+// app puts everything into the text.
+import { Motion, Toasts, Tokens } from "@lco/api.slint";
+import { ProgressBar } from "@lco/widgets.slint";
+import { Look } from "look.slint";
+
+export component Messages inherits VerticalLayout {
+    spacing: 10 * Look.u;
+    for t in Toasts.items : Rectangle {
+        height: lines.preferred-height;
+        border-radius: Tokens.radius-button;
+        background: Tokens.surface-raised;
+        border-width: 1 * Look.u;
+        border-color: t.kind == "error" ? Tokens.danger : t.kind == "warn" ? Tokens.warning : Tokens.line;
+        lines := VerticalLayout {
+            padding: 16 * Look.u;
+            spacing: 6 * Look.u;
+            if t.head != "" : Text { text: t.head; color: Tokens.text; font-size: Look.size(24); font-weight: 700; overflow: elide; }
+            Text { text: t.shown; color: t.head != "" ? Tokens.text-dim : Tokens.text; font-size: Look.size(24); wrap: word-wrap; }
+            if t.progress >= 0 : ProgressBar { value: t.progress; fill: Tokens.accent; track: Tokens.surface-pill; motion: Motion.scale; }
+            if t.action-label != "" : Text { text: t.action-label; color: Tokens.accent; font-size: Look.size(24); font-weight: 700; }
+        }
+        TouchArea { clicked => { Toasts.press(t.id); } }
+    }
+}

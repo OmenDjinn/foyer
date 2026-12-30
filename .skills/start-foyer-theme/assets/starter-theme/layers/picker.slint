@@ -1,0 +1,44 @@
+// A list of the app to choose from (layer "add-to-category"): one thing, or several with a check mark. Start is Done for several.
+import { Lco, Picker, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { PickerList } from "@lco/widgets.slint";
+import { Style } from "@lco/style.slint";
+import { Look } from "../components/look.slint";
+
+export component PickerLayer inherits Page {
+    layer: "add-to-category";
+    zone: Picker.multi ? "picker-multi" : "picker";
+    focused => { list.take-focus(); }
+    property <string> owner: Picker.owner;
+    changed owner => { list.current = Picker.selected; }
+    init => { list.current = Picker.selected; }
+
+    Rectangle { width: root.width; height: root.height; background: Tokens.scrim; opacity: root.shown; TouchArea { clicked => { Picker.cancel(); } } }
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: 130 * Look.u;
+        width: 760 * Look.u;
+        height: Math.max(200 * Look.u, list.height + 130 * Look.u);
+        background: Tokens.surface;
+        border-radius: Tokens.radius-panel;
+        opacity: root.shown;
+        TouchArea { }
+        Text { x: 32 * Look.u; y: 28 * Look.u; width: parent.width - 64 * Look.u; text: Picker.title; color: Tokens.text; font-size: Look.size(32); font-weight: 700; overflow: elide; }
+        if Picker.items.length == 0 : Text { x: 32 * Look.u; y: 110 * Look.u; text: Picker.empty-text; color: Tokens.text-dim; font-size: Look.size(26); }
+        list := PickerList {
+            x: 16 * Look.u;
+            y: 100 * Look.u;
+            width: parent.width - 32 * Look.u;
+            max-list-h: 660 * Look.u;
+            items: Picker.items;
+            multi: Picker.multi;
+            st: Style.st;
+            // by id, not by index: the app may write the list anew while it is open
+            picked(i) => { Picker.pick-id(Picker.items[i].id); }
+            toggled(i) => { Picker.toggle-id(Picker.items[i].id); }
+            moved(i) => { Lco.sound("move"); }
+            done => { Picker.done(); }
+            cancelled => { Picker.cancel(); }
+        }
+    }
+}

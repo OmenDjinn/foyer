@@ -1,0 +1,69 @@
+// The lists of games: all of them, a collection, the hidden ones. The lists the user can turn to stand on top; LB and RB turn.
+import { Actions, Library, Nav, Search, Params, Tokens, Lco } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { VGrid, TabStrip } from "@lco/widgets.slint";
+import { Style } from "@lco/style.slint";
+import { Heading, Look } from "../components/look.slint";
+
+export component Screen inherits Page {
+    zone: Library.games.length == 0 ? "empty" : "grid";
+    // with games the grid has the keys; without any this page keeps them, so that B and A still answer
+    focused => { if (Library.games.length > 0) { grid.take-focus(); } }
+    // the games may come after the page: take the keys then
+    property <int> n: Library.games.length;
+    changed n => { root.lco-focus(); }
+    own-shoulder: true;
+    shoulder(d) => { root.turn(d); }
+    activate => { if (Library.empty-action != "") { Actions.invoke(Library.empty-action, ""); } }
+    view => { Nav.open-layer("filter", ""); }
+
+    function turn(d: int) {
+        let i = Library.active-tab + d;
+        if (root.route == "library" && i >= 0 && i < Library.tabs.length) { Library.select-tab(i); }
+    }
+
+    Heading { text: Library.view-title; line: Library.view-subtitle + Library.filter-summary; }
+    TabStrip {
+        visible: root.route == "library";
+        x: Look.margin;
+        y: 170 * Look.u;
+        width: root.width - 2 * Look.margin;
+        height: 60 * Look.u;
+        tabs: Library.tabs;
+        active: Library.active-tab;
+        st: Style.st;
+        picked(i) => { Library.select-tab(i); }
+    }
+    grid := VGrid {
+        x: 0px;
+        y: 250 * Look.u;
+        width: root.width;
+        height: root.height - 340 * Look.u;
+        games: Library.games;
+        // the app keeps the cursor of every list: bind it, never keep one of your own
+        current <=> Library.selected-index;
+        columns: Params.num("columns");
+        gap: 24 * Look.u;
+        pad-x: Look.margin;
+        st: Style.st;
+        moved(i) => { Library.select(i); Lco.sound("move"); }
+        activated(i) => { Nav.go("game", Library.games[i].key); }
+        menu(i) => { Nav.open-layer("context-menu", Library.games[i].key); }
+        page(dir) => { root.turn(dir == "down" ? 1 : -1); }
+        option => { Library.cycle-sort(); }
+        view => { Nav.open-layer("filter", ""); }
+        search => { Search.begin(""); }
+        typed(t) => { Search.begin(t); }
+        guide => { Nav.open-layer("main-menu", ""); }
+        cancelled => { Nav.back(); }
+    }
+    if Library.games.length == 0 && !Library.loading : Text {
+        x: Look.margin;
+        y: 300 * Look.u;
+        width: root.width - 2 * Look.margin;
+        text: Library.empty-text + (Library.empty-action-label != "" ? "\n\n" + Library.empty-action-label : "");
+        color: Tokens.text-dim;
+        font-size: Look.size(30);
+        wrap: word-wrap;
+    }
+}

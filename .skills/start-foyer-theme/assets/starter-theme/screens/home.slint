@@ -1,0 +1,85 @@
+// Home: the games played last in one row, and the doors to the rest of the app under it.
+import { Library, Nav, Search, Tokens, Motion, Lco, Game } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { HRow, HeroBackdrop, Button } from "@lco/widgets.slint";
+import { Style } from "@lco/style.slint";
+import { NavMath } from "@lco/nav.slint";
+import { Heading, Look } from "../components/look.slint";
+
+export component Screen inherits Page {
+    route: "home";
+    zone: root.on-doors ? "buttons" : "shelf";
+    // a new library has nothing in `recent` yet: show all games then
+    property <[Game]> games: Library.recent.length > 0 ? Library.recent : Library.games;
+    property <bool> on-doors: root.games.length == 0 || root.down-there;
+    property <bool> down-there: false;
+    property <int> door: 0;
+    property <[string]> doors: ["All games", "Search", "Themes", "Settings", "Menu"];
+
+    function open-door() {
+        if (root.door == 0) { Nav.go("library", ""); }
+        else if (root.door == 1) { Search.begin(""); }
+        // keep a way to this page in your theme: it is how a user gets another one
+        else if (root.door == 2) { Nav.go("theme-picker", ""); }
+        else if (root.door == 3) { Nav.go("settings", ""); }
+        else { Nav.open-layer("main-menu", ""); }
+    }
+    /// tell the app which game is in front: it then fills Library.selected with its pictures and facts
+    function front(i: int) { if (i >= 0 && i < root.games.length) { Library.select-key(root.games[i].key); } }
+    function up-there() { root.down-there = false; shelf.take-focus(); }
+
+    // the keys came to this page: the row takes them; while the doors have the cursor this page keeps them
+    focused => { if (!root.on-doors) { shelf.take-focus(); } root.front(shelf.cur); }
+    left => { if (root.on-doors && root.door > 0) { root.door -= 1; Lco.sound("move"); } }
+    right => { if (root.on-doors && root.door < root.doors.length - 1) { root.door += 1; Lco.sound("move"); } }
+    up => { if (root.on-doors && root.games.length > 0) { root.up-there(); } }
+    activate => { if (root.on-doors) { root.open-door(); } }
+
+    HeroBackdrop {
+        width: root.width;
+        height: root.height;
+        hero: Library.selected.media.hero;
+        blur: Library.selected.media.hero-blur;
+        base: Tokens.background;
+        scrim: Tokens.background;
+        motion: Motion.scale;
+    }
+    Heading {
+        text: root.games.length > 0 ? Library.selected.game.name : "No games yet";
+        line: root.games.length > 0 ? Library.selected.game.subtitle : "Games you add in Lutris stand here.";
+    }
+    shelf := HRow {
+        x: 0px;
+        y: 380 * Look.u;
+        width: root.width;
+        games: root.games;
+        current <=> Look.home-at;
+        tile-w: 260 * Look.u;
+        tile-h: 390 * Look.u;
+        gap: 28 * Look.u;
+        pad-x: Look.margin;
+        pinned-slot: 1;
+        highlight: !root.on-doors;
+        st: Style.st;
+        moved(i) => { root.front(i); Lco.sound("move"); }
+        activated(i) => { Nav.go("game", root.games[i].key); }
+        menu(i) => { Nav.open-layer("context-menu", root.games[i].key); }
+        search => { Search.begin(""); }
+        typed(t) => { Search.begin(t); }
+        guide => { Nav.open-layer("main-menu", ""); }
+        // a widget keeps the keys until the page takes them back
+        edge(dir) => { if (dir == "down") { root.down-there = true; root.lco-focus(); Lco.sound("move"); } }
+    }
+    HorizontalLayout {
+        x: Look.margin;
+        y: 840 * Look.u;
+        height: 72 * Look.u;
+        spacing: 20 * Look.u;
+        alignment: start;
+        for name[i] in root.doors : Rectangle {
+            width: 260 * Look.u;
+            Button { width: 100%; height: 100%; label: name; focused: root.on-doors && i == root.door; st: Style.st; }
+            TouchArea { clicked => { root.door = i; root.down-there = true; root.lco-focus(); root.open-door(); } }
+        }
+    }
+}

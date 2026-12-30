@@ -1,0 +1,96 @@
+# A walk through every page and layer of a theme. "MS WHAT": wait MS milliseconds, then do WHAT.
+#   Up Down Left Right A B X Y LB RB LT RT Start Select Guide    press a button
+#   go ROUTE [PARAMS [PAGE]]     open a page ("." = nothing)
+#   call Global.callback ARG...  call the app as a theme does (give every argument, "." = "")
+#   say Global.property          print a value at the end of the run
+#   expect Global.property=VALUE compare it: the run fails when it differs
+#   shot NAME                    take NAME.png
+#   type TEXT                    type on a keyboard
+#   notice KIND|TITLE|TEXT       a message that comes by itself
+#   brave own                    the app asks a question with a long text and three buttons
+#   quit                         the end
+# The games of the made-up library: 900001 "Bench Sleeper" (it can be started), 900003 "Blue Harbor" (it has a wide picture).
+4000 shot home
+300 Right
+600 shot home-next-game
+300 Down
+600 shot home-below
+300 go library
+1000 shot library
+300 Right
+300 Down
+600 shot library-moved
+300 Select
+800 shot filter
+300 B
+300 go game 900003
+1000 shot game
+300 go home
+500 call Nav.open-layer context-menu 900003
+800 shot context-menu
+300 Down
+300 Down
+300 A
+800 shot add-to-category
+300 B
+500 call Nav.open-layer context-menu 900003
+500 Down
+300 Down
+300 Down
+300 A
+800 shot more-options
+300 A
+800 shot submenu
+300 B
+300 B
+300 B
+300 call Library.open-collection favourites
+900 shot collection
+300 go hidden
+800 shot hidden
+300 go settings
+1000 shot settings
+300 A
+800 shot settings-page
+300 A
+800 shot text-entry
+300 B
+400 Down
+300 Down
+300 A
+800 shot settings-choices
+300 B
+300 B
+300 B
+300 go theme-picker
+1000 shot theme-picker
+300 call Search.begin .
+1000 shot search-typing
+300 type sleep
+800 shot search-typed
+400 Start
+800 shot search-results
+300 call Search.begin .
+500 type qqqq
+400 Start
+800 shot search-nothing
+300 go home
+700 Guide
+800 shot main-menu
+300 B
+400 call Nav.open-layer power .
+800 shot power
+300 B
+400 notice info|Download complete|Blue Harbor has been downloaded
+700 shot toast
+300 brave own
+900 shot dialog
+300 Left
+600 shot dialog-moved
+300 B
+300 go pictures 900003
+900 shot no-screen
+300 go home
+500 call Session.play 900001
+1500 shot splash
+500 quit

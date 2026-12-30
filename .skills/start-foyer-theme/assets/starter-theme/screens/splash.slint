@@ -1,0 +1,22 @@
+// A game is starting. B calls it off.
+import { Session, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { Look } from "../components/look.slint";
+
+export component Screen inherits Page {
+    route: "splash";
+    zone: "page";
+    own-back: true;
+    back => { if (Session.splash.can-cancel || Session.splash.failed) { Session.cancel-launch(); } }
+    own-search: true;
+    own-shoulder: true;
+    Rectangle { width: root.width; height: root.height; background: Tokens.background; }
+    VerticalLayout {
+        width: root.width;
+        height: root.height;
+        alignment: center;
+        spacing: 24 * Look.u;
+        Text { text: Session.splash.name; color: Tokens.text; font-size: Look.size(56); font-weight: 700; horizontal-alignment: center; overflow: elide; }
+        Text { text: Session.splash.line; color: Session.splash.failed ? Tokens.danger : Tokens.text-dim; font-size: Look.size(26); horizontal-alignment: center; wrap: word-wrap; }
+    }
+}

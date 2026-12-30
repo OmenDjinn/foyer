@@ -1,0 +1,73 @@
+// The page of one game: its picture, what it is about, its facts, and what can be done with it.
+import { Actions, Input, Library, Motion, Nav, Tokens, Lco } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { ActionList, CoverArt, FieldList, HeroBackdrop } from "@lco/widgets.slint";
+import { Style } from "@lco/style.slint";
+import { Heading, Look } from "../components/look.slint";
+
+export component Screen inherits Page {
+    zone: "buttons";
+    focused => { buttons.take-focus(); }
+
+    HeroBackdrop {
+        width: root.width;
+        height: root.height;
+        hero: Library.selected.media.hero;
+        blur: Library.selected.media.hero-blur;
+        base: Tokens.background;
+        scrim: Tokens.background;
+        motion: Motion.scale;
+    }
+    Heading { text: Library.selected.game.name; line: Library.selected.game.subtitle; }
+    CoverArt {
+        x: Look.margin;
+        y: 200 * Look.u;
+        width: 400 * Look.u;
+        height: 600 * Look.u;
+        source: Library.selected.media.cover;
+        radius: Tokens.radius-panel;
+    }
+    // a plate under the words: over a bright picture they could not be read
+    Rectangle {
+        x: 510 * Look.u;
+        y: 180 * Look.u;
+        width: root.width - self.x - 50 * Look.u;
+        height: 760 * Look.u;
+        border-radius: Tokens.radius-panel;
+        background: Tokens.surface.with-alpha(0.86);
+    }
+    buttons := ActionList {
+        x: 540 * Look.u;
+        y: 200 * Look.u;
+        width: 520 * Look.u;
+        max-list-h: 720 * Look.u;
+        // the app words and orders them (Play first); a disabled one does nothing
+        items: Actions.game;
+        glyph-set: Input.glyph-set;
+        device: Input.last-device;
+        st: Style.st;
+        moved(i) => { Lco.sound("move"); }
+        invoked(id) => { Actions.invoke(id, Library.selected.game.key); }
+        cancelled => { Nav.back(); }
+    }
+    Text {
+        x: 1120 * Look.u;
+        y: 200 * Look.u;
+        width: root.width - self.x - Look.margin;
+        height: 220 * Look.u;
+        text: Library.selected.about;
+        color: Tokens.text;
+        font-size: Look.size(24);
+        wrap: word-wrap;
+        overflow: elide;
+    }
+    Rectangle {
+        x: 1120 * Look.u;
+        y: 440 * Look.u;
+        width: root.width - self.x - Look.margin;
+        height: 480 * Look.u;
+        clip: true;
+        // a fact with no known value is left out, never shown as 0
+        FieldList { x: 0px; y: 0px; width: parent.width; fields: Library.selected.fields; hide-unknown: true; label-w: 220 * Look.u; st: Style.st; }
+    }
+}

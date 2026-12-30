@@ -1,0 +1,103 @@
+// Settings and every other form of the app (route "settings" and "properties"). The app keeps where the user is in it (Form.level) and
+// what each key does there; this page draws the list of that level and hands the keys over:
+//   "pages"   the list of pages         A goes into one
+//   "rows"    the settings of a page    A changes or opens one, Left and Right step its value
+//   "choices" the values of one row     A takes one
+//   "pairs"   the variables of one row  A edits one
+import { Form, FormRow, Forms, Lco, Tokens } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { NavMath } from "@lco/nav.slint";
+import { Heading, Look, Row, RowList } from "../components/look.slint";
+
+export component Screen inherits Page {
+    zone: root.level == "pages" ? "list" : "form";
+    property <Form> f: Forms.current;
+    property <string> level: Forms.current.level;
+    property <FormRow> owner: Forms.current.rows[Forms.current.sub-row];
+    property <FormRow> now: Forms.current.rows[list.current];
+    property <int> count: root.level == "pages" ? root.f.pages.length
+        : root.level == "choices" ? root.owner.choices.length
+        : root.level == "pairs" ? root.owner.pairs.length + 1
+        : root.f.rows.length;
+
+    pure function line-of(i: int) -> Row {
+        if (root.level == "pages") { return { text: root.f.pages[i] }; }
+        if (root.level == "choices") { return { text: root.owner.choices[i].label, on: root.owner.kind == "multichoice" ? root.owner.choices[i].checked : i == root.owner.selected, off: !root.owner.choices[i].enabled }; }
+        if (root.level == "pairs") { return i < root.owner.pairs.length ? { text: root.owner.pairs[i].key, value: root.owner.pairs[i].shown } : { text: "Add variable" }; }
+        return {
+            text: root.f.rows[i].label != "" ? root.f.rows[i].label : root.f.rows[i].text,
+            // `shown` is the value in the app's own words, for every kind of row
+            value: root.f.rows[i].has-value ? root.f.rows[i].shown : root.f.rows[i].label != "" ? root.f.rows[i].text : "",
+            head: root.f.rows[i].kind == "section",
+            off: !root.f.rows[i].enabled,
+        };
+    }
+    /// headings and plain texts are passed over
+    function step(d: int) {
+        if (root.level == "rows" || root.level == "") {
+            let to = NavMath.next-row(root.f.rows, list.current, d);
+            if (to != list.current) { list.jump(to); Lco.sound("move"); }
+        } else if (list.step(d)) { Lco.sound("move"); }
+        Forms.look(list.current);
+    }
+    /// where the cursor stands when a level or another page comes
+    function begin() {
+        if (root.level == "pages") { list.jump(root.f.page); }
+        else if (root.level == "choices") { list.jump(root.owner.selected); }
+        else if (root.level == "pairs") { list.jump(0); }
+        else { list.jump(Forms.cursor-row >= 0 ? Forms.cursor-row : NavMath.first-row(root.f.rows)); }
+    }
+    property <string> place: root.f.id + "|" + root.f.page + "|" + root.level + "|" + Forms.cursor-page;
+    changed place => { root.begin(); }
+    init => { root.begin(); }
+    /// the app answers where the cursor goes, -1 = it stays
+    function press() { let to = Forms.press(list.current); if (to >= 0) { list.jump(to); } }
+
+    up => { root.step(-1); }
+    down => { root.step(1); }
+    left => { Forms.nudge(list.current, -1); }
+    right => { if (root.level == "pages") { root.press(); } else { Forms.nudge(list.current, 1); } }
+    activate => { root.press(); }
+    own-back: Forms.current.own-back;
+    back => { let to = Forms.back(); if (to >= 0) { list.jump(to); } }
+    own-shoulder: true;
+    shoulder(d) => { Forms.set-page-id(d > 0 ? ">" : "<"); }
+    secondary => { if (root.now.can-reset && root.level != "pages") { Forms.reset-row(root.now.id); } }
+    options => { if (Forms.current.can-save) { Forms.save(); } }
+
+    Heading {
+        text: root.f.title;
+        line: root.level == "pages" ? root.f.subtitle : root.level == "choices" || root.level == "pairs" ? root.owner.label : root.f.pages[root.f.page];
+    }
+    list := RowList {
+        x: Look.margin;
+        y: 180 * Look.u;
+        width: 1080 * Look.u;
+        height: root.height - 280 * Look.u;
+        count: root.count;
+        line(i) => { return root.line-of(i); }
+        chosen(i) => { root.press(); }
+    }
+    // what the row in front is for
+    Text {
+        x: 1240 * Look.u;
+        y: 200 * Look.u;
+        width: root.width - self.x - Look.margin;
+        height: 560 * Look.u;
+        text: root.level == "pages" ? root.f.brief
+            : root.level == "choices" ? root.owner.choices[list.current].detail
+            : root.level == "pairs" ? root.owner.help
+            : root.now.error != "" ? root.now.error : root.now.side-text;
+        color: root.now.error != "" && root.level == "rows" ? Tokens.danger : Tokens.text-dim;
+        font-size: Look.size(26);
+        wrap: word-wrap;
+        overflow: elide;
+    }
+    if root.f.save-label != "" && root.f.can-save : Text {
+        x: 1240 * Look.u;
+        y: 800 * Look.u;
+        text: "Start: " + root.f.save-label;
+        color: Tokens.accent;
+        font-size: Look.size(26);
+    }
+}
