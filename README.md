@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://github.com/OmenDjinn/foyer/releases/latest"><img src="https://img.shields.io/github/v/release/OmenDjinn/foyer?style=flat-square&color=7cb518&label=version" alt="Latest version" /></a>
   <a href="https://github.com/OmenDjinn/foyer/releases"><img src="https://img.shields.io/github/downloads/OmenDjinn/foyer/total?style=flat-square&color=ff5ad6&label=downloads" alt="Total downloads" /></a>
+  <a href="https://discord.gg/T5swxvmfPA"><img src="https://img.shields.io/badge/Discord-join%20the%20server-5865f2?style=flat-square&logo=discord&logoColor=white" alt="Join the Discord server" /></a>
   <img src="https://img.shields.io/badge/KDE%20Plasma%206-Wayland-1d99f3?style=flat-square&logo=kde&logoColor=white" alt="KDE Plasma 6 on Wayland" />
   <img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20Slint-b452f0?style=flat-square&logo=rust&logoColor=white" alt="Built with Rust and Slint" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-e0a800?style=flat-square" alt="License: GPL-3.0" /></a>
@@ -61,9 +62,7 @@ Trailers are off until you switch on **Online details** under Settings › Custo
 
 | Iris | Iris, dark mode |
 |:---:|:---:|
-| ![Home in Iris: a row of large square games, the chosen one in a ring of colour, and a bar of round buttons under it](docs/pictures/iris-home.jpg) | ![The same page on black](docs/pictures/iris-dark.jpg) |
-
-*Home in Iris, with games that do not exist.*
+| ![Home in Iris: a row of large square games with Cyberpunk 2077 chosen, in a ring of colour, and a bar of round buttons under it](docs/pictures/iris-home.jpg) | ![The same page on black](docs/pictures/iris-dark.jpg) |
 
 Game names, art and trailers in these pictures belong to their publishers. Foyer comes without any games.
 
@@ -135,9 +134,11 @@ The bar at the bottom of a screen shows what the buttons do there. Lumen leaves 
 * The clock of the console has 12 hour time only.
 * The Cyberpunk 2077 mods extension is not part of this download.
 
-## Reporting a problem
+## Help and problems
 
-Open an [issue](https://github.com/OmenDjinn/foyer/issues). The form asks for the version, your system and graphics card, and the log:
+Questions, ideas and pictures of your setup are welcome on the **[Discord server](https://discord.gg/T5swxvmfPA)**.
+
+For a fault, open an [issue](https://github.com/OmenDjinn/foyer/issues). The form asks for the version, your system and graphics card, and the log:
 
 ```sh
 journalctl --user -b -o cat _COMM=lutris-console | tail -n 200
