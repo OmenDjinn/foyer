@@ -2,7 +2,7 @@
 # Foyer: the console, its themes NXE, Lumen and Iris, the theme checker, the Steam launch wrapper and the Steam add-on.
 # The program finds these files by where it runs from (crates/lco-base/src/installed.rs).
 pkgname=foyer
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='Console-style dashboard for your Lutris and Steam games, driven by a controller'
 arch=(x86_64)

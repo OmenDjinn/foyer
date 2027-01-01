@@ -49,7 +49,7 @@ pub const CONSOLE_REL: &str = "lutris-console";
 /// The helper's own `XDG_CACHE_HOME`, relative to the console's data folder (spec 4.4, 0700).
 pub const HELPER_CACHE: &str = "helper-cache";
 /// The interpreter when the setting `lutris_python` is not set.
-pub const DEFAULT_PYTHON: &str = "/usr/bin/python3";
+pub const DEFAULT_PYTHON: &str = lco_base::parts::SYSTEM_PYTHON;
 /// The prefix of every protocol line.
 pub const PREFIX: &str = "LCO1 ";
 /// The kill timeout before the helper says `committing` (spec 4.4 step 6, D56).
@@ -864,13 +864,21 @@ impl HelperCmd {
         if !script.is_file() {
             return Err(HelperError::Missing(script));
         }
-        if self.python.components().count() > 1 && !self.python.exists() {
+        // (our own Lutris brings one along)
+        let own = self.follow && self.python == *DEFAULT_PYTHON;
+        if !own && self.python.components().count() > 1 && !self.python.exists() {
             return Err(HelperError::PythonMissing(self.python.clone()));
         }
         let cache = self.cache_dir();
         ensure_private_dir(&cache)
             .map_err(|e| HelperError::Spawn(format!("{}: {e}", cache.display())))?;
-        let mut cmd = Command::new(&self.python);
+        // it imports the Lutris beside it, which may run on a Python of its own
+        let beside = script.ancestors().nth(2);
+        let python = match beside.filter(|_| self.follow && self.python == *DEFAULT_PYTHON) {
+            Some(tree) => lco_base::parts::lutris_python_in(tree),
+            None => self.python.clone(),
+        };
+        let mut cmd = Command::new(&python);
         cmd.arg("-I")
             .arg(&script)
             .stdin(Stdio::piped())

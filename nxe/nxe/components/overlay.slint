@@ -381,12 +381,11 @@ export component OverRows inherits Rectangle {
         if (!root.ok(i) || i == root.current) { return false; }
         root.current = i; root.land(); root.moved(i); return true;
     }
-    /// one row; down goes round to the first row (not while the key repeats), up stops. Headings are stepped over
+    /// one row; it stops at both ends. Headings are stepped over
     public function step(d: int, repeating: bool) -> bool {
         let to = root.current + d;
         if (root.ok(to)) { return root.go(to); }
         if (root.ok(to + d)) { return root.go(to + d); }
-        if (d > 0 && !repeating && root.count > 1 && to >= root.count) { return root.go(root.ok(0) ? 0 : 1); }
         return false;
     }
     public function page(d: int) -> bool {

@@ -20,7 +20,7 @@ Foyer is a full-screen, **controller-first console** for the PC games in your **
 | Feature | What you get |
 |---|---|
 | **Your library** | Reads Lutris's list of games and starts them through Lutris, so your runners, Proton or Wine versions and launch options apply. Games you hide in Steam are hidden here too. When a Steam game can start in more than one way, for example in VR, Foyer asks you which. |
-| **Three looks** | **NXE**: a 3D dashboard with rows of channels, avatar figures, and game pages with details, trailers and collections. **Lumen**: one calm row of tiles over full-screen art, with the page of each game under it. **Iris**: one row of large square games and one bar of round buttons on plain white, or on black in dark mode. |
+| **Three looks** | **Lumen**, the one Foyer begins with: one calm row of tiles over full-screen art, with the page of each game under it. **NXE**: a 3D dashboard with rows of channels, avatar figures, and game pages with details, trailers and collections. **Iris**: one row of large square games and one bar of round buttons on plain white, or on black in dark mode. |
 | **Cinema mode** | A game's page with its trailer playing over the whole screen behind it. |
 | **Your own pictures** | Covers, backgrounds and logos from SteamGridDB, with your own key. Each look keeps its own choice. Lumen has square covers in its rows and a portrait one beside the game in front, Iris has square covers. |
 | **Guide over the game** | Tap the guide button while a game runs to open it. Hold it and the game fades out to the dashboard. Pause or mute the game while you are away, or quit it. |
@@ -29,7 +29,7 @@ Foyer is a full-screen, **controller-first console** for the PC games in your **
 | **Performance** | Launch options for all games or one, graphics modes, frame limits and frame-time recordings with PresentMon, and shader compiling with SCSKiller. |
 | **Steam friends** | See who is online and what they play, chat with them, invite them into your game or join theirs, in Foyer and over a running game. It needs Steam and the extension Steam add-on. |
 | **Save backups** | One page shows which games are backed up and which are not, and puts an older save back. Ludusavi does the copying. The extension Save backups is our version of it, with smart sync: your backups are the same on several PCs, through your own cloud. |
-| **Extras** | Downloads, theme music and your own songs, boot intros, extensions and themes. |
+| **Extras** | Downloads, theme music and your own songs, a startup video of your own, extensions and themes. |
 | **Parts with their own updates** | The recorder, Lutris, the themes and the other parts of Foyer are updated one by one, each with its own list of changes and a way back. Our optional ones (PresentMon, SCSKiller, Save backups, Spotify, the Steam add-on) are in the Extensions tab, to add and remove there. |
 | **Careful with your data** | Of Lutris's files it writes only `pga.db` (with dated backups) and a game's own settings file when you save it (with a backup). No telemetry, no account. |
 
@@ -47,7 +47,7 @@ Open a game and its trailer plays over the whole screen, behind the game's page.
 |:---:|:---:|
 | ![NXE: the page of Monster Hunter Wilds in cinema mode with its trailer playing](docs/pictures/cinema-wilds.gif) | ![Lumen: the page of DRAGON BALL: Sparking! ZERO, its trailer playing behind it](docs/pictures/lumen-trailer.gif) |
 
-Trailers are off until you switch on **Online details** under Settings › Customization › Game page. In NXE, choose the layout **Cinema** there too.
+Trailers need **Online details**, which is on for a new Foyer: Settings › Customization › Game page switches it. In NXE the layout **Cinema** shows them like this; it is the one NXE starts with.
 
 ## Pictures
 
@@ -76,26 +76,26 @@ Game names, art and trailers in these pictures belong to their publishers. Foyer
 
 | Your system | What you get |
 |---|---|
-| **Arch Linux or CachyOS** with KDE Plasma 6 on Wayland | Everything. The wizard installs what Foyer needs, our build of Lutris among it. |
-| **EndeavourOS, Garuda or Manjaro** with KDE Plasma 6 on Wayland | The wizard offers the same install buttons. Nobody has tried it on a real PC with these yet. |
-| **Another distribution** with KDE Plasma 6 on Wayland | Foyer runs, with our build of Lutris, downloads and the extensions that run on your system. What needs an Arch package is missing: clips and screenshots, button layouts and gyro. The wizard's last page says "Not supported here yet". Install Lutris 0.5.17 or newer from your distribution first (not the Flatpak). |
+| **Arch Linux or CachyOS** with KDE Plasma 6 on Wayland | Everything. |
+| **EndeavourOS, Garuda or Manjaro** with KDE Plasma 6 on Wayland | The same. Nobody has tried it on a real PC with these yet. |
+| **Another distribution** with KDE Plasma 6 on Wayland | Everything that is in the download: Lutris, the recorder, button layouts and gyro, downloads. On Ubuntu and Fedora the wizard also installs what is missing from the system; elsewhere it names it. The parts were tried in bare Ubuntu 24.04 and Fedora systems, nobody has played on a real PC with these yet. |
 | **Another desktop, X11, or Plasma 5** | Not supported. |
 
 Foyer has been used on Arch-based Linux with an NVIDIA card. Other set-ups are untested.
 
 ## Download
 
-1. Take **`Foyer-0.3.0-x86_64.AppImage`** from [**Releases**](https://github.com/OmenDjinn/foyer/releases/latest). You do not need the other files there: Foyer reads some of them when it updates itself. You can check the download against `SHA256SUMS`.
+1. Take **`Foyer-0.4.0-x86_64.AppImage`** from [**Releases**](https://github.com/OmenDjinn/foyer/releases/latest). You do not need the other files there: Foyer reads some of them when it updates itself. You can check the download against `SHA256SUMS`.
 2. Make it runnable (or right click it, Properties, Permissions):
    ```sh
-   chmod +x Foyer-0.3.0-x86_64.AppImage
+   chmod +x Foyer-0.4.0-x86_64.AppImage
    ```
 3. Start it. The first start opens **Foyer Setup**, a wizard that explains the rest. It shows what it will run before you run it. If you close it before the end, the next start opens it again where you stopped, with **Open Foyer anyway** to stop that.
 
 To keep a copy in `~/Applications` and add Foyer to the app menu:
 
 ```sh
-./Foyer-0.3.0-x86_64.AppImage --install
+./Foyer-0.4.0-x86_64.AppImage --install
 ```
 
 If it does not start and the message names FUSE, install your distribution's `fuse3` package.
@@ -117,14 +117,14 @@ The bar at the bottom of a screen shows what the buttons do there. Lumen leaves 
 
 ## Good to know
 
-* **Updates:** Foyer updates itself under Settings › Updates, and its parts one by one on the same page. It asks before it downloads, and if a new version does not start properly, the one before comes back by itself. Updates of the parts are signed, those of Foyer itself are not. [More about updates](docs/manual.md#updates)
-* **Privacy:** no telemetry and no account. With fresh settings, the only thing it asks regularly is github.com, once a day, whether a newer version is out. Online details, trailers and the rest go online only after you switch them on or use them. [Every case, listed](docs/privacy.md)
+* **Updates:** Settings › Updates has one button for Foyer and all its parts, and shows what is new. It asks before it downloads, and if a new version does not start properly, the one before comes back by itself. Updates of the parts are signed, those of Foyer itself are not. [More about updates](docs/manual.md#updates)
+* **Privacy:** no telemetry and no account. A new Foyer asks github.com once a day whether a newer version is out, and game sites for facts, pictures and trailers of the games you look at, by their name. Both have a switch. The rest goes online only after you switch it on or use it. [Every case, listed](docs/privacy.md)
 * **Removing it:** your games and saves stay. [How to remove Foyer](docs/remove.md), and how to undo each thing the wizard did.
 * **Everything else:** the settings file, backups and recovery, search and rules are in the [manual](docs/manual.md).
 
 ## Known limits
 
-* Only Arch Linux and CachyOS get every part and have been used with it. See the table above.
+* Only Arch Linux and CachyOS have been used with it day by day. See the table above.
 * Plasma 5, other desktops, Flatpak Lutris and Flatpak Steam are not supported.
 * Your package manager does not update Foyer's parts. After a big system update one of them can stop starting, until a newer one is in Settings › Updates.
 * By default a game is paused when you leave it for the guide or the dashboard. Online games may disconnect. You can change this in Settings.
@@ -173,6 +173,8 @@ Foyer stands on the work of others:
 * **[SCSKiller](https://github.com/BlueHeisenberg/SCSKiller)**: shader compiling.
 * **[PresentMon](https://github.com/GameTechDev/PresentMon)** by Intel: the base of the frame-time recordings.
 * **[aria2-next](https://github.com/AnInsomniacy/aria2-next)**, the successor of [aria2](https://github.com/aria2/aria2): downloads.
+* **[mpv](https://github.com/mpv-player/mpv)** and **[FFmpeg](https://ffmpeg.org)**: play and cut clips, trailers and music.
+* **[yt-dlp](https://github.com/yt-dlp/yt-dlp)**: trailers and theme music from YouTube.
 * **[SDL](https://github.com/libsdl-org/SDL)**: reads the controllers.
 * **[Gamepad-Asset-Pack](https://github.com/AL2009man/Gamepad-Asset-Pack)** by AL2009man: the controller drawings.
 

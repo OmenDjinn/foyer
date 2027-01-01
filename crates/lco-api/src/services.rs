@@ -92,7 +92,7 @@ use crate::mirror::{
     FormFact, FrameCompareRow, FrameGame, FrameSession, FrameTick, FrameTile, Friend, Game,
     GameDetail, GraphicsMode, GuideRow, Hint, IntroItem, ModItem, ModsRow, MusicItem, NexusFact,
     NexusFile, NexusMod, PadItem, ShaderCard, ShaderChip, ShaderJob, ShaderMark, ShaderRow,
-    ShaderSegment, ShaderSwitch,
+    ShaderSegment, ShaderSwitch, UpdateNews, UpdateRow,
 };
 use slint::Image;
 
@@ -333,6 +333,44 @@ impl Default for CapturesState {
             trim: TrimState::default(),
             preview_at_start: false,
             preview_at_end: false,
+        }
+    }
+}
+
+/// `Updates` (1.64): one update for Foyer and its parts, and what is new.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UpdatesState {
+    pub state: String,
+    pub title: String,
+    pub lines: Vec<String>,
+    pub tone: String,
+    pub progress: f32,
+    pub rows: Vec<UpdateRow>,
+    pub buttons: i32,
+    pub cursor: i32,
+    pub news_title: String,
+    pub news_side: String,
+    pub news: Vec<UpdateNews>,
+    pub news_empty: String,
+    pub reading: bool,
+}
+
+impl Default for UpdatesState {
+    fn default() -> Self {
+        UpdatesState {
+            state: String::new(),
+            title: String::new(),
+            lines: vec![],
+            tone: String::new(),
+            progress: -1.0,
+            rows: vec![],
+            buttons: 0,
+            cursor: 0,
+            news_title: String::new(),
+            news_side: String::new(),
+            news: vec![],
+            news_empty: String::new(),
+            reading: false,
         }
     }
 }
@@ -1736,6 +1774,10 @@ pub trait Services {
     fn friends(&self) -> FriendsState {
         FriendsState::default()
     }
+    /// 1.64: the page "updates" (a default body: a host that has none keeps the empty state)
+    fn updates(&self) -> UpdatesState {
+        UpdatesState::default()
+    }
     /// 1.54: the page "saves" (a default body: a host that has none keeps the empty state)
     fn backups(&self) -> BackupsState {
         BackupsState::default()
@@ -2113,6 +2155,24 @@ pub fn push_gallery(h: &mut ApiHost, g: &GalleryState) {
     h.set("Gallery", "trim-state", &g.trim.state);
 }
 
+/// All 13 members of `Updates` (1.64).
+pub fn push_updates(h: &mut ApiHost, u: &UpdatesState) {
+    h.set("Updates", "state", &u.state);
+    h.set("Updates", "title", &u.title);
+    h.set_list("Updates", "lines", &u.lines);
+    h.set("Updates", "tone", &u.tone);
+    h.set("Updates", "progress", &u.progress);
+    h.set_list("Updates", "rows", &u.rows);
+    h.set("Updates", "buttons", &u.buttons);
+    h.set("Updates", "news-title", &u.news_title);
+    h.set("Updates", "news-side", &u.news_side);
+    h.set_list("Updates", "news", &u.news);
+    h.set("Updates", "news-empty", &u.news_empty);
+    // last: a theme that watches them finds the rows and the news there
+    h.set("Updates", "reading", &u.reading);
+    h.set("Updates", "cursor", &u.cursor);
+}
+
 /// All 35 members of `Friends` (1.60, the last five 1.63).
 pub fn push_friends(h: &mut ApiHost, f: &FriendsState) {
     h.set("Friends", "available", &f.available);
@@ -2374,6 +2434,7 @@ pub fn push_all(h: &mut ApiHost, s: &dyn Services) {
     push_nexus(h, &s.nexus());
     push_backups(h, &s.backups());
     push_friends(h, &s.friends());
+    push_updates(h, &s.updates());
 }
 
 /// All 52 members of `Frames`.

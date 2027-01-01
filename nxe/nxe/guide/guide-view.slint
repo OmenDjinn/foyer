@@ -460,8 +460,8 @@ export component GuideView inherits Rectangle {
         if (root.small-here) { small.step(1); return; }
         if (root.in-strip) { return; }
         if (root.strip-ok && root.cur-row >= root.count(guide.front) - 1) { root.hurry(); root.on-strip = true; Lco.sound("list-click"); return; }
-        // the card is the last of its tab: from it down goes round to the first row (not while the key repeats)
-        if (root.in-card) { if (!root.repeating) { root.from-card(0); } return; }
+        // the card is the last of its tab
+        if (root.in-card) { return; }
         if (root.card-ok && root.cur-row >= root.count(guide.front) - 1) { root.hurry(); root.to-card(); return; }
         if (Browser.open) { web.key-down(); return; } root.hurry(); if (root.quick) { tall.step(1, root.repeating); } else { root.step(1); }
     }

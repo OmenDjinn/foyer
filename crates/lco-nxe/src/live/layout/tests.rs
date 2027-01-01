@@ -792,11 +792,12 @@ fn the_more_options_hold_seven_rows_and_settings_has_the_controller_pages() {
     );
     // (one for each part of Foyer that is updated on its own stands among them)
     let parts = FORMS.iter().filter(|f| f.0.starts_with("part-")).count();
-    assert_eq!(FORMS.len(), 49 + parts);
+    assert_eq!(FORMS.len(), 50 + parts);
     let at = |id: &str| FORMS.iter().position(|f| f.0 == id).unwrap();
     assert_eq!(FORMS[at("overlay")], ("overlay", "Overlay options", ""));
-    assert_eq!(FORMS[at("launch") + 1], ("hidden", "Hidden games", ""));
-    assert_eq!(at("controllers"), at("launch") + 2);
+    assert_eq!(FORMS[at("lutris") + 1], ("hidden", "Hidden games", ""));
+    assert_eq!(FORMS[at("launch")].2, "options", "it opens from a row");
+    assert_eq!(at("controllers"), at("lutris") + 2);
     assert_eq!(FORMS[at("controllers")].1, "Controllers");
     for p in Page::ALL {
         let f = FORMS[at(&format!("controllers-{}", p.id()))];
@@ -2804,4 +2805,91 @@ fn a_games_editor_under_the_global_one_is_the_games_again() {
     assert!(live.layout_bound() == bound);
     live.back();
     assert!(live.layout_profiles_here());
+}
+
+/// The settings as a pad goes through them: the cursor goes to `page` in the list, and A.
+fn into(live: &Rc<Live>, page: &str) -> i32 {
+    let ids = super::super::forms::items_of(&field(&live.get("Forms", "current"), "page-ids"));
+    let at = ids.iter().position(|p| text(p) == page);
+    let at = at.unwrap_or_else(|| panic!("{page} is not in the list")) as i32;
+    live.form_look(at);
+    live.form_press(at)
+}
+/// Where the form stands inside, its rows and the row the cursor is put on (-1: none).
+fn stands(live: &Rc<Live>) -> (String, Vec<String>, i64) {
+    let f = live.get("Forms", "current");
+    let rows = super::super::forms::items_of(&field(&f, "rows"));
+    let rows = rows.iter().map(|r| text(&field(r, "id"))).collect();
+    let row = num(&live.get("Forms", "cursor-row")) as i64;
+    (text(&field(&f, "level")), rows, row)
+}
+
+/// A on Controllers goes to its two rows, and each of them opens its page; B comes back to the row, then to the list. Before, A went past
+/// both rows into the controller layouts, and the controller settings took a mouse.
+#[test]
+fn a_pad_reaches_both_rows_of_controllers() {
+    let (live, _c, _tmp) = live_on_golden();
+    let rows = vec!["pads".to_string(), "controller-layouts".into()];
+    for (i, page) in ["pads", "controller-layouts"].into_iter().enumerate() {
+        live.go("home", "", "");
+        live.go("settings", "", "");
+        assert_eq!(into(&live, "controllers"), 0);
+        assert_eq!(stands(&live), ("rows".into(), rows.clone(), -1));
+        live.form_press(i as i32);
+        assert_eq!(live.form_now().0, page);
+        live.back();
+        assert_eq!(front(&live), at("settings", "", "controllers"));
+        assert_eq!(stands(&live), ("rows".into(), rows.clone(), i as i64));
+        live.form_back();
+        assert_eq!(stands(&live).0, "pages");
+        // in again: at the top, also when the page is shown anew
+        assert_eq!(into(&live, "controllers"), 0);
+        live.show_form();
+        assert_eq!(stands(&live), ("rows".into(), rows.clone(), -1));
+    }
+}
+
+/// The same for Updates: its parts and what stands under them.
+#[test]
+fn a_pad_reaches_every_row_of_updates() {
+    let (live, _c, _tmp) = live_on_golden();
+    live.go("settings", "", "");
+    assert_eq!(into(&live, "updates"), 0);
+    let (level, rows, _) = stands(&live);
+    assert_eq!(level, "rows");
+    for id in ["updates-foyer", "part-recorder", "parts-look", "parts-auto"] {
+        assert!(rows.iter().any(|r| r == id), "{id}: {rows:?}");
+    }
+    let recorder = rows.iter().position(|r| r == "part-recorder").unwrap();
+    live.form_press(recorder as i32);
+    assert_eq!(live.form_now().0, "part-recorder");
+    live.back();
+    assert_eq!(front(&live), at("settings", "", "updates"));
+    assert_eq!(stands(&live), ("rows".into(), rows, recorder as i64));
+}
+
+/// A group that only holds other pages goes on to open the first of them.
+#[test]
+fn a_group_without_rows_of_its_own_opens_its_pages() {
+    let (live, _c, _tmp) = live_on_golden();
+    live.go("settings", "", "");
+    into(&live, "sound");
+    assert_eq!(live.form_now().2, "sound");
+    assert_eq!(stands(&live).0, "pages");
+}
+
+/// The save backups are a tool: their settings are not in the list of the settings. Where Ludusavi is missing, what asks for them gets its
+/// entry among the extensions.
+#[test]
+fn the_settings_do_not_list_the_save_backups() {
+    let (live, _c, _tmp) = live_on_golden();
+    live.go("settings", "", "");
+    let list = super::super::forms::items_of(&field(&live.get("Forms", "current"), "page-ids"));
+    let list: Vec<String> = list.iter().map(text).collect();
+    assert!(list.iter().any(|p| p == "sound"));
+    assert!(!list.iter().any(|p| p.starts_with("saves")), "{list:?}");
+    live.form_set_page_id("saves");
+    assert_ne!(live.form_now().0, "saves");
+    live.go("settings", "saves", "");
+    assert_eq!(live.top().params, "ext:official:ludusavi");
 }

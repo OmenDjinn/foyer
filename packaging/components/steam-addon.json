@@ -4,11 +4,12 @@
   "section": "extension",
   "summary": "Lets Foyer talk with Steam: its questions, launch options for its games, your friends and messages.",
   "licence": "GPL-3.0-only",
-  "version": "0.4.0-1",
+  "version": "0.4.2-1",
   "based_on": "",
   "source": "https://github.com/OmenDjinn/foyer",
-  "notes": "- Your Steam friends, messages and notifications in Foyer.\n- Foyer asks which way to start a game that has more than one.\n- Friends can be invited into your game, also over the internet (Remote Play Together).",
+  "notes": "- While Foyer is open, Steam no longer says that a controller came or went.\n- Your Steam friends, messages and notifications in Foyer.\n- Foyer asks which way to start a game that has more than one.\n- Friends can be invited into your game, also over the internet (Remote Play Together).",
   "needs": {
+    "foyer": "0.4.0",
     "api": "steam-addon 1.0"
   },
   "system": {

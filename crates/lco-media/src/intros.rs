@@ -1,175 +1,203 @@
-//! Startup intros from the catalogue of steamdeckrepo.com, the one the Decky plugin "Animation Changer" uses: its list, its
-//! pictures, and an intro taken in to be played when the console starts. What comes from there is checked before it is kept,
-//! and only the addresses of its own file server are followed. SPDX-License-Identifier: GPL-3.0-only
-use crate::facts::{net::Net, sources::Asker};
-use lco_details::{Set, intros::from_there};
-use lco_ext::media;
+//! Startup intros: videos of the user's own, played before the console comes. They lie in one folder, which the user fills: every video
+//! file in it is an intro. What the playing needs of each (how long it is, its sound as a plain file) is made once and kept beside them,
+//! in `.made`. An intro that an earlier Foyer downloaded there, in a folder of its own, counts as before. Nothing of the user's is
+//! changed, moved or deleted here. SPDX-License-Identifier: GPL-3.0-only
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, SystemTime};
+use std::process::Stdio;
+use std::time::UNIX_EPOCH;
 
-pub use lco_details::intros::{Post, clean, id_ok};
-
-/// the largest intro taken in
-pub const VIDEO_MAX: usize = 64 << 20;
-const PICTURE_MAX: usize = 8 << 20;
-/// the longest intro taken in, in seconds
+/// the longest intro, in seconds
 pub const LONGEST: f64 = 300.0;
-/// the list is asked for again after this long
-const FRESH: Duration = Duration::from_secs(24 * 3600);
-const KEPT: &str = "catalogue.json";
+/// the files that count as videos
+pub const KINDS: [&str; 7] = ["mp4", "webm", "mkv", "mov", "m4v", "avi", "ogv"];
+const MADE: &str = ".made";
+const FACTS: &str = "facts.toml";
+const SOUND: &str = "sound.wav";
 
-/// An intro on this computer.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// An intro that can be played.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Intro {
+    /// the name of its file or folder
     pub id: String,
     pub title: String,
-    #[serde(default)]
-    pub by: String,
-    #[serde(default)]
-    pub page: String,
-    #[serde(default)]
     pub secs: f64,
+    pub video: PathBuf,
+    /// its sound alone; `None`: it has none
+    pub sound: Option<PathBuf>,
+}
+
+/// What is known of a video file, and of which state of it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Facts {
+    bytes: u64,
+    changed: u64,
+    secs: f64,
     /// a `sound.wav` was made of it
-    #[serde(default)]
-    pub sound: bool,
-    #[serde(skip)]
-    pub dir: PathBuf,
+    sound: bool,
+    /// why it is not played; empty: it is
+    not: String,
 }
 
-impl Intro {
-    pub fn video(&self) -> PathBuf {
-        self.dir.join("intro.webm")
-    }
-    pub fn sound_file(&self) -> Option<PathBuf> {
-        let p = self.dir.join("sound.wav");
-        (self.sound && p.is_file()).then_some(p)
-    }
-    pub fn picture(&self) -> Option<PathBuf> {
-        ["png", "jpg", "webp"]
-            .iter()
-            .map(|e| self.dir.join(format!("picture.{e}")))
-            .find(|p| p.is_file())
-    }
+/// What stands in the folder of an intro that an earlier Foyer downloaded.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Downloaded {
+    title: String,
+    secs: f64,
+    sound: bool,
 }
 
-fn write_atomic(to: &Path, b: &[u8]) -> Result<(), String> {
-    let part = to.with_extension("part");
-    std::fs::write(&part, b)
-        .and_then(|()| std::fs::rename(&part, to))
-        .map_err(|e| e.to_string())
+/// A text to be shown: no control or direction characters, one line, at most `most` characters.
+fn clean(t: &str, most: usize) -> String {
+    let t: String = t
+        .chars()
+        .map(|c| if c.is_whitespace() { ' ' } else { c })
+        .filter(|c| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}'))
+        .collect();
+    let words: Vec<&str> = t.split(' ').filter(|w| !w.is_empty()).collect();
+    words.join(" ").chars().take(most).collect()
 }
 
-/// The list kept in `dir`; asked for again when it is a day old and `asker` is given. What was kept stands in while the site
-/// cannot be reached.
-pub fn catalogue(dir: &Path, asker: Option<&Asker>) -> Result<Vec<Post>, String> {
-    let set = Set::current();
-    let file = dir.join(KEPT);
-    let kept = || -> Option<Vec<Post>> {
-        let t = std::fs::read(&file).ok()?;
-        serde_json::from_slice::<Vec<Post>>(&t).ok().map(|l| {
-            // it is checked as if it came from the site
-            l.into_iter()
-                .filter(|p| from_there(p, &set.intros))
-                .collect()
-        })
-    };
-    let age = std::fs::metadata(&file)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| SystemTime::now().duration_since(t).ok());
-    let Some(asker) = asker.filter(|_| age.is_none_or(|a| a > FRESH)) else {
-        return kept().ok_or_else(|| "the list is not here yet".into());
-    };
-    let got = asker.ask::<Vec<Post>>("intros", &Value::Null);
-    match got.map_err(|e| format!("{e:?}")) {
-        Ok(l) => {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-            let l: Vec<Post> = l
-                .into_iter()
-                .filter(|p| from_there(p, &set.intros))
-                .collect();
-            let t = serde_json::to_vec(&l).map_err(|e| e.to_string())?;
-            write_atomic(&file, &t)?;
-            Ok(l)
-        }
-        Err(e) => kept().ok_or(e),
-    }
-}
-
-/// "popular": most taken first; "liked": most liked; "new": newest; anything else: as it is.
-pub fn sort(l: &mut [Post], by: &str) {
-    match by {
-        "popular" => l.sort_by(|a, b| b.downloads.cmp(&a.downloads).then(a.id.cmp(&b.id))),
-        "liked" => l.sort_by(|a, b| b.likes.cmp(&a.likes).then(a.id.cmp(&b.id))),
-        "new" => l.sort_by(|a, b| b.made.cmp(&a.made).then(a.id.cmp(&b.id))),
-        _ => {}
-    }
-}
-
-/// Those whose name or maker has all the words of `q`.
-pub fn find<'a>(l: &'a [Post], q: &str) -> Vec<&'a Post> {
-    let words: Vec<String> = q.split_whitespace().map(str::to_lowercase).collect();
-    l.iter()
-        .filter(|p| {
-            let t = format!("{} {}", p.title, p.by).to_lowercase();
-            words.iter().all(|w| t.contains(w.as_str()))
-        })
-        .collect()
-}
-
-/// The intros taken in, by name.
-pub fn installed(root: &Path) -> Vec<Intro> {
-    let mut l: Vec<Intro> = std::fs::read_dir(root)
+/// The video files in the folder, by their names.
+fn files(root: &Path) -> Vec<(String, PathBuf)> {
+    std::fs::read_dir(root)
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|e| {
-            let id = e.file_name().to_str()?.to_string();
-            if !id_ok(&id) || !e.file_type().ok()?.is_dir() {
-                return None;
-            }
-            let dir = e.path();
-            if !dir.join("intro.webm").is_file() {
-                return None;
-            }
-            let t = std::fs::read_to_string(dir.join("intro.toml")).unwrap_or_default();
-            let mut i = toml::from_str::<Intro>(&t).unwrap_or_else(|_| Intro {
-                id: id.clone(),
-                title: id.clone(),
-                by: String::new(),
-                page: String::new(),
-                secs: 0.0,
-                sound: false,
-                dir: PathBuf::new(),
-            });
-            i.id = id;
-            i.title = clean(&i.title, 80);
-            i.by = clean(&i.by, 40);
-            i.dir = dir;
-            Some(i)
+            let (name, path) = (e.file_name().to_str()?.to_string(), e.path());
+            let end = path.extension()?.to_str()?.to_ascii_lowercase();
+            (!name.starts_with('.') && KINDS.contains(&end.as_str()) && path.is_file())
+                .then_some((name, path))
         })
-        .collect();
-    l.sort_by(|a, b| {
-        a.title
-            .to_lowercase()
-            .cmp(&b.title.to_lowercase())
-            .then(a.id.cmp(&b.id))
+        .collect()
+}
+
+/// Its size, and when it was changed last.
+fn state(file: &Path) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(file).ok()?;
+    let t = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    Some((m.len(), t.as_secs()))
+}
+
+/// What is known of this file as it is now.
+fn known(root: &Path, name: &str, file: &Path) -> Option<Facts> {
+    let t = std::fs::read_to_string(root.join(MADE).join(name).join(FACTS)).ok()?;
+    let f: Facts = toml::from_str(&t).ok()?;
+    (state(file)? == (f.bytes, f.changed)).then_some(f)
+}
+
+fn title_of(name: &str) -> String {
+    let stem = Path::new(name).file_stem().and_then(|s| s.to_str());
+    let t = clean(&stem.unwrap_or(name).replace('_', " "), 80);
+    if t.is_empty() { name.into() } else { t }
+}
+
+fn downloaded(dir: PathBuf, id: String) -> Option<Intro> {
+    let fine = (1..=24).contains(&id.len()) && id.bytes().all(|c| c.is_ascii_alphanumeric());
+    let video = dir.join("intro.webm");
+    if !fine || !video.is_file() {
+        return None;
+    }
+    let t = std::fs::read_to_string(dir.join("intro.toml")).unwrap_or_default();
+    let d: Downloaded = toml::from_str(&t).unwrap_or_default();
+    let title = clean(&d.title, 80);
+    Some(Intro {
+        title: if title.is_empty() { id.clone() } else { title },
+        id,
+        // (not written down: it may be as long as any)
+        secs: if d.secs > 0.0 { d.secs } else { LONGEST },
+        video,
+        sound: Some(dir.join(SOUND)).filter(|p| d.sound && p.is_file()),
+    })
+}
+
+/// The intros that can be played, by title. A file that [`look`] has not seen yet is not among them.
+pub fn installed(root: &Path) -> Vec<Intro> {
+    let own = files(root).into_iter().filter_map(|(name, video)| {
+        let f = known(root, &name, &video).filter(|f| f.not.is_empty())?;
+        let sound = root.join(MADE).join(&name).join(SOUND);
+        Some(Intro {
+            title: title_of(&name),
+            id: name,
+            secs: f.secs,
+            video,
+            sound: Some(sound).filter(|p| f.sound && p.is_file()),
+        })
     });
+    let dirs = std::fs::read_dir(root).into_iter().flatten().flatten();
+    let old = dirs.filter_map(|e| {
+        (e.file_type().ok()?.is_dir())
+            .then(|| downloaded(e.path(), e.file_name().to_str()?.into()))?
+    });
+    let mut l: Vec<Intro> = own.chain(old).collect();
+    l.sort_by_cached_key(|i| (i.title.to_lowercase(), i.id.clone()));
     l
 }
 
-pub fn remove(root: &Path, id: &str) -> Result<(), String> {
-    if !id_ok(id) {
-        return Err("not an intro".into());
+/// The video files in the folder that cannot be an intro, each with the reason.
+pub fn refused(root: &Path) -> Vec<(String, String)> {
+    let mut l: Vec<(String, String)> = files(root)
+        .into_iter()
+        .filter_map(|(name, file)| {
+            let f = known(root, &name, &file).filter(|f| !f.not.is_empty())?;
+            Some((clean(&name, 80), f.not))
+        })
+        .collect();
+    l.sort();
+    l
+}
+
+/// Looks at the files that are new or have changed, and makes what the playing needs of them; what was made of files that are gone goes.
+/// It may take a few seconds: not for the thread that draws. True: something is different from before.
+pub fn look(root: &Path) -> bool {
+    let l = files(root);
+    let mut other = false;
+    for (name, file) in &l {
+        if known(root, name, file).is_some() {
+            continue;
+        }
+        if let Err(e) = make(root, name, file) {
+            tracing::warn!("the intro {name}: {e}");
+            continue;
+        }
+        other = true;
     }
-    let d = root.join(id);
-    if !d.join("intro.webm").is_file() {
-        return Err("not an intro".into());
+    let made = std::fs::read_dir(root.join(MADE)).into_iter().flatten();
+    for e in made.flatten() {
+        if !l.iter().any(|x| e.file_name() == *x.0) {
+            other |= std::fs::remove_dir_all(e.path()).is_ok();
+        }
     }
-    std::fs::remove_dir_all(d).map_err(|e| e.to_string())
+    other
+}
+
+fn make(root: &Path, name: &str, file: &Path) -> Result<(), String> {
+    let (bytes, changed) = state(file).ok_or("it is gone")?;
+    let dir = root.join(MADE).join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut f = Facts {
+        bytes,
+        changed,
+        ..Facts::default()
+    };
+    match probe(file) {
+        None => f.not = "It cannot be read as a video.".into(),
+        Some((secs, _)) if secs > LONGEST => f.not = "It is longer than five minutes.".into(),
+        Some((secs, audio)) => {
+            f.secs = (secs * 10.0).round() / 10.0;
+            f.sound = audio && sound_of(file, &dir.join(SOUND));
+        }
+    }
+    let t = toml::to_string(&f).map_err(|e| e.to_string())?;
+    let part = dir.join("facts.part");
+    std::fs::write(&part, t)
+        .and_then(|()| std::fs::rename(&part, dir.join(FACTS)))
+        .map_err(|e| e.to_string())
 }
 
 /// The intro to play: "one" is `chosen` (or the first one when it is gone), "shuffle" any of them, anything else none.
@@ -183,7 +211,7 @@ pub fn pick<'a>(l: &'a [Intro], mode: &str, chosen: &str, seed: u64) -> Option<&
 
 /// What ffprobe says of a file: its length and whether it has sound. `None`: it has no picture or is not read.
 fn probe(file: &Path) -> Option<(f64, bool)> {
-    let o = Command::new("ffprobe")
+    let o = lco_base::parts::video("ffprobe")
         .args(["-v", "error", "-protocol_whitelist", "file"])
         .args([
             "-show_entries",
@@ -213,7 +241,7 @@ fn probe(file: &Path) -> Option<(f64, bool)> {
 
 /// Its sound as a plain file the music player reads, with a little silence after it: the player begins it again at its end.
 fn sound_of(video: &Path, to: &Path) -> bool {
-    Command::new("ffmpeg")
+    lco_base::parts::video("ffmpeg")
         .args([
             "-nostdin",
             "-v",
@@ -242,78 +270,6 @@ fn sound_of(video: &Path, to: &Path) -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success())
-}
-
-/// Takes an intro in: its video into a folder of its own, checked, with its sound and picture beside it. Nothing of it is in
-/// `root` until all of it is there.
-pub fn take(root: &Path, net: &Net, p: &Post) -> Result<Intro, String> {
-    if !from_there(p, &Set::current().intros) {
-        return Err("not an intro of the catalogue".into());
-    }
-    let to = root.join(&p.id);
-    if to.join("intro.webm").is_file() {
-        return installed(root)
-            .into_iter()
-            .find(|i| i.id == p.id)
-            .ok_or_else(|| "it is there but cannot be read".into());
-    }
-    let b = net
-        .bytes(&p.video, VIDEO_MAX)
-        .map_err(|e| format!("{e:?}"))?;
-    if media::sniff(&b).map(|s| s.1) != Some("webm") {
-        return Err("it is not a webm video".into());
-    }
-    media::probe_webm(&b)?;
-    let part = root.join(format!(".part-{}", p.id));
-    let _ = std::fs::remove_dir_all(&part);
-    std::fs::create_dir_all(&part).map_err(|e| e.to_string())?;
-    let made = (|| -> Result<Intro, String> {
-        let video = part.join("intro.webm");
-        std::fs::write(&video, &b).map_err(|e| e.to_string())?;
-        let (secs, audio) = probe(&video).ok_or("the video cannot be read (is ffmpeg there?)")?;
-        if secs > LONGEST {
-            return Err("it is longer than five minutes".into());
-        }
-        let sound = audio && sound_of(&video, &part.join("sound.wav"));
-        if !p.picture.is_empty()
-            && let Ok(b) = net.bytes(&p.picture, PICTURE_MAX)
-            && let Ok(c) = media::validate("screenshot", &b)
-        {
-            let _ = std::fs::write(part.join(format!("picture.{}", c.1)), &b);
-        }
-        let i = Intro {
-            id: p.id.clone(),
-            title: p.title.clone(),
-            by: p.by.clone(),
-            page: p.page.clone(),
-            secs: (secs * 10.0).round() / 10.0,
-            sound,
-            dir: to.clone(),
-        };
-        let t = toml::to_string(&i).map_err(|e| e.to_string())?;
-        std::fs::write(part.join("intro.toml"), t).map_err(|e| e.to_string())?;
-        Ok(i)
-    })();
-    let made = made.and_then(|i| {
-        std::fs::rename(&part, &to).map_err(|e| e.to_string())?;
-        Ok(i)
-    });
-    if made.is_err() {
-        let _ = std::fs::remove_dir_all(&part);
-    }
-    made
-}
-
-/// Folders of intros that were cut off while they were taken in.
-pub fn tidy(root: &Path) {
-    for e in std::fs::read_dir(root).into_iter().flatten().flatten() {
-        if e.file_name()
-            .to_str()
-            .is_some_and(|n| n.starts_with(".part-"))
-        {
-            let _ = std::fs::remove_dir_all(e.path());
-        }
-    }
 }
 
 #[cfg(test)]

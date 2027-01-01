@@ -109,6 +109,8 @@
 //! * `themes/_golden-api162/theme.slint` reads every member added after 1.61 (the official extensions).
 //!   `themes/_golden-api162/members-1.62.txt` is the snapshot of the whole 1.62 surface (`write_the_1_62_snapshot`).
 //! * `themes/_golden-api163/theme.slint` reads every member added after 1.62 (the card about playing with a friend).
+//!   `themes/_golden-api163/members-1.63.txt` is the snapshot of the whole 1.63 surface (`write_the_1_63_snapshot`).
+//! * `themes/_golden-api164/theme.slint` reads every member added after 1.63 (the page "updates").
 //! * Bless after a deliberate additive change: `LCO_BLESS_GOLDEN=1 cargo test -p lco-api golden_members`.
 //!   Snapshot of 1.0 from an old api.slint: `LCO_SNAPSHOT_FROM=<file> cargo test -p lco-api write_the_1_0_snapshot -- --ignored`.
 
@@ -5080,6 +5082,52 @@ fn the_1_62_surface_is_still_in_api_slint() {
     );
 }
 
+fn snapshot_163_path() -> std::path::PathBuf {
+    themes_dir().join("_golden-api163/members-1.63.txt")
+}
+
+/// Freezes the 1.63 surface (the whole of api.slint at 1.63).
+fn snapshot_163_lines() -> BTreeSet<String> {
+    lco_themes::members::read_list(&std::fs::read_to_string(snapshot_163_path()).unwrap())
+}
+
+#[test]
+#[ignore = "run by hand to (re)write the 1.63 snapshot from the current api.slint (LCO_SNAPSHOT_FROM to take another file)"]
+fn write_the_1_63_snapshot() {
+    let text = match std::env::var("LCO_SNAPSHOT_FROM") {
+        Ok(from) => std::fs::read_to_string(from).unwrap(),
+        Err(_) => api_src(),
+    };
+    let (structs, globals, ms) = parse(&text);
+    let mut lines: BTreeSet<String> = ms.iter().map(Member::line).collect();
+    lines.extend(structs.iter().map(|s| format!("struct {s}")));
+    lines.extend(globals.iter().map(|g| format!("global {g}")));
+    std::fs::write(
+        snapshot_163_path(),
+        lines.into_iter().collect::<Vec<_>>().join("\n") + "\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_1_63_surface_is_still_in_api_slint() {
+    let (structs, globals, now) = parse(&api_src());
+    let mut now: BTreeSet<String> = now.iter().map(Member::line).collect();
+    now.extend(structs.iter().map(|s| format!("struct {s}")));
+    now.extend(globals.iter().map(|g| format!("global {g}")));
+    let snap = snapshot_163_lines();
+    assert!(
+        snap.len() > snapshot_162_lines().len(),
+        "the 1.63 snapshot is short: {}",
+        snap.len()
+    );
+    let gone: Vec<&String> = snap.difference(&now).collect();
+    assert!(
+        gone.is_empty(),
+        "1.63 members that were removed, renamed or retyped in api.slint (an edit inside major version 1 is not allowed): {gone:#?}"
+    );
+}
+
 /// The members of the current api.slint that `before` has not and `with` has (`None`: that no snapshot has yet, the version being built).
 fn added(before: &BTreeSet<String>, with: Option<&BTreeSet<String>>) -> Vec<Member> {
     let (_, _, all) = parse(&api_src());
@@ -5284,7 +5332,7 @@ fn golden_members_1_62_references_what_1_62_added() {
 #[test]
 fn golden_members_1_63_references_what_1_63_added() {
     let (structs, globals, _) = parse(&api_src());
-    let new = added(&snapshot_162_lines(), None);
+    let new = added(&snapshot_162_lines(), Some(&snapshot_163_lines()));
     let lines: BTreeSet<String> = new.iter().map(Member::line).collect();
     let want = [
         "field Friend.asked: string",
@@ -5302,6 +5350,52 @@ fn golden_members_1_63_references_what_1_63_added() {
     check_or_bless(
         "_golden-api163/theme.slint",
         generate(&structs, &globals, &new, "GoldenMembers163"),
+    );
+}
+
+/// 1.64: the page "updates": one update for Foyer and all its parts.
+#[test]
+fn golden_members_1_64_references_what_1_64_added() {
+    let (structs, globals, _) = parse(&api_src());
+    let new = added(&snapshot_163_lines(), None);
+    let lines: BTreeSet<String> = new.iter().map(Member::line).collect();
+    let want = [
+        "field UpdateRow.id: string",
+        "field UpdateRow.kind: string",
+        "field UpdateRow.text: string",
+        "field UpdateRow.help: string",
+        "field UpdateRow.flag: bool",
+        "field UpdateRow.enabled: bool",
+        "field UpdateNews.kind: string",
+        "field UpdateNews.lead: string",
+        "field UpdateNews.text: string",
+        "prop Blanks.update-row: UpdateRow",
+        "prop Blanks.update-news: UpdateNews",
+        "prop Updates.state: string",
+        "prop Updates.title: string",
+        "prop Updates.lines: [string]",
+        "prop Updates.tone: string",
+        "prop Updates.progress: float",
+        "prop Updates.rows: [UpdateRow]",
+        "prop Updates.buttons: int",
+        "prop Updates.cursor: int",
+        "prop Updates.news-title: string",
+        "prop Updates.news-side: string",
+        "prop Updates.news: [UpdateNews]",
+        "prop Updates.news-empty: string",
+        "prop Updates.reading: bool",
+        "callback Updates.key(string) -> ",
+        "callback Updates.select(int) -> ",
+        "callback Updates.press(int) -> ",
+    ];
+    assert_eq!(
+        lines,
+        want.into_iter().map(String::from).collect(),
+        "1.64 added members"
+    );
+    check_or_bless(
+        "_golden-api164/theme.slint",
+        generate(&structs, &globals, &new, "GoldenMembers164"),
     );
 }
 
@@ -6017,6 +6111,7 @@ fn both_golden_themes_compile_and_run_against_the_current_api() {
         "_golden-api161",
         "_golden-api162",
         "_golden-api163",
+        "_golden-api164",
     ] {
         let (inst, _) =
             super::contract_tests::instantiate(&themes_dir().join(t).join("theme.slint"));

@@ -78,9 +78,10 @@ pub fn quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 
-/// The shell's start file. It reads nothing of the user's and reports to `fifo` before each prompt.
-pub fn rcfile(fifo: &str) -> String {
-    let fifo = quote(fifo);
+/// The shell's start file. It reads nothing of the user's and reports to `fifo` before each prompt. While the file `hold` is there
+/// it tells sudo every 50 s that it is still in use; that ends with this file, which goes when the window does.
+pub fn rcfile(fifo: &str, hold: &str) -> String {
+    let (fifo, hold) = (quote(fifo), quote(hold));
     format!(
         r#"# Foyer Setup's shell
 unset HISTFILE HISTCONTROL HISTIGNORE PROMPT_COMMAND
@@ -103,6 +104,15 @@ __foyer_report() {{
     builtin printf '%s\t%s\t%s\0' "${{number:-0}}" "$code" "${{line:0:{LINE_KEPT}}}" >>{fifo}
 }}
 PROMPT_COMMAND=__foyer_report
+( (
+    at=0
+    while [ -d "$(dirname {hold})" ]; do
+        if [ ! -e {hold} ]; then at=0
+        elif (( at++ % 25 == 0 )); then sudo -n -v
+        fi
+        sleep 2
+    done
+) </dev/null >/dev/null 2>&1 &)
 "#
     )
 }
@@ -166,7 +176,7 @@ mod tests {
     fn quoting_survives_quotes() {
         assert_eq!(quote("a b"), "'a b'");
         assert_eq!(quote("it's"), r"'it'\''s'");
-        assert!(rcfile("/run/x y/fifo").contains(">>'/run/x y/fifo'"));
+        assert!(rcfile("/run/x y/fifo", "/h").contains(">>'/run/x y/fifo'"));
     }
 
     #[test]
@@ -174,7 +184,11 @@ mod tests {
         use std::io::Write;
         let dir = tempfile::tempdir().unwrap();
         let fifo = dir.path().join("out");
-        std::fs::write(dir.path().join("rc"), rcfile(fifo.to_str().unwrap())).unwrap();
+        std::fs::write(
+            dir.path().join("rc"),
+            rcfile(fifo.to_str().unwrap(), "/nowhere/hold"),
+        )
+        .unwrap();
         let mut bash = std::process::Command::new("bash")
             .args(["--noprofile", "--rcfile"])
             .arg(dir.path().join("rc"))

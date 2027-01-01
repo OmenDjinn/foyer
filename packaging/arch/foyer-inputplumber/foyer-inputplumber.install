@@ -7,6 +7,8 @@ renew() {
 
 # Foyer's Updates can put a newer version in front of this package (crates/lco-parts/src/root.sh). It goes when this one is as new
 part_goes() { # VERSION; "": in any case
+  # one that came without a package brought what it needs of the system too: this package has it
+  [ ! -f /usr/local/lib/foyer-parts/controllers/files ] || sh /usr/local/lib/foyer-parts/remove service
   drop=/etc/systemd/system/inputplumber.service.d/zz-foyer-part.conf
   v=$(sed -n 's#^ExecStart=/usr/local/lib/foyer-parts/controllers/\([^/]*\)/.*#\1#p' "$drop" 2>/dev/null)
   [ -n "$v" ] || return 0

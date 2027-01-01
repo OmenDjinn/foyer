@@ -29,7 +29,7 @@ local ok_http, http = pcall(require, "http")
 if not ok_fs then fs = nil end
 if not ok_http then http = nil end
 
-local VERSION = "0.4.0"
+local VERSION = "0.4.2"
 local MAX_STATE_BYTES = 1024 * 1024
 local MAX_TEXT_BYTES = 200 * 1024
 local MAX_ANSWER_AGE_MS = 15000

@@ -1,0 +1,171 @@
+// Updates: one button for Foyer and all its parts, and beside it what is new (Theme API 1.64, the global Updates). "Updates" in the Settings leads
+// here. One wide panel at left 96, 1088 x 488, as the Save backups page: at the left how things stand, the buttons and two rows, at the right the
+// news. Every word comes from the host, and it knows what each key does; only the news are scrolled here, by up and down while the user reads them.
+// Sizes are px of a 1280 x 720 frame.
+import { Lco, Input, Motion, Tokens, Updates } from "@lco/api.slint";
+import { Page } from "@lco/page.slint";
+import { FoyerMark } from "@lco/mark.slint";
+import { Txt } from "../components/text.slint";
+import { Switch, Triangle } from "../components/list.slint";
+import { Bar } from "../components/bar.slint";
+import { Btn } from "../components/facts-parts.slint";
+import { Look } from "../components/look.slint";
+import { Doors } from "../components/doors.slint";
+import { PageName } from "../screens/library.slint";
+import { WidePanel } from "shaders-parts.slint";
+
+/// Words in a layout. `cap` is the height of a capital letter, as everywhere here.
+component W inherits Text {
+    in property <float> cap: 12;
+    probe := Txt { visible: false; width: 0px; height: 0px; cap: 100px; text: "H"; }
+    font-family: Tokens.font;
+    font-weight: Tokens.weight;
+    font-size: root.cap * Lco.px * (probe.font-size / 100px);
+    color: #dbe4ea;
+    wrap: word-wrap;
+}
+
+component News inherits Rectangle {
+    callback wanted();
+    property <length> at: 0px;
+    animate at { duration: Motion.reduced ? 0ms : 140ms; easing: ease-out; }
+    property <length> most: Math.max(0px, words.preferred-height - root.height);
+    /// where the words stand: shorter news may come while the old place is further down
+    property <length> here: Math.min(root.at, root.most);
+    // other news begin at their top
+    property <string> whose: Updates.news-side;
+    changed whose => { root.at = 0px; }
+    public function scroll(d: int) {
+        let to = Math.clamp(root.here + d * 72 * Lco.px, 0px, root.most);
+        if (to != root.at) { Lco.sound("list-click"); }
+        root.at = to;
+    }
+    size := W { visible: false; width: 0px; height: 0px; cap: 12.6; }
+    Rectangle {
+        clip: true;
+        words := VerticalLayout {
+            y: -root.here;
+            width: parent.width; height: self.preferred-height; padding-bottom: 12 * Lco.px;
+            HorizontalLayout {
+                alignment: start; spacing: 14 * Lco.px;
+                W { text: Updates.news-title; cap: 18; color: #ffffff; wrap: no-wrap; }
+                if Updates.news-side != "" : VerticalLayout { alignment: end; padding-bottom: 3 * Lco.px; W { text: Updates.news-side; cap: 11; color: #a5b2ba; wrap: no-wrap; } }
+            }
+            if Updates.news.length == 0 : VerticalLayout { padding-top: 10 * Lco.px; W { text: Updates.news-empty; cap: 12.6; color: #b9c4cb; } }
+            for n[i] in Updates.news : VerticalLayout {
+                padding-top: (n.kind == "title" ? (i == 0 ? 12 : 24) : n.kind == "head" ? 16 : n.kind == "item" ? 8 : 10) * Lco.px;
+                if n.kind == "title" : W { text: n.text; cap: 14.6; color: #ffffff; }
+                if n.kind == "head" : W { text: n.text; cap: 11.4; color: #9be04a; }
+                if n.kind != "title" && n.kind != "head" : HorizontalLayout {
+                    if n.kind == "item" : Rectangle {
+                        width: 18 * Lco.px;
+                        Rectangle { x: 2 * Lco.px; y: 0.72 * size.font-size; width: 5 * Lco.px; height: self.width; border-radius: self.width / 2; background: #9be04a; }
+                    }
+                    StyledText {
+                        horizontal-stretch: 1;
+                        text: n.lead != "" ? @markdown("**\{n.lead}** \{n.text}") : @markdown("\{n.text}");
+                        default-font-family: Tokens.font;
+                        default-font-size: size.font-size;
+                        default-color: #e4ecf0;
+                    }
+                }
+            }
+        }
+    }
+    if root.here < root.most - 1px : Triangle { x: root.width - 19.5 * Lco.px; y: root.height + 6 * Lco.px; }
+    if root.here > 1px : Triangle { up: true; x: root.width - (root.here < root.most - 1px ? 48 : 19.5) * Lco.px; y: root.height + 6 * Lco.px; }
+    TouchArea {
+        clicked => { root.wanted(); }
+        scroll-event(e) => { root.scroll(e.delta-y > 0 ? -1 : 1); return accept; }
+    }
+}
+
+export component Screen inherits Page {
+    route: "home";
+    page: "updates";
+    zone: "list";
+    own-back: true;
+    own-shoulder: true;
+    left => { Updates.key("left"); }
+    right => { Updates.key("right"); }
+    up => { if (Updates.reading) { news.scroll(-1); } else { Updates.key("up"); } }
+    down => { if (Updates.reading) { news.scroll(1); } else { Updates.key("down"); } }
+    shoulder(d) => { Updates.key(d < 0 ? "lb" : "rb"); }
+    activate => { Updates.key("activate"); }
+    back => { Updates.key("back"); }
+    wheel(d) => { news.scroll(d); }
+    doors := Doors { leaving: root.leaving; fades: true; }
+
+    PageName { text: Lco.tr("Updates"); how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; }
+    WidePanel {
+        strength: doors.fade;
+        // ---- the one that reads stands on lighter ground
+        Rectangle {
+            x: 480 * Lco.px; y: 107 * Lco.px; width: 703 * Lco.px; height: 486 * Lco.px; border-top-right-radius: 4 * Lco.px; border-bottom-right-radius: 4 * Lco.px;
+            background: Updates.reading ? #ffffff12 : #0b141b38;
+            animate background { duration: Motion.reduced ? 0ms : 120ms; }
+        }
+        Rectangle { x: 479 * Lco.px; y: 107 * Lco.px; width: 1px; height: 486 * Lco.px; background: #ffffff24; }
+
+        // ---- how things stand
+        VerticalLayout {
+            x: 122 * Lco.px; y: 128 * Lco.px; width: 340 * Lco.px; height: self.preferred-height; alignment: start;
+            HorizontalLayout { alignment: start; FoyerMark { width: 60 * Lco.px; height: self.width; } }
+            VerticalLayout { padding-top: 10 * Lco.px; W { text: Updates.title; cap: 17; color: #ffffff; } }
+            VerticalLayout { padding-top: 2 * Lco.px; for l in Updates.lines : W { text: l; cap: 11.4; color: Updates.tone == "warn" ? #ffc87a : #c3ced5; } }
+            if Updates.state == "working" || Updates.state == "looking" : VerticalLayout {
+                padding-top: 10 * Lco.px;
+                Rectangle {
+                    height: 6 * Lco.px; border-radius: 3 * Lco.px; clip: true; background: #0a1014a6;
+                    Rectangle {
+                        property <bool> known: Updates.progress >= 0;
+                        property <float> run: !self.known && !Motion.reduced ? Math.mod(animation-tick() / 1.6s, 1) : 0;
+                        x: self.known ? 0px : parent.width * (1.3 * self.run - 0.3);
+                        width: parent.width * (self.known ? Math.clamp(Updates.progress, 0, 1) : 0.3);
+                        background: @linear-gradient(180deg, #bbd598 0%, #9ec86a 25%, #6eb41b 48%, #5fab0b 100%);
+                    }
+                }
+            }
+            if Updates.buttons > 0 : HorizontalLayout {
+                padding-top: 14 * Lco.px; spacing: 12 * Lco.px; alignment: start;
+                for r[i] in Updates.rows : Rectangle {
+                    property <bool> is: i < Updates.buttons;
+                    visible: self.is;
+                    width: self.is ? btn.width : 0px;
+                    height: 44 * Lco.px;
+                    btn := Btn {
+                        text: r.text; off: !r.enabled; on: !Updates.reading && Updates.cursor == i; down: Input.down == "a"; bar: doors.bar;
+                        changed has-hover => { if (self.has-hover) { Updates.select(i); } }
+                        clicked => { Updates.press(i); }
+                    }
+                }
+            }
+        }
+        // ---- the rows
+        for r[i] in Updates.rows : Rectangle {
+            property <int> n: i - Updates.buttons;
+            property <bool> front: !Updates.reading && Updates.cursor == i;
+            visible: self.n >= 0;
+            x: 112 * Lco.px; y: (416 + self.n * 46) * Lco.px; width: 356 * Lco.px; height: 45 * Lco.px;
+            accessible-role: button;
+            accessible-label: r.text;
+            if self.front && self.visible : Bar { x: 0px; y: 0px; width: parent.width; height: parent.height; down: Input.down == "a"; strength: doors.bar; }
+            Txt { x: 10 * Lco.px; baseline: 28.6 * Lco.px; cap: 13.4 * Lco.px; cast: false; text: r.text; color: parent.front ? #ffffff : #dbe4ea; width: 270 * Lco.px; }
+            if r.kind == "toggle" : Switch { x: parent.width - self.width - 12 * Lco.px; y: (parent.height - self.height) / 2; on: r.flag; lit: parent.front; owner: r.id; }
+            if r.kind == "page" : Path {
+                x: parent.width - 22 * Lco.px; y: (parent.height - self.height) / 2; width: 7 * Lco.px; height: 12 * Lco.px;
+                viewbox-width: 7; viewbox-height: 12; commands: "M1 1 L6 6 L1 11"; stroke: parent.front ? #ffffff : #a5b2ba; stroke-width: 1.8 * Lco.px;
+            }
+            TouchArea { enabled: parent.visible; changed has-hover => { if (self.has-hover) { Updates.select(i); } } clicked => { Updates.press(i); } }
+        }
+        property <int> told: Updates.reading ? -1 : Updates.cursor;
+        if self.told >= Updates.buttons && self.told < Updates.rows.length : W {
+            x: 122 * Lco.px; y: 513 * Lco.px; width: 340 * Lco.px; height: 76 * Lco.px; vertical-alignment: top; overflow: elide;
+            text: Updates.rows[parent.told].help; cap: 10.4; color: #a5b2ba;
+        }
+        news := News {
+            x: 508 * Lco.px; y: 126 * Lco.px; width: 650 * Lco.px; height: 440 * Lco.px;
+            wanted => { if (!Updates.reading) { Updates.key("rb"); } }
+        }
+    }
+}

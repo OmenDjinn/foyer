@@ -16,3 +16,7 @@ fact = "games"
 figure = "false"
 moving = "false"
 attract-wait = "off"
+# the opening at the start would stand over the first pictures
+boot = "false"
+# the pictures of a game's page are of the layout Hub; Cinema, which a new NXE begins with, has its own (steps)
+game-page = "hub"

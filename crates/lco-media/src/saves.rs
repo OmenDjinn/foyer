@@ -1172,9 +1172,13 @@ impl Asker {
                 more = self.above(&c, g, title, &exe, e);
             }
         }
-        if is_steam(&g.place) {
-            more.roots.splice(..0, self.steam(&c));
-        }
+        more.roots.splice(
+            ..0,
+            match is_steam(&g.place) {
+                true => self.steam(&c),
+                false => self.our_library(&c),
+            },
+        );
         let some = whole || more != More::default();
         some.then(|| self.lend(&c, &more, whole)).flatten()
     }
@@ -1184,7 +1188,7 @@ impl Asker {
     fn lent_for_all(&self, s: &Settings, but: &Titles, stays: &Titles) -> Option<PathBuf> {
         let mut c = self.own()?;
         let more = More {
-            roots: self.steam(&c),
+            roots: [self.our_library(&c), self.steam(&c)].concat(),
             ..Default::default()
         };
         let (mut stores, mut also) = c.stores_out();
@@ -1233,6 +1237,27 @@ impl Asker {
     fn about(&self, titles: &BTreeSet<String>) -> BTreeMap<String, Entry> {
         let own = self.cfg.ludu.as_deref();
         own.map(|d| finds::entries(d, titles)).unwrap_or_default()
+    }
+    /// The library of Foyer's own Lutris, when it has one and these settings do not name it: they know that of the system at most, and a
+    /// game that only ours has would have no saves for Ludusavi.
+    fn our_library(&self, c: &Ludu) -> Vec<Root> {
+        let r = &self.cfg.roots;
+        let real = |p: &Path| std::fs::canonicalize(p).unwrap_or(p.to_path_buf());
+        let own = r.configs.parent().filter(|d| {
+            d.ends_with(lco_base::parts::OWN_LUTRIS) && d.join("pga.db").is_file()
+        });
+        let named = |d: &Path| {
+            (c.roots().iter().filter(|x| x.store == "lutris"))
+                .filter_map(|x| folder_of(&x.path, &r.home))
+                .any(|x| real(&x) == real(d))
+        };
+        own.filter(|d| !named(d))
+            .map(|d| Root {
+                store: "lutris".into(),
+                path: d.to_string_lossy().into(),
+            })
+            .into_iter()
+            .collect()
     }
     /// The folders of Steam that these settings do not name.
     fn steam(&self, c: &Ludu) -> Vec<Root> {

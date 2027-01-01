@@ -8,7 +8,6 @@ use gtk4::{gdk, glib};
 use lco_setup::facts::Facts;
 use lco_setup::host::Host;
 use lco_setup::model::{Action, Effect};
-use lco_setup::pads::{self, Listening};
 use lco_setup::shell;
 use lco_setup::wizard::Wizard;
 use std::cell::{Cell, RefCell};
@@ -57,7 +56,6 @@ pub struct App {
     again: Cell<bool>,
     /// Foyer was started and is being watched: the window takes no press.
     starting: Cell<bool>,
-    pads: RefCell<Option<Listening>>,
 }
 
 impl App {
@@ -101,7 +99,6 @@ impl App {
             looking: Cell::new(false),
             again: Cell::new(false),
             starting: Cell::new(false),
-            pads: RefCell::new(None),
         });
         *weak.borrow_mut() = Rc::downgrade(&app);
         app.connect();
@@ -180,9 +177,7 @@ impl App {
             self.act(Action::Check);
             return true;
         }
-        let in_terminal = gtk4::prelude::GtkWindowExt::focus(&self.window.window)
-            .is_some_and(|f| f == *self.term.widget() || f.is_ancestor(self.term.widget()));
-        if !mods.contains(gdk::ModifierType::ALT_MASK) || in_terminal {
+        if !mods.contains(gdk::ModifierType::ALT_MASK) || self.in_terminal() {
             return false;
         }
         let footer = self.wizard.borrow().view().footer;
@@ -236,11 +231,10 @@ impl App {
                 self.perform(effects);
             }
             Event::Password(waiting) => {
-                self.wizard.borrow_mut().asking(waiting);
-                self.refresh();
+                let effects = self.wizard.borrow_mut().asking(waiting);
+                self.perform(effects);
                 if waiting {
-                    self.window.reveal_terminal();
-                    self.term.widget().grab_focus();
+                    self.focus_terminal();
                 }
             }
             Event::Link(address) => self.open(&address),
@@ -254,7 +248,34 @@ impl App {
         };
         self.window.spine.show(&spine);
         self.window.doc.show(&view);
-        self.window.show_terminal_words(&terminal);
+        // the focus must not stay in a terminal that goes away
+        let leaves = !terminal.shown && self.in_terminal();
+        self.window.show_terminal(&terminal);
+        if leaves {
+            self.focus_primary();
+        }
+    }
+
+    fn in_terminal(&self) -> bool {
+        gtk4::prelude::GtkWindowExt::focus(&self.window.window)
+            .is_some_and(|f| f == *self.term.widget() || f.is_ancestor(self.term.widget()))
+    }
+
+    /// The keyboard goes to the terminal once it is on screen. Where it stays away, nothing happens.
+    fn focus_terminal(&self) {
+        let widget = self.term.widget().clone();
+        let tries = Cell::new(10);
+        glib::timeout_add_local(Duration::from_millis(30), move || {
+            if widget.is_mapped() {
+                widget.grab_focus();
+                return glib::ControlFlow::Break;
+            }
+            tries.set(tries.get() - 1);
+            match tries.get() {
+                0 => glib::ControlFlow::Break,
+                _ => glib::ControlFlow::Continue,
+            }
+        });
     }
 
     pub fn perform(self: &Rc<Self>, effects: Vec<Effect>) {
@@ -267,16 +288,10 @@ impl App {
                         .feed_line(format!("echo {}", super::channel::quote(&line)));
                 }
                 Effect::Feed(line) => self.term.feed_line(line),
-                Effect::Interrupt => self.term.interrupt(),
+                // (a made-up PC has no password to keep)
+                Effect::Hold(on) => self.term.hold(on && !self.demo),
                 Effect::Say(text) => self.term.say(text),
-                Effect::FocusTerminal => {
-                    self.window.reveal_terminal();
-                    let widget = self.term.widget().clone();
-                    // Once it is on screen.
-                    glib::timeout_add_local_once(Duration::from_millis(30), move || {
-                        widget.grab_focus();
-                    });
-                }
+                Effect::FocusTerminal => self.focus_terminal(),
                 Effect::Copy(text) => {
                     self.window.window.clipboard().set_text(&text);
                     self.record.borrow_mut().copied.push(text);
@@ -295,7 +310,6 @@ impl App {
                     self.window.toast(&text);
                     self.record.borrow_mut().toasts.push(text);
                 }
-                Effect::Listen(on) => self.listen(on),
                 Effect::Quit => self.window.window.close(),
             }
         }
@@ -439,38 +453,5 @@ impl App {
                 eprintln!("foyer-setup: {program}: {error}");
             }
         }
-    }
-
-    fn listen(self: &Rc<Self>, on: bool) {
-        *self.pads.borrow_mut() = None;
-        if !on || self.demo {
-            return;
-        }
-        let (send, receive) = mpsc::channel();
-        *self.pads.borrow_mut() = Some(pads::listen(move |name, home| {
-            let _ = send.send((name, home));
-        }));
-        let app = Rc::downgrade(self);
-        glib::timeout_add_local(Duration::from_millis(50), move || {
-            let Some(app) = app.upgrade() else {
-                return glib::ControlFlow::Break;
-            };
-            let mut heard = false;
-            loop {
-                match receive.try_recv() {
-                    Ok((name, home)) => {
-                        app.wizard.borrow_mut().pad(&name, home);
-                        heard = true;
-                    }
-                    Err(mpsc::TryRecvError::Empty) => break,
-                    // the listener was dropped
-                    Err(mpsc::TryRecvError::Disconnected) => return glib::ControlFlow::Break,
-                }
-            }
-            if heard {
-                app.refresh();
-            }
-            glib::ControlFlow::Continue
-        });
     }
 }

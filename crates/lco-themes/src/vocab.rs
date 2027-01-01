@@ -111,7 +111,11 @@ pub const API_MAJOR: u32 = 1;
 /// 1.63 adds, never changes: the card with which the user asks a friend into their game (`Friends.asking`, `ask-title`, `ask-text`,
 /// `ask-rows` and `ask-cursor`, the word "way:<n>" of `Friends.act`) and `Friend.asked`; the Actions ids `friend.invite`, `friend.stream`
 /// and `friend.unstream` in the menu of a friend.
-pub const API_MINOR: u32 = 63;
+///
+/// 1.64 adds, never changes: the page "updates" of the route "home" with the structs `UpdateRow` and `UpdateNews` and the global `Updates`:
+/// one update for Foyer and all its parts, and what is new in it. `Blanks.update-row` and `update-news`. The Settings page "launch" gave way
+/// to "lutris", which leads to it.
+pub const API_MINOR: u32 = 64;
 
 /// The settings of the console itself that stand on the settings pages in every theme, by key: a theme may declare a `[[param]]` of
 /// that key (its own value then), or leave one out with `[settings] without` (1.49).

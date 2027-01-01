@@ -9,7 +9,7 @@ use std::time::Duration;
 use url::Url;
 
 /// Foyer's own hosts, what each may be asked per second, and how many times in a row. The others are in the sheet of the part.
-const HOSTS: [(&str, f64, f64); 15] = [
+const HOSTS: [(&str, f64, f64); 14] = [
     // Nexus Mods (1.31): the API and its two picture hosts
     ("api.nexusmods.com", 2.0, 6.0),
     ("staticdelivery.nexusmods.com", 4.0, 12.0),
@@ -29,8 +29,6 @@ const HOSTS: [(&str, f64, f64); 15] = [
     ("mosaic.scdn.co", 6.0, 40.0),
     ("image-cdn-ak.spotifycdn.com", 6.0, 40.0),
     ("image-cdn-fa.spotifycdn.com", 6.0, 40.0),
-    // the startup intros
-    ("cdn.steamdeckrepo.com", 4.0, 16.0),
 ];
 /// How often this host may be asked. `None`: never.
 fn host(url: &Url) -> Option<(String, f64, f64)> {
@@ -44,7 +42,7 @@ fn host(url: &Url) -> Option<(String, f64, f64)> {
 const AGENT: &str = "GameInfo/1.0";
 /// no answer that is text is larger
 const TEXT: usize = 4 << 20;
-/// but the list of all startup intros
+/// but for a page of which it is known ([`lco_details::Ask::large`])
 const LARGE: usize = 32 << 20;
 
 pub struct Net {

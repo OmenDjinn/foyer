@@ -37,14 +37,9 @@ export component Screen inherits Over {
     property <float> lit: !root.on-top && Nav.layer != "none" ? 0 : root.on-top && root.covered ? 1 : root.way;
 
     function step(d: int, held: bool) {
-        let n = root.rows.length;
         let a = root.current + d;
-        if (a < 0 || a >= n) {
-            // it goes round when the key is pressed anew
-            if (held || n < 2) { if (!held) { Lco.sound("bump"); hit.play(); } return; }
-            root.current = a < 0 ? n - 1 : 0;
-        }
-        else { root.current = a; }
+        if (a < 0 || a >= root.rows.length) { if (!held) { Lco.sound("bump"); hit.play(); } return; }
+        root.current = a;
         Taps.step("scroll");
     }
     function take() {

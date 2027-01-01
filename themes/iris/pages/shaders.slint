@@ -93,7 +93,7 @@ export component Screen inherits Sheet {
         else { Lco.sound("back"); if (Nav.can-back) { Nav.back(); } else { Nav.go("home", ""); } }
     }
     shoulder(d) => {
-        if (root.game) { Shaders.act(d > 0 ? "game-tab:next" : "game-tab:back"); }
+        if (root.game) { if (Shaders.game-tab + d >= 0 && Shaders.game-tab + d < Shaders.game-tabs.length) { Shaders.act(d > 0 ? "game-tab:next" : "game-tab:back"); } else { root.bump(); } }
         else if (root.ok) { root.to-tab(root.tab + d); }
         else { root.bump(); }
     }

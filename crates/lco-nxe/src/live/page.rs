@@ -192,6 +192,18 @@ impl Live {
                 }
             });
         });
+        // the same of the programs that play, cut and fetch
+        let heard = |id: &'static str, r: Result<(), String>| {
+            post(move |h| match r {
+                Ok(()) => h.parts_worked(id),
+                Err(why) => {
+                    tracing::warn!("{id}: {why}");
+                    h.parts_failed(id, &why);
+                }
+            });
+        };
+        lco_core::preview::listen(move |r| heard(lco_parts::parts::MPV, r));
+        lco_media::facts::trailer::listen(move |r| heard(lco_parts::parts::YT_DLP, r));
         self.page_stores();
     }
     /// Which stores may be asked.

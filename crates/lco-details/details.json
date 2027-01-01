@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "interface": "1.0",
   "hosts": [
     ["store.steampowered.com", 0.7, 12],
@@ -18,9 +18,7 @@
     ["cdn.trailers.xboxservices.com", 2, 6],
     ["www.siliconera.com", 0.5, 12],
     ["gamingbolt.com", 0.5, 12],
-    ["www.gematsu.com", 0.1, 1],
-    ["steamdeckrepo.com", 0.1, 2],
-    ["cdn.steamdeckrepo.com", 4, 16]
+    ["www.gematsu.com", 0.1, 1]
   ],
   "sources": [
     {"id": "steam", "priority": 80, "ttl_s": 86400, "fields": ["short_description", "developer", "publisher", "franchise", "release_date", "genre", "game_modes", "controller_support", "x.steam.review", "x.steam.deck", "x.steam.metacritic", "x.steam.achievements"], "needs": ["steam"], "match": ["steam_appid"], "media": ["screenshot", "trailer"]},
@@ -37,11 +35,6 @@
     {"at": "https://cdn.trailers.xboxservices.com/trailers/", "rank": 1},
     {"at": "https://www.youtube.com/watch?v=", "rank": 2, "tube": true}
   ],
-  "intros": {
-    "videos": "https://cdn.steamdeckrepo.com/videos/",
-    "pictures": "https://cdn.steamdeckrepo.com/thumbnails/",
-    "pages": "https://steamdeckrepo.com/post/"
-  },
   "tube": {
     "args": ["--no-playlist", "--no-warnings", "--no-mtime", "--no-part", "--quiet", "--socket-timeout", "15", "--retries", "2"],
     "film": ["--match-filters", "!is_live", "-f", "bv*[height<=1080][vcodec^=avc1]/bv*[height<=1080]/b[height<=1080]"],

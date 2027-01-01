@@ -970,17 +970,7 @@ fn percents_and_music_words() {
 }
 
 #[test]
-fn intro_and_start_lines() {
-    let d = "   \u{00b7}   ";
-    assert_eq!(intro_line("Halo", "", "", false), "Halo");
-    assert_eq!(
-        intro_line("Halo", "Ann", "0:12", true),
-        format!("Halo{d}by Ann{d}0:12{d}in use")
-    );
-    assert_eq!(
-        intro_line("Halo", "", "0:12", false),
-        format!("Halo{d}0:12")
-    );
+fn start_lines() {
     assert_eq!(start_line("Play", "Hades"), "Play Hades");
     assert_eq!(
         start_second(3600, "1 h", "Played today"),

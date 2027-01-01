@@ -3,11 +3,10 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 
 use super::Wizard;
-use crate::facts::Facts;
 use crate::model::*;
 use crate::pages::{self, Cmd, Entry, Page, Step};
 use crate::settings;
-use crate::shell;
+use lco_core::config::Config;
 
 fn in_words(n: usize) -> String {
     const WORDS: [&str; 11] = [
@@ -25,14 +24,9 @@ fn button(label: &str, action: Action) -> ButtonView {
 }
 
 impl Wizard {
-    /// The "Install all missing" of a page, where its footer has that button.
+    /// What the page's button would do now.
     fn offered(&self, page: &Page) -> Option<(Cmd, Vec<&'static str>)> {
-        pages::batch(page, &self.given_up(page)).filter(|(_, ids)| {
-            // a page that cannot be skipped is only held up by what it needs, and by what was switched on there
-            page.skip_text.is_some()
-                || page.wanted
-                || (page.steps().iter()).any(|s| s.required && ids.contains(&s.id))
-        })
+        pages::batch(page, &self.given_up(page))
     }
 
     pub fn spine(&self) -> Vec<SpineEntry> {
@@ -40,270 +34,173 @@ impl Wizard {
             .iter()
             .map(|p| SpineEntry {
                 page: *p,
-                mark: self.mark(*p),
+                done: self.done(*p),
                 current: *p == self.page,
             })
             .collect()
     }
 
-    fn mark(&self, id: PageId) -> Mark {
+    fn done(&self, id: PageId) -> bool {
         let Some(page) = self.built(id).filter(|_| !self.unsaved.contains_key(&id)) else {
-            return Mark::Number;
+            return false;
         };
-        if page.skip_text.is_some() && self.notes.skips(id) {
-            return Mark::Skipped;
-        }
-        if id == PageId::Overlay && self.passed.contains(&id) {
-            let on = self
-                .drafts
-                .get("overlay")
-                .map_or(self.config.in_game_overlay, |v| *v == 0);
-            return if on { Mark::Done } else { Mark::Skipped };
-        }
         let steps = page.steps();
-        let needed: Vec<&Step> = steps.into_iter().filter(|s| s.required).collect();
-        let ready = !needed.is_empty() && needed.iter().all(|s| s.ready) && id != PageId::Finish;
-        if ready || (needed.is_empty() && self.passed.contains(&id)) {
-            Mark::Done
-        } else {
-            Mark::Number
+        match id {
+            PageId::YourPc => {
+                steps.iter().all(|s| s.ready || !s.required)
+                    && (self.passed.contains(&id) || self.offered(&page).is_none())
+            }
+            PageId::Extras => self.passed.contains(&id),
+            PageId::Finish => false,
         }
     }
 
-    /// A settings file that cannot be read, on the pages whose switches would show what is in it.
-    fn unreadable(&self, page: PageId) -> Vec<(String, String)> {
-        let shows = matches!(
-            page,
-            PageId::Overlay | PageId::Steam | PageId::Recording | PageId::Behave | PageId::Finish
-        );
-        let Some(facts) = self.facts.as_ref().filter(|_| shows) else {
-            return Vec::new();
-        };
-        let own = if page == PageId::Finish {
-            ""
-        } else {
-            " The switches here show Foyer's own defaults."
-        };
-        self.broken_files(page, facts)
-            .into_iter()
-            .map(|(name, error)| {
-                let text = format!(
-                    "{name} cannot be read, and is left as it is. {}{own}",
-                    settings::where_it_breaks(&error)
-                );
-                ("Settings file".to_owned(), text)
-            })
-            .collect()
+    /// A settings file that cannot be read, on the pages that show what is in it.
+    fn unreadable(&self, page: PageId) -> Option<(String, String)> {
+        let text = self.facts.as_ref()?.config_text.as_deref()?;
+        let error = Config::parse(text, "config.toml").err()?.to_string();
+        let path = settings::Paths::of(self.host.as_ref()).config_toml();
+        let name = settings::shown(self.host.as_ref(), &path);
+        (page != PageId::YourPc).then(|| {
+            let text = format!(
+                "{name} cannot be read, and is left as it is. {} The switches here show Foyer's own defaults.",
+                settings::where_it_breaks(&error)
+            );
+            ("Settings file".to_owned(), text)
+        })
     }
 
-    /// The settings files this page writes to that cannot be read: the path as shown, and why.
-    fn broken_files(&self, page: PageId, facts: &Facts) -> Vec<(String, String)> {
-        let paths = settings::Paths::of(self.host.as_ref());
-        let files = [
-            (
-                paths.config_toml(),
-                facts.config_text.as_deref().and_then(|t| {
-                    lco_core::config::Config::parse(t, "config.toml")
-                        .err()
-                        .map(|e| e.to_string())
-                }),
-                true,
-            ),
-            (
-                paths.nxe_toml(),
-                facts.nxe_text.as_deref().and_then(|t| {
-                    t.parse::<toml_edit::DocumentMut>()
-                        .err()
-                        .map(|e| e.to_string())
-                }),
-                matches!(page, PageId::Behave | PageId::Finish),
-            ),
-        ];
-        files
-            .into_iter()
-            .filter(|(_, _, used)| *used)
-            .filter_map(|(path, error, _)| {
-                Some((settings::shown(self.host.as_ref(), &path), error?))
-            })
-            .collect()
+    /// What this one waits for is the user's to do, and no button can.
+    fn held(&self, step: &Step) -> bool {
+        let by_hand = |f: &crate::facts::Facts| f.system.arch && !f.system.multilib_commented;
+        match step.wait.as_deref() {
+            Some("Steam") => true,
+            Some("32-bit packages") => self.facts.as_ref().is_some_and(by_hand),
+            _ => false,
+        }
     }
 
-    /// Why the choices of this page are not being saved.
-    fn not_saved(&self) -> Option<String> {
-        let shows = matches!(self.page, PageId::Overlay | PageId::Behave);
-        let why = self.unsaved.get(&self.page).cloned().or_else(|| {
-            let facts = self.facts.as_ref().filter(|_| shows)?;
-            let (name, _) = self.broken_files(self.page, facts).into_iter().next()?;
-            Some(format!("{name} cannot be read."))
-        })?;
-        Some(format!("Not saved: {why}"))
-    }
-
-    fn row(&self, step: &Step, skipped: bool) -> RowView {
+    fn row(&self, step: &Step) -> Option<RowView> {
         let running = self.run.has(step.id);
+        let failed = self.run.failed.get(step.id);
+        let own = |word: &str| step.word.clone().unwrap_or_else(|| word.to_owned());
         let (state, word) = if running {
-            let word = if self.run.code.is_some() {
-                "Checking"
-            } else {
-                "Running now"
+            let word = match self.run.code {
+                Some(_) => "Checking",
+                None => "Working on it",
             };
             (State::Running, word.to_owned())
         } else if step.ready {
             (State::Ready, "Ready".to_owned())
-        } else if let Some(word) = &step.skipped {
-            (State::Skipped, word.clone())
-        } else if skipped {
-            (State::Skipped, "Skipped".to_owned())
         } else if let Some(word) = &step.unavailable {
             (State::Unavailable, word.clone())
-        } else if let Some(what) = &step.wait {
-            let word = step
-                .word
-                .clone()
-                .unwrap_or_else(|| format!("Waiting for {what}"));
-            (State::Waiting, word)
-        } else if let Some(word) = self.run.failed.get(step.id) {
+        } else if self.held(step) {
+            let what = step.wait.as_deref().unwrap_or_default();
+            (State::Waiting, format!("Waiting for {what}"))
+        } else if let Some(word) = failed {
             (State::Missing, word.clone())
+        } else if step.hand {
+            (State::Hand, own("By hand"))
+        } else if step.all {
+            (State::Missing, own("Missing"))
         } else {
-            let (state, word) = if step.hand {
-                (State::Hand, "By hand")
-            } else if step.required {
-                (State::Missing, "Missing")
-            } else {
-                (State::Optional, "Optional")
-            };
-            (state, step.word.clone().unwrap_or_else(|| word.to_owned()))
+            (State::Optional, own("Optional"))
         };
-        let shown = running || matches!(state, State::Missing | State::Optional | State::Hand);
-        let command = step.cmd.as_ref().filter(|_| shown).map(Cmd::line);
+        let plain = matches!(
+            state,
+            State::Ready | State::Missing | State::Waiting | State::Optional
+        );
+        if step.quiet && plain && failed.is_none() && !self.commands {
+            return None;
+        }
+        let open = !step.ready && state != State::Unavailable;
+        let command = (step.cmd.as_ref())
+            .filter(|_| open && (self.commands || step.copy_only))
+            .map(Cmd::line);
         let mut buttons = Vec::new();
-        if !step.ready && !running && (state != State::Skipped || step.skipped.is_some()) {
-            if state != State::Unavailable {
-                buttons = step.buttons.clone();
+        if open && !running {
+            buttons = step.buttons.clone();
+            // the page's button does not take it, or no longer does
+            if step.runnable() && command.is_none() && (!step.all || failed.is_some()) {
+                let label = if failed.is_some() {
+                    "Try again"
+                } else {
+                    "Install"
+                };
+                buttons.push(button(label, Action::Run(step.id.into())));
             }
-            if state == State::Waiting {
-                // what is not installed cannot be opened
-                buttons.retain(|b| !matches!(b.action, Action::Start(_)));
-            }
-            if step.hand
-                && command.is_none()
-                && state == State::Hand
-                && !step.id.starts_with("end.")
-                // no look at the PC changes this one
-                && step.id != "pc.system"
-            {
+            if step.hand && command.is_none() && !step.id.starts_with("end.") {
                 buttons.push(button("Check again", Action::Check));
             }
         }
-        let fields = if state == State::Unavailable {
-            Vec::new()
-        } else {
-            step.fields.clone()
-        };
-        RowView {
+        Some(RowView {
             id: step.id.into(),
             state,
             word,
             name: step.name.clone(),
             why: step.why.clone(),
-            one_line: step.one_line && command.is_none(),
-            copy_only: step.copy_only,
+            // what waits for something cannot be run yet
+            copy_only: step.copy_only || !step.runnable(),
             no_copy: step.no_copy,
             command,
             buttons,
-            fields,
-        }
+        })
     }
 
-    fn items(&self, entries: &[Entry], skipped: bool) -> Vec<Item> {
-        entries
-            .iter()
-            .map(|e| match e {
-                Entry::Step(s) => Item::Row(self.row(s, skipped)),
-                Entry::Item(i) => i.clone(),
-                Entry::Fold {
-                    id,
-                    name,
-                    why,
-                    items,
-                } => {
-                    let inner = self.items(items, skipped);
-                    // the first requirement in it speaks for the entry
-                    let (state, word) = inner
-                        .iter()
-                        .find_map(|i| match i {
-                            Item::Row(r) => Some((r.state, r.word.clone())),
-                            _ => None,
-                        })
-                        .unwrap_or((State::Optional, "Optional".into()));
-                    Item::Fold(FoldView {
-                        id: (*id).into(),
-                        state,
-                        word,
-                        name: name.clone(),
-                        why: why.clone(),
-                        open: self.open.as_deref() == Some(*id),
-                        items: inner,
-                    })
-                }
-            })
-            .collect()
+    fn items(&self, entries: &[Entry]) -> Vec<Item> {
+        let item = |e: &Entry| match e {
+            Entry::Step(s) => self.row(s).map(Item::Row),
+            Entry::Item(i) => Some(i.clone()),
+        };
+        entries.iter().filter_map(item).collect()
     }
 
-    /// The words on the button that installs what this page misses. It may take several commands, one after another.
-    fn batch_label(&self, page: &Page) -> &'static str {
-        let left = self.given_up(page);
-        let steps = page.steps().into_iter();
-        let coming = steps.filter(|s| s.all && s.runnable() && !left.contains(s.id));
-        if coming.count() > 1 || matches!(self.page, PageId::YourPc | PageId::Lutris) {
-            "Install all missing"
-        } else {
-            "Install"
-        }
-    }
-
-    fn footer(&self, page: &Page, skipped: bool) -> Footer {
+    fn footer(&self, page: &Page) -> Footer {
         let here = self.run.on(self.page);
-        let batch = self.offered(page).filter(|_| !skipped);
+        let batch = self.offered(page);
+        // (a row that only works less well without it is left out by itself)
+        let failed = batch
+            .iter()
+            .flat_map(|(_, ids)| ids)
+            .any(|id| self.run.failed.contains_key(id));
         let mut enabled = true;
-        let mut note = page.footer_note.clone();
         let primary = if here {
             enabled = false;
-            let label = if self.run.password {
-                "Type password in terminal"
-            } else {
-                "Installing…"
+            let label = match self.page {
+                _ if self.run.password => "Type your password",
+                PageId::YourPc => "Getting ready…",
+                PageId::Extras => "Adding…",
+                PageId::Finish => "One moment…",
             };
             button(label, Action::RunAll)
         } else if self.page == PageId::Finish {
             button("Open Foyer", Action::OpenFoyer)
         } else if batch.is_some() {
             enabled = self.run.job.is_none();
-            button(self.batch_label(page), Action::RunAll)
+            button(if failed { "Try again" } else { page.all }, Action::RunAll)
         } else {
-            if self.page == PageId::Lutris && self.facts.as_ref().is_some_and(|f| f.system.arch) {
-                // what cannot be had at all does not hold the user here
-                let steps = page.steps();
-                let mut open = steps
-                    .iter()
-                    .filter(|s| s.required && !s.ready && s.unavailable.is_none());
-                if let Some(s) = open.next() {
-                    enabled = false;
-                    if note.is_empty() {
-                        // (its row may be further down)
-                        note = format!("Still needed: {}.", s.name);
-                    }
-                }
-            }
-            button(page.go_on.unwrap_or("Continue"), Action::Next)
+            button("Continue", Action::Next)
+        };
+        let other = match self.page {
+            _ if here || batch.is_none() => None,
+            PageId::Finish => None,
+            _ if failed => Some("Continue anyway"),
+            PageId::YourPc => Some("Not now"),
+            // (the switches say it)
+            PageId::Extras => None,
+        };
+        let shown = self.commands || self.run.eye;
+        let some = page.steps().iter().any(|s| !s.ready && s.cmd.is_some());
+        let commands = match (shown, some) {
+            (true, _) => Some(button("Hide the commands", Action::Commands(false))),
+            (false, true) => Some(button("Show the commands", Action::Commands(true))),
+            (false, false) => None,
         };
         Footer {
             back: self.page != PageId::YourPc,
-            skip: page.skip_text.is_some()
-                && !skipped
-                && !here
-                && !page.steps().iter().all(|s| s.ready || s.is_test()),
-            note,
+            commands,
+            note: page.footer_note.clone(),
+            other: other.map(|l| button(l, Action::Next)),
             primary,
             primary_enabled: enabled,
         }
@@ -337,190 +234,88 @@ impl Wizard {
                 title: id.name().into(),
                 lead: "Looking at your PC…".into(),
                 notes: Vec::new(),
-                skipped: None,
                 blocks: Vec::new(),
                 footer: Footer {
                     back: id != PageId::YourPc,
-                    skip: false,
+                    commands: None,
                     note: String::new(),
+                    other: None,
                     primary: button("Continue", Action::Next),
                     primary_enabled: false,
                 },
             };
         };
-        let skipped = page.skip_text.is_some() && self.notes.skips(id);
-        let footer = self.footer(&page, skipped);
+        let blocks = page.blocks.iter().map(|(heading, entries)| Block {
+            heading: heading.clone(),
+            items: self.items(entries),
+        });
         PageView {
             welcome: self.welcome.then(|| self.welcome_box()).flatten(),
             id,
             kicker: format!("Page {} of {}{}", id.number(), PAGES.len(), page.kicker),
             title: page.title.clone(),
             lead: page.lead.clone(),
-            notes: page
-                .notes
-                .iter()
-                .cloned()
+            notes: (page.notes.iter().cloned())
                 .chain(self.unreadable(id))
                 .collect(),
-            skipped: page.skip_text.filter(|_| skipped).map(str::to_owned),
-            blocks: page
-                .blocks
-                .iter()
-                .map(|(heading, entries)| Block {
-                    heading: heading.clone(),
-                    items: self.items(entries, skipped),
-                })
-                .collect(),
-            footer,
+            blocks: blocks.filter(|b| !b.items.is_empty()).collect(),
+            footer: self.footer(&page),
         }
     }
 
     pub fn terminal(&self) -> TerminalView {
         let view = |status: &str, live: bool, head: &str, text: &str, ask: bool| TerminalView {
+            shown: self.commands || self.run.eye,
             status: status.into(),
             live,
             head: head.into(),
             text: text.into(),
             ask,
         };
-        if let Some(job) = self.run.job.as_ref().filter(|_| self.run.code.is_none()) {
-            if self.run.password {
-                return view(
+        let running = self.run.job.as_ref().filter(|_| self.run.code.is_none());
+        if running.is_some() && self.run.password {
+            return view(
+                "Waiting for you",
+                true,
+                "Type your password above, then press Enter",
+                "Nothing shows while you type. The password goes to the system. The wizard never sees it.",
+                true,
+            );
+        }
+        if let Some(job) = running {
+            return match &job.cmd {
+                c if c.asks() => view(
                     "Waiting for you",
                     true,
-                    "Type your password above, then press Enter",
-                    "Nothing shows while you type. The password goes to the system. The wizard never sees it.",
+                    "Answer its questions above",
+                    "It builds a community package and lets you look at it first. Enter says yes. A text that fills this panel closes with q.",
                     true,
-                );
-            }
-            let line = job.cmd.line();
-            // the old packages that pacman will ask about, all in one command
-            let removes: Vec<&str> = job
-                .rows
-                .iter()
-                .filter_map(|r| match r.0 {
-                    pages::IP_ROW => Some("inputplumber"),
-                    _ => None,
-                })
-                .filter(|old| self.facts.as_ref().is_some_and(|f| f.has(old)))
-                .collect();
-            if !removes.is_empty() && line.starts_with("sudo pacman -U ") {
-                let old = removes.join(" and ");
-                return view(
-                    "Installing",
-                    true,
-                    "Answer pacman's questions above",
-                    &format!(
-                        "If it asks to remove {old}, type y and press Enter. If it asks whether to go on, press Enter."
-                    ),
-                    true,
-                );
-            }
-            if pages::extensions::restarts_steam(&job.cmd) {
-                return view(
+                ),
+                c if c.restarts_steam() => view(
                     "Running",
                     true,
                     "Installing",
                     "Steam closes and starts again for its add-on. This can take a while.",
                     false,
-                );
-            }
-            return if matches!(job.cmd, Cmd::Parts { .. }) {
-                view(
+                ),
+                _ => view(
                     "Running",
                     true,
                     "Installing",
-                    "Foyer fetches it and checks it. You can leave the window open.",
+                    "This can take a while. You can leave the window open.",
                     false,
-                )
-            } else if matches!(job.cmd, Cmd::Line { .. }) && !shell::uses_sudo(&line) {
-                view(
-                    "Running",
-                    true,
-                    "Running your command",
-                    "The output appears above. You can leave the window open.",
-                    false,
-                )
-            } else {
-                view(
-                    "Running",
-                    true,
-                    "Installing",
-                    "This can take a while. You can leave the window open. Answer any question it asks.",
-                    true,
-                )
+                ),
             };
         }
         if let Some((head, text)) = &self.run.result {
             return view("Idle", false, head, text, false);
         }
-        let not_saved = self.not_saved();
-        let waiting = self.facts.as_ref().is_some_and(|f| f.foyer_running);
-        let page = self
-            .built(self.page)
-            .filter(|_| !self.notes.skips(self.page));
-        let runs = page
-            .as_ref()
-            .is_some_and(|p| p.steps().iter().any(|s| s.runnable()));
-        let batch = page.as_ref().and_then(|p| {
-            self.offered(p)?;
-            let label = self.batch_label(p);
-            Some(format!(
-                "Press Run or {label}. Every command shows here before and while it runs."
-            ))
-        });
-        let (head, text) = match self.page {
-            _ if self.listening == Some(true) => (
-                "Listening for Home",
-                "Only the Home button is being checked.",
-            ),
-            _ if self.listening == Some(false) => (
-                "Listening for your controllers",
-                "Press any button on each one.",
-            ),
-            PageId::Overlay | PageId::Steam | PageId::Recording | PageId::Behave if waiting => (
-                "Foyer is running",
-                "These choices are not saved until you close it.",
-            ),
-            PageId::Overlay
-                if self
-                    .facts
-                    .as_ref()
-                    .is_some_and(|f| f.system.layer_shell == Some(false)) =>
-            {
-                (
-                    "Nothing to run on this page",
-                    "There is nothing to choose on this desktop.",
-                )
-            }
-            PageId::Overlay | PageId::Behave if not_saved.is_some() => (
-                "Nothing to run on this page",
-                not_saved.as_deref().unwrap_or_default(),
-            ),
-            PageId::Overlay => (
-                "Nothing to run on this page",
-                "Your choice is saved when you leave the page. You can change it later.",
-            ),
-            PageId::Behave => (
-                "Nothing to run on this page",
-                "Your choices are saved when you leave the page.",
-            ),
-            PageId::Extras => (
-                "Nothing is running",
-                "Open an item and press Run. Keys never appear here.",
-            ),
-            PageId::Finish if self.run.ran => (
-                "Setup has finished its commands",
-                "Everything it ran is listed above.",
-            ),
-            PageId::Finish => ("Nothing is running", "Setup has run no commands."),
-            _ if batch.is_some() => ("Nothing is running", batch.as_deref().unwrap_or_default()),
-            _ if runs => (
-                "Nothing is running",
-                "Press Run. Every command shows here before and while it runs.",
-            ),
-            _ => ("Nothing is running", "Nothing to run on this page."),
-        };
-        view("Idle", false, head, text, false)
+        view(
+            "Idle",
+            false,
+            "Nothing is running",
+            "Every command shows here while it runs.",
+            false,
+        )
     }
 }

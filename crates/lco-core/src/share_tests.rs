@@ -817,3 +817,63 @@ fn a_call_to_a_recorder_that_hangs_comes_back() {
     drop(l);
     let _ = std::fs::remove_file(&sock);
 }
+
+/// Recorders that hung on 2026-12-31 were still there a day later: no start of Foyer ended them.
+#[test]
+fn a_recorder_whose_foyer_is_gone_is_ended_and_one_of_a_living_foyer_is_not() {
+    use std::process::{Command, Stdio};
+    let t = tempfile::tempdir().unwrap();
+    let sock = t.path().join("gsr.sock");
+    // named as the recorder, and as deaf as one that hangs
+    let line = format!(
+        "exec -a /x/gpu-screen-recorder sh -c 'trap \"\" TERM; read x' gsr -w DP-2 -ipc {}",
+        sock.display()
+    );
+    let start = |sh: &Path, line: &str| loop {
+        let c = Command::new(sh)
+            .args(["-c", line])
+            .stdin(Stdio::piped())
+            .spawn();
+        match c {
+            // (another test that starts a program at this moment may still hold the file)
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(Duration::from_millis(10))
+            }
+            c => break c.unwrap(),
+        }
+    };
+    let seen = |n: usize| {
+        for _ in 0..200 {
+            if left_behind(&sock).len() == n {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    };
+    let bash = Path::new("/bin/bash");
+    let foyer = t.path().join("lutris-console");
+    std::fs::copy(bash, &foyer).unwrap();
+    let mut living = start(&foyer, &format!("({line}) <&0 & wait"));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(left_behind(&sock), []);
+    let mut hangs = start(bash, &line);
+    assert!(seen(1));
+    assert_eq!(left_behind(&sock)[0].0, hangs.id());
+    // another Foyer's (another socket) is not looked at
+    assert_eq!(
+        end_left_behind(&t.path().join("other.sock"), Duration::ZERO),
+        0
+    );
+    assert_eq!(end_left_behind(&sock, Duration::from_millis(20)), 1);
+    assert!(!hangs.wait().unwrap().success());
+    // the other one goes on, until its Foyer is gone too
+    assert_eq!(left_behind(&sock), []);
+    // (what it reads from stays open: it is not to end by itself)
+    let _open = living.stdin.take();
+    living.kill().unwrap();
+    living.wait().unwrap();
+    assert!(seen(1), "it was there all the time");
+    assert_eq!(end_left_behind(&sock, Duration::ZERO), 1);
+    assert!(seen(0));
+}

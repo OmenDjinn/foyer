@@ -24,7 +24,7 @@ Read from `crates/lco-nxe/src/live.rs`, `crates/lco-nxe/src/live/controller.rs` 
 `Nav.go` refuses every other route with a message.
 
 Pages under Home that the app opens (`Nav.route` is `"home"`): `collections`, `creations`, `downloads`, `editor`, `figures`, `first`, `gallery`,
-`group`, `intros`, `mods`, `nexus`, `presentmon`, `profile`, `saves`, `shaders`, `spotify`. Your own pages, named in `[screens] pages`, are opened with
+`group`, `mods`, `nexus`, `presentmon`, `profile`, `saves`, `shaders`, `spotify`. Your own pages, named in `[screens] pages`, are opened with
 `Nav.open-page(name)`.
 
 ## Layers: `Nav.layer`

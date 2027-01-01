@@ -148,14 +148,6 @@ async fn one(app: &Rc<App>, step: &Step, tabbed: &mut Vec<String>) -> Result<(),
             let w = named(app, name).ok_or("no control with this name")?;
             w.grab_focus();
         }
-        Step::Entry(id, text) => {
-            let entry = app.window.doc.fields.borrow().get(id).cloned();
-            entry.ok_or("no such field")?.set_text(text);
-        }
-        Step::Activate(id) => {
-            let entry = app.window.doc.fields.borrow().get(id).cloned();
-            entry.ok_or("no such field")?.emit_activate();
-        }
         Step::Scroll(to) => app
             .window
             .doc
@@ -213,25 +205,18 @@ fn picture(app: &App, path: &Path) -> Result<(), String> {
 
 fn rows(items: &[Item], into: &mut Vec<Value>) {
     for item in items {
-        match item {
-            Item::Row(r) => into.push(
-                json!({"id": r.id, "state": format!("{:?}", r.state), "word": r.word, "name": r.name}),
-            ),
-            Item::Switch(s) => into.push(json!({"id": s.id, "switch": s.on, "name": s.name})),
-            Item::Pick(p) | Item::Cards(p) => into.push(json!({"id": p.id, "picked": p.picked})),
-            Item::PadTest(t) => into.push(json!({"padtest": t.running, "text": t.text})),
-            Item::Fold(f) => {
-                into.push(json!({"id": f.id, "open": f.open, "word": f.word, "name": f.name}));
-                if f.open {
-                    rows(&f.items, into);
-                }
+        into.push(match item {
+            Item::Row(r) => {
+                json!({"id": r.id, "state": format!("{:?}", r.state), "word": r.word, "name": r.name, "why": r.why, "command": r.command})
             }
-            Item::OverlayPicture | Item::Text(_) | Item::Names(_) => {}
-        }
+            Item::Switch(s) => json!({"id": s.id, "switch": s.on, "name": s.name, "why": s.why}),
+            Item::Pick(p) => json!({"id": p.id, "picked": p.picked}),
+            Item::Card(head, names) => json!({"card": head, "names": names}),
+        });
     }
 }
 
-/// What the window shows, as JSON. Of a field only the length is told.
+/// What the window shows, as JSON.
 fn dump(app: &App, tabbed: &[String]) -> Value {
     let wizard = app.wizard.borrow();
     let view = wizard.view();
@@ -243,15 +228,7 @@ fn dump(app: &App, tabbed: &[String]) -> Value {
     let spine: Vec<Value> = wizard
         .spine()
         .iter()
-        .map(|e| json!({"page": e.page.name(), "mark": format!("{:?}", e.mark), "current": e.current}))
-        .collect();
-    let fields: serde_json::Map<String, Value> = app
-        .window
-        .doc
-        .fields
-        .borrow()
-        .iter()
-        .map(|(id, e)| (id.clone(), json!(e.text().chars().count())))
+        .map(|e| json!({"page": e.page.name(), "done": e.done, "current": e.current}))
         .collect();
     let record = app.record.borrow();
     let window = &app.window.window;
@@ -263,20 +240,20 @@ fn dump(app: &App, tabbed: &[String]) -> Value {
         "rows": found,
         "footer": {
             "back": view.footer.back,
-            "skip": view.footer.skip,
+            "commands": view.footer.commands.map(|b| b.label),
+            "other": view.footer.other.map(|b| b.label),
             "note": view.footer.note,
             "primary": view.footer.primary.label,
             "enabled": view.footer.primary_enabled,
         },
-        "terminal_view": {"status": terminal.status, "head": terminal.head, "ask": terminal.ask},
+        "lead": view.lead,
+        "terminal_view": {"shown": terminal.shown, "status": terminal.status, "head": terminal.head, "ask": terminal.ask},
         "terminal_text": app.term.text(),
         "focus": focus_name(app),
         "tabbed": tabbed,
         "scroll": app.window.doc.scroll.vadjustment().value(),
-        "fields": fields,
         "window": [window.width(), window.height()],
-        "terminal_folded": app.window.columns.folded(),
-        "toggle_shown": app.window.toggle_shown(),
+        "terminal_place": format!("{:?}", app.window.columns.place()),
         "dialog": app.window.dialog.borrow().is_some(),
         "toasts": record.toasts,
         "opened": record.opened,

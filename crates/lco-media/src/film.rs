@@ -4,7 +4,7 @@
 use slint::{Rgb8Pixel, SharedPixelBuffer};
 use std::io::{BufReader, Read};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -51,7 +51,7 @@ fn frame(r: &mut impl Read) -> Option<SharedPixelBuffer<Rgb8Pixel>> {
 
 /// How long a film is. `None`: ffprobe is not there or cannot say.
 pub fn length(file: &Path) -> Option<Duration> {
-    let o = Command::new("ffprobe")
+    let o = lco_base::parts::video("ffprobe")
         .args(["-v", "error", "-protocol_whitelist", "file"])
         .args(["-show_entries", "format=duration", "-of", "csv=p=0"])
         .arg(file)
@@ -106,7 +106,7 @@ impl Film {
         mut shown: impl FnMut(SharedPixelBuffer<Rgb8Pixel>, Box<dyn FnOnce() + Send>) + Send + 'static,
         ended: impl FnOnce() + Send + 'static,
     ) -> std::io::Result<Film> {
-        let mut c = Command::new("ffmpeg");
+        let mut c = lco_base::parts::video("ffmpeg");
         c.args(["-nostdin", "-v", "error", "-threads", "2"]);
         match times {
             None => {
@@ -169,6 +169,7 @@ impl Drop for Film {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     #[test]
     fn pictures_come_one_after_the_other() {

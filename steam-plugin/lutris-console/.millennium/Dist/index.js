@@ -12,7 +12,7 @@ const MILLENNIUM_IS_CLIENT_MODULE=!0,pluginName="lutris-console";function Initia
  * the user gave by pressing Accept. Every SteamClient call is wrapped, so a Steam update that renames
  * something only makes this plugin quiet, it never breaks Steam.
  */
-const LCO_VERSION = "0.4.0";
+const LCO_VERSION = "0.4.2";
 const LCO_EULA_REQUEST = "ShowEula";
 const LCO_START_REQUEST = "ShowLaunchOption"; /* a game with more than one way to start: which one? */
 const LCO_SHADER_TASK = "ProcessingShaderCache";
@@ -1301,6 +1301,13 @@ const LCO_KINDS = {
 };
 /* the kinds that are stopped without a word to Foyer: Steam's list has them, or Foyer shows its own */
 const LCO_SILENT = { quiet: true, ours: true };
+/* A controller's low battery, its coming and its going. A receiver that starts anew does so within moments of Foyer's own
+ * start, before the next beat: for these Foyer is asked at once. They are in no list of Steam's. */
+const LCO_ASKED_AT_ONCE = { 62: true, 63: true, 64: true };
+/* its coming and its going: Steam says nothing of them as long as Foyer is open, in front or not (`pads` in its ask) */
+const LCO_COMES_AND_GOES = { 63: true, 64: true };
+const LCO_ANSWER_MS = 1000; /* without an answer Steam shows it */
+const LCO_COMES_UP_MS = 30000; /* so long after its start Steam's stores are looked for at the fast pace */
 
 const LCO_PERSONA = { 0: "offline", 1: "online", 2: "busy", 3: "away", 4: "snooze", 5: "online", 6: "online", 7: "invisible" };
 const LCO_STATUS = { online: 1, away: 3, invisible: 7, offline: 0 };
@@ -1321,6 +1328,8 @@ const LCO_TRIES = {
   comment: (s) => lcoServerTry(s, 31, 10, { title: "A test", body: "This is what a pop-up looks like." }),
   sale: (s) => lcoServerTry(s, 37, 6, { title: "A test sale", body: "Nothing is on sale." }),
   survey: (s) => s.TestHardwareSurvey(),
+  connected: (s) => s.ControllerConnectedNotification(0),
+  battery: (s) => s.ControllerLowBatteryNotification(2, 15),
 };
 
 /* A pop-up of the kind Steam's servers send. Steam's own tests of these do nothing outside its workshop, so it goes
@@ -1388,6 +1397,7 @@ function lcoCreateSocial(deps) {
   const older = new Map(); /* account -> how many times older lines were loaded */
   const typed = new Map();
   let held = new WeakSet(); /* the pop-ups that were stopped: no sound for them either */
+  const passed = new WeakSet(); /* Foyer was asked about these and does not show them */
   let wraps = [];
   let timer = null;
   let ticking = false;
@@ -1402,11 +1412,11 @@ function lcoCreateSocial(deps) {
   let idle = false; /* social.json says that nobody asks */
 
   const fresh = (ask) => (ask && typeof ask === "object" && Math.abs(deps.now() - ask.at) < LCO_ASK_ALIVE_MS ? ask : null);
-  const live = () => [fresh(asks.console), fresh(asks.overlay)].filter(Boolean);
-  const takes = (kind) => {
-    const ask = fresh(asks.console);
-    return !!ask && Array.isArray(ask.takes) && ask.takes.includes(kind);
-  };
+  /* (`rest`: Foyer is open, and there is nothing to do for it but what the gate does) */
+  const live = () => [fresh(asks.console), fresh(asks.overlay)].filter((a) => a && a.rest !== true);
+  const takenIn = (ask, toast, kind) =>
+    !!ask && ((Array.isArray(ask.takes) && ask.takes.includes(kind)) || (ask.pads === true && !!LCO_COMES_AND_GOES[Number(toast.eType)]));
+  const takes = (kind) => takenIn(fresh(asks.console), {}, kind);
   const openAccounts = () => [...new Set(live().map((a) => lcoAccount(a.open)).filter(Boolean))];
 
   /* ---- holding pop-ups back ---- */
@@ -1441,13 +1451,15 @@ function lcoCreateSocial(deps) {
     else delete w.obj[w.method];
   }
 
-  function hold() {
+  /* The one gate of all pop-ups: desktop, Big Picture and the overlay in a game. It stands there all the time (a
+   * controller's pop-up is asked about, see `ask`), and lets everything through that Foyer does not take. */
+  const GATE = ["BShowToast", "ChooseSound"];
+  function gate() {
     const s = store();
-    /* the one gate of all pop-ups: desktop, Big Picture and the overlay in a game */
     wrap("BShowToast", s, "BShowToast", (original) => function (info, toast, ...rest) {
       const show = original.call(this, info, toast, ...rest);
       try {
-        if (show && stop(toast)) return false;
+        if (show && (stop(toast) || ask(s, info, toast))) return false;
       } catch (err) {
         log("a pop-up was not read", String(err));
       }
@@ -1461,6 +1473,10 @@ function lcoCreateSocial(deps) {
       }
       return original.call(this, info, toast, ...rest);
     });
+  }
+
+  function hold() {
+    gate();
     const a = app();
     /* the sound of a message on the desktop does not go through the gate */
     wrap("PlayAudioURL", a && a.AudioPlaybackManager, "PlayAudioURL", (original) => function (url, ...rest) {
@@ -1474,9 +1490,43 @@ function lcoCreateSocial(deps) {
     });
   }
 
-  function release() {
-    for (const w of wraps) undo(w);
-    wraps = [];
+  function release(all) {
+    const goes = wraps.filter((w) => all || !GATE.includes(w.name));
+    for (const w of goes) undo(w);
+    wraps = wraps.filter((w) => !goes.includes(w));
+  }
+
+  /* True when this pop-up waits for Foyer's answer. If Foyer does not show it, Steam does, a few milliseconds late. */
+  function ask(s, info, toast) {
+    /* (one for the overlay in a game comes another way, and has no such mark: it cannot be shown later) */
+    if (!toast || !LCO_ASKED_AT_ONCE[Number(toast.eType)] || !("bNewIndicator" in toast) || passed.has(toast)) return false;
+    held.add(toast);
+    let over = false;
+    const end = (taken) => {
+      if (over) return;
+      over = true;
+      deps.cancel(late);
+      if (taken) {
+        flushSoon(); /* Foyer is there: everything it takes is held from now on */
+        return;
+      }
+      held.delete(toast);
+      passed.add(toast);
+      try {
+        s.ProcessNotification(info, toast, 0);
+      } catch (err) {
+        log("a pop-up was not shown", String(err));
+      }
+    };
+    const late = deps.schedule(() => end(false), LCO_ANSWER_MS);
+    Promise.resolve()
+      .then(() => deps.callBackend("Social", { payload: "" }))
+      .then((out) => {
+        const got = typeof out === "string" ? JSON.parse(out) : out;
+        end(takenIn(fresh(got && got.console), toast, kindOf(toast)));
+      })
+      .catch(() => end(false));
+    return true;
   }
 
   function kindOf(toast) {
@@ -1489,7 +1539,7 @@ function lcoCreateSocial(deps) {
   function stop(toast) {
     if (!toast || typeof toast !== "object") return false;
     const kind = kindOf(toast);
-    if (!kind || !takes(kind)) return false;
+    if (!kind || !takenIn(fresh(asks.console), toast, kind)) return false;
     held.add(toast);
     if (LCO_SILENT[kind]) return true;
     const note = noteOf(toast, kind);
@@ -2002,6 +2052,7 @@ function lcoCreateSocial(deps) {
     }
     ticking = true;
     try {
+      gate();
       let text = "";
       if (live().length) {
         hold();
@@ -2051,6 +2102,7 @@ function lcoCreateSocial(deps) {
 
   function delay() {
     const now = live();
+    if (!store() && deps.now() - since < LCO_COMES_UP_MS) return LCO_FAST_MS;
     if (!works || !now.length) return LCO_IDLE_MS;
     return now.some((x) => x.watch === true || x.open) ? LCO_FAST_MS : LCO_IDLE_MS / 2;
   }
@@ -2085,7 +2137,7 @@ function lcoCreateSocial(deps) {
     stop() {
       stopped = true;
       if (timer !== null) deps.cancel(timer);
-      release();
+      release(true);
     },
     tick,
     delay,

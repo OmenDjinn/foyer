@@ -57,6 +57,9 @@ pub(super) const ANSWERED: &[(&str, &str)] = &[
     ("Friends", "set-tab"),
     ("Friends", "act"),
     ("Friends", "chat-room"),
+    ("Updates", "key"),
+    ("Updates", "select"),
+    ("Updates", "press"),
     ("Channels", "activate"),
     ("Channels", "front"),
     ("Channels", "leave-out"),
@@ -313,12 +316,12 @@ pub(super) fn answer(h: &Rc<Live>, ev: E) -> Value {
         }
         // the host reads the player whether or not a theme shows it, so watching changes nothing
         E::MusicWatch { .. } => {}
-        // ---- the store of intros
-        E::IntrosOpenSection { index } => h.intros_do("section", f64::from(index)),
-        E::IntrosUse { index } => h.intros_do("use", f64::from(index)),
-        E::IntrosRemove { index } => h.intros_do("remove", f64::from(index)),
-        E::IntrosWatch { index } => h.intros_do("watch", f64::from(index)),
-        E::IntrosSeen { index } => h.intros_do("seen", f64::from(index)),
+        // ---- the store of intros is gone (`Intros.available` is false): the user's own are on their page of the settings
+        E::IntrosOpenSection { .. }
+        | E::IntrosUse { .. }
+        | E::IntrosRemove { .. }
+        | E::IntrosWatch { .. }
+        | E::IntrosSeen { .. } => {}
         // ---- the sessions of PresentMon
         E::FramesSelect { index } => h.frames_select(i64::from(index)),
         E::FramesPick { index } => h.frames_pick(i64::from(index)),
@@ -701,6 +704,9 @@ pub(super) fn answer(h: &Rc<Live>, ev: E) -> Value {
         E::FriendsSetTab { index } => h.friends_tab(index),
         E::FriendsAct { what } => h.friends_act(&what),
         E::FriendsChatRoom { steps } => h.friends_room(steps),
+        E::UpdatesKey { key } => h.update_page_key(&key),
+        E::UpdatesSelect { index } => h.update_page_select(index),
+        E::UpdatesPress { index } => h.update_page_press(index, true),
         E::CapturesAct { what } => h.captures_act(&what),
         E::GuideMenuShareDrop { what } => h.captures_drop(&what),
         E::DialogRespond { index } => h.answered(i64::from(index)),
@@ -1126,7 +1132,7 @@ mod tests {
         let cb = all_callbacks();
         assert!(reg.is_disjoint(&cb), "{:?}", reg.intersection(&cb));
         assert!(table.is_subset(&cb));
-        assert_eq!((table.len(), reg.len()), (243, 20));
+        assert_eq!((table.len(), reg.len()), (246, 20));
         let not_yet = not_yet_variants();
         for (g, n) in cb.difference(&table) {
             let v = variant(g, n).unwrap_or_else(|| panic!("{g}.{n} does not decode"));
@@ -1151,13 +1157,13 @@ mod tests {
         assert_eq!(rest.len(), 67);
         let variants: BTreeSet<_> = rest.iter().map(|(g, n)| variant(g, n).unwrap()).collect();
         assert_eq!(variants, not_yet);
-        // 242 answered events (Extensions.activate, 1.62, the five of Friends, 1.60, Dialog.tick, 1.59, the four of Backups, 1.54, GamePage.look and the two of Video, 1.49, with the two of the library's tabs, the three of the list of notices and the three that arrange a channel; the three of the captures, 1.34, GuideMenu.nudge, 1.35, the three of ModList, 1.38, and
+        // 246 answered events (the three of Updates, 1.64, Extensions.activate, 1.62, the five of Friends, 1.60, Dialog.tick, 1.59, the four of Backups, 1.54, GamePage.look and the two of Video, 1.49, with the two of the library's tabs, the three of the list of notices and the three that arrange a channel; the three of the captures, 1.34, GuideMenu.nudge, 1.35, the three of ModList, 1.38, and
         // GuideMenu.menu-close, 1.39, the seven of ModsMenu, 1.40, the seven of Gallery, 1.42, and Extensions.set-tab, 1.62, are the last), one arm each (more than one pair is never the same variant)
         let ans: BTreeSet<_> = ANSWERED
             .iter()
             .map(|(g, n)| variant(g, n).unwrap())
             .collect();
-        assert_eq!(ans.len(), 243);
+        assert_eq!(ans.len(), 246);
     }
 
     /// The decoded numbers are what the closures made of the same Slint numbers: the clamps and casts (`ix`, `i64::from`,

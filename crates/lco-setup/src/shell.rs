@@ -3,7 +3,7 @@
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
-use crate::model::PageId;
+use crate::facts::Tool;
 use std::ffi::OsString;
 
 pub(crate) const REFUSED: &str = "Your account may not use sudo";
@@ -51,13 +51,6 @@ pub fn asks_password(
     }
 }
 
-/// Will this line ask for the administrator's password?
-pub fn uses_sudo(line: &str) -> bool {
-    line.split_whitespace().any(|w| w == "sudo")
-        || line.starts_with("paru ")
-        || line.starts_with("yay ")
-}
-
 /// The last few lines a program said, without its colours.
 pub fn last_lines(said: &str) -> String {
     let mut plain = String::new();
@@ -85,42 +78,58 @@ pub fn last_lines(said: &str) -> String {
 #[derive(Clone, Copy)]
 pub(crate) struct Rights<'a> {
     pub user: &'a str,
-    pub in_wheel: bool,
+    pub tool: Tool,
+    /// The user is in the group whose members may use sudo.
+    pub in_group: bool,
     /// The editor the list of rights is opened with: neither Arch nor sudo brings one.
     pub nano: bool,
 }
 
-/// The one line, typed by hand, that lets the user use sudo, and what to do with it. Only the visudo step for somebody
-/// who is in wheel already.
+/// The one line, typed by hand, that lets the user use sudo, and what to do with it. On Arch only the visudo step for somebody
+/// who is in the group already; elsewhere the group is all it takes.
 pub(crate) fn sudo_fix(who: Rights, installed: bool) -> (String, String) {
-    let mut steps = Vec::new();
-    let mut does = Vec::new();
-    let install = match (installed, who.nano) {
+    let arch = who.tool == Tool::Pacman;
+    let (mut steps, mut does): (Vec<String>, Vec<&str>) = (Vec::new(), Vec::new());
+    let nano = who.nano || !arch;
+    let install = match (installed, nano) {
         (true, true) => None,
         (true, false) => Some(("nano", "installs nano")),
         (false, true) => Some(("sudo", "installs sudo")),
         (false, false) => Some(("sudo nano", "installs sudo and nano")),
     };
     if let Some((packages, words)) = install {
-        steps.push(format!("pacman -S --needed {packages}"));
+        steps.push(match who.tool {
+            Tool::Apt => format!("apt-get install -y {packages}"),
+            Tool::Dnf => format!("dnf install -y {packages}"),
+            _ => format!("pacman -S --needed {packages}"),
+        });
         does.push(words);
     }
-    if !who.in_wheel {
-        steps.push(format!("usermod -aG wheel {}", who.user));
-        does.push("adds you to the group wheel");
+    if !who.in_group {
+        steps.push(format!("usermod -aG {} {}", who.tool.group(), who.user));
+        does.push(match who.tool {
+            Tool::Apt => "adds you to the group sudo",
+            _ => "adds you to the group wheel",
+        });
     }
-    steps.push("EDITOR=nano visudo".to_owned());
-    does.push("opens the list of rights");
+    if arch || steps.is_empty() {
+        steps.push("EDITOR=nano visudo".to_owned());
+        does.push("opens the list of rights");
+    }
     let last = does.pop().unwrap_or_default();
     let does = match does.join(", ") {
         first if first.is_empty() => last.to_owned(),
         first => format!("{first} and {last}"),
     };
+    let then = match arch {
+        true => {
+            " There, take away the # before %wheel ALL=(ALL:ALL) ALL, save, then sign out and in again."
+        }
+        false => " Then sign out and in again.",
+    };
     (
         format!("su - -c \"{}\"", steps.join(" && ")),
-        format!(
-            "It asks for the root password and {does}. There, take away the # before %wheel ALL=(ALL:ALL) ALL, save, then sign out and in again."
-        ),
+        format!("It asks for the root password and {does}.{then}"),
     )
 }
 
@@ -138,7 +147,6 @@ pub(crate) fn diagnose(
     code: i32,
     text: &str,
     line: &str,
-    page: PageId,
     who: Rights,
 ) -> Option<(&'static str, String)> {
     if code == 0 || code == 130 {
@@ -149,7 +157,6 @@ pub(crate) fn diagnose(
     let lines: Vec<&str> = own.lines().collect();
     let tail = lines[lines.len().saturating_sub(40)..].join("\n");
     let has = |words: &[&str]| words.iter().any(|w| tail.contains(w));
-    let first = page == PageId::YourPc;
     let as_root = |installed: bool| {
         let (line, words) = sudo_fix(who, installed);
         format!("Copy this line from page 1 into a terminal: {line}. {words}")
@@ -163,32 +170,24 @@ pub(crate) fn diagnose(
     } else if has(&["incorrect password attempt"]) {
         (
             "The password was not accepted",
-            "Press Run again and type the password of your own account.",
+            "Press Try again and type the password of your own account.",
         )
     } else if code == 127 && has(&["sudo: command not found"]) {
         return Some(("sudo is not installed", as_root(false)));
     } else if has(&["unable to lock database", "could not lock database"]) {
         (
             "Another package tool is in the way",
-            "Close it, then press Run again. If none is open, page 1 shows what to do.",
+            "Close it, then press Try again. If none is open, page 1 shows what to do.",
         )
     } else if has(&["PGP signature", "is unknown trust", "marginal trust"]) {
         (
             "A package signature was not accepted",
-            if first {
-                "Run sudo pacman -S archlinux-keyring in this terminal, then press Run again."
-            } else {
-                "Install System updates on page 1 first, which renews archlinux-keyring."
-            },
+            "Run sudo pacman -Sy archlinux-keyring in this terminal, then press Try again.",
         )
     } else if has(&["error: 404"]) && end_says_it_failed(&lines) {
         (
             "A file to download is no longer there",
-            if first {
-                "The download server may be behind. Wait a while, then press Run again."
-            } else {
-                "Install System updates on page 1 first, then press Run again."
-            },
+            "The download server may be behind. Wait a while, then press Try again.",
         )
     } else {
         return None;

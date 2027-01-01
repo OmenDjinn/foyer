@@ -94,7 +94,7 @@ only there while the social part works. `state.json` is the heartbeat (2 s), so 
 | `accept` / `ignore` | `who` | answers a friend request |
 | `status` | `text` | `online`, `away`, `invisible`, `offline` |
 | `steam-chat` | `who` | opens Steam's own chat window (voice, pictures) |
-| `try` | `text` | a test pop-up: `message`, `group`, `playing`, `online`, `request`, `voice`, `achievement`, `download`, `gift`, `trade`, `cloud`, `comment`, `sale`, `survey` |
+| `try` | `text` | a test pop-up: `message`, `group`, `playing`, `online`, `request`, `voice`, `achievement`, `download`, `gift`, `trade`, `cloud`, `comment`, `sale`, `survey`, `connected` and `battery` (a controller) |
 
 `why` of an order that was not done: `late`, `empty`, `not-friends`, `nobody`, `not-open` (nothing to join), `ask` (their game
 wants to be asked first), `refused`, `friends` (not a request: a friend), `unknown`, `not-ready`, `failed`; since 0.4.0 `not-installed`,
@@ -150,4 +150,13 @@ Left to Steam: 23, 24, 26 (they open a window or need an answer), 33 (the overla
 list does not know. A new kind is never lost, it just looks like Steam.
 
 The console takes the kinds while it is in front, or while a game it started runs and the overlay is there to draw
-them. On the desktop, in any other program, Steam's pop-ups are untouched.
+them. On the desktop, in any other program, Steam's pop-ups are untouched, but for one thing: a controller that came or
+went (63, 64) is Foyer's to tell as long as it runs, in front or not (`"pads": true` in the ask, add-on 0.4.2). Foyer is
+often open on another screen, and a wireless controller that wakes up goes and comes each time. `"rest": true` says that
+nothing else is wanted: the add-on reads and writes nothing then. A low battery (62) is Steam's to say on the desktop.
+
+A controller's pop-ups (62, 63, 64) are asked about at once (since add-on 0.4.1). A receiver that starts anew does so within two
+seconds of Foyer's own start, and the add-on looks for Foyer every two seconds: both pop-ups used to slip through. So the
+gate stands there all the time and holds these three back for the moment the question takes; if Foyer does not take
+them, Steam shows them a few milliseconds late (after one second without an answer, too). They are in no list of
+Steam's, so nothing is there twice. The console says what it takes before its window is up.

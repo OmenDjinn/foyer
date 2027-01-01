@@ -449,6 +449,13 @@ fn main() -> Result<()> {
         update::step(updated, safe_note.is_some(), theme_override.as_deref());
         update::renew_steam_env();
         parts::settle(had_foyer);
+        parts::lutris(had_foyer);
+        match Config::first_start(&Config::default_path(), had_foyer) {
+            Ok(false) => {}
+            Ok(true) => tracing::info!("the first start: games are looked up online"),
+            Err(e) => tracing::warn!("the first settings file is not written: {e}"),
+        }
+        nxe::first_look(had_foyer);
     }
     // read only: nothing here rewrites a broken config.toml
     let cfg = Config::load_read_only(&Config::default_path()).config;

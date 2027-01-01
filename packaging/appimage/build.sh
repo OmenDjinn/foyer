@@ -4,9 +4,8 @@
 # more stops at the end.
 #   packaging/appimage/build.sh OUT_DIR      the work goes to OUT_DIR/work, the AppImage to OUT_DIR
 #   packaging/appimage/build.sh --deps       install the Ubuntu packages the build needs (as root)
-# PARTS=DIR puts into the image what the setup wizard installs without a network: the two packages of DIR that need rights of the
-# system, foyer-inputplumber and foyer-recorder, and DIR/components, the parts of Foyer that `scripts/component.sh image` put there.
-# The official extensions are in neither: the wizard and Foyer fetch them.
+# PARTS=DIR puts into the image the parts of Foyer that a new PC cannot do without, for the setup wizard to install without a network:
+# the folder that `scripts/component.sh image` made. The official extensions are not among them: the wizard and Foyer fetch them.
 # CHECK_WORDS="NAME ..." names what must be in no file of the image: the login and the name of the PC of whoever builds it
 # (a container does not know them).
 # JOBS sets how many jobs run at a time (default: one per 2 GB of memory). See README.md beside this file.
@@ -40,31 +39,10 @@ W=$OUT/work; DL=$W/dl; mkdir -p "$DL"
 GB=$(awk '/MemAvailable/ {print int($2 / 1048576)}' /proc/meminfo); N=$(nproc)
 JOBS=${JOBS:-$(( GB / 2 < 1 ? 1 : GB / 2 < N ? GB / 2 : N ))}
 
-# The parts are checked before the long build: each package is whole, is what its file name says, is for this kind of
-# PC, and passes packaging/check-clean.sh (no .BUILDINFO, plain x86-64, no path of a PC).
-packages=()
+# The parts are checked before the long build.
 if [[ -n $PARTS ]]; then
-  shopt -s nullglob
-  declare -A names
-  for f in "$PARTS"/foyer-{inputplumber,recorder}-[0-9]*.pkg.tar.zst; do
-    zstd -tq "$f" || { echo "broken package: $f" >&2; exit 1; }
-    info=$(tar -xOf "$f" .PKGINFO)
-    field() { sed -n "s/^$1 = //p" <<<"$info" | head -1; }
-    name=$(field pkgname); ver=$(field pkgver); arch=$(field arch)
-    [[ ${f##*/} == "$name-$ver-$arch.pkg.tar.zst" ]] || { echo "$f says it is $name $ver $arch" >&2; exit 1; }
-    [[ $arch == x86_64 || $arch == any ]] || { echo "$f is for $arch" >&2; exit 1; }
-    [[ -z ${names[$name]-} ]] || { echo "two versions of $name in $PARTS" >&2; exit 1; }
-    names[$name]=1
-    x=$(mktemp -d "$DL/look.XXXXXX")
-    tar -xf "$f" -C "$x"
-    bash "$ROOT/packaging/check-clean.sh" "${f##*/}" "$x" "${words[@]}"
-    rm -r --one-file-system "$x"
-    packages+=("$f")
-  done
-  shopt -u nullglob
-  (( ${#packages[@]} == 2 )) || { echo "foyer-inputplumber and foyer-recorder are not both in $PARTS" >&2; exit 1; }
   # what Foyer cannot do without on a new PC, and every file with the checksum its list names
-  python3 -I - "$PARTS/components" lutris downloads pictures steaminput recorder <<'P'
+  python3 -I - "$PARTS" lutris lutris-base downloads pictures steaminput recorder controllers mpv yt-dlp <<'P'
 import hashlib, json, os, sys
 at, need = sys.argv[1], set(sys.argv[2:])
 have = json.load(open(os.path.join(at, "components.json")))["components"]
@@ -151,11 +129,10 @@ WIZ=org.lutrisconsole.Setup
 install -Dm644 "$ROOT/packaging/$WIZ.desktop" "$A/usr/share/applications/$WIZ.desktop"
 install -Dm644 "$ROOT/packaging/$WIZ.svg" "$A/usr/share/icons/hicolor/scalable/apps/$WIZ.svg"
 if [[ -n $PARTS ]]; then
-  install -Dm644 -t "$A/usr/share/foyer-setup/packages" "${packages[@]}"
-  mkdir -p "$S/components"; cp "$PARTS"/components/* "$S/components/"
-  echo "  packages: ${#packages[@]}, parts: $(find "$S/components" -name '*.zip' | wc -l) files"
+  mkdir -p "$S/components"; cp "$PARTS"/* "$S/components/"
+  echo "  parts: $(find "$S/components" -name '*.zip' | wc -l) files"
 else
-  echo "  NOT in the image: what the wizard installs without a network (no PARTS)"
+  echo "  NOT in the image: the parts that the wizard installs without a network (no PARTS)"
 fi
 find "$A" -type d -name __pycache__ -prune -exec rm -r {} +
 find "$A" -type d -exec chmod 755 {} +

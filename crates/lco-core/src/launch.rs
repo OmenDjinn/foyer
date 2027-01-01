@@ -275,6 +275,21 @@ impl Launcher {
         Ok(())
     }
 
+    /// Open the window of Lutris, in a scope of its own like a game: it stays when the console is closed.
+    pub fn open_window(&self, on_exit: impl FnOnce(Option<i32>) + Send + 'static) -> Result<u32> {
+        let (program, args) = match &self.scope {
+            Scope::Plain => (self.lutris_bin.clone(), vec![]),
+            Scope::SystemdRun(run) => {
+                let mut l: Vec<OsString> = ["--user", "--scope", "--quiet", "--collect"]
+                    .map(OsString::from)
+                    .into();
+                l.extend(["--".into(), self.lutris_bin.clone().into_os_string()]);
+                (run.clone(), l)
+            }
+        };
+        launch_app(&program, &args, on_exit)
+    }
+
     /// Where Lutris logs, for the LaunchFailed message: `~/.cache/lutris/lutris.log`
     /// (or under `cache_dir`).
     pub fn log_hint(cache_dir: &Path) -> PathBuf {

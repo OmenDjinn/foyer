@@ -301,7 +301,7 @@ pub fn get(
         .arg(d.join("raw.%(ext)s"))
         .args(["--", &want]);
     // it ends with an error of its own when it has the one it was asked for
-    let said = trailer::run(&mut c, stop);
+    let said = trailer::run_tube(&mut c, stop);
     let raw = std::fs::read_dir(&d)
         .map_err(|e| e.to_string())?
         .flatten()
@@ -315,7 +315,7 @@ pub fn get(
         return Err(e);
     };
     tube::gave(media);
-    let mut c = Command::new("ffmpeg");
+    let mut c = lco_base::parts::video("ffmpeg");
     c.args(["-nostdin", "-v", "error", "-y"])
         .args(["-protocol_whitelist", "file"])
         .arg("-i")

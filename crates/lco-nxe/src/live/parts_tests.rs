@@ -510,3 +510,49 @@ fn without_the_spotify_extension_its_tile_is_gone_and_its_page_points_to_it() {
     l.form_activate("part:aside");
     assert_eq!(l.parts.todo.borrow()[0], Todo::Aside(SPOTIFY));
 }
+
+/// "Lutris base: Not installed" looked like a fault on a PC with a Lutris of its own.
+#[test]
+fn what_our_lutris_runs_on_is_listed_only_where_it_is_used() {
+    use lco_parts::check::Word;
+    use lco_parts::outside::Origin;
+    let r = rig("settings", LIST);
+    let l = &r.live;
+    let listed = || ids(l).iter().any(|i| i == LUTRIS_BASE_PAGE);
+    assert!(listed());
+    let set = |base: Word, lutris: Option<Origin>| {
+        let mut v = l.parts.views.borrow_mut();
+        v.get_mut(LUTRIS_BASE).unwrap().report.word = base;
+        v.get_mut(LUTRIS).unwrap().report.origin = lutris;
+        drop(v);
+        l.show_form();
+    };
+    set(Word::Missing, Some(Origin::Own));
+    assert!(!listed());
+    assert!(ids(l).iter().any(|i| i == "part-lutris"));
+    // our Lutris without it is a fault, and is seen
+    set(Word::Missing, None);
+    assert!(listed());
+    set(Word::Ready, Some(Origin::Own));
+    assert!(listed());
+}
+
+/// "One restart is left" stood there after every restart: an old recorder that runs on is nothing that Foyer's restart changes.
+#[test]
+fn only_a_theme_waits_for_a_restart_of_foyer() {
+    use lco_parts::check::Word;
+    use lco_parts::parts::{LUMEN, RECORDER};
+    let r = rig("settings", LIST);
+    let l = &r.live;
+    let old = |id: &str| {
+        let mut v = l.parts.views.borrow_mut();
+        v.get_mut(id).unwrap().report.word = Word::StillOld;
+    };
+    old(RECORDER);
+    assert_eq!(l.parts_told().old, []);
+    old(LUMEN);
+    let told = l.parts_told().old;
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].name, "Lumen");
+    assert!(!told[0].version.is_empty() && !told[0].notes.is_empty());
+}

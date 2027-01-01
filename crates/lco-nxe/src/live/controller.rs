@@ -294,6 +294,8 @@ impl Live {
             self.last_input.set(Instant::now());
             // the in-game overlay may have saved a capture meanwhile
             self.gallery_refresh();
+            // and the user may have been in the folder of their intros
+            self.intro_again();
         }
         if !on {
             self.attract_end();

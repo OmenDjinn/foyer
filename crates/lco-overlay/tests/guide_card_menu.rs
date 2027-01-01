@@ -108,19 +108,21 @@ fn the_card_and_the_row_power() {
         ids(&p, "player"),
         ["nav.resume", "nav.quit-game", "nav.home", "nav.controllers"]
     );
-    // down from the last row is the card, and down again is the first row
+    // down from the last row is the card, and there it stops
     for want in [
         "nav.quit-game",
         "nav.home",
         "nav.controllers",
         "hot.card",
-        "nav.resume",
+        "hot.card",
     ] {
         assert_eq!(events(&mut p, "down"), none);
         assert_eq!(at(&p), want);
     }
     // up stops at the first row, as in every list; from the card it leads to the last row
-    p.key("up");
+    for _ in 0..5 {
+        p.key("up");
+    }
     p.settle();
     assert_eq!(at(&p), "nav.resume");
     for _ in 0..4 {
@@ -140,10 +142,7 @@ fn the_card_and_the_row_power() {
     assert_eq!(events(&mut p, "activate"), ev("Invoke(\"hot.card\")"));
     assert!(p.small_menu("hot.card"), "the overlay opens it");
     p.settle();
-    assert_eq!(
-        ids(&p, "menu-items"),
-        ["hot.game-volume", "hot.mangohud"]
-    );
+    assert_eq!(ids(&p, "menu-items"), ["hot.game-volume", "hot.mangohud"]);
     assert_eq!(at(&p), "hot.game-volume");
     shoot(&mut p, "card-menu");
     assert_eq!(events(&mut p, "right"), ev("Nudge(\"hot.game-volume\", 1)"));
@@ -266,7 +265,7 @@ fn the_card_and_the_row_power() {
     assert_eq!(at(&p), "nav.controllers");
     p.key("down");
     p.settle();
-    assert_eq!(at(&p), "nav.resume", "the bar passes it by");
+    assert_eq!(at(&p), "nav.controllers", "the bar does not go to it");
 
     // ---- what a theme leaves out or calls by another name is so in the small menus, too
     let three = [

@@ -5,6 +5,7 @@ import { Lco, Motion, Nav, Params } from "@lco/api.slint";
 import { Ease, Timeline } from "@lco/motion.slint";
 import { Behind, Look, Test } from "look.slint";
 import { Orb } from "orb.slint";
+import { Opening } from "doors.slint";
 import { Hero } from "hero.slint";
 import { Ornaments } from "ornaments.slint";
 import { Skies } from "skies.slint";
@@ -96,6 +97,6 @@ export component Stage inherits Rectangle {
     }
     // ---- what lives
     Ornaments { on-floor: 1 - root.second; warm: root.warm; sky: 1 - root.picture * (1 - root.second); }
-    // (the one of our entrance comes to it: theme.toml, 1.54)
-    if !root.warm : Orb { visible: !Lco.entering; x: Look.w - 122.7 * Lco.px - self.width / 2; y: Look.oy + 634 * Lco.px - self.height / 2; }
+    // (the one of our entrance comes to it: theme.toml, 1.54; so does the one of our own start)
+    if !root.warm : Orb { visible: !Lco.entering && !Opening.ball && !Opening.holds; x: Look.w - 122.7 * Lco.px - self.width / 2; y: Look.oy + 634 * Lco.px - self.height / 2; }
 }

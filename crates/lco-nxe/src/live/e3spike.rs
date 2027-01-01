@@ -25,7 +25,7 @@ use lco_api::services::{
     ChannelGroupState, CreationsState, DownloadsState, FRAMES_MEMBERS, FormsFactsState, FramesPart,
     FramesState, FriendsState, GalleryState, GuidePagesState, IntroState, IntrosState,
     MUSIC_MEMBERS, ModListState, ModesState, ModsMenuState, MusicPart, NexusState, PADTEST_MEMBERS,
-    PadTestPart, PadTestState, PadsState, ProfileState, Services, ShadersState,
+    PadTestPart, PadTestState, PadsState, ProfileState, Services, ShadersState, UpdatesState,
 };
 use lco_media::page::PageView;
 use slint::{Brush, Color, Image};
@@ -57,6 +57,8 @@ struct Held {
     backups: BackupsState,
     /// 1.60: Steam's friends
     friends: FriendsState,
+    /// 1.64: one update for everything
+    updates: UpdatesState,
     /// 1.49: `Gallery.latest`, which stays when the page is left
     gallery_latest: Vec<CaptureItem>,
     intros: IntrosState,
@@ -180,6 +182,7 @@ enum Work {
     Gallery(Box<GalleryState>),
     Backups(Box<BackupsState>),
     Friends(Box<FriendsState>),
+    Updates(Box<UpdatesState>),
     GalleryFrame(Image),
     /// 1.49: `Gallery.latest`
     GalleryLatest(Vec<CaptureItem>),
@@ -262,6 +265,9 @@ impl Services for Spike {
     }
     fn friends(&self) -> FriendsState {
         self.held.borrow().friends.clone()
+    }
+    fn updates(&self) -> UpdatesState {
+        self.held.borrow().updates.clone()
     }
 
     fn modes(&self) -> ModesState {
@@ -2198,6 +2204,12 @@ impl Spike {
         self.submit(Work::Friends(Box::new(s)));
     }
 
+    /// All of `Updates` (1.64) as `live/update_page.rs` has it now.
+    pub(super) fn updates_state(&self, s: UpdatesState) {
+        self.held.borrow_mut().updates = s.clone();
+        self.submit(Work::Updates(Box::new(s)));
+    }
+
     /// 1.49: `Gallery.latest`, the newest captures of all.
     pub(super) fn gallery_latest(&self, l: Vec<CaptureItem>) {
         self.held.borrow_mut().gallery_latest = l.clone();
@@ -2240,6 +2252,7 @@ impl Spike {
                 Work::Gallery(s) => lco_api::services::push_gallery(&mut h, &s),
                 Work::Backups(s) => lco_api::services::push_backups(&mut h, &s),
                 Work::Friends(s) => lco_api::services::push_friends(&mut h, &s),
+                Work::Updates(s) => lco_api::services::push_updates(&mut h, &s),
                 Work::GalleryFrame(i) => h.set("Gallery", "preview-image", &i),
                 Work::GalleryLatest(l) => lco_api::services::push_gallery_latest(&mut h, &l),
                 Work::PanelsPage(p) => {
@@ -4657,8 +4670,8 @@ mod tests {
         // the members Live puts through a variable (`put("Frames", k, ..)`): lco-api's `DYNAMIC` list, in the same checks
         // (all of `Backups`, 1.54, is given over at once, typed: `backups_state`. No put by name is left there to have a route)
         let by_name = lco_api::dynamic_members::DYNAMIC.iter();
-        // (`Friends`, 1.60, too)
-        for (g, ms) in by_name.filter(|(g, _)| !matches!(*g, "Backups" | "Friends")) {
+        // (`Friends`, 1.60, and `Updates`, 1.64, too)
+        for (g, ms) in by_name.filter(|(g, _)| !matches!(*g, "Backups" | "Friends" | "Updates")) {
             scanned.extend(ms.iter().map(|m| format!("{g}.{m}")));
         }
         assert!(scanned.len() > 200, "the scan found {}", scanned.len());

@@ -120,14 +120,23 @@ pub(crate) fn cmdline_is_lutris(args: &[String]) -> bool {
 }
 
 /// The first process under `proc_root` that is owned by `uid`, is not `own_pid` and whose command line
-/// is Lutris's ([`cmdline_is_lutris`]).
-pub(crate) fn lutris_pid(proc_root: &Path, uid: u32, own_pid: u32) -> Option<u32> {
+/// is Lutris's ([`cmdline_is_lutris`]). `below`: only a program in this folder.
+pub(crate) fn lutris_pid(
+    proc_root: &Path,
+    uid: u32,
+    own_pid: u32,
+    below: Option<&Path>,
+) -> Option<u32> {
     let mut all = pids(proc_root);
     all.sort_unstable();
     all.into_iter().find(|&pid| {
         pid != own_pid
             && owned_by(proc_root, pid, uid)
-            && cmdline_is_lutris(&read_cmdline(proc_root, pid))
+            && {
+                let args = read_cmdline(proc_root, pid);
+                cmdline_is_lutris(&args)
+                    && below.is_none_or(|b| args.iter().any(|a| Path::new(a).starts_with(b)))
+            }
     })
 }
 
@@ -186,7 +195,7 @@ mod tests {
         for (raw, want) in cases {
             let proc = proc_with(&[(4242, raw)]);
             assert_eq!(
-                lutris_pid(proc.path(), uid(), 1).is_some(),
+                lutris_pid(proc.path(), uid(), 1, None).is_some(),
                 want,
                 "{}",
                 String::from_utf8_lossy(raw)
@@ -194,9 +203,20 @@ mod tests {
         }
         // this process is never counted, and neither is another user's process
         let proc = proc_with(&[(4242, b"python3\0/usr/bin/lutris\0")]);
-        assert_eq!(lutris_pid(proc.path(), uid(), 4242), None);
-        assert_eq!(lutris_pid(proc.path(), uid() + 1, 1), None);
-        assert_eq!(lutris_pid(proc.path(), uid(), 1), Some(4242));
+        assert_eq!(lutris_pid(proc.path(), uid(), 4242, None), None);
+        assert_eq!(lutris_pid(proc.path(), uid() + 1, 1, None), None);
+        assert_eq!(lutris_pid(proc.path(), uid(), 1, None), Some(4242));
+        // Foyer's own one, and an open window of the system's beside it
+        let ours = Path::new("/home/u/.local/share/lutris-console/components/lutris");
+        assert_eq!(lutris_pid(proc.path(), uid(), 1, Some(ours)), None);
+        let proc = proc_with(&[
+            (4242, b"/usr/bin/python3\0/usr/bin/lutris\0"),
+            (4343, b"/usr/bin/python3\0/home/u/.local/share/lutris-console/components/lutris/current/tree/bin/lutris\0lutris:rungameid/7\0"),
+        ]);
+        assert_eq!(
+            lutris_pid(proc.path(), uid(), 1, Some(ours)),
+            Some(4343)
+        );
         // an empty argument list (a kernel thread) is not Lutris
         assert!(!cmdline_is_lutris(&[]));
     }

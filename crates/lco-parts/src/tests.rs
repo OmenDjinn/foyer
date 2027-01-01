@@ -1,12 +1,12 @@
 use crate::check::{Word, check};
 use crate::fits::Unfit;
 use crate::list::{Blocked, List, Unread};
-use crate::make::{add, release};
+use crate::make::{Sheet, add, release};
 use crate::outside::Origin;
 use crate::page::View;
 use crate::parts::{
-    BROWSER, CONTROLLERS, DETAILS, DOWNLOADS, IRIS, KNOWN, LUDUSAVI, LUMEN, LUTRIS, NXE, PICTURES,
-    PRESENTMON, RECORDER, SCSKILLER, SPOTIFY, STEAM_ADDON, STEAMINPUT,
+    BROWSER, CONTROLLERS, DETAILS, DOWNLOADS, IRIS, KNOWN, LUDUSAVI, LUMEN, LUTRIS, LUTRIS_BASE,
+    MPV, NXE, PICTURES, PRESENTMON, RECORDER, SCSKILLER, SPOTIFY, STEAM_ADDON, STEAMINPUT, YT_DLP,
 };
 use crate::store::{Offer, Store, had_foyer};
 use crate::testing::{Pc, k, pictures, program, put};
@@ -694,6 +694,66 @@ fn an_update_that_is_cut_off_anywhere_leaves_a_part_that_works() {
     assert_eq!(pc.runs(&pc.start(), RECORDER).unwrap(), "6.2.2");
 }
 
+#[test]
+fn the_mpv_and_the_yt_dlp_of_the_system_do_until_ours_are_there() {
+    let pc = Pc::new();
+    for id in [MPV, YT_DLP] {
+        assert_eq!(word(&pc, &pc.start(), id), Word::Missing, "{id}");
+    }
+    let bin = pc.at("system/usr/bin");
+    put(
+        &bin.join("mpv"),
+        "#!/bin/sh\necho 'mpv v0.41.0 Copyright © 2000-2026 mpv/MPlayer/mplayer2 projects'\n",
+        true,
+    );
+    put(&bin.join("yt-dlp"), "#!/bin/sh\necho 2026.11.20\n", true);
+    for (id, theirs, ours) in [
+        (MPV, "0.41.0", "0.42.0-1"),
+        (YT_DLP, "2026.11.20", "2026.12.12-1"),
+    ] {
+        let r = check(&pc.start(), k(id), &pc.facts());
+        assert_eq!((r.word, r.version.as_deref()), (Word::Spare, Some(theirs)));
+        pc.publish(id, ours);
+        pc.update(&mut pc.start(), id);
+        let r = check(&pc.start(), k(id), &pc.facts());
+        assert_eq!((r.word, r.version.as_deref()), (Word::Ready, Some(ours)));
+    }
+}
+
+#[test]
+fn a_part_is_refused_when_a_program_beside_its_main_one_does_not_start() {
+    for (id, v, beside) in [
+        (MPV, "0.42.0-1", "ffmpeg"),
+        (MPV, "0.42.0-1", "ffprobe"),
+        (YT_DLP, "2026.12.12-1", "qjs"),
+    ] {
+        let pc = Pc::new();
+        let tree = pc.tree(id, v);
+        put(&tree.join("bin").join(beside), "#!/bin/sh\nexit 1\n", true);
+        pc.publish_tree(id, v, &tree);
+        let mut s = pc.start();
+        pc.look(&mut s).unwrap();
+        let e = pc.get(&mut s, id, v).unwrap_err();
+        assert!(format!("{e:?}").contains(beside), "{e:?}");
+        assert_eq!(pc.start().current(id), None, "{beside}");
+    }
+}
+
+#[test]
+fn a_new_version_is_tried_as_deep_as_it_will_stand() {
+    // our Lutris finds its base by "../../../../../lutris-base/current": with one folder less it ran on the Python of the system instead,
+    // and was refused on every PC where that one has no GTK (2027-01-01)
+    let pc = Pc::new();
+    let s = pc.start();
+    let there = s.dirs.version(LUTRIS, "0.5.23-4");
+    let room = s.room_for(LUTRIS, "0.5.23-4").unwrap();
+    assert!(room.is_dir());
+    assert_eq!(room.components().count(), there.components().count());
+    Store::leave_room(&room).unwrap();
+    assert_eq!(std::fs::read_dir(s.dirs.part(LUTRIS)).unwrap().count(), 0);
+    Store::leave_room(&room).unwrap();
+}
+
 // ------------------------------------------------------------------ is it the right one
 
 #[test]
@@ -862,16 +922,19 @@ fn each_part_is_updated_without_a_change_to_the_others_or_to_foyer() {
         (PRESENTMON, "0.3.0"),
         (SCSKILLER, "1.4.10-1"),
         (LUDUSAVI, "0.32.2-1"),
-        (LUTRIS, "0.5.23-3"),
+        (LUTRIS_BASE, "1.0.0-1"),
+        (LUTRIS, "0.5.23-4"),
         (PICTURES, "0.3.0-6"),
         (CONTROLLERS, "0.85.0-5"),
         (STEAMINPUT, "0.1.1-1"),
+        (MPV, "0.42.0-1"),
+        (YT_DLP, "2026.12.12-1"),
         (STEAM_ADDON, "0.3.0-1"),
         (NXE, "1.0.1"),
         (LUMEN, "1.1.0"),
         (IRIS, "1.0.1"),
         (BROWSER, "1.0.1"),
-        (DETAILS, "1.0.1"),
+        (DETAILS, "9.0.1"),
         (SPOTIFY, "1.0.1"),
     ];
     pc.service("0.85.0-4");
@@ -1128,6 +1191,66 @@ fn bring(pc: &Pc, s: &mut Store) -> Vec<&'static str> {
 }
 
 #[test]
+fn lutris_comes_with_what_it_runs_on() {
+    let pc = Pc::new();
+    let needs = |s: &mut Sheet| _ = s.needs.parts.insert(LUTRIS_BASE.into(), "1.0.0-2".into());
+    pc.packs_with(LUTRIS, "0.5.23-4", needs);
+    // without it, or with an older one, nothing would start
+    let mut s = pc.start();
+    assert!(!job::bring_lutris(&mut s, &pc.facts()));
+    pc.packs(LUTRIS_BASE, "1.0.0-1");
+    let mut s = pc.start();
+    assert!(!job::bring_lutris(&mut s, &pc.facts()));
+    assert!(s.current(LUTRIS).is_none());
+    pc.packs(LUTRIS_BASE, "1.0.0-2");
+    let mut s = pc.start();
+    assert!(job::bring_lutris(&mut s, &pc.facts()));
+    assert_eq!(s.current(LUTRIS_BASE).as_deref(), Some("1.0.0-2"));
+    assert_eq!(s.current(LUTRIS).as_deref(), Some("0.5.23-4"));
+    // the one that has to go in first stands first
+    let at = |id| KNOWN.iter().position(|k| k.id == id);
+    assert!(at(LUTRIS_BASE) < at(LUTRIS));
+}
+
+#[test]
+fn an_update_of_lutris_brings_what_it_needs_with_it() {
+    let pc = Pc::new();
+    let needs = |v: &'static str| {
+        move |s: &mut Sheet| _ = s.needs.parts.insert(LUTRIS_BASE.into(), v.into())
+    };
+    pc.publish(LUTRIS_BASE, "1.0.0-1");
+    pc.publish_with(LUTRIS, "0.5.23-4", needs("1.0.0-1"));
+    let mut s = pc.start();
+    pc.look(&mut s).unwrap();
+    // one press for both
+    pc.update(&mut s, LUTRIS);
+    assert_eq!(s.current(LUTRIS_BASE).as_deref(), Some("1.0.0-1"));
+    assert_eq!(s.current(LUTRIS).as_deref(), Some("0.5.23-4"));
+    // a later one that gets on with the base there is leaves it alone
+    pc.publish(LUTRIS_BASE, "1.0.0-2");
+    pc.publish_with(LUTRIS, "0.5.23-5", needs("1.0.0-1"));
+    pc.look(&mut s).unwrap();
+    pc.update(&mut s, LUTRIS);
+    assert_eq!(s.current(LUTRIS_BASE).as_deref(), Some("1.0.0-1"));
+    assert_eq!(s.current(LUTRIS).as_deref(), Some("0.5.23-5"));
+    // the way back is open, and the base stays
+    assert_eq!(s.back(k(LUTRIS), &pc.facts()).as_deref(), Ok("0.5.23-4"));
+    assert_eq!(s.current(LUTRIS).as_deref(), Some("0.5.23-4"));
+    assert_eq!(s.current(LUTRIS_BASE).as_deref(), Some("1.0.0-1"));
+    pc.get(&mut s, LUTRIS, "0.5.23-5").unwrap();
+    assert_eq!(s.current(LUTRIS).as_deref(), Some("0.5.23-5"));
+    // and one that needs a base nobody has is not offered
+    pc.publish_with(LUTRIS, "0.5.23-6", needs("1.0.0-3"));
+    pc.look(&mut s).unwrap();
+    let o = s.offer(k(LUTRIS), &pc.facts());
+    assert!(o.fits.is_none());
+    assert_eq!(
+        o.not.unwrap().1,
+        Unfit::Part(LUTRIS_BASE.into(), "1.0.0-3".into())
+    );
+}
+
+#[test]
 fn a_new_foyer_puts_in_the_parts_it_brings_without_the_network() {
     let pc = Pc::new();
     pc.packs(PICTURES, "0.3.0-6");
@@ -1135,23 +1258,21 @@ fn a_new_foyer_puts_in_the_parts_it_brings_without_the_network() {
     pc.packs(PRESENTMON, "0.3.0");
     pc.packs(CONTROLLERS, "0.85.0-5");
     pc.packs(RECORDER, "6.2.2-5");
-    pc.packs(LUTRIS, "0.5.23-3");
+    pc.packs(LUTRIS, "0.5.23-4");
     let mut s = pc.start();
-    // not an extension, not the one that takes the password, no first Lutris or recorder, and no pictures without a Lutris
-    assert_eq!(bring(&pc, &mut s), [DOWNLOADS]);
-    let r = s.release(LUTRIS, "0.5.23-3").unwrap().clone();
-    job::get(
-        &mut s,
-        &Net::quick(),
-        &pc.from(),
-        k(LUTRIS),
-        &r,
-        &pc.facts(),
-        &AtomicBool::new(false),
-        &mut |_| {},
-    )
-    .unwrap();
-    assert_eq!(bring(&pc, &mut s), [PICTURES]);
+    // our Lutris first, whatever the system has: nothing starts a game without it
+    put(
+        &pc.dirs.system.join("usr/bin/lutris"),
+        "#!/bin/sh\necho lutris-0.5.30\n",
+        true,
+    );
+    assert!(job::bring_lutris(&mut s, &pc.facts()));
+    assert_eq!(s.current(LUTRIS).as_deref(), Some("0.5.23-4"));
+    assert!(!job::bring_lutris(&mut s, &pc.facts()));
+    // not an extension, and not the one that takes the password
+    let mut rest = bring(&pc, &mut s);
+    rest.sort();
+    assert_eq!(rest, [DOWNLOADS, PICTURES, RECORDER]);
     assert_eq!(s.current(DOWNLOADS).as_deref(), Some("1.37.0-3"));
     assert_eq!(word(&pc, &s, DOWNLOADS), Word::Ready);
     // once
@@ -1349,22 +1470,23 @@ fn the_rescue_uses_what_came_with_foyer_and_deletes_nothing() {
     }
     // a part of Foyer that is missing is a fault, an extension is not
     let e = run(&mut s, &["check"]).unwrap_err();
-    assert_eq!(e, "4 not in order");
+    assert_eq!(e, "7 not in order");
     pc.service("0.85.0-4");
     for (id, v) in [
-        (LUTRIS, "0.5.23-3"),
+        (LUTRIS_BASE, "1.0.0-1"),
+        (LUTRIS, "0.5.23-4"),
         (PICTURES, "0.3.0-6"),
         (STEAMINPUT, "0.1.1-1"),
+        (MPV, "0.42.0-1"),
+        (YT_DLP, "2026.12.12-1"),
     ] {
         pc.publish(id, v);
         run(&mut s, &["install", id]).unwrap();
     }
     assert!(run(&mut s, &["check"]).is_ok());
-    assert!(
-        run(&mut s, &["install", "moon"])
-            .unwrap_err()
-            .contains("There are: recorder, downloads, lutris, pictures, controllers, steaminput")
-    );
+    assert!(run(&mut s, &["install", "moon"]).unwrap_err().contains(
+        "There are: recorder, downloads, lutris-base, lutris, pictures, controllers, steaminput, mpv, yt-dlp"
+    ));
     assert!(run(&mut s, &["dance"]).is_err());
 }
 
@@ -1627,7 +1749,7 @@ fn the_normal_ludusavi_serves_until_ours_is_there() {
 }
 
 #[test]
-fn lutris_of_the_system_serves_until_ours_is_there_and_our_package_is_known_by_its_version() {
+fn lutris_of_the_system_serves_until_ours_is_there_and_never_takes_its_place() {
     let pc = Pc::new();
     let there = pc.dirs.system.join("usr/bin/lutris");
     put(&there, "#!/bin/sh\necho lutris-0.5.19\n", true);
@@ -1649,21 +1771,28 @@ fn lutris_of_the_system_serves_until_ours_is_there_and_our_package_is_known_by_i
         (r.word, r.version.as_deref()),
         (Word::Ready, Some("0.5.23-3"))
     );
-    // a newer one is taken; the same one is not
-    pc.publish(LUTRIS, "0.5.23-3");
+    // ours stands beside it, with a library of its own
     let mut s = pc.start();
-    pc.look(&mut s).unwrap();
-    assert!(s.offer(k(LUTRIS), &pc.facts()).fits.is_none());
-    pc.publish(LUTRIS, "0.5.24-1");
-    put(&pc.dirs.data.join("lutris/pga.db"), "library", false);
+    pc.publish(LUTRIS, "0.5.23-4");
     pc.update(&mut s, LUTRIS);
-    assert_eq!(word(&pc, &s, LUTRIS), Word::Ready);
+    assert_eq!(s.current(LUTRIS).as_deref(), Some("0.5.23-4"));
+    let own = pc.dirs.data.join(lco_base::parts::OWN_LUTRIS);
+    put(&own.join("pga.db"), "library", false);
+    put(&pc.dirs.data.join("lutris/pga.db"), "another", false);
+    // the system gets a newer one: ours stays
+    put(&there, "#!/bin/sh\necho lutris-0.5.30\n", true);
+    let mut s = pc.start();
+    assert_eq!(s.current(LUTRIS).as_deref(), Some("0.5.23-4"));
+    // there is no way back to that of the system, only to one of ours, and its library is kept
+    assert!(s.back(k(LUTRIS), &pc.facts()).is_err());
+    pc.publish(LUTRIS, "0.5.24-1");
+    pc.update(&mut s, LUTRIS);
     assert_eq!(s.current(LUTRIS).as_deref(), Some("0.5.24-1"));
-    // the library as it was before
-    let kept = pc.dirs.part(LUTRIS).join("settings/0.5.23-3");
+    assert_eq!(word(&pc, &s, LUTRIS), Word::Ready);
+    let kept = pc.dirs.part(LUTRIS).join("settings/0.5.23-4");
     assert_eq!(std::fs::read_to_string(kept).unwrap(), "library");
-    assert_eq!(s.back(k(LUTRIS), &pc.facts()).unwrap(), "0.5.23-3");
-    assert_eq!(s.current(LUTRIS), None);
+    assert_eq!(s.back(k(LUTRIS), &pc.facts()).unwrap(), "0.5.23-4");
+    assert_eq!(s.current(LUTRIS).as_deref(), Some("0.5.23-4"));
 }
 
 #[test]
@@ -1701,13 +1830,13 @@ fn a_starter_of_the_picture_program_hides_no_lutris_and_one_of_the_users_own_cou
     );
     assert_eq!(word(&pc, &pc.start(), LUTRIS), Word::Own);
     assert_eq!(word(&pc, &pc.start(), PICTURES), Word::Own);
-    // nothing takes their place unasked
+    // nothing takes the place of the pictures unasked. Our Lutris takes nobody's: it has its own library
     for (id, v) in [(LUTRIS, "0.5.24-1"), (PICTURES, "0.4.0-1")] {
         pc.publish(id, v);
         let mut s = pc.start();
         pc.look(&mut s).unwrap();
         pc.get(&mut s, id, v).unwrap();
-        assert_eq!(s.current(id), None);
+        assert_eq!(s.current(id).is_some(), id == LUTRIS);
         s.prefer(k(id), true, &pc.facts()).unwrap();
         assert_eq!(s.current(id).as_deref(), Some(v));
     }
@@ -1875,8 +2004,198 @@ fn a_changed_file_never_reaches_the_folder_of_root() {
     none("a file was changed");
 }
 
+/// The files of the system that the service could touch.
+fn etc(pc: &Pc) -> Vec<(String, String)> {
+    let top = &pc.dirs.system;
+    let mut l: Vec<(String, String)> = ["etc", "usr"]
+        .iter()
+        .flat_map(|d| pc.files(&top.join(d)))
+        .map(|(p, t)| {
+            (
+                p.to_string_lossy().into_owned(),
+                String::from_utf8_lossy(&t).into_owned(),
+            )
+        })
+        .collect();
+    l.sort();
+    l
+}
+
 #[test]
-fn the_controller_service_needs_our_package_and_leaves_the_users_own_alone() {
+fn on_a_system_without_our_package_the_service_brings_its_own_files_and_takes_them_out_again() {
+    let pc = Pc::new();
+    pc.systemd();
+    // a file of the user's in the place of one of ours, and a polkit that reads its actions in /usr/share only
+    let rules = pc.dirs.system.join("etc/udev/rules.d/60-pads.rules");
+    put(&rules, "mine\n", false);
+    std::fs::create_dir_all(pc.dirs.system.join("usr/share/polkit-1/actions")).unwrap();
+    let pkaction = pc.dirs.system.join("usr/bin/pkaction");
+    put(&pkaction, "#!/bin/sh\necho pkaction version 124\n", true);
+    let before = etc(&pc);
+    pc.publish(CONTROLLERS, "0.86.0-1");
+    let mut s = pc.start();
+    pc.look(&mut s).unwrap();
+    assert_eq!(word(&pc, &s, CONTROLLERS), Word::Missing);
+    pc.get(&mut s, CONTROLLERS, "0.86.0-1").unwrap();
+    assert_eq!(word(&pc, &s, CONTROLLERS), Word::Ready);
+    let on = || pc.dirs.system.join("enabled").exists();
+    assert_eq!((pc.answers(), on()), ("0.86.0".into(), true));
+    let text = |p: &str| std::fs::read_to_string(pc.dirs.system.join(p)).unwrap_or_default();
+    assert_eq!(text("etc/udev/rules.d/60-pads.rules"), "# 0.86.0-1\n");
+    for d in ["etc", "usr/share"] {
+        let t = text(&format!("{d}/polkit-1/actions/ip.policy"));
+        assert_eq!(t, "<!-- 0.86.0-1 -->\n", "{d}");
+    }
+    // the next version brings its own, and what only this one had goes
+    pc.publish(CONTROLLERS, IP_NEW);
+    pc.update(&mut s, CONTROLLERS);
+    assert_eq!(pc.answers(), "0.86.1");
+    let hwdb = |v: &str| text(&format!("etc/udev/hwdb.d/{v}.hwdb"));
+    assert_eq!(
+        (hwdb("0.86.0-1"), hwdb(IP_NEW)),
+        (String::new(), "only here\n".into())
+    );
+    // one that does not answer leaves the files of the one before
+    std::fs::write(pc.dirs.system.join("bad"), "0.87.0\n").unwrap();
+    pc.publish(CONTROLLERS, "0.87.0-1");
+    pc.look(&mut s).unwrap();
+    pc.get(&mut s, CONTROLLERS, "0.87.0-1").unwrap_err();
+    assert_eq!(pc.answers(), "0.86.1");
+    assert_eq!(
+        (hwdb("0.87.0-1"), hwdb(IP_NEW)),
+        (String::new(), "only here\n".into())
+    );
+    assert_eq!(
+        text("etc/udev/rules.d/60-pads.rules"),
+        format!("# {IP_NEW}\n")
+    );
+    // and out again: everything is as it was, and it does not run
+    crate::job::remove(&mut s, k(CONTROLLERS)).unwrap();
+    assert_eq!(etc(&pc), before);
+    assert!(!on() && !pc.dirs.system.join("answers").exists());
+    assert_eq!(word(&pc, &s, CONTROLLERS), Word::Missing);
+}
+
+#[test]
+fn a_service_that_does_not_answer_the_first_time_leaves_nothing_behind() {
+    let pc = Pc::new();
+    pc.systemd();
+    let before = etc(&pc);
+    std::fs::write(pc.dirs.system.join("bad"), "0.86.1\n").unwrap();
+    pc.publish(CONTROLLERS, IP_NEW);
+    let mut s = pc.start();
+    pc.look(&mut s).unwrap();
+    let e = pc.get(&mut s, CONTROLLERS, IP_NEW).unwrap_err();
+    assert!(
+        matches!(&e, Trouble::Unused(t) if t.contains("did not answer")),
+        "{e:?}"
+    );
+    assert_eq!(etc(&pc), before);
+    assert_eq!(s.current(CONTROLLERS), None);
+}
+
+#[test]
+fn ours_stands_before_the_service_of_the_distribution_until_it_is_taken_out() {
+    let pc = Pc::new();
+    pc.service(IP);
+    std::fs::remove_dir(
+        pc.dirs
+            .system
+            .join(format!("var/lib/pacman/local/foyer-inputplumber-{IP}")),
+    )
+    .unwrap();
+    put(&pc.dirs.system.join("enabled"), "", false);
+    let before = etc(&pc);
+    pc.publish(CONTROLLERS, IP_NEW);
+    let mut s = pc.start();
+    pc.look(&mut s).unwrap();
+    // it is there for who asks, and no news by itself
+    let v = crate::page::View::of(&s, k(CONTROLLERS), &pc.facts());
+    assert_eq!(v.report.word, Word::Spare);
+    assert!(v.newer().is_none() && v.offer.fits.is_some());
+    pc.get(&mut s, CONTROLLERS, IP_NEW).unwrap();
+    assert_eq!(
+        (word(&pc, &s, CONTROLLERS), pc.answers()),
+        (Word::Ready, "0.86.1".into())
+    );
+    // Foyer is gone already: the file it left does it
+    let by_hand = pc.dirs.system.join("usr/local/lib/foyer-parts/remove");
+    let t = std::fs::read_to_string(by_hand).unwrap();
+    let first = "set -- '' '' '' \"${1:-all}\" ''";
+    assert!(t.starts_with("#!/bin/sh\n") && t.contains(first));
+    let t = t.replace(
+        first,
+        &format!("set -- '{}' '' '' all ''", pc.dirs.system.display()),
+    );
+    let done = std::process::Command::new("sh").arg("-c").arg(t).status();
+    assert!(done.unwrap().success());
+    assert_eq!(etc(&pc), before);
+    assert!(pc.dirs.system.join("enabled").exists());
+    assert_eq!(pc.answers(), "0.85.0");
+}
+
+#[test]
+fn the_recorders_helper_gets_its_right_from_root_and_goes_with_the_rest() {
+    let pc = Pc::new();
+    let before = etc(&pc);
+    pc.publish(RECORDER, NEW);
+    let mut s = pc.start();
+    pc.look(&mut s).unwrap();
+    pc.get(&mut s, RECORDER, NEW).unwrap();
+    let link = pc
+        .dirs
+        .version(RECORDER, NEW)
+        .join("tree/bin/gsr-kms-server");
+    let at = "usr/local/lib/foyer-parts/recorder/bin/gsr-kms-server";
+    // without the program that gives the right there is no helper
+    let e = crate::root::helper(&pc.dirs, NEW).unwrap_err();
+    assert!(
+        e.contains("setcap") && !crate::root::has_helper(&pc.dirs),
+        "{e}"
+    );
+    assert_eq!(etc(&pc).len(), before.len());
+    let setcap = pc.dirs.system.join("usr/sbin/setcap");
+    let said = pc.dirs.system.join("said");
+    put(
+        &setcap,
+        &format!("#!/bin/sh\necho \"$1\" >{}\n", said.display()),
+        true,
+    );
+    let before = etc(&pc);
+    // one that was changed does not reach root's folder
+    let file = pc
+        .dirs
+        .version(RECORDER, NEW)
+        .join("tree/system/gsr-kms-server");
+    let right = std::fs::read_to_string(&file).unwrap();
+    put(&file, "evil", true);
+    let e = crate::root::helper(&pc.dirs, NEW).unwrap_err();
+    assert!(
+        e.contains("a file was changed") && !crate::root::has_helper(&pc.dirs),
+        "{e}"
+    );
+    put(&file, &right, true);
+    crate::root::helper(&pc.dirs, NEW).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&said).unwrap(),
+        "cap_sys_admin+ep\n"
+    );
+    let s = pc.start();
+    assert_eq!(std::fs::read_link(&link).unwrap(), pc.dirs.system.join(at));
+    assert_eq!(pc.facts().kms, Some(6));
+    assert_eq!(s.current(RECORDER).as_deref(), Some(NEW));
+    let conf = pc
+        .dirs
+        .system
+        .join("etc/modprobe.d/foyer-recorder-nvidia.conf");
+    assert!(conf.is_file());
+    crate::root::away(&pc.dirs).unwrap();
+    assert_eq!(etc(&pc), before);
+}
+
+#[test]
+fn an_older_version_of_the_service_needs_our_package_and_the_users_own_is_left_alone() {
+    const IP_NEW: &str = "0.85.0-5";
     let pc = Pc::new();
     pc.publish(CONTROLLERS, IP_NEW);
     let mut s = pc.start();
@@ -2236,11 +2555,12 @@ fn a_theme_that_does_not_fit_or_compile_is_not_used() {
     pc.ships_theme(IRIS, "1.0.0");
     let mut s = pc.start();
     let (iris, f) = (k(IRIS), pc.facts());
-    pc.publish_with(IRIS, "1.2.0", |s| s.needs.api = "theme 1.64".into());
+    let later = format!("theme 1.{}", crate::parts::THEME_API.1 + 1);
+    pc.publish_with(IRIS, "1.2.0", |s| s.needs.api = later.clone());
     pc.look(&mut s).unwrap();
     let o = s.offer(iris, &f);
     assert_eq!(o.fits, None);
-    assert_eq!(o.not.unwrap().1, Unfit::Api("theme 1.64".into()));
+    assert_eq!(o.not.unwrap().1, Unfit::Api(later));
     // the checker of the themes, which finds a fault
     let checker = pc.dirs.path[0].join("lco-theme");
     put(
@@ -2351,9 +2671,9 @@ fn the_game_details_are_updated_and_the_built_in_ones_stay() {
     let (k, f) = (k(DETAILS), pc.facts());
     let r = check(&s, k, &f);
     assert_eq!((&r.word, r.origin), (&Word::Ready, Some(Origin::Foyer)));
-    assert_eq!(r.version.as_deref(), Some("1.0.0"));
-    pc.publish(DETAILS, "1.0.1");
-    assert_eq!(pc.update(&mut s, DETAILS), "1.0.1");
+    assert_eq!(r.version.as_deref(), Some("1.1.0"));
+    pc.publish(DETAILS, "9.0.1");
+    assert_eq!(pc.update(&mut s, DETAILS), "9.0.1");
     assert_eq!(check(&s, k, &f).word, Word::Ready);
     // a sheet with something this Foyer does not know, a program that is another version, and one that does not greet
     let sheet = |t: &std::path::Path| t.join(lco_details::SHEET);
@@ -2365,7 +2685,7 @@ fn the_game_details_are_updated_and_the_built_in_ones_stay() {
         pc.look(s).unwrap();
         let e = pc.get(s, DETAILS, v).unwrap_err();
         assert!(matches!(&e, Trouble::Unfit(t) if t.contains(says)), "{e:?}");
-        assert_eq!(s.used(k).as_deref(), Some("1.0.1"));
+        assert_eq!(s.used(k).as_deref(), Some("9.0.1"));
     };
     let change = |p: std::path::PathBuf, a: &str, b: &str| {
         let t = std::fs::read_to_string(&p).unwrap();
@@ -2373,19 +2693,19 @@ fn the_game_details_are_updated_and_the_built_in_ones_stay() {
         let run = p.ends_with(k.program);
         put(&p, &t.replace(a, b), run);
     };
-    no(&mut s, "1.0.2", "allowed:epic", &|t| {
+    no(&mut s, "9.0.2", "allowed:epic", &|t| {
         change(sheet(t), "allowed:xbox", "allowed:epic")
     });
-    no(&mut s, "1.0.3", "instead of 1.0.3", &|t| {
-        change(program(t), "1.0.3", "1.0.2")
+    no(&mut s, "9.0.3", "instead of 9.0.3", &|t| {
+        change(program(t), "9.0.3", "9.0.2")
     });
-    no(&mut s, "1.0.4", "ended at once", &|t| {
+    no(&mut s, "9.0.4", "ended at once", &|t| {
         put(&program(t), "#!/bin/sh\nexit 1\n", true)
     });
     // it cannot do its work: back to what is built in
     s.worked(k);
-    assert_eq!(s.back(k, &f).unwrap(), "1.0.0");
-    assert_eq!(check(&s, k, &f).version.as_deref(), Some("1.0.0"));
+    assert_eq!(s.back(k, &f).unwrap(), "1.1.0");
+    assert_eq!(check(&s, k, &f).version.as_deref(), Some("1.1.0"));
 }
 
 // ---- Spotify

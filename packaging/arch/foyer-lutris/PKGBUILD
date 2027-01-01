@@ -1,10 +1,10 @@
 # Maintainer: OmenDjinn
-# Lutris 0.5.23 with Foyer's low-memory changes: 14 commits on the code of Arch's package 0.5.23-2, whose build file this
+# Lutris 0.5.23 with Foyer's changes: 20 commits on the code of Arch's package 0.5.23-2, whose build file this
 # follows. It takes the place of the distribution's Lutris; the library and the settings are the same, both ways.
 pkgname=foyer-lutris
 pkgver=0.5.23
-pkgrel=3
-_commit=4007be978 # branch lean-0.5.23
+pkgrel=4
+_commit=2f92bd5cb # branch foyer-0.5.23
 pkgdesc="Open Gaming Platform, with the low-memory changes Foyer uses"
 arch=(any)
 url='https://github.com/OmenDjinn/lutris'

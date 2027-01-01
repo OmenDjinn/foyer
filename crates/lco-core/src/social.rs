@@ -391,6 +391,8 @@ impl From {
 pub struct Wants {
     /// The kinds of pop-ups Foyer draws itself.
     pub takes: Vec<&'static str>,
+    /// Steam says nothing when a controller comes or goes: as long as Foyer runs, in front or not.
+    pub pads: bool,
     /// Who plays along is wanted, now and then: the file says nothing of it, that it is there is enough.
     pub minds: bool,
     /// A page with friends is on the screen: changes are wanted at once.
@@ -408,6 +410,11 @@ pub struct Wants {
 impl Wants {
     /// Nothing at all.
     fn nothing(&self) -> bool {
+        self.rests() && !self.pads
+    }
+
+    /// Nothing the add-on has to work for.
+    fn rests(&self) -> bool {
         self.takes.is_empty() && !self.minds && !self.watch && self.open.is_empty()
     }
 }
@@ -549,6 +556,8 @@ impl Outbox {
         });
         if self.from == From::Console {
             v["takes"] = w.takes.as_slice().into();
+            v["pads"] = w.pads.into();
+            v["rest"] = (w.rests() && self.orders.is_empty()).into();
         }
         let write = || {
             // (the folder is the add-on's: only when Steam was here since the computer started is there one)

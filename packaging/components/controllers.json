@@ -4,11 +4,12 @@
   "section": "core",
   "summary": "The service for button layouts, action sets, gyro and calibration (InputPlumber).",
   "licence": "GPL-3.0-or-later",
-  "version": "0.85.0-5",
+  "version": "0.85.0-6",
   "based_on": "InputPlumber",
-  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/controllers-0.85.0-5/controllers-0.85.0-5-source.tar.gz",
-  "notes": "- Players keep their places when a controller comes back.\n- A DualSense works fully over Bluetooth.",
+  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/controllers-0.85.0-6/controllers-0.85.0-6-source.tar.gz",
+  "notes": "- Works on every distribution. Your password is asked for once, when it is put in.\n- Can be taken out again, and leaves your system as it was.",
   "needs": {
+    "foyer": "0.4.0",
     "api": "controllers 1.0"
   },
   "system": {

@@ -6,7 +6,9 @@
 # BINARY: lutris-console. PACKAGE: Arch packages of packaging/arch/build.sh, in any order: two versions of foyer-recorder, one or two of
 # foyer-presentmon, and one or two of foyer-aria2. With one version of it the next one is made up here, the same program with a few bytes
 # at its end; with two (aria2 1.37 and aria2-next) the older one came with Foyer. foyer-ludusavi, foyer-lutris,
-# foyer-steamgrid, foyer-steaminput and SCSKiller-x86_64.AppImage may be among them, and are treated likewise. The controller service
+# foyer-steamgrid, foyer-steaminput and SCSKiller-x86_64.AppImage may be among them, and are treated likewise. foyer-lutris needs the entry of
+# the part it runs on beside it (lutris-base-VERSION.json, with its file in the same folder). So do the folders mpv and yt-dlp, as
+# packaging/components/mpv.sh and yt-dlp.sh leave them. The controller service
 # needs a system of its own: service.sh. --record: also records two seconds of the screen
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -18,6 +20,8 @@ version_of() {
   case $1 in
     */foyer-spotify) "$1" --version | sed 's/.* //';;
     */foyer-details) sheet_version "${1%/*}/details.json";;
+    */next.[2-9].*) local x=${1##*/next.}; x=$(sheet_version "$ROOT/packaging/components/${x#*.}.json"); echo "${x%-*}-$(d=${1##*/next.}; echo "${d%%.*}")";;
+    */mpv | */yt-dlp) sheet_version "$ROOT/packaging/components/${1##*/}.json";;
     */web-*) sheet_version "$1/browser.json";;
     */look-*) sed -n 's/^version = "\(.*\)"$/\1/p' "$1/theme.toml";;
     */plugin-*) echo "$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$1/plugin.json")-1";;
@@ -32,15 +36,19 @@ mapfile -t R < <(of foyer-recorder); mapfile -t P < <(of foyer-presentmon); mapf
 L=$(of foyer-ludusavi) LU=$(of foyer-lutris) PI=$(of foyer-steamgrid) SI=$(of foyer-steaminput)
 S=; for x in "${a[@]:1}"; do [[ ${x##*/} != SCSKiller-x86_64.AppImage ]] || S=$x; done
 [[ ${#R[@]} == 2 && ${#P[@]} -ge 1 && ${#A[@]} -ge 1 ]] || { sed -n '5,8p' "$0"; exit 2; }
+B=; for x in "${a[@]:1}"; do [[ ${x##*/} != lutris-base-*.json ]] || B=$x; done
+M=; Y=; for x in "${a[@]:1}"; do [[ ${x##*/} != mpv ]] || M=$x; [[ ${x##*/} != yt-dlp ]] || Y=$x; done
+[[ -z $Y || ( -n $M && -n $LU ) ]] || { echo "yt-dlp needs the folder mpv, and foyer-lutris" >&2; exit 2; }
+[[ -z $LU || -n $B ]] || { echo "foyer-lutris needs lutris-base-VERSION.json" >&2; exit 2; }
 R1=${R[0]} R2=${R[1]} P1=${P[0]} P2=${P[1]:-}
 T=$(mktemp -d); trap 'rm -rf --one-file-system -- "$T"' EXIT
 H=$T/home D=$T/home/.local/share C=$T/home/.local/share/lutris-console/components
-mkdir -p "$H/.config/lutris-console" "$T/web" "$T/lists" "$T/sheets"
+mkdir -p "$H/.config/lutris-console" "$T/web" "$T/lists"; cp -r "$ROOT/packaging/components" "$T/sheets"
 n=0 bad=0
 ok() { n=$((n + 1)); if eval "$2"; then echo "ok   $1"; else bad=$((bad + 1)); echo "FAIL $1"; echo "     $out"; fi; }
 foyer() { out=$(env -i HOME="$H" PATH=/usr/bin LANG=C.UTF-8 "$BIN" --components "$@" 2>&1) && rc=0 || rc=$?; }
-# everything in the folder of a part: its files, their contents and its link
-state() { [[ -d $C/$1 ]] && (cd "$C/$1" && { find . -type f -exec sha256sum {} + | sort -k2; readlink current || true; }) | sha256sum || echo none; }
+# everything in the folder of a part: its files, their contents and its link. What Python compiles for itself when one runs is no change
+state() { [[ -d $C/$1 ]] && (cd "$C/$1" && { find . -type f ! -path '*/__pycache__/*' -exec sha256sum {} + | sort -k2; readlink current || true; }) | sha256sum || echo none; }
 # the same of all parts but this one
 others() { local d; for d in "$C"/*/; do [[ -d $d ]] || continue; d=$(basename "$d"); [[ $d == "$1" || $d == download ]] || echo "$d $(state "$d")"; done; }
 used() { readlink "$C/$1/current" 2>/dev/null | sed 's#.*/##' || true; }
@@ -52,7 +60,7 @@ make() { # ID PACKAGE...
   local v id=$1; shift; v=$(version_of "$1"); [[ $id == presentmon ]] && v=${v%-*}
   python3 -I - "$ROOT/packaging/components/$id.json" "$T/sheets/$id.json" "$v" <<'P'
 import json, sys
-d = json.load(open(sys.argv[1])); d["version"] = sys.argv[3]; d["notes"] = f"- The changes of {sys.argv[3]}."
+d = json.load(open(sys.argv[1])); d["source"] = d["source"].replace(d["version"], sys.argv[3]); d["version"] = sys.argv[3]; d["notes"] = f"- The changes of {sys.argv[3]}."
 json.dump(d, open(sys.argv[2], "w"))
 P
   COMPONENT_SHEETS=$T/sheets "$ROOT/scripts/component.sh" pack "$id" "$@" --out "$T/web" >/dev/null 2>"$T/err" || { cat "$T/err" >&2; exit 1; }
@@ -100,7 +108,7 @@ dd if=/dev/urandom of="$T/file" bs=1M count=6 status=none
 engine() { python3 -I "$ROOT/tests/components/aria2.py" "$@"; }
 python3 -I -u -m http.server --bind 127.0.0.1 --directory "$T" 0 >"$T/server" 2>&1 & server=$!
 for _ in $(seq 50); do port=$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$T/server"); [[ -z $port ]] || break; sleep 0.1; done
-engine "$LIB/aria2c/aria2c" "http://127.0.0.1:$port/file" "$T/got1" 2M >"$T/old" 2>&1 & old=$!
+engine "$LIB/aria2c/aria2c" "http://127.0.0.1:$port/file" "$T/got1" 1M >"$T/old" 2>&1 & old=$!
 for _ in $(seq 50); do [[ ! -s $T/got1/file ]] || break; sleep 0.1; done
 s=$(others downloads); foyer update downloads
 ok "the download engine is updated: $d1 to $d2, while $d1 downloads" '[[ $rc == 0 && $(used downloads) == "$d2" ]] && kill -0 $old'
@@ -222,7 +230,7 @@ timeout 40 "$LUTRIS" lutris:rungameid/1 >>"$J/err" 2>&1
 S
   cat >"$J/add.py" <<P
 import os, sqlite3
-d = "$D/lutris"
+d = "$D/lutris-console/lutris"
 c = sqlite3.connect(d + "/pga.db")
 c.execute("insert into games(name,slug,runner,directory,installed,configpath) values('A game','a-game','linux','$J',1,'a-game-1')")
 c.commit()
@@ -235,6 +243,8 @@ P
       kwin_wayland --virtual --no-lockscreen --no-global-shortcuts --socket w-parts --exit-with-session "$J/play.sh" >"$J/kwin" 2>&1 || true
     out=$(tail -n 5 "$J/err"); played=$(wc -l 2>/dev/null <"$J/played" || echo 0)
   }
+  cp "$B" "${B%/*}/foyer-$(basename "$B" .json)-x86_64.zip" "$T/web/"; "$ROOT/scripts/component.sh" list "$T/web/${B##*/}" "$T/web/components.json" --key "$KEY" >/dev/null
+  foyer look; foyer install lutris-base; ok "what Lutris runs on is installed" '[[ $rc == 0 && -n $(used lutris-base) ]]'
   u1=$(make lutris "$LU"); publish lutris "$u1"
   s=$(others lutris); foyer look; foyer install lutris
   ok "Lutris $u1 is installed" '[[ $rc == 0 && $(used lutris) == "$u1" ]]'
@@ -253,6 +263,49 @@ P
   foyer check lutris; ok "the files it compiled for itself are no damage" '[[ $rc == 0 && $out == *Ready* ]]'
   ok "no other part was touched by it" '[[ $(others lutris) == "$s" ]]'
   foyer remove lutris; ok "Lutris cannot be removed" '[[ $rc != 0 && $(used lutris) == "$u1" ]]'
+fi
+if [[ -n $M ]]; then
+  # a film of three seconds, to play and to fetch
+  mkdir "$T/films"; ffmpeg -nostdin -v error -f lavfi -i testsrc2=s=320x180:r=30:d=3 -f lavfi -i sine=d=3 -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart "$T/films/a.mp4"
+  play_film() { # says what Foyer read in the picture, and where its libmpv is from
+    rm -f "$T"/ld.*; out=$(env -i HOME="$H" PATH=/usr/bin LD_DEBUG=files LD_DEBUG_OUTPUT="$T/ld" timeout 30 "$BIN" --fpv --selftest "$T/films/a.mp4" 2>&1 | tail -n 1) || true
+    from=$(cat "$T"/ld.* | grep 'calling init: .*libmpv') || true
+  }
+  m1=$(make mpv "$M"); publish mpv "$m1"
+  s=$(others mpv); foyer look; foyer install mpv
+  ok "mpv $m1 is installed, with ffmpeg" '[[ $rc == 0 && $(used mpv) == "$m1" ]]'
+  foyer check mpv; ok "it is the right one, complete, and starts" '[[ $rc == 0 && $out == *Ready* ]]'
+  play_film; ok "Foyer plays a film with it" '[[ $out == "mean "* && $from == *"$C/mpv/"* ]]'
+  cp -r "$M" "$T/next.2.mpv"; echo "${m1%-*}-2" >"$T/next.2.mpv/VERSION"; cp -r "$M" "$T/next.3.mpv"; echo "${m1%-*}-3" >"$T/next.3.mpv/VERSION"; echo broken >"$(readlink -f "$T"/next.3.mpv/lib/libavcodec.so.*)"
+  m2=$(make mpv "$T/next.2.mpv"); publish mpv "$m2"; foyer look; foyer update mpv
+  ok "mpv is updated: $m1 to $m2" '[[ $rc == 0 && $(used mpv) == "$m2" ]]'
+  play_film; ok "the new one plays it" '[[ $out == "mean "* && $from == *"$C/mpv/"* ]]'
+  m3=$(make mpv "$T/next.3.mpv"); publish mpv "$m3"; foyer look; foyer update mpv
+  ok "a version that does not start is not taken, and $m2 stays" '[[ $rc != 0 && $(used mpv) == "$m2" ]]'
+  foyer back mpv; ok "and taken back to $m1" '[[ $rc == 0 && $(used mpv) == "$m1" ]]'
+  ok "no other part was touched by it" '[[ $(others mpv) == "$s" ]]'
+  foyer remove mpv; ok "mpv cannot be removed" '[[ $rc != 0 && $(used mpv) == "$m1" ]]'
+fi
+if [[ -n $Y ]]; then
+  # as Foyer asks for a trailer: a piece of a film, cut out by the ffmpeg of the other part. The address is on this PC
+  python3 -I -u -m http.server --bind 127.0.0.1 --directory "$T/films" 0 >"$T/films.log" 2>&1 & server=$!
+  for _ in $(seq 50); do port=$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$T/films.log"); [[ -z $port ]] || break; sleep 0.1; done
+  fetch() {
+    rm -f "$T/piece.mp4"; out=$(env -i HOME="$H" PATH=/usr/bin "$C/yt-dlp/current/tree/bin/yt-dlp" --quiet --no-warnings --ffmpeg-location "$C/mpv/current/tree/bin" --download-sections '*1-2' \
+      -o "$T/piece.%(ext)s" "http://127.0.0.1:$port/a.mp4" 2>&1) && rc=0 || rc=$?
+  }
+  y1=$(make yt-dlp "$Y"); publish yt-dlp "$y1"
+  s=$(others yt-dlp); foyer look; foyer install yt-dlp
+  ok "yt-dlp $y1 is installed" '[[ $rc == 0 && $(used yt-dlp) == "$y1" ]]'
+  foyer check yt-dlp; ok "it is the right one, complete, and starts" '[[ $rc == 0 && $out == *Ready* ]]'
+  fetch; ok "it fetches a piece of a film" '[[ $rc == 0 && -s $T/piece.mp4 ]]'
+  cp -r "$Y" "$T/next.2.yt-dlp"; echo "${y1%-*}-2" >"$T/next.2.yt-dlp/VERSION"
+  y2=$(make yt-dlp "$T/next.2.yt-dlp"); publish yt-dlp "$y2"; foyer look; foyer update yt-dlp
+  ok "yt-dlp is updated: $y1 to $y2" '[[ $rc == 0 && $(used yt-dlp) == "$y2" ]]'
+  fetch; ok "the new one fetches it, too" '[[ $rc == 0 && -s $T/piece.mp4 ]]'
+  foyer back yt-dlp; ok "and taken back to $y1" '[[ $rc == 0 && $(used yt-dlp) == "$y1" ]]'
+  ok "no other part was touched by it" '[[ $(others yt-dlp) == "$s" ]]'
+  { kill $server; wait $server; } 2>/dev/null || true
 fi
 if [[ -n $PI ]]; then
   i1=$(make pictures "$PI"); publish pictures "$i1"
@@ -324,18 +377,18 @@ foyer back browser; ok "and back to what is built in" '[[ $rc == 0 && -z $(used 
 det=$("$ROOT/scripts/component.sh" program lco-details | grep /foyer-details)
 if [[ -x $det ]]; then
   foyer check details; ok "the game details are there without a download" '[[ $rc == 0 && $out == *Ready* ]]'
-  for v in 1.0.1 1.0.2; do
+  for v in 1.1.1 1.1.2; do
     mkdir "$T/details-$v"; cp "$det" "$T/details-$v/"
     sed "s/\"version\": \"[0-9.]*\"/\"version\": \"$v\"/; s/game main theme/game theme/" "$ROOT/crates/lco-details/details.json" >"$T/details-$v/details.json"
   done
   # a program that ends at once
-  printf '#!/bin/sh\nexit 1\n' >"$T/details-1.0.2/foyer-details"
-  v=$(make details "$T/details-1.0.1/foyer-details"); publish details "$v"; s=$(others details)
+  printf '#!/bin/sh\nexit 1\n' >"$T/details-1.1.2/foyer-details"
+  v=$(make details "$T/details-1.1.1/foyer-details"); publish details "$v"; s=$(others details)
   foyer look; foyer update details
-  ok "the game details are updated: 1.0.0 to 1.0.1 (made up)" '[[ $rc == 0 && $(used details) == 1.0.1 ]]'
-  foyer check details; ok "its program greets as 1.0.1" '[[ $rc == 0 && $out == *Ready* && $out == *1.0.1* ]]'
-  v=$(make details "$T/details-1.0.2/foyer-details"); publish details "$v"; foyer look; foyer update details
-  ok "a version whose program does not greet is not taken, and 1.0.1 stays" '[[ $rc != 0 && $out == *"ended at once"* && $(used details) == 1.0.1 ]]'
+  ok "the game details are updated: 1.1.0 to 1.1.1 (made up)" '[[ $rc == 0 && $(used details) == 1.1.1 ]]'
+  foyer check details; ok "its program greets as 1.1.1" '[[ $rc == 0 && $out == *Ready* && $out == *1.1.1* ]]'
+  v=$(make details "$T/details-1.1.2/foyer-details"); publish details "$v"; foyer look; foyer update details
+  ok "a version whose program does not greet is not taken, and 1.1.1 stays" '[[ $rc != 0 && $out == *"ended at once"* && $(used details) == 1.1.1 ]]'
   ok "no other part was touched by it" '[[ $(others details) == "$s" ]]'
   foyer back details; ok "and back to what is built in" '[[ $rc == 0 && -z $(used details) ]]'
 fi

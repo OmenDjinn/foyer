@@ -9,8 +9,14 @@ index file and a package on GitHub Releases, a question once per version, and a 
 - `crates/lco-nxe/src/live/updates.rs`: the page and the question.
 - `scripts/release.sh`: makes a release.
 
-The page is `Forms` page `updates-foyer`, the question is `Dialog` id `update`. Since Theme API 1.62 `updates` is the page before it:
-Foyer itself in the first row, below it the parts that have versions of their own (`docs/components.md`).
+Since Theme API 1.64 there is one page for Foyer and all its parts (`Updates`, `crates/lco-nxe/src/live/update_page.rs`; its words are in
+`update_page_words.rs`): one button updates everything, and the news stand beside it. When Foyer itself has a newer version the button
+fetches that, and the parts that are newer come with it or follow after the restart; else it puts in the parts. "Later" leaves the
+page, and Foyer does not ask at Home about this version again. "Update by itself" is `component_auto` and covers Foyer too: it is fetched, and goes in at the next start.
+
+"Versions and repair" on that page leads to the list behind it: `Forms` page `updates`, with Foyer in the first row (`updates-foyer`) and below
+it the parts that have versions of their own (`docs/components.md`). A theme without the page shows that list at once. The question at Home
+is `Dialog` id `update`.
 
 ## What can be updated
 
@@ -24,8 +30,8 @@ Foyer itself in the first row, below it the parts that have versions of their ow
 Only the first two ask or change anything, and only when they hold the app lock and are not a test run.
 
 Not part of an update: a part that was updated on its own and is newer than the copy in this version (`docs/components.md`);
-the official extensions, which have versions of their own as well; the two Arch packages of the setup wizard (the recorder and
-InputPlumber), whose newer versions Foyer fetches as parts; the browser (a PC that still has the
+the official extensions, which have versions of their own as well; what lies in the system and needs the password (the controller
+service and the recorder's helper), which Settings › Updates offers; the browser (a PC that still has the
 regular Brave is asked at Home, and a terminal window puts Brave Origin in its place: `crates/lco-core/src/apps/swap.rs`),
 and the two links `amethyst` and
 `msvc-runtime`. Never touched: anything of the user's (`state.db`, `backups/`, `nxe/`,
@@ -231,8 +237,8 @@ Without the tag pushed first, GitHub would tag its own old default branch. `late
 AppImage by their version, and `releases/latest/download/` always leads to the newest `latest.json`, so these three go
 together.
 
-`--packages` names the Arch packages the AppImage was built with; the recorder and aria2c are taken out of them, so that
-every download has the same ones and the source archives are of what is in it. Without it they are taken as they were
+`--packages` names the folder with the Arch packages and `components/`, the parts the AppImage was built with; the recorder and aria2c are taken out of
+them, so that every download has the same ones and the source archives are of what is in it. Without it they are taken as they were
 built (`LCO_GSR_BUILD`, `LCO_ARIA2_BUILD`).
 
 GNU ld marks a program with the processor the system files it links with were built for; on a PC with packages for newer

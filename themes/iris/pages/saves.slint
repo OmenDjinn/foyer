@@ -109,7 +109,7 @@ export component Screen inherits Sheet {
     // while something is being done the line beside the title says what, and the line under the head fills
     line: root.doing ? (root.game ? Backups.detail-name + " \u{b7} " : "") + Backups.progress-text : root.game ? Backups.detail-name : root.read ? Backups.line : "";
     nothing: root.missing ? Lco.tr("Ludusavi was not found") : "";
-    nothing-line: root.missing ? Lco.tr("Foyer backs up the saves of your games with Ludusavi. Install it with Foyer Setup, page Save backups, or take the one from Flathub. Then start Foyer again.") : "";
+    nothing-line: root.missing ? Lco.tr("Foyer backs up the saves of your games with Ludusavi, an official extension. Add it under Extensions.") : "";
     nothing-sign: "save";
 
     property <int> cursor: Backups.cursor;

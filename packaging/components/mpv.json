@@ -1,0 +1,15 @@
+{
+  "id": "mpv",
+  "name": "mpv",
+  "section": "core",
+  "summary": "Plays your clips, and cuts trailers, clips and music for games (mpv and ffmpeg).",
+  "licence": "LGPL-3.0-or-later and others, see licences",
+  "version": "0.42.0-1",
+  "based_on": "mpv",
+  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/mpv-0.42.0-1/mpv-0.42.0-1-source.tar.gz",
+  "notes": "- New: Foyer comes with its own mpv and ffmpeg. Clips, trailers and the music of games need nothing of your system any more.",
+  "needs": {
+    "foyer": "0.4.0",
+    "api": "mpv 1.0"
+  }
+}

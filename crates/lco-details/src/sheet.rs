@@ -97,14 +97,6 @@ pub struct Tube {
     pub refusals: Vec<String>,
 }
 
-/// Where the startup intros lie.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-pub struct Shelf {
-    pub videos: String,
-    pub pictures: String,
-    pub pages: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Sheet {
     pub version: String,
@@ -114,7 +106,6 @@ pub struct Sheet {
     /// the most trusted first
     pub sources: Vec<Source>,
     pub films: Vec<Film>,
-    pub intros: Shelf,
     pub tube: Tube,
 }
 
@@ -217,8 +208,7 @@ fn read(t: &str) -> Result<Sheet, String> {
         host.is_some_and(host_ok) && u.matches('/').count() > 2
     };
     let at = s.films.iter().map(|f| f.at.as_str());
-    let shelf = [&s.intros.videos, &s.intros.pictures, &s.intros.pages];
-    if let Some(u) = at.chain(shelf.map(String::as_str)).find(|u| !there(u)) {
+    if let Some(u) = at.clone().find(|u| !there(u)) {
         return Err(format!("{u} is no address"));
     }
     let t = &s.tube;

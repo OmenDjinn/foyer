@@ -19,7 +19,13 @@ live_paths() {
   local data config
   if [[ ${XDG_DATA_HOME:-} == /* ]]; then data=$XDG_DATA_HOME; else data=$HOME/.local/share; fi
   if [[ ${XDG_CONFIG_HOME:-} == /* ]]; then config=$XDG_CONFIG_HOME; else config=$HOME/.config; fi
+  # the library Foyer uses: that of its own Lutris once there is one, else the system's (crates/lco-base/src/parts.rs)
   LUTRIS_DIR=$data/lutris
+  LUTRIS_NAME=net.lutris.Lutris
+  if [[ -f $data/lutris-console/lutris/pga.db ]]; then
+    LUTRIS_DIR=$data/lutris-console/lutris
+    LUTRIS_NAME=org.lutrisconsole.Lutris
+  fi
   CONSOLE_DIR=$data/lutris-console
   if [[ ${XDG_RUNTIME_DIR:-} == /* ]]; then
     RUNTIME_DIR=$XDG_RUNTIME_DIR/lutris-console
@@ -60,13 +66,13 @@ live_hot_journal() { # path
 # It never stops anything. Checked: a lutris-console process of this user by exact name (the installed
 # phase 3 console takes no app lock, so the scan is what sees it), the console's app lock and the
 # extension host lock when their files exist (flock, released at once), and the Lutris probe of D55 (the
-# session bus name net.lutris.Lutris, and the /proc scan of crates/lco-core/src/procinfo.rs).
+# session bus name of its window, and the /proc scan of crates/lco-core/src/procinfo.rs).
 live_busy() {
   local out rc
-  out=$(python3 -I - "$CONSOLE_DIR/app.lock" "$RUNTIME_DIR/host.lock" "$$" <<'PY'
+  out=$(python3 -I - "$CONSOLE_DIR/app.lock" "$RUNTIME_DIR/host.lock" "$$" "$LUTRIS_NAME" <<'PY'
 import fcntl, os, subprocess, sys
 
-app_lock, host_lock, own = sys.argv[1], sys.argv[2], int(sys.argv[3])
+app_lock, host_lock, own, lutris = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 CONSOLE = "lutris-console"
 LUTRIS = ("lutris", "lutris-steamgrid")
 SHELLS = ("bash", "sh", "dash", "zsh", "fish")
@@ -124,10 +130,10 @@ if os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
     try:
         r = subprocess.run(["dbus-send", "--session", "--print-reply=literal", "--reply-timeout=2000",
                             "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus",
-                            "org.freedesktop.DBus.NameHasOwner", "string:net.lutris.Lutris"],
+                            "org.freedesktop.DBus.NameHasOwner", "string:" + lutris],
                            capture_output=True, text=True, timeout=5)
         if r.returncode == 0 and r.stdout.split() == ["boolean", "true"]:
-            found.append("Lutris runs (the session bus name net.lutris.Lutris has an owner)")
+            found.append(f"Lutris runs (the session bus name {lutris} has an owner)")
     except (OSError, subprocess.TimeoutExpired):
         pass
 

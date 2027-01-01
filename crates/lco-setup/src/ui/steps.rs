@@ -18,10 +18,6 @@ pub enum Step {
     Dump(String),
     /// Gives the keyboard focus to the control with this name.
     Focus(String),
-    /// Puts text into a field, as typing would, without confirming it.
-    Entry(String, String),
-    /// Confirms a field (Enter).
-    Activate(String),
     /// Scrolls the page to this many pixels from the top.
     Scroll(u32),
     /// Moves the focus forward this many times, noting each stop.
@@ -102,11 +98,6 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
             "picture" => Step::Picture(need()?),
             "dump" => Step::Dump(need()?),
             "focus" => Step::Focus(need()?),
-            "entry" => {
-                let (id, typed) = rest.split_once(' ').ok_or_else(bad)?;
-                Step::Entry(id.into(), typed.into())
-            }
-            "activate" => Step::Activate(need()?),
             "scroll" => Step::Scroll(number()? as u32),
             "tab" => Step::Tab(number()? as u32),
             "key" => Step::Key(need()?),
@@ -129,19 +120,18 @@ mod tests {
     #[test]
     fn reads_a_run() {
         let steps = parse(
-            "# a note\npage Extensions\npage in-game overlay\nrun sh:(exit 3)\nwait-idle 5\ntype ls\\n\\x03\npress Run\nentry art abc def\nsize 1000x640\nquit\n",
+            "# a note\npage Extras\npage your pc\nrun sh:(exit 3)\nwait-idle 5\ntype ls\\n\\x03\npress Add and continue\nsize 1000x640\nquit\n",
         )
         .unwrap();
         assert_eq!(
             steps,
             [
-                Step::Page(PageId::Extensions),
-                Step::Page(PageId::Overlay),
+                Step::Page(PageId::Extras),
+                Step::Page(PageId::YourPc),
                 Step::Run("sh:(exit 3)".into()),
                 Step::WaitIdle(5),
                 Step::Type("ls\r\u{3}".into()),
-                Step::Press("Run".into()),
-                Step::Entry("art".into(), "abc def".into()),
+                Step::Press("Add and continue".into()),
                 Step::Size(1000, 640),
                 Step::Quit,
             ]

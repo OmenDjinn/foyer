@@ -523,6 +523,7 @@ fn host_config(paths: HostPaths) -> HostConfig {
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     let lutris = std::env::var_os("LCO_LUTRIS_DATA_DIR")
         .map(std::path::PathBuf::from)
+        .or_else(lco_base::parts::own_lutris)
         .or_else(|| {
             std::env::var_os("XDG_DATA_HOME")
                 .map(std::path::PathBuf::from)

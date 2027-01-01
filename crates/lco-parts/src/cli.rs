@@ -7,10 +7,10 @@ use crate::fits::Facts;
 use crate::job::{self, From, Step};
 use crate::list::Section;
 use crate::page::{self, Busy, Do, View};
-use crate::parts::{CONTROLLERS, KNOWN, LUTRIS, STEAM_ADDON, known};
-use crate::steam;
+use crate::parts::{CONTROLLERS, KNOWN, RECORDER, STEAM_ADDON, known, with_lutris};
 use crate::store::{Store, named};
 use crate::words;
+use crate::{links, root, steam};
 use lco_update::fetch::Net;
 use std::sync::atomic::AtomicBool;
 
@@ -23,7 +23,7 @@ lutris-console --components install PART PART...  several at once; one that fail
     --restart-steam   close Steam for its add-on and start it again. Never under a game
 lutris-console --components update [PART]        without a part: all of them
 lutris-console --components back PART            use the version before
-lutris-console --components remove PART          an extension only
+lutris-console --components remove PART          an extension, or the controller service
 lutris-console --components own PART             use the one you installed yourself again
 lutris-console --components leave                 all of them go, with what they put elsewhere: Foyer is being removed
 lutris-console --components reset                use the parts that came with Foyer
@@ -63,7 +63,7 @@ pub fn run(
     let net = Net::default();
     let look = |s: &mut Store| job::look(s, &net, from).map_err(|e| words::trouble(&e));
     // two versions of it would write the library at once
-    let closed = |id: &str| match id == LUTRIS && check::lutris_runs() {
+    let closed = |id: &str| match with_lutris(id) && check::lutris_runs() {
         true => Err("Close Lutris and its games first, then try again.".to_string()),
         false => Ok(()),
     };
@@ -201,6 +201,23 @@ pub fn run(
                     Some(v) if v == r.version => format!("  {v} is used now"),
                     v => format!("  installed, but {} is used", v.unwrap_or_default()),
                 });
+            }
+            // the one thing of it that only root can put in its place. It records without it too, after a question of the desktop
+            if install
+                && one.is_some_and(|k| k.id == RECORDER)
+                && let Some(v) = s.current(RECORDER)
+                && !root::has_helper(&s.dirs)
+            {
+                match root::helper(&s.dirs, &v) {
+                    Ok(()) => {
+                        links::set(RECORDER, &s.dirs, Some(&v));
+                        out("  it may read the screen now");
+                    }
+                    Err(e) => out(&format!(
+                        "  your desktop will ask which screen to record each time Foyer starts: {e}"
+                    )),
+                }
+                any = true;
             }
             if any {
                 return Ok(());

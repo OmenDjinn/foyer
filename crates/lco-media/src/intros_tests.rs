@@ -1,81 +1,35 @@
 use super::*;
-use lco_ext::broker::{Transport, WireReq, WireResp};
-use serde_json::json;
-use std::sync::{Arc, Mutex};
+use std::process::Command;
 
-const LIST: &str = "https://steamdeckrepo.com/api/posts/all";
-const VIDEOS: &str = "https://cdn.steamdeckrepo.com/videos/";
-const PICTURES: &str = "https://cdn.steamdeckrepo.com/thumbnails/";
-
-fn post(id: &str, kind: &str) -> Value {
-    json!({"id": id, "slug": format!("{id}-a-title"), "title": format!("Intro {id}"), "type": kind,
-        "user": {"steam_name": "Maker"}, "video": format!("{VIDEOS}abc{id}.webm"),
-        "thumbnail": format!("{PICTURES}p{id}.png"), "video_duration": 9, "likes": 3, "downloads": 40,
-        "created_at": "2022-10-08T09:51:04.000000Z"})
+fn intro(id: &str) -> Intro {
+    Intro {
+        id: id.into(),
+        title: id.into(),
+        secs: 1.0,
+        video: PathBuf::new(),
+        sound: None,
+    }
 }
 
 #[test]
-fn sorted_found_and_picked() {
-    let mk = |id: &str, d: u64, likes: u64, made: &str| Post {
-        id: id.into(),
-        title: format!("Title {id}"),
-        by: "Maker".into(),
-        video: String::new(),
-        picture: String::new(),
-        page: String::new(),
-        secs: 5,
-        likes,
-        downloads: d,
-        made: made.into(),
-    };
-    let mut l = vec![
-        mk("a", 1, 9, "2023-01-01"),
-        mk("b", 5, 1, "2024-01-01"),
-        mk("c", 3, 5, "2022-01-01"),
-    ];
-    sort(&mut l, "popular");
-    assert_eq!(l.iter().map(|p| &*p.id).collect::<String>(), "bca");
-    sort(&mut l, "liked");
-    assert_eq!(l.iter().map(|p| &*p.id).collect::<String>(), "acb");
-    sort(&mut l, "new");
-    assert_eq!(l.iter().map(|p| &*p.id).collect::<String>(), "bac");
-    assert_eq!(find(&l, "title C").len(), 1);
-    assert_eq!(find(&l, "maker").len(), 3);
-    assert_eq!(find(&l, "").len(), 3);
-    let i = |id: &str| Intro {
-        id: id.into(),
-        title: id.into(),
-        by: String::new(),
-        page: String::new(),
-        secs: 1.0,
-        sound: false,
-        dir: PathBuf::new(),
-    };
-    let mine = [i("x"), i("y")];
-    assert_eq!(pick(&mine, "one", "y", 0).map(|i| &*i.id), Some("y"));
-    assert_eq!(pick(&mine, "one", "gone", 0).map(|i| &*i.id), Some("x"));
-    assert_eq!(pick(&mine, "shuffle", "", 3).map(|i| &*i.id), Some("y"));
-    assert_eq!(pick(&mine, "off", "y", 3), None);
+fn the_one_to_play() {
+    let mine = [intro("x"), intro("y")];
+    let at = |mode, chosen, seed| pick(&mine, mode, chosen, seed).map(|i| &*i.id);
+    assert_eq!(at("one", "y", 0), Some("y"));
+    assert_eq!(at("one", "gone", 0), Some("x"));
+    assert_eq!(at("shuffle", "", 3), Some("y"));
+    assert_eq!(at("off", "y", 3), None);
     assert_eq!(pick(&[], "shuffle", "", 3), None);
 }
 
-/// answers from files instead of the site, and says what was asked
-struct Stub(Vec<(String, Vec<u8>)>, Mutex<Vec<String>>);
-impl Transport for Stub {
-    fn send(&self, r: &WireReq) -> Result<WireResp, String> {
-        let u = r.url.to_string();
-        self.1.lock().expect("it").push(u.clone());
-        let (status, body) = self
-            .0
-            .iter()
-            .find(|x| x.0 == u)
-            .map_or((404, vec![]), |x| (200, x.1.clone()));
-        Ok(WireResp {
-            status,
-            headers: vec![],
-            body,
-        })
-    }
+#[test]
+fn a_name_that_can_be_shown() {
+    assert_eq!(title_of("My_first intro.mp4"), "My first intro");
+    assert_eq!(
+        title_of("  A\u{202e}gnol \n\t title\u{0007} .webm"),
+        "Agnol title"
+    );
+    assert_eq!(title_of("\u{200b}.mp4"), "\u{200b}.mp4");
 }
 
 fn has_ffmpeg() -> bool {
@@ -87,101 +41,88 @@ fn has_ffmpeg() -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// A tiny film made here; `tone`: with sound.
+fn film(to: &Path, secs: &str, tone: bool) {
+    let mut c = Command::new("ffmpeg");
+    c.args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg(format!("color=blue:s=64x36:d={secs}:r=5"));
+    if tone {
+        c.args(["-f", "lavfi", "-i"])
+            .arg(format!("sine=f=440:d={secs}"))
+            .arg("-shortest");
+    }
+    assert!(c.arg(to).status().is_ok_and(|s| s.success()), "{to:?}");
+}
+
 #[test]
-fn taken_in_kept_and_removed() {
-    let tmp = std::env::temp_dir().join(format!("lco-intros-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
+fn what_lies_in_the_folder_is_an_intro_and_stays_as_it_is() {
     if !has_ffmpeg() {
         return;
     }
-    std::fs::create_dir_all(&tmp).expect("a folder");
-    // a tiny intro with sound, made here
-    let src = tmp.join("src.webm");
-    let made = Command::new("ffmpeg")
-        .args([
-            "-v",
-            "error",
-            "-y",
-            "-f",
-            "lavfi",
-            "-i",
-            "color=blue:s=64x36:d=0.6:r=10",
-            "-f",
-            "lavfi",
-        ])
-        .args([
-            "-i",
-            "sine=f=440:d=0.6",
-            "-shortest",
-            "-c:v",
-            "libvpx-vp9",
-            "-c:a",
-            "libopus",
-        ])
-        .arg(&src)
-        .status();
-    assert!(made.is_ok_and(|s| s.success()), "ffmpeg makes a webm");
-    let video = std::fs::read(&src).expect("it");
-    let mut png = vec![];
-    image::DynamicImage::new_rgb8(8, 5)
-        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-        .expect("a png");
-    let list = json!({"posts": [post("Z9", "boot_video")]}).to_string();
-    let at = &Set::built_in().intros;
-    let p = lco_details::intros::parse(list.as_bytes(), at).expect("a list")[0].clone();
-    let list = list.into_bytes();
-    let stub = Arc::new(Stub(
-        vec![
-            (LIST.into(), list),
-            (p.video.clone(), video),
-            (p.picture.clone(), png),
-        ],
-        Mutex::default(),
-    ));
-    let net = Arc::new(Net::new(stub.clone()));
-    let asker = Asker::new(net.clone(), None, None);
-    // the list: fetched once, then kept
-    let cache = tmp.join("cache");
+    let tmp = tempfile::tempdir().expect("a folder");
+    let root = tmp.path().join("intros");
+    assert!(!look(&root) && installed(&root).is_empty(), "no folder yet");
+    std::fs::create_dir_all(&root).expect("it");
+    film(&root.join("The_wave.mp4"), "0.6", true);
+    film(&root.join("silent.MKV"), "0.6", false);
+    film(&root.join("long.mp4"), "301", false);
+    std::fs::write(root.join("broken.webm"), "no video").expect("it");
+    std::fs::write(root.join("notes.txt"), "no video").expect("it");
+    std::fs::write(root.join(".hidden.mp4"), "no video").expect("it");
+    let before = std::fs::read(root.join("The_wave.mp4")).expect("it");
+    // nobody has looked at them yet
+    assert!(installed(&root).is_empty() && refused(&root).is_empty());
+    assert!(look(&root));
+    let l = installed(&root);
+    let ids: Vec<&str> = l.iter().map(|i| &*i.id).collect();
+    assert_eq!(ids, ["silent.MKV", "The_wave.mp4"]);
+    assert_eq!(l[1].title, "The wave");
+    assert!((0.3..1.0).contains(&l[1].secs), "{:?}", l[1]);
+    assert!(l[1].sound.as_ref().is_some_and(|p| p.is_file()) && l[0].sound.is_none());
+    let no = refused(&root);
+    assert_eq!(no[0].0, "broken.webm");
+    assert!(no[1].0 == "long.mp4" && no[1].1.contains("five minutes"));
+    assert_eq!(no.len(), 2);
+    // it was seen: nothing is made twice
+    assert!(!look(&root));
+    // the broken one was replaced by a good one (it had only been half copied), and another one was taken away
+    film(&root.join("broken.webm"), "0.6", false);
+    std::fs::remove_file(root.join("silent.MKV")).expect("it");
+    assert!(look(&root));
+    let ids: Vec<String> = installed(&root).into_iter().map(|i| i.id).collect();
+    assert_eq!(ids, ["broken.webm", "The_wave.mp4"]);
+    assert!(!root.join(".made/silent.MKV").exists());
     assert_eq!(
-        catalogue(&cache, Some(&asker)).expect("the list"),
-        vec![p.clone()]
+        std::fs::read(root.join("The_wave.mp4")).expect("it"),
+        before
     );
+}
+
+/// Who downloaded intros with Foyer 0.3.0 or an older one still has them.
+#[test]
+fn the_downloaded_ones_stay() {
+    let tmp = tempfile::tempdir().expect("a folder");
+    let d = tmp.path().join("Epm87");
+    std::fs::create_dir_all(&d).expect("it");
+    std::fs::write(d.join("intro.webm"), "a video").expect("it");
+    std::fs::write(d.join("sound.wav"), "a sound").expect("it");
+    std::fs::write(
+        d.join("intro.toml"),
+        "id = \"Epm87\"\ntitle = \"Waves\"\nby = \"Ann\"\npage = \"\"\nsecs = 9.5\nsound = true\n",
+    )
+    .expect("it");
+    std::fs::create_dir_all(tmp.path().join("n2MLP")).expect("it");
+    std::fs::write(tmp.path().join("n2MLP/intro.webm"), "a video").expect("it");
+    std::fs::create_dir_all(tmp.path().join("holiday films")).expect("it");
+    std::fs::write(tmp.path().join("holiday films/intro.webm"), "a video").expect("it");
+    assert!(!look(tmp.path()));
+    let l = installed(tmp.path());
+    assert_eq!(l.len(), 2, "{l:?}");
     assert_eq!(
-        catalogue(&cache, Some(&asker)).expect("kept"),
-        vec![p.clone()]
+        (&*l[1].id, &*l[1].title, l[1].secs),
+        ("Epm87", "Waves", 9.5)
     );
-    assert_eq!(catalogue(&cache, None).expect("kept"), vec![p.clone()]);
-    assert_eq!(
-        stub.1
-            .lock()
-            .expect("it")
-            .iter()
-            .filter(|u| *u == LIST)
-            .count(),
-        1
-    );
-    // taken in
-    let root = tmp.join("intros");
-    let i = take(&root, &net, &p).expect("taken in");
-    assert!(i.sound && i.secs > 0.3 && i.secs < 1.0, "{i:?}");
-    assert!(i.video().is_file() && i.sound_file().is_some() && i.picture().is_some());
-    assert_eq!(installed(&root), vec![i.clone()]);
-    assert!(
-        !std::fs::read_dir(&root)
-            .expect("it")
-            .flatten()
-            .any(|e| e.file_name().to_string_lossy().starts_with('.'))
-    );
-    // not a webm: nothing is left
-    let mut bad = p.clone();
-    bad.id = "Q1".into();
-    bad.video = format!("{VIDEOS}missing.webm");
-    assert!(take(&root, &net, &bad).is_err());
-    bad.video = "https://cdn.steamdeckrepo.com/videos/../x.webm".into();
-    assert!(take(&root, &net, &bad).is_err());
-    assert_eq!(installed(&root).len(), 1);
-    assert!(remove(&root, "../intros").is_err());
-    remove(&root, "Z9").expect("removed");
-    assert!(installed(&root).is_empty());
-    let _ = std::fs::remove_dir_all(&tmp);
+    assert_eq!(l[1].sound, Some(d.join("sound.wav")));
+    // nothing is written down about the other one
+    assert_eq!((&*l[0].title, l[0].secs), ("n2MLP", LONGEST));
 }

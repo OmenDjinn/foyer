@@ -91,6 +91,8 @@ pub struct Env {
     pub batteries: BTreeMap<String, Battery>,
     /// The running InputPlumber can give a game Xbox controllers only.
     pub changes_types: bool,
+    /// The fix for games that take a controller only from Steam is switched on. `None`: it is not on this PC. Filled in by the host.
+    pub steam_fix: Option<bool>,
 }
 
 impl Env {
@@ -214,6 +216,7 @@ pub fn read(p: &dyn Plumber, saved: Saved, lay: &Layouts, joy: joycon::State) ->
                 .collect(),
             batteries: batteries(&pad_battery::now()),
             changes_types: p.changes_types(),
+            steam_fix: None,
             pads: st.pads,
             saved,
             joycon: joy,
@@ -529,7 +532,11 @@ pub fn adv_rows(env: &Env) -> Vec<Spec> {
         "Not installed"
     })
     .enabled(env.joycon.installed);
-    vec![
+    let fix = env.steam_fix.map(|on| {
+        Spec::toggle("pads-steam-fix", "Steam Input Fix", on)
+            .help("Gives your controller to games that take one only from Steam, such as Monster Hunter Wilds.")
+    });
+    let mut all = vec![
         idle,
         ps,
         joy,
@@ -539,7 +546,11 @@ pub fn adv_rows(env: &Env) -> Vec<Spec> {
             "Guide plus a button. The game still sees both buttons, and so does a quick press of Guide.",
         ),
         Spec::button("pads-chords", "Guide Button Chords", "Open").enabled(chords_on(s)),
-    ]
+    ];
+    if let Some(fix) = fix {
+        all.insert(2, fix);
+    }
+    all
 }
 
 /// The switch of a game that only knows Xbox controllers ([`Layouts::is_playstation_as_xbox`]). It stands on the page
@@ -856,6 +867,8 @@ pub enum Change {
     Joycon(bool),
     ExitOff(bool),
     ChordsOn(bool),
+    /// The fix for games that take a controller only from Steam. The host does it, [`apply`] does not.
+    SteamFix(bool),
     /// A partner button token and an action token.
     Chord {
         button: String,
@@ -882,6 +895,7 @@ pub fn flag(page: &str, env: &Env, key: &str, id: &str, on: bool) -> Option<Chan
         }),
         ("pads-adv", "pads-joycon") if env.joycon.installed => Some(Change::Joycon(on)),
         ("pads-adv", "pads-exit") => Some(Change::ExitOff(on)),
+        ("pads-adv", "pads-steam-fix") => env.steam_fix.map(|_| Change::SteamFix(on)),
         ("pads-adv", "pads-chords-on") => Some(Change::ChordsOn(on)),
         _ => None,
     }
@@ -920,7 +934,7 @@ pub fn saved_change(s: &mut Saved, c: &Change) {
         Change::ExitOff(on) => s.off_on_exit = *on,
         Change::ChordsOn(on) => s.chords_enabled = Some(*on).filter(|on| !on),
         Change::Chord { button, action } => set_chord(&mut s.chords, button, action),
-        Change::Ping { .. } | Change::Nintendo { .. } => {}
+        Change::Ping { .. } | Change::Nintendo { .. } | Change::SteamFix(_) => {}
     }
     s.tidy();
 }
@@ -951,6 +965,7 @@ pub fn preview(env: &mut Env, c: &Change) {
         Change::Nintendo { key, on } => {
             env.nintendo.insert(key.clone(), *on);
         }
+        Change::SteamFix(on) => env.steam_fix = Some(*on),
         _ => {}
     }
 }
@@ -983,6 +998,7 @@ pub fn apply(p: &dyn Plumber, f: Option<&Files>, c: &Change) -> Result<(), Strin
     };
     match c {
         Change::Ping { path } => p.identify(path),
+        Change::SteamFix(_) => Ok(()),
         // these two save themselves
         Change::Name { key, name } => p.rename(key, name),
         Change::Ps(mode) => p.set_ps_support(mode),

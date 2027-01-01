@@ -23,11 +23,6 @@ pub struct Wizard {
     notes: Notes,
     /// Switches and picks the user moved and that are not written yet.
     drafts: BTreeMap<String, usize>,
-    open: Option<String>,
-    /// A controller test runs: `true` is the Home button's.
-    listening: Option<bool>,
-    heard: String,
-    heard_from: BTreeSet<String>,
     /// Pages left with Continue.
     passed: BTreeSet<PageId>,
     run: run::Run,
@@ -37,13 +32,10 @@ pub struct Wizard {
     unsaved: BTreeMap<PageId, String>,
     /// sudo turned a command away: page 1 then says how to fix it, whatever the groups say.
     sudo_refused: bool,
-    /// Lutris, Steam or a web page was opened from here: what was done there is looked for on coming back.
+    /// Steam or a web page was opened from here: what was done there is looked for on coming back.
     went_out: bool,
-    /// Pages that have been shown.
-    /// The screen picked, by name: its place in the list can move between two looks.
-    picked_screen: Option<String>,
-    igdb_id: Option<Secret>,
-    igdb_secret: Option<Secret>,
+    /// The user wants to see the commands and the terminal.
+    commands: bool,
     /// Shows "Welcome back": until the page is left or something is installed.
     welcome: bool,
 }
@@ -51,7 +43,7 @@ pub struct Wizard {
 const FOYER_OPEN: &str = "Foyer is running and would undo this. Close Foyer, then press Continue. Press Continue with Foyer still open to go on without saving.";
 
 impl Wizard {
-    /// Reads what the wizard noted earlier (what was skipped). The first [`Effect::Look`] is the window's own.
+    /// Reads what the wizard noted earlier. The first [`Effect::Look`] is the window's own.
     pub fn new(host: Arc<dyn Host>) -> Wizard {
         let notes = Notes::load(host.as_ref());
         Wizard {
@@ -61,19 +53,13 @@ impl Wizard {
             config: Config::default(),
             notes,
             drafts: BTreeMap::new(),
-            open: None,
-            listening: None,
-            heard: String::new(),
-            heard_from: BTreeSet::new(),
             passed: BTreeSet::new(),
             run: run::Run::default(),
             warned: false,
             unsaved: BTreeMap::new(),
             sudo_refused: false,
             went_out: false,
-            picked_screen: None,
-            igdb_id: None,
-            igdb_secret: None,
+            commands: false,
             welcome: false,
         }
     }
@@ -122,19 +108,6 @@ impl Wizard {
         }
         let first = self.facts.is_none();
         self.facts = Some(facts);
-        if let Some(name) = &self.picked_screen {
-            let at = self
-                .built(PageId::Behave)
-                .and_then(|p| screen_list(&p).iter().position(|o| o.0 == *name));
-            match at {
-                Some(at) => self.drafts.insert("screen".into(), at),
-                None => {
-                    // unplugged since: the list shows what is saved, so that is what stays
-                    self.picked_screen = None;
-                    self.drafts.remove("screen")
-                }
-            };
-        }
         let mut out = Vec::new();
         if first && let Some(f) = &self.facts {
             out.push(Effect::Say(summary::of(f, &self.notes, self.host.now())));
@@ -152,8 +125,6 @@ impl Wizard {
             notes: &self.notes,
             config: &self.config,
             drafts: &self.drafts,
-            pad_running: self.listening,
-            pad_heard: &self.heard,
             unsaved: &self.unsaved,
             sudo_refused: self.sudo_refused,
             now: self.host.now(),
@@ -190,33 +161,11 @@ impl Wizard {
                 out.push(Set::Bool(key, v != 0));
             }
         };
-        let mut nxe: Vec<Set> = Vec::new();
         let mut login = None;
-        let ids = choices(from);
         match from {
-            PageId::Overlay => {
-                // the cards count the other way round: the first one is on
-                if let Some(v) = draft("overlay")
-                    && (v == 0) != c.in_game_overlay
-                {
-                    config.push(Set::Bool("in_game_overlay", v == 0));
-                }
-            }
-            PageId::Steam => {
-                flag(&mut config, "reclaim", "steam_reclaim", c.steam_reclaim);
-            }
-            PageId::Recording => {
-                // a skipped page promises that nothing is switched on
-                if !self.notes.skips(from) {
-                    flag(&mut config, "record", "share_recording", c.share_recording);
-                }
-            }
-            PageId::Behave => {
-                if let Some(name) = &self.picked_screen
-                    && *name != c.output
-                {
-                    config.push(Set::Text("output", name.clone()));
-                }
+            PageId::YourPc => {}
+            PageId::Extras => flag(&mut config, "sync", "lutris_sync", c.lutris_sync),
+            PageId::Finish => {
                 if let Some(v) = draft("away") {
                     let v = pages::away_value(v);
                     if v != c.game_while_away {
@@ -224,23 +173,12 @@ impl Wizard {
                     }
                 }
                 flag(&mut config, "focus", "take_focus", c.take_focus);
-                flag(&mut config, "online", "online_details", c.online_details);
-                if let Some(v) = draft("music") {
-                    let on = v != 0;
-                    if on != pages::theme_music(facts.nxe_text.as_deref()) {
-                        if on {
-                            nxe.push(Set::Bool("game-themes", true));
-                        }
-                        nxe.push(Set::Bool("game-themes-online", on));
-                    }
-                }
                 login = draft("login")
                     .map(|v| v != 0)
                     .filter(|v| *v != facts.autostart);
             }
-            _ => {}
         }
-        let holds = !config.is_empty() || !nxe.is_empty();
+        let holds = !config.is_empty();
         let running = holds && self.foyer_runs();
         if holds && let Some(f) = &mut self.facts {
             f.foyer_running = running;
@@ -248,7 +186,6 @@ impl Wizard {
         if running {
             // Foyer does not touch the login entry, so that one can be written at once
             config.clear();
-            nxe.clear();
         } else if holds {
             self.warned = false;
         }
@@ -258,31 +195,25 @@ impl Wizard {
         if !config.is_empty() {
             done = settings::write_config(host, &config);
         }
-        if !nxe.is_empty() {
-            done = done.and(settings::write_nxe(host, &nxe));
-        }
         if let Some(on) = login {
             done = done.and(settings::write_autostart(host, on));
         }
         if let Err(why) = done {
-            // said once: the foot and the Finish page go on saying it
+            // said once: the last page goes on saying it
             let said = self.unsaved.values().any(|w| *w == why);
             self.unsaved.insert(from, why.clone());
             self.reread();
             let toast = (!said).then_some(Effect::Toast(why));
             return Ok(toast.into_iter().collect());
         }
-        let changed = !config.is_empty() || !nxe.is_empty() || login.is_some();
+        let changed = !config.is_empty() || login.is_some();
         if running {
             self.unsaved.insert(from, FOYER_RUNS.into());
             self.drafts.remove("login");
         } else {
             self.unsaved.remove(&from);
-            for id in ids {
+            for id in choices(from) {
                 self.drafts.remove(*id);
-            }
-            if from == PageId::Behave {
-                self.picked_screen = None;
             }
         }
         if changed {
@@ -299,9 +230,6 @@ impl Wizard {
         for page in std::mem::take(&mut self.unsaved).into_keys() {
             for id in choices(page) {
                 self.drafts.remove(*id);
-            }
-            if page == PageId::Behave {
-                self.picked_screen = None;
             }
         }
         Vec::new()
@@ -324,7 +252,7 @@ impl Wizard {
         let Some(facts) = &self.facts else {
             return Vec::new();
         };
-        if !opening && !pages::nothing_required_missing(&self.ctx(facts)) {
+        if !opening && pages::how_many_missing(&self.ctx(facts)) > 0 {
             return Vec::new();
         }
         let paths = Paths::of(self.host.as_ref());
@@ -346,7 +274,6 @@ impl Wizard {
         let paths = Paths::of(self.host.as_ref());
         if let Some(f) = &mut self.facts {
             f.config_text = self.host.read(&paths.config_toml());
-            f.nxe_text = self.host.read(&paths.nxe_toml());
             f.autostart = self.host.exists(&paths.autostart());
             self.config = f
                 .config_text
@@ -359,15 +286,12 @@ impl Wizard {
 
     fn go(&mut self, to: PageId) -> Vec<Effect> {
         let mut out = Vec::new();
-        if self.listening.take().is_some() {
-            out.push(Effect::Listen(false));
+        if to != self.page {
+            self.welcome = false;
+            self.run.forget_result();
         }
-        self.heard.clear();
-        self.welcome &= to == self.page;
         self.page = to;
         self.remember_page();
-        self.open = None;
-        self.run.forget_result();
         if to == PageId::Finish {
             out.extend(self.flush());
             out.extend(self.note_done(false));
@@ -394,59 +318,16 @@ impl Wizard {
         PAGES[at.clamp(0, PAGES.len() as isize - 1) as usize]
     }
 
-    fn skip(&mut self, skip: bool) -> Vec<Effect> {
-        if skip {
-            if self.run.on(self.page) || self.built(self.page).is_none_or(|p| p.skip_text.is_none())
-            {
-                return Vec::new();
+    /// Goes on, and the page counts as done.
+    fn next(&mut self) -> Vec<Effect> {
+        match self.commit(self.page) {
+            Ok(mut out) => {
+                self.passed.insert(self.page);
+                out.extend(self.go(self.step_by(1)));
+                out
             }
+            Err(stay) => stay,
         }
-        self.notes.skip(self.page, skip);
-        if let Err(e) = self.notes.save(self.host.as_ref()) {
-            return vec![Effect::Toast(format!("Could not remember this: {e}"))];
-        }
-        if skip && self.page == PageId::Recording {
-            // "Foyer will not record anything"
-            self.drafts.remove("record");
-        }
-        Vec::new()
-    }
-
-    fn typed(&mut self, id: &str, text: Secret) -> Vec<Effect> {
-        const BAD: &str = "That does not look like a key. Copy it again and paste it.";
-        let text = Secret(text.0.trim().to_owned());
-        if !settings::is_key(&text.0) {
-            return vec![Effect::Toast(BAD.into())];
-        }
-        let host = self.host.as_ref();
-        let done = match id {
-            "sgdb" => settings::write_steamgrid(host, &text.0).map(|()| {
-                if let Some(f) = &mut self.facts {
-                    f.steamgrid_key = true;
-                }
-                "Key saved."
-            }),
-            "igdb.id" | "igdb.secret" => {
-                if id == "igdb.id" {
-                    self.igdb_id = Some(text);
-                } else {
-                    self.igdb_secret = Some(text);
-                }
-                match (&self.igdb_id, &self.igdb_secret) {
-                    (Some(a), Some(b)) => settings::write_igdb(host, &a.0, &b.0).map(|()| {
-                        if let Some(f) = &mut self.facts {
-                            f.igdb_key = true;
-                        }
-                        self.igdb_id = None;
-                        self.igdb_secret = None;
-                        "Keys saved."
-                    }),
-                    _ => Ok("Now paste the other one."),
-                }
-            }
-            _ => return Vec::new(),
-        };
-        vec![Effect::Toast(done.map_or_else(|e| e, str::to_owned))]
     }
 
     fn open_foyer(&mut self) -> Vec<Effect> {
@@ -465,6 +346,10 @@ impl Wizard {
             // one toast, not the same words twice
             out.retain(|e| !matches!(e, Effect::Toast(_)));
             out.push(Effect::Toast(format!("Not saved yet. {why}")));
+            return out;
+        }
+        if let Some(job) = self.keep_first() {
+            out.extend(self.start(job));
             return out;
         }
         // the copy that was kept, when there is one: that is what the menu starts, so an update belongs there
@@ -510,16 +395,7 @@ impl Wizard {
         match action {
             Action::Go(to) => self.leave(to),
             Action::Back => self.leave(self.step_by(-1)),
-            Action::Next => match self.commit(self.page) {
-                Ok(mut out) => {
-                    self.passed.insert(self.page);
-                    out.extend(self.go(self.step_by(1)));
-                    out
-                }
-                Err(stay) => stay,
-            },
-            Action::Skip => self.skip(true),
-            Action::Unskip => self.skip(false),
+            Action::Next => self.next(),
             // what was true when the user left may not be any more
             Action::Run(id) => {
                 self.welcome = false;
@@ -529,7 +405,6 @@ impl Wizard {
                 self.welcome = false;
                 self.run_all()
             }
-            Action::Stop => self.stop(),
             Action::Copy(id) => self.copy_command(&id),
             Action::LeaveOut => self.leave_out(),
             Action::Check => {
@@ -541,44 +416,23 @@ impl Wizard {
                 self.went_out();
                 vec![Effect::OpenUrl(url)]
             }
-            Action::Start(id) => {
-                // ours lies where no name finds it
-                let ours = (self.facts.as_ref())
-                    .filter(|f| f.parts.fetched(lco_parts::parts::LUTRIS).is_some())
-                    .and_then(|f| f.lutris.program.as_ref()?.to_str());
-                let program = match id.starts_with("lutris.") {
-                    true => ours.unwrap_or("lutris"),
-                    false => "steam",
-                };
-                let program = program.to_owned();
+            Action::OpenSteam => {
                 self.went_out();
-                vec![Effect::Start(vec![program])]
+                vec![Effect::Start(vec!["steam".into()])]
             }
             Action::Switch(id, on) => {
                 self.drafts.insert(id, usize::from(on));
                 Vec::new()
             }
             Action::Pick(id, picked) => {
-                if id == "screen" {
-                    self.picked_screen = self
-                        .built(PageId::Behave)
-                        .and_then(|p| screen_list(&p).get(picked).map(|o| o.0.clone()));
-                }
                 self.drafts.insert(id, picked);
                 Vec::new()
             }
-            Action::Typed(id, text) => self.typed(&id, text),
-            Action::Fold(id) => {
-                self.open = (self.open.as_deref() != Some(id.as_str())).then_some(id);
+            Action::Commands(on) => {
+                self.commands = on;
+                self.run.eye &= on;
                 Vec::new()
             }
-            Action::PadTest { home, on } => {
-                self.listening = on.then_some(home);
-                self.heard.clear();
-                self.heard_from.clear();
-                vec![Effect::Listen(on)]
-            }
-            Action::FocusTerminal => vec![Effect::FocusTerminal],
             Action::OpenFoyer => self.open_foyer(),
             Action::Restart => self.restart(),
         }
@@ -597,19 +451,6 @@ impl Wizard {
             Vec::new()
         }
     }
-
-    /// A button of a controller was pressed: the controller's name, and whether it was Home.
-    pub fn pad(&mut self, name: &str, home: bool) {
-        match self.listening {
-            Some(true) if home => self.heard = format!("Home seen on {name}."),
-            Some(false) => {
-                self.heard_from.insert(name.to_owned());
-                let all: Vec<&str> = self.heard_from.iter().map(String::as_str).collect();
-                self.heard = format!("Heard: {}.", all.join(", "));
-            }
-            _ => {}
-        }
-    }
 }
 
 const FOYER_RUNS: &str = "Foyer is running. Close it before you press Open Foyer.";
@@ -617,11 +458,9 @@ const FOYER_RUNS: &str = "Foyer is running. Close it before you press Open Foyer
 /// The switches and lists of a page that are written when it is left.
 fn choices(page: PageId) -> &'static [&'static str] {
     match page {
-        PageId::Overlay => &["overlay"],
-        PageId::Steam => &["reclaim"],
-        PageId::Recording => &["record"],
-        PageId::Behave => &["screen", "away", "focus", "online", "music", "login"],
-        _ => &[],
+        PageId::Extras => &["sync"],
+        PageId::Finish => &["away", "focus", "login"],
+        PageId::YourPc => &[],
     }
 }
 
@@ -646,16 +485,4 @@ pub fn gnome_text_scale(host: &dyn Host) -> Option<f64> {
     let (code, out) = host.run("gsettings", &words, std::time::Duration::from_secs(3))?;
     let scale: f64 = out.trim().parse().ok()?;
     (code == 0 && scale.is_finite()).then(|| scale.clamp(0.8, 2.5))
-}
-
-/// The screens offered: the value of each and its words.
-fn screen_list(page: &Page) -> &[(String, String, String)] {
-    page.blocks
-        .iter()
-        .flat_map(|(_, items)| items)
-        .find_map(|e| match e {
-            pages::Entry::Item(Item::Pick(p)) if p.id == "screen" => Some(p.options.as_slice()),
-            _ => None,
-        })
-        .unwrap_or_default()
 }

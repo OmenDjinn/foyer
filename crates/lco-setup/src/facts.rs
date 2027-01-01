@@ -2,8 +2,8 @@
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
-pub mod bundle;
 mod distro;
+pub mod packages;
 mod parts;
 mod programs;
 pub(crate) mod registry;
@@ -11,6 +11,7 @@ mod system;
 
 use crate::host::Host;
 use crate::shell::Rights;
+use lco_parts::parts::RECORDER;
 use semver::Version;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -18,12 +19,9 @@ use std::time::Duration;
 
 pub use distro::Distro;
 pub use parts::Parts;
-pub use programs::{Addon, Lutris, Pads, Programs, Steam};
-pub(crate) use programs::{controllers, game_running, processes};
-pub use system::{Gpu, Lock, Sudo, System, Updates};
-
-/// The oldest Lutris that Foyer works with.
-pub(crate) const LUTRIS_MIN: &str = "0.5.17";
+pub use programs::{Addon, Pads, Programs, Steam};
+pub(crate) use programs::{game_running, processes};
+pub use system::{Lock, Sudo, System, Tool, Updates};
 
 /// What is on the PC. Keys are only "there or not": their values are never read into here.
 #[derive(Debug, Clone, Default)]
@@ -32,16 +30,15 @@ pub struct Facts {
     pub system: System,
     /// Installed packages and their versions.
     pub installed: BTreeMap<String, String>,
-    /// Programs Foyer uses that nothing installed provides.
+    /// Programs Foyer uses that nothing installed provides, by their names on Arch.
     pub unmet: Vec<String>,
-    /// Our packages that came with the wizard: what only the system's package manager can install.
-    pub bundle: BTreeMap<String, bundle::Package>,
     /// Foyer's own parts.
     pub parts: Parts,
     /// The mounted AppImage and its file; both `None` when the wizard is from a package.
     pub image: Option<PathBuf>,
     pub appimage: Option<PathBuf>,
-    pub lutris: Lutris,
+    /// The games in the Lutris of the system, which is not Foyer's own; `None`: there is none, or it cannot be read.
+    pub their_games: Option<usize>,
     pub steam: Steam,
     pub addon: Addon,
     pub pads: Pads,
@@ -53,41 +50,39 @@ pub struct Facts {
     pub kept: bool,
     /// Foyer's settings as the file holds them; `None`: there is no file.
     pub config_text: Option<String>,
-    pub nxe_text: Option<String>,
     pub autostart: bool,
-    pub steamgrid_key: bool,
-    pub igdb_key: bool,
-    /// Outputs with a screen plugged in.
-    pub screens: Vec<String>,
+    /// Foyer ran here before.
+    pub had_foyer: bool,
+}
+
+/// Did Foyer run here before? It leaves these files. (`lco_parts::store::had_foyer` asks the same for Foyer itself.)
+pub fn had_foyer(host: &dyn Host) -> bool {
+    let data = crate::settings::Paths::of(host).data.join("lutris-console");
+    let left = ["app.lock", "state.db"];
+    left.iter().any(|f| host.exists(&data.join(f)))
 }
 
 /// Where `AppRun --install` keeps the AppImage, below the home folder.
 pub const KEPT: &str = "Applications/Foyer.AppImage";
 
-/// What Foyer itself runs or links to.
-pub const USES: [&str; 23] = [
+/// What Foyer itself runs or links to, and its file does not bring.
+pub const USES: [&str; 17] = [
     "alsa-lib",
     "bubblewrap",
-    "ffmpeg",
     "fontconfig",
     "freetype2",
     "libgcc",
     "libstdc++",
     "glibc",
-    "hicolor-icon-theme",
     "libglvnd",
     "libpipewire",
     "libpulse",
     "libxkbcommon",
-    "mpv",
     "pipewire",
-    "python",
-    "python-gobject",
-    "python-yaml",
-    "sdl3",
     "systemd",
     "vulkan-icd-loader",
     "wayland",
+    "wireplumber",
     "xdg-utils",
 ];
 
@@ -95,7 +90,6 @@ pub const USES: [&str; 23] = [
 fn unmet(host: &dyn Host, installed: &BTreeMap<String, String>) -> Vec<String> {
     let mut args = vec!["-T"];
     args.extend(USES);
-    args.push("yt-dlp");
     match host.run("pacman", &args, Duration::from_secs(8)) {
         Some((0 | 127, out)) => out
             .lines()
@@ -109,6 +103,15 @@ fn unmet(host: &dyn Host, installed: &BTreeMap<String, String>) -> Vec<String> {
             .map(|p| (*p).to_owned())
             .collect(),
     }
+}
+
+/// The same where no list of packages can be asked: by what can be started.
+fn not_found(host: &dyn Host) -> Vec<String> {
+    let of = [("bwrap", "bubblewrap"), ("wpctl", "wireplumber")];
+    let missing = of
+        .iter()
+        .filter(|(program, _)| host.which(program).is_none());
+    missing.map(|(_, package)| (*package).to_owned()).collect()
 }
 
 /// Is Foyer kept on this PC already, as this very file or as a newer one? An update changes the copy, not the download
@@ -136,13 +139,8 @@ fn newer(said: &str, ours: &str) -> Option<bool> {
 impl Facts {
     /// Takes up to a few seconds (pacman, Vulkan and D-Bus are asked). Changes nothing.
     pub fn gather(host: &dyn Host) -> Facts {
-        let installed = bundle::installed(host);
+        let installed = packages::installed(host);
         let image = host.image();
-        let share = image
-            .clone()
-            .map_or_else(|| PathBuf::from("/usr"), |i| i.join("usr"))
-            .join("share");
-        let brought = share.join("foyer-setup");
         let procs = programs::processes(host);
         let (system, steam, pads, parts) = std::thread::scope(|s| {
             let parts = s.spawn(|| Parts(host.parts()));
@@ -158,30 +156,22 @@ impl Facts {
         });
         let home = host.home();
         let appimage = host.appimage();
-        let unmet = if system.arch {
-            unmet(host, &installed)
-        } else {
-            Vec::new()
+        let mut unmet = match system.tool {
+            Tool::Pacman => unmet(host, &installed),
+            _ => not_found(host),
         };
-        let mut lutris = programs::lutris(host, &installed, &procs, &parts);
-        if !system.arch {
-            // no package database to read it from
-            lutris.version = programs::lutris_version(host);
+        // (Plasma's own tool for pictures of the screen)
+        if system.kde && host.which("spectacle").is_none() {
+            unmet.push("spectacle".into());
         }
-        let mut programs = programs::others(host, &parts);
-        // by program, not by package: however it came onto the PC
-        let has = |p: &str| host.which(p).is_some();
-        programs.yt_dlp = has("yt-dlp") || host.exists(&home.join(".local/bin/yt-dlp"));
-        programs.wpctl = has("wpctl");
-        programs.spectacle = has("spectacle");
-        programs.bwrap = host.exists(Path::new("/usr/bin/bwrap"));
+        let mut programs = programs::others(host);
+        programs.screen_helper = host.screen_helper(parts.program(RECORDER));
         let kept = (appimage.as_deref()).is_some_and(|a| kept(host, a, &home.join(KEPT)));
         let paths = crate::settings::Paths::of(host);
         Facts {
             system,
             unmet,
-            bundle: bundle::packages(host, &brought.join("packages")),
-            lutris,
+            their_games: host.their_games(),
             addon: programs::addon(host, &installed),
             programs,
             steam,
@@ -191,11 +181,8 @@ impl Facts {
             foyer_running: host.locked(&paths.data.join("lutris-console/app.lock")),
             kept,
             config_text: host.read(&paths.config_toml()),
-            nxe_text: host.read(&paths.nxe_toml()),
             autostart: host.exists(&paths.autostart()),
-            steamgrid_key: crate::settings::has_steamgrid_key(host, &paths),
-            igdb_key: crate::settings::has_igdb_key(host, &paths),
-            screens: system::screens(host),
+            had_foyer: had_foyer(host),
             installed,
             image,
             appimage,
@@ -210,59 +197,11 @@ impl Facts {
     pub(crate) fn rights(&self) -> Rights<'_> {
         Rights {
             user: &self.system.user,
-            in_wheel: self.system.in_wheel,
+            tool: self.system.tool,
+            in_group: self.system.in_group,
             nano: self.has("nano"),
         }
     }
-
-    /// The installed Lutris is a newer one than ours is built from: an older one never gets to write its library.
-    pub fn lutris_newer(&self) -> bool {
-        let ours = (self.parts.view(lco_parts::parts::LUTRIS))
-            .filter(|_| !self.parts.ours(lco_parts::parts::LUTRIS))
-            .and_then(|v| Some(&v.offer.fits.as_ref()?.version));
-        let have = ["lutris", "lutris-git"].map(|p| self.installed.get(p));
-        ours.is_some_and(|o| have.into_iter().flatten().any(|h| past(h, o)))
-    }
-
-    /// A Lutris is there that Foyer works with, ours or not.
-    pub fn lutris_works(&self) -> bool {
-        ["foyer-lutris", "lutris", "lutris-git"].iter().any(|p| {
-            self.installed
-                .get(*p)
-                .is_some_and(|v| bundle::vercmp(v, LUTRIS_MIN) != std::cmp::Ordering::Less)
-        })
-    }
-
-    /// The installed InputPlumber and the one ours is made from, where the installed one is newer. Ours is offered all the same: the
-    /// distributions are ahead of it most of the time, and no version of theirs has what ours adds.
-    pub fn inputplumber_newer(&self) -> Option<(&str, &str)> {
-        let have = self.installed.get("inputplumber")?;
-        let ours = &self.bundle.get("foyer-inputplumber")?.version;
-        past(have, ours).then(|| (upstream(have), upstream(ours)))
-    }
-
-    /// Is this package of ours installed, at least as new as the one that came with the wizard?
-    pub fn ours_current(&self, name: &str) -> bool {
-        let have = self.installed.get(name);
-        have.is_some_and(|v| self.bundled(name, v))
-    }
-
-    /// Is this version at least as new as the package of the wizard?
-    pub fn bundled(&self, name: &str, version: &str) -> bool {
-        self.bundle
-            .get(name)
-            .is_none_or(|b| bundle::vercmp(version, &b.version) != std::cmp::Ordering::Less)
-    }
-}
-
-/// `0.5.23-3` is made from 0.5.23.
-fn upstream(v: &str) -> &str {
-    v.rsplit_once('-').map_or(v, |x| x.0)
-}
-
-/// Is what `have` is made from newer than what `ours` is?
-fn past(have: &str, ours: &str) -> bool {
-    bundle::vercmp(upstream(have), upstream(ours)) == std::cmp::Ordering::Greater
 }
 
 #[cfg(test)]

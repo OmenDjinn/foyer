@@ -15,7 +15,6 @@
 
 pub mod client;
 pub mod films;
-pub mod intros;
 pub mod news;
 pub mod pages;
 pub mod papers;
@@ -23,7 +22,7 @@ pub mod serve;
 mod sheet;
 pub mod text;
 
-pub use sheet::{Film, ID, INTERFACE, PROGRAM, SHEET, Set, Sheet, Shelf, Source, Tube};
+pub use sheet::{Film, ID, INTERFACE, PROGRAM, SHEET, Set, Sheet, Source, Tube};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -130,23 +129,12 @@ pub(crate) fn day_number(y: i32, m: u32, d: u32) -> i64 {
 /// | `players` | Steam's number | a number |
 /// | `news` | Steam's number | [`news::News`] |
 /// | `papers` | the game's name | [`news::News`]; before that, what is there already |
-/// | `intros` | nothing | a list of [`intros::Post`] |
 pub fn answer(host: &dyn Host, what: &str, with: &Value) -> Result<Value, No> {
-    answer_with(&Set::built_in(), host, what, with)
-}
-
-pub(crate) fn answer_with(
-    set: &Set,
-    host: &dyn Host,
-    what: &str,
-    with: &Value,
-) -> Result<Value, No> {
     let text = || with.as_str().ok_or(No::Other("no text".into()));
     match what {
         "players" => Ok(json!(news::players(host, text()?)?)),
         "news" => Ok(json!(news::news(host, text()?))),
         "papers" => Ok(json!(papers::news(host, text()?))),
-        "intros" => Ok(json!(intros::catalogue(host, &set.intros)?)),
         id => {
             let g: pages::Game =
                 serde_json::from_value(with.clone()).map_err(|e| No::Other(e.to_string()))?;

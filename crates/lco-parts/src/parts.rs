@@ -28,9 +28,14 @@ pub const LUDUSAVI: &str = "ludusavi";
 /// It comes along with Foyer, and is used only where the user has it (`Store::on`).
 pub const SPOTIFY: &str = lco_spotify::ID;
 pub const LUTRIS: &str = "lutris";
+/// What it runs on. Foyer starts nothing of it by itself: the starter of our Lutris does.
+pub const LUTRIS_BASE: &str = "lutris-base";
 pub const PICTURES: &str = "pictures";
 pub const CONTROLLERS: &str = "controllers";
 pub const STEAMINPUT: &str = "steaminput";
+/// mpv and ffmpeg: Foyer loads the one and starts the other (`lco_base::parts::video`).
+pub const MPV: &str = "mpv";
+pub const YT_DLP: &str = "yt-dlp";
 
 pub const STEAM_ADDON: &str = "steam-addon";
 /// Files that Foyer reads itself; it has a set of them built in.
@@ -45,9 +50,9 @@ pub const IRIS: &str = "iris";
 
 /// The Theme API of this Foyer (a test holds it to the real one). It only grows within its major number, so a theme may be written
 /// for this one or an older one: the other way round than with the programs above.
-pub const THEME_API: (u32, u32) = (1, 63);
+pub const THEME_API: (u32, u32) = (1, 64);
 
-pub const KNOWN: [Known; 16] = [
+pub const KNOWN: [Known; 19] = [
     Known {
         id: RECORDER,
         name: "Recorder",
@@ -61,7 +66,7 @@ pub const KNOWN: [Known; 16] = [
     },
     Known {
         id: DOWNLOADS,
-        name: "Downloads",
+        name: "Downloader",
         section: Section::Core,
         summary: "Fetches the files of the Downloads page, the browser and Nexus Mods.",
         // 1.0: the calls and the options that `lco_services::downloads` makes of aria2 1.37, and its notes beside a file
@@ -72,13 +77,28 @@ pub const KNOWN: [Known; 16] = [
         package: "foyer-aria2",
         without: "Downloads inside Foyer",
     },
+    // (before Lutris, which needs it: they are put in in this order)
+    Known {
+        id: LUTRIS_BASE,
+        name: "Lutris base",
+        section: Section::Core,
+        summary: "The Python, the windows and the web pages for signing in that Lutris runs on, so that it needs nothing of your system.",
+        // 1.0: `bin/python3` 3.12 with the modules Lutris imports, GTK 3, WebKit 4.1, `own_base` and the folder `tools`
+        api: &[(1, 0)],
+        program: "bin/python3",
+        // (no package of its own: a distribution has all of it)
+        package: "foyer-lutris-base",
+        without: "Starting games",
+    },
     Known {
         id: LUTRIS,
         name: "Lutris",
         section: Section::Core,
         summary: "Keeps your library and starts your games. Foyer's helper for the settings of a game comes with it.",
-        // 1.0: `lutris:rungameid/N`, and the helper's calls and answers (`LCO1`) up to `global-apply`
-        api: &[(1, 0)],
+        // 1.0: `lutris:rungameid/N`, and the helper's calls and answers (`LCO1`) up to `global-apply`, in the library of the system's
+        // 2.0: the same with a library, settings and a name on the bus of its own (`lco_base::parts::own_lutris`). A Foyer that knows
+        // only 1.0 would look for the games in the other library
+        api: &[(2, 0)],
         program: "bin/lutris",
         package: "foyer-lutris",
         without: "Starting games",
@@ -109,12 +129,38 @@ pub const KNOWN: [Known; 16] = [
         id: STEAMINPUT,
         name: "Steam Input fix",
         section: Section::Core,
-        summary: "Gives your controller to games that take one only from Steam, such as Monster Hunter Wilds. Foyer Setup switches it on, under Controllers.",
+        summary: "Gives your controller to games that take one only from Steam, such as Monster Hunter Wilds. Its switch is in Settings: Controllers, Controller settings, Advanced settings.",
         // 1.0: `apply` for the timer, `scan` and `version`
         api: &[(1, 0)],
         program: "bin/steaminput-shim",
         package: "foyer-steaminput",
         without: "Controllers in games that listen only to Steam",
+    },
+    Known {
+        id: MPV,
+        name: "mpv",
+        section: Section::Core,
+        summary: "Plays your clips, and cuts trailers, clips and music for games (mpv and ffmpeg).",
+        // 1.0: `lib/libmpv.so.2` with the calls of client API 2, and `bin/ffmpeg` and `bin/ffprobe` with what Foyer asks of them
+        api: &[(1, 0)],
+        // a small program that loads all of it and says the version: Foyer itself uses the library
+        program: "bin/foyer-mpv",
+        // (no package of its own: a distribution has mpv and ffmpeg)
+        package: "foyer-mpv",
+        without: "Clips, trailers and the music of games",
+    },
+    // (after the Python it runs on)
+    Known {
+        id: YT_DLP,
+        name: "yt-dlp",
+        section: Section::Core,
+        summary: "Fetches trailers and theme music of games from YouTube. It needs a new version whenever YouTube changes something.",
+        // 1.0: the options of `lco_details` for YouTube, `--download-sections` and `--ffmpeg-location`
+        api: &[(1, 0)],
+        program: "bin/yt-dlp",
+        // (no package of its own: a distribution has one)
+        package: "foyer-yt-dlp",
+        without: "Trailers and theme music from YouTube",
     },
     Known {
         id: BROWSER,
@@ -132,7 +178,7 @@ pub const KNOWN: [Known; 16] = [
         id: DETAILS,
         name: "Game details",
         section: Section::Core,
-        summary: "How Foyer reads IGDB, Steam, ProtonDB, Wikidata, the game papers, the Xbox store, YouTube and the startup intros. Your own IGDB keys stay in Foyer.",
+        summary: "How Foyer reads IGDB, Steam, ProtonDB, Wikidata, the game papers, the Xbox store and YouTube. Your own IGDB keys stay in Foyer.",
         // 1.0: `lco_details::answer`, and the fields of `details.json`
         api: &[lco_details::INTERFACE],
         program: lco_details::PROGRAM,
@@ -248,9 +294,19 @@ pub fn commands(k: &Known, program: &std::path::Path) -> &'static [&'static str]
     }
 }
 
+/// Ours stands beside what the system has: another library, other settings. So nothing that lies outside takes its place.
+pub fn beside(k: &Known) -> bool {
+    with_lutris(k.id)
+}
+
+/// Lutris and what it runs on: nothing of them is changed while it or a game of it runs.
+pub fn with_lutris(id: &str) -> bool {
+    matches!(id, LUTRIS | LUTRIS_BASE)
+}
+
 /// Its main program is a small script that is the same in many versions: its checksum does not say which one it is.
 pub fn is_script(k: &Known) -> bool {
-    matches!(k.id, LUTRIS | PICTURES | STEAMINPUT)
+    matches!(k.id, LUTRIS | PICTURES | STEAMINPUT | YT_DLP)
 }
 
 /// It is no program of its own: another one reads it.

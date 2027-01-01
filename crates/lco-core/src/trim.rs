@@ -137,7 +137,7 @@ pub fn run(cmd: &mut Command, limit: Duration) -> Result<Vec<u8>, String> {
 }
 
 fn ffmpeg() -> Command {
-    let mut c = Command::new("ffmpeg");
+    let mut c = lco_base::parts::video("ffmpeg");
     c.args(["-nostdin", "-hide_banner", "-v", "error", "-y"]);
     c
 }
@@ -183,7 +183,7 @@ fn packets(csv: &str) -> (Vec<f64>, Vec<usize>) {
 }
 
 fn probe_packets(path: &Path) -> Result<(Vec<f64>, Vec<usize>), String> {
-    let mut c = Command::new("ffprobe");
+    let mut c = lco_base::parts::video("ffprobe");
     c.args(["-v", "error", "-select_streams", "v:0"]);
     c.args(["-show_entries", "packet=pts_time,flags"]);
     c.args(["-of", "csv=p=0"]).arg(path);
@@ -193,7 +193,7 @@ fn probe_packets(path: &Path) -> Result<(Vec<f64>, Vec<usize>), String> {
 
 impl Index {
     fn read(path: &Path) -> Result<Index, String> {
-        let mut c = Command::new("ffprobe");
+        let mut c = lco_base::parts::video("ffprobe");
         c.args(["-v", "error", "-show_entries"]);
         c.arg(
             "stream=codec_type,codec_name,pix_fmt,bit_rate:format=start_time,bit_rate:format_tags",

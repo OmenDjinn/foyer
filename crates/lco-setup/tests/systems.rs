@@ -1,12 +1,13 @@
-//! EndeavourOS, Garuda and Manjaro: the same buttons as on Arch, with what differs there, on made-up PCs.
+//! EndeavourOS, Garuda and Manjaro: the same page as on Arch, with what differs there. Ubuntu and Fedora: their own commands, and
+//! the same parts. On made-up PCs.
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
+mod common;
+
+use common::*;
 use lco_setup::demo::{self, Fake};
-use lco_setup::facts::Facts;
 use lco_setup::model::*;
-use lco_setup::wizard::Wizard;
-use std::sync::Arc;
 
 const THREE: [(&str, &str); 3] = [
     ("endeavouros", "EndeavourOS"),
@@ -24,325 +25,188 @@ fn on(id: &str, name: &str) -> Fake {
     pc
 }
 
-fn walk(pc: Fake) -> Wizard {
-    let pc = Arc::new(pc);
-    let mut w = Wizard::new(pc.clone());
-    w.facts(Facts::gather(pc.as_ref()));
-    w
+fn line(pc: Fake, id: &str) -> String {
+    Walk::open(pc).line(PageId::YourPc, id)
 }
 
-fn page(w: &mut Wizard, id: PageId) -> PageView {
-    w.act(Action::Go(id));
-    w.view()
-}
-
-fn rows(view: &PageView) -> Vec<RowView> {
-    fn add(items: &[Item], out: &mut Vec<RowView>) {
-        for item in items {
-            match item {
-                Item::Row(r) => out.push(r.clone()),
-                Item::Fold(f) => add(&f.items, out),
-                _ => {}
-            }
-        }
-    }
+/// Every command on every page, with every switch on.
+fn commands(pc: Fake) -> Vec<String> {
+    let mut walk = Walk::open(pc);
     let mut out = Vec::new();
-    for b in &view.blocks {
-        add(&b.items, &mut out);
-    }
-    out
-}
-
-fn find(w: &mut Wizard, p: PageId, id: &str) -> Option<RowView> {
-    rows(&page(w, p)).into_iter().find(|r| r.id == id)
-}
-
-fn row(w: &mut Wizard, p: PageId, id: &str) -> RowView {
-    find(w, p, id).unwrap_or_else(|| panic!("no row {id} on {p:?}"))
-}
-
-fn line(w: &mut Wizard, p: PageId, id: &str) -> String {
-    row(w, p, id).command.unwrap_or_default()
-}
-
-/// Every command on every page.
-fn commands(w: &mut Wizard) -> String {
-    let mut out = String::new();
-    for id in PAGES {
-        for r in rows(&page(w, id)) {
-            out.push_str(r.command.as_deref().unwrap_or(""));
-            out.push('\n');
+    for page in PAGES {
+        for s in switches(&walk.page(page)) {
+            walk.w.act(Action::Switch(s.id, true));
         }
+        out.extend(rows(&walk.w.view()).into_iter().filter_map(|r| r.command));
     }
     out
 }
 
 #[test]
 fn the_three_get_the_same_rows_and_buttons_as_arch() {
-    let mut arch = walk(on("arch", "Arch Linux"));
+    let mut arch = Walk::open(on("arch", "Arch Linux"));
     for (id, name) in THREE {
-        let mut w = walk(on(id, name));
-        for p in [PageId::Lutris, PageId::Recording, PageId::Extensions] {
-            let (theirs, ours) = (page(&mut arch, p), page(&mut w, p));
-            let ids = |v: &PageView| rows(v).iter().map(|r| r.id.clone()).collect::<Vec<_>>();
+        let mut walk = Walk::open(on(id, name));
+        for p in PAGES {
+            let (theirs, ours) = (arch.page(p), walk.page(p));
             assert_eq!(ids(&theirs), ids(&ours), "{name} {p:?}");
-            assert_eq!(
-                theirs.footer.primary.label, ours.footer.primary.label,
-                "{name} {p:?}"
-            );
+            assert_eq!(theirs.footer, ours.footer, "{name} {p:?}");
         }
-        let ours = row(&mut w, PageId::Lutris, "lutris.ours");
-        let theirs = row(&mut arch, PageId::Lutris, "lutris.ours");
-        assert_eq!(ours.command, theirs.command, "{name}");
-        assert_eq!(ours.word, theirs.word, "{name}");
     }
 }
 
 #[test]
-fn page_one_says_that_nobody_has_tried_it_there() {
-    for (id, name) in THREE {
-        let mut w = walk(on(id, name));
-        let view = page(&mut w, PageId::YourPc);
-        assert_eq!(view.blocks[0].heading.as_deref(), Some("Your system"));
-        let said = row(&mut w, PageId::YourPc, "pc.system");
-        assert_eq!(
-            (said.name.as_str(), said.word.as_str()),
-            (name, "Not tested")
-        );
-        assert!(said.why.contains("nobody has tried it"), "{}", said.why);
-        // it is no thing to do: nothing to press, and it is not counted
-        assert!(said.buttons.is_empty() && said.command.is_none());
-        assert!(!view.lead.contains("cannot install"), "{}", view.lead);
-    }
-    for (id, name) in [("arch", "Arch Linux"), ("cachyos", "CachyOS")] {
-        let mut w = walk(on(id, name));
-        assert!(
-            find(&mut w, PageId::YourPc, "pc.system").is_none(),
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn a_relative_that_was_not_looked_at_stays_check_only() {
+fn a_relative_that_was_not_looked_at_gets_no_command_of_pacmans() {
     for id in ["steamos", "blackarch", "artix"] {
-        let mut w = walk(on(id, id));
-        let view = page(&mut w, PageId::YourPc);
-        assert!(view.lead.contains("cannot install packages"), "{id}");
-        // what needs no package manager may still be offered
-        let said = commands(&mut w);
-        assert!(
-            !said.contains("pacman") && !said.contains("paru"),
-            "{id}: {said}"
-        );
+        let pc = on(id, id);
+        pc.no_program(&["apt-get", "dnf"]);
+        for l in commands(pc) {
+            assert!(!l.contains("pacman") && !l.contains("paru"), "{id}: {l}");
+        }
+        // the packages are named, for the user to install
+        let pc = on(id, id);
+        let row = Walk::new(pc).row(PageId::YourPc, "pc.programs");
+        assert!(row.why.contains("bubblewrap"), "{id}: {}", row.why);
     }
 }
 
 #[test]
 fn garuda_is_updated_with_its_own_command() {
     for (id, name) in THREE {
-        let want = if id == "garuda" {
-            "garuda-update"
-        } else {
-            "sudo pacman -Syu"
+        let want = match id {
+            "garuda" => "garuda-update",
+            _ => "sudo pacman -Syu --noconfirm",
         };
         let pc = on(id, name);
         pc.file("/etc/pacman.conf", "[core]\n#[multilib]\n#Include = x\n");
-        let mut w = walk(pc);
-        assert_eq!(line(&mut w, PageId::YourPc, "pc.updates"), want, "{name}");
-        let multilib = line(&mut w, PageId::YourPc, "pc.multilib");
-        assert!(multilib.ends_with(&format!("&& {want}")), "{multilib}");
+        let mut walk = Walk::open(pc);
+        let line = walk.line(PageId::YourPc, "pc.updates");
+        assert!(line.starts_with(want), "{name}: {line}");
+        let multilib = walk.line(PageId::YourPc, "pc.multilib");
+        assert!(multilib.ends_with(&format!("&& {line}")), "{multilib}");
     }
 }
 
 #[test]
 fn an_aur_helper_comes_from_the_systems_own_lists() {
-    for (id, name, helper) in [
-        ("endeavouros", "EndeavourOS", "paru"),
-        ("garuda", "Garuda Linux", "paru"),
+    for (id, helper) in [
+        ("endeavouros", "paru"),
         // its lists have no paru, and paru built for Arch need not start there
-        ("manjaro", "Manjaro Linux", "yay"),
+        ("manjaro", "yay"),
     ] {
-        let pc = on(id, name);
+        let pc = ready(on(id, id));
         pc.no_program(&["paru"]);
-        pc.up_to_date();
-        let mut w = walk(pc);
-        let r = row(&mut w, PageId::YourPc, "pc.aur");
-        assert_eq!(r.name, format!("AUR helper ({helper})"), "{name}");
-        let command = r.command.unwrap_or_default();
+        let mut walk = Walk::open(pc);
+        // the browser is what it is for
+        let row = walk.row(PageId::YourPc, "pc.aur");
+        assert_eq!(row.name, format!("AUR helper ({helper})"), "{id}");
+        let command = row.command.unwrap();
         assert!(
             command.starts_with("sudo pacman -S") && command.ends_with(helper),
             "{command}"
         );
+        let lines = walk.press(PageId::YourPc, "");
+        assert!(
+            lines.iter().any(|l| l.starts_with(helper)),
+            "{id}: {lines:#?}"
+        );
+        assert!(walk.find(PageId::YourPc, "pc.brave").is_none(), "{id}");
+    }
+    // nothing from there is wanted: no helper is asked for
+    let pc = ready(on("endeavouros", "EndeavourOS"));
+    pc.no_program(&["paru"]);
+    pc.program(&["brave-origin"]);
+    assert!(Walk::open(pc).find(PageId::YourPc, "pc.aur").is_none());
+}
+
+#[test]
+fn brave_origin_is_asked_for_where_each_system_has_it() {
+    let web = |id: &str| line(ready(on(id, id)), "pc.brave");
+    for (id, with) in [
+        ("cachyos", "sudo pacman -S"),
+        ("garuda", "sudo pacman -S"),
+        // not in their lists: through the helper (Manjaro has the regular Brave only)
+        ("endeavouros", "paru -S"),
+        ("manjaro", "paru -S"),
+        ("arch", "paru -S"),
+    ] {
+        let line = web(id);
+        assert!(line.starts_with(with), "{id}: {line}");
+        assert!(line.ends_with("brave-origin-bin"), "{id}: {line}");
     }
 }
 
-#[test]
-fn brave_and_controller_drivers_are_asked_for_under_the_names_each_system_has() {
-    let web = |id: &str| {
-        let pc = on(id, id);
-        pc.up_to_date();
-        let mut w = walk(pc);
-        line(&mut w, PageId::Extras, "x.brave")
-    };
-    // not in its lists: through the helper
-    assert!(
-        web("endeavouros").starts_with("paru -S"),
-        "{}",
-        web("endeavouros")
-    );
-    assert!(web("endeavouros").ends_with("brave-origin-bin"));
-    assert!(
-        web("garuda").starts_with("sudo pacman -S"),
-        "{}",
-        web("garuda")
-    );
-    assert!(web("garuda").ends_with("brave-origin-bin"));
-    // it has the regular Brave only
-    assert!(web("manjaro").starts_with("paru -S"), "{}", web("manjaro"));
-    assert!(web("manjaro").ends_with("brave-origin-bin"));
+// not Arch
 
-    let xone = |id: &str| {
-        let pc = on(id, id);
-        pc.up_to_date();
-        let mut w = walk(pc);
-        line(&mut w, PageId::Controllers, "pads.xone")
-    };
-    assert!(
-        xone("garuda").starts_with("sudo pacman -S"),
-        "{}",
-        xone("garuda")
-    );
-    assert!(!xone("endeavouros").starts_with("sudo pacman"));
-    assert!(
-        !xone("manjaro").starts_with("sudo pacman"),
-        "{}",
-        xone("manjaro")
-    );
+/// The Kubuntu of the demo without the small programs or a browser.
+fn bare_ubuntu() -> Fake {
+    let pc = demo::ubuntu();
+    pc.no_program(&["bwrap", "brave-origin"]);
+    pc
 }
 
 #[test]
-fn an_nvidia_card_without_a_driver_is_sent_to_the_systems_own_tool() {
-    let why = |id: &str, card: &str| {
-        let pc = on(id, id);
-        pc.delete("/usr/lib/libGLX_nvidia.so.0");
-        pc.delete("/proc/driver/nvidia/version");
-        pc.file("/sys/class/drm/card1/device/device", card);
-        pc.file("/proc/sys/kernel/osrelease", "6.18.1-1-MANJARO\n");
-        pc.file("/usr/lib/modules/6.18.1-1-MANJARO/pkgbase", "linux618\n");
-        let mut w = walk(pc);
-        row(&mut w, PageId::YourPc, "pc.nvidia").why
-    };
-    let new = "0x2684\n";
-    assert!(why("endeavouros", new).contains("nvidia-inst --32"));
-    assert!(why("garuda", new).contains("garuda-hardware-tool --nonfree"));
-    assert!(why("manjaro", new).contains("Hardware Configuration"));
-    for id in ["endeavouros", "garuda", "manjaro"] {
-        // on Manjaro these names are other packages, or none
-        let said = why(id, new);
+fn on_ubuntu_one_press_does_it_too() {
+    let pc = bare_ubuntu();
+    let mut walk = Walk::open(pc);
+    for id in PAGES {
+        let said = format!("{:?}", walk.page(id));
         assert!(
-            !said.contains("nvidia-open") && !said.contains("linux-headers"),
-            "{said}"
+            !said.contains("pacman") && !said.contains("multilib"),
+            "{id:?}"
         );
     }
-    // a card the tool gives no NVIDIA driver
-    let kepler = "0x1180\n";
-    assert!(why("endeavouros", "0x1b80\n").contains("older NVIDIA driver"));
-    assert!(why("garuda", "0x1b80\n").contains("garuda-hardware-tool"));
-    assert!(why("garuda", kepler).contains("older NVIDIA driver"));
-}
-
-#[test]
-fn the_32_bit_part_of_an_older_driver_comes_from_the_lists_where_they_have_it() {
-    let ask = |id: &str| {
-        let pc = on(id, id);
-        pc.package(&["nvidia-580xx-utils 580.1-1"]);
-        pc.up_to_date();
-        let mut w = walk(pc);
-        line(&mut w, PageId::YourPc, "pc.nvidia")
-    };
-    for id in ["garuda", "manjaro"] {
-        let command = ask(id);
-        assert!(command.starts_with("sudo pacman -S"), "{id}: {command}");
-        assert!(command.ends_with("lib32-nvidia-580xx-utils"), "{command}");
-    }
-    let command = ask("endeavouros");
-    assert!(command.starts_with("paru -S"), "{command}");
-}
-
-#[test]
-fn the_old_brave_can_go_once_brave_origin_is_here() {
-    let pc = demo::done();
+    let lines = walk.press(PageId::YourPc, "");
+    let has = |what: &str| lines.iter().any(|l| l.contains(what));
+    assert!(has("sudo apt-get install -y "), "{lines:#?}");
+    assert!(has("FLAVOR=origin"), "{lines:#?}");
     assert!(
-        rows(&page(&mut walk(demo::done()), PageId::Extras))
-            .iter()
-            .all(|r| r.id != "x.brave-old"),
-        "nothing to remove"
+        has(&format!("{RUN} recorder downloads lutris")),
+        "{lines:#?}"
     );
-    pc.package(&["brave-bin 1:1.101.63-1"]);
-    pc.program(&["brave"]);
-    let mut w = walk(pc);
-    let r = row(&mut w, PageId::Extras, "x.brave-old");
-    assert_eq!(r.command.as_deref(), Some("sudo pacman -R brave-bin"));
-    assert!(!r.why.contains("You use it yourself"), "{}", r.why);
-
-    // the user's own profile in it is said
-    let pc = demo::done();
-    pc.package(&["brave-bin 1:1.101.63-1"]);
-    pc.file(".config/BraveSoftware/Brave-Browser/Local State", "{}");
-    let r = row(&mut walk(pc), PageId::Extras, "x.brave-old");
-    assert!(r.why.contains("You use it yourself"), "{}", r.why);
-
-    // the regular Brave is no browser for Foyer, and does not go before the other one came
-    let mut w = walk(demo::normal());
-    assert_ne!(row(&mut w, PageId::Extras, "x.brave").state, State::Ready);
-    let r = row(&mut w, PageId::Extras, "x.brave-old");
-    assert_eq!(
-        (r.state, r.word.as_str()),
-        (State::Waiting, "Waiting for Brave Origin")
+    assert!(
+        walk.find(PageId::YourPc, "pc.parts").is_none(),
+        "{:?}",
+        walk.w.view()
     );
+    assert!(walk.find(PageId::YourPc, "pc.brave").is_none());
 }
 
 #[test]
-fn our_lutris_is_recommended_and_a_normal_one_will_do() {
-    // a normal one is here: ours is offered with everything else, and can be left out
-    let mut w = walk(demo::normal());
-    let r = row(&mut w, PageId::Lutris, "lutris.ours");
+fn on_fedora_the_packages_have_their_own_names() {
+    let pc = bare_ubuntu();
+    pc.no_program(&["apt-get"]);
+    pc.program(&["dnf"]);
+    pc.file(
+        "/etc/os-release",
+        "PRETTY_NAME=\"Fedora Linux 45 (KDE Plasma)\"\nID=fedora\n",
+    );
+    let all = commands(pc).join("\n");
+    assert!(all.contains("sudo dnf install -y "), "{all}");
+    assert!(!all.contains("apt-get") && !all.contains("pacman"), "{all}");
+}
+
+#[test]
+fn without_sudos_group_ubuntu_gets_its_own_line() {
+    let pc = bare_ubuntu();
+    pc.answer("id -un", 0, "kim\n");
+    pc.answer("id -nG", 0, "kim users\n");
+    let row = Walk::new(pc).row(PageId::YourPc, "pc.sudo");
     assert_eq!(
-        (r.state, r.word.as_str()),
-        (State::Optional, "Recommended"),
-        "{r:?}"
+        row.command.as_deref(),
+        Some("su - -c \"usermod -aG sudo kim\"")
     );
-    let view = page(&mut w, PageId::Lutris);
-    assert!(rows(&view).iter().all(|r| r.id != "lutris.normal"));
-    assert_eq!(view.footer.primary.label, "Install all missing");
-    assert!(view.footer.skip, "{:?}", view.footer);
-    w.act(Action::Skip);
-    let view = page(&mut w, PageId::Lutris);
-    assert_eq!(view.footer.primary.label, "Continue");
-    assert!(view.footer.primary_enabled);
-    let end = page(&mut w, PageId::Finish);
-    assert!(
-        !rows(&end).iter().any(|r| r.why.contains("Our Lutris")),
-        "Foyer needs nothing more"
+    assert!(!row.why.contains("wheel"), "{}", row.why);
+}
+
+#[test]
+fn steam_is_found_where_debian_puts_it() {
+    let pc = demo::ubuntu();
+    pc.program(&["steam"]);
+    pc.file(".steam/steam/steamapps/appmanifest_1.acf", "");
+    pc.file(
+        ".steam/steam/config/loginusers.vdf",
+        "\"AccountName\"  \"player\"\n",
     );
-
-    // none at all: the one of the system comes first, and ours goes beside it
-    let pc = demo::fresh();
-    pc.up_to_date();
-    let mut w = walk(pc);
-    let r = row(&mut w, PageId::Lutris, "lutris.system");
-    assert_eq!((r.state, r.word.as_str()), (State::Missing, "Missing"));
-    assert_eq!(r.command.as_deref(), Some("sudo pacman -S --needed lutris"));
-    let r = row(&mut w, PageId::Lutris, "lutris.ours");
-    assert_eq!(r.word, "Waiting for Lutris");
-    assert!(!page(&mut w, PageId::Lutris).footer.skip);
-
-    // too old for Foyer
-    let pc = demo::half();
-    pc.up_to_date();
-    pc.delete("/var/lib/pacman/local/lutris-0.5.22-1");
-    pc.package(&["lutris 0.5.14-1"]);
-    let r = row(&mut walk(pc), PageId::Lutris, "lutris.system");
-    assert_eq!(r.state, State::Missing);
+    assert!(Walk::new(pc).find(PageId::YourPc, "pc.steam").is_none());
 }

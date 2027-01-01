@@ -32,6 +32,7 @@ include!(concat!(env!("OUT_DIR"), "/member_snapshots.rs"));
 /// minor is a use of that minor. (`api.slint`, the widgets and the other files of 1.0 are not listed.)
 pub const LIB_FILES: &[(&str, u32)] = &[
     ("figure.slint", 8),
+    ("mark.slint", 64),
     ("motion.slint", 9),
     ("page.slint", 9),
     ("shelf.slint", 9),

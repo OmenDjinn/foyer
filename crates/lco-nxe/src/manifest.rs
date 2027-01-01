@@ -25,6 +25,10 @@ const STAND_IN: [(&str, &str); 5] = [
     ("list-click", "move"),
 ];
 
+/// The pages the host opens only for a theme that says it has them (`[screens] pages`). Without this page Foyer shows a list in the
+/// Settings, which every theme draws.
+const ONLY_WHEN_SAID: [&str; 1] = ["updates"];
+
 /// What Live reads for a theme of the Theme API.
 pub(crate) struct Manifest {
     pub toml: Table,
@@ -85,7 +89,9 @@ pub(crate) fn of_theme(mut theme: Table, dir: &Path, nxe: &Table, nxe_dir: &Path
     if rows(&screens, "pages").is_empty()
         && let Some(n) = table(nxe, "screens")
     {
-        screens.insert("pages".into(), Value::Array(rows(&n, "pages").into()));
+        let mut pages = rows(&n, "pages").to_vec();
+        pages.retain(|p| p.as_str().is_none_or(|p| !ONLY_WHEN_SAID.contains(&p)));
+        screens.insert("pages".into(), Value::Array(pages));
     }
     theme.insert("screens".into(), Value::Table(screens));
 
@@ -240,7 +246,16 @@ mod tests {
             "the rows of Home"
         );
         assert_eq!(keys(&m.toml, "tip", "id"), keys(&nxe, "tip", "id"));
-        assert_eq!(m.toml["screens"]["pages"], nxe["screens"]["pages"]);
+        // NXE's pages, without the one a theme has to name itself
+        let (got, all) = (
+            m.toml["screens"]["pages"].as_array().unwrap(),
+            nxe["screens"]["pages"].as_array().unwrap(),
+        );
+        let wanted: Vec<_> = (all.iter())
+            .filter(|p| p.as_str() != Some("updates"))
+            .collect();
+        assert_eq!(got.iter().collect::<Vec<_>>(), wanted);
+        assert_eq!(got.len() + 1, all.len());
         assert_eq!(m.toml["hints"], nxe["hints"]);
         for look in [
             "design", "tokens", "motion", "sounds", "slot", "assets", "avatar", "input", "version",

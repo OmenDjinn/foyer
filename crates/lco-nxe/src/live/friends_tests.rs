@@ -170,6 +170,19 @@ fn only_what_was_written_and_sent_goes_out_and_once() {
     assert_eq!(word(&r, "draft"), "are you there?");
 }
 
+/// A controller's receiver that starts anew two seconds after Foyer did: Steam's pop-ups about it came through.
+#[test]
+fn what_foyer_takes_is_said_before_its_first_second() {
+    let r = rig_on("_golden-api160");
+    let steam = Addon::new(&r);
+    let said = json!({ "v": 1, "at": bridge::now_ms(), "actions": [], "social": 7 });
+    std::fs::write(steam.dir.join("state.json"), said.to_string()).unwrap();
+    r.live.focused.set(true);
+    r.live.friends_first();
+    let takes = steam.asked()["takes"].as_array().cloned().unwrap();
+    assert!(takes.contains(&json!("ours")), "{takes:?}");
+}
+
 #[test]
 fn steam_keeps_its_pop_ups_unless_foyer_says_them() {
     let r = rig_on("_golden-api160");
@@ -183,6 +196,18 @@ fn steam_keeps_its_pop_ups_unless_foyer_says_them() {
     r.live.focused.set(false);
     r.live.friends_focus();
     assert_eq!(takes(&steam), 0, "on the desktop they are Steam's");
+    // a controller that comes or goes is Foyer's as long as it runs, and the add-on has nothing else to do for that
+    let at = steam.asked()["at"].as_u64().unwrap();
+    assert_eq!(
+        (&steam.asked()["pads"], &steam.asked()["rest"]),
+        (&json!(true), &json!(true))
+    );
+    std::thread::sleep(Duration::from_millis(3200));
+    steam.says(&r, |_| {});
+    assert!(
+        steam.asked()["at"].as_u64().unwrap() > at,
+        "and that is said again and again"
+    );
     r.live.focused.set(true);
     r.live.friends_focus();
     assert_eq!(takes(&steam), TAKES.len());
@@ -191,6 +216,7 @@ fn steam_keeps_its_pop_ups_unless_foyer_says_them() {
     r.live.friends_second();
     r.live.friends_beat();
     assert_eq!(takes(&steam), 0, "the user switched that off");
+    assert_ne!(steam.asked()["pads"], true);
     assert!(r.live.shared.set_steam_notices(true));
     r.live.friends_second();
     r.live.friends_beat();

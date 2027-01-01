@@ -6,6 +6,8 @@
 #       the package of a version, out of the Arch package of the same build (packaging/arch/build.sh), and its entry for the list.
 #       For scskiller PACKAGE is the image that packaging/appimage/scskiller-image.sh made. For steam-addon it is its folder,
 #       steam-plugin/lutris-console, and for a theme its folder too: themes/lumen, themes/iris, nxe/nxe;
+#       for lutris-base, the recorder and the controllers the folder that packaging/components/ID.sh made, in an Ubuntu 24.04: it runs
+#       on every distribution;
 #       for the web browser crates/lco-web/browser; for the game details the program that "program lco-details" made;
 #       its sheet is taken from beside it or from crates/lco-details;
 #       for spotify the one that "program lco-spotify" made.
@@ -44,7 +46,27 @@ tool() {
   "$t" "$@"
 }
 theme_says() { sed -n "s/^$2 = \"\(.*\)\"$/\1/p" "$1/theme.toml" | head -1; }
+# a word that Foyer and a part must both have, out of Foyer's own source
+rust_word() { sed -n "s/^pub const $1: &str = \"\(.*\)\";$/\1/p" "$ROOT/crates/lco-base/src/parts.rs" | grep . || die "no $1 in parts.rs"; }
 say() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1" "$2"; }
+
+# umu, which starts Proton (GPL-3.0): the file of its makers, with its licences. UMU: that archive, when it was fetched before
+UMU_VERSION=1.4.4 UMU_SHA=eb590691841f7fad3fc3ad8fd5db4ccb87849fe7948e62b28ece7a4ee48cc851
+umu() {
+  local to=$1 at=${UMU:-$ROOT/target/umu-launcher-$UMU_VERSION-zipapp.tar} d
+  [[ -f $at ]] || { mkdir -p "$(dirname "$at")"; curl -fsSLo "$at" "https://github.com/Open-Wine-Components/umu-launcher/releases/download/$UMU_VERSION/umu-launcher-$UMU_VERSION-zipapp.tar"; }
+  echo "$UMU_SHA  $at" | sha256sum -c --quiet || die "$at is not the umu $UMU_VERSION that was looked at"
+  d=$(mktemp -d); tar xf "$at" -C "$d"; mkdir -p "$to/tools" "$to/licences/umu"
+  { printf '%s\n' '#!/bin/sh' 'exec "$(dirname "$(readlink -f "$0")")/../bin/python3" "$0" "$@"'; tail -n +2 "$d/umu/umu-run"; } >"$to/tools/umu-run"
+  chmod 755 "$to/tools/umu-run"
+  python3 -I - "$d/umu/umu-run" "$to/licences/umu" <<'P'
+import os, sys, zipfile
+z = zipfile.ZipFile(sys.argv[1]); n = [x for x in z.namelist() if x.rsplit("/", 1)[-1].startswith("LICENSE")]
+assert len(n) >= 5, n
+for x in n: open(os.path.join(sys.argv[2], x.split("/")[0].split("-")[0] + ".txt"), "wb").write(z.read(x))
+P
+  rm -rf --one-file-system -- "${d:?}"
+}
 
 # the files of a part, from the Arch package of the same build: FROM (unpacked) TO
 tree_of() {
@@ -52,6 +74,9 @@ tree_of() {
   case $id in
     recorder)
       install -Dm755 -t "$to/bin" "$from/usr/lib/lutris-console/gsr/gpu-screen-recorder"
+      # what only root can put in its place (crates/lco-parts/src/helper.sh)
+      install -Dm755 -t "$to/system" "$from/usr/lib/lutris-console/gsr/gsr-kms-server"
+      install -Dm644 -t "$to/system" "$from/usr/lib/modprobe.d/foyer-recorder-nvidia.conf"
       lic=foyer-recorder;;
     downloads)
       install -Dm755 -t "$to/bin" "$from/usr/lib/lutris-console/aria2c/aria2c"
@@ -68,6 +93,9 @@ tree_of() {
       mkdir -p "$to/lib" "$to/share" "$to/helper"
       cp -r "$from/usr/lib/lutris" "$to/lib/"
       cp -r "$from/usr/share/lutris" "$from/usr/share/locale" "$to/share/"
+      # the picture of its window, for a system without a Lutris of its own
+      mkdir -p "$to/share/icons/hicolor"
+      (cd "$from/usr/share/icons/hicolor" && find . -name 'net.lutris.Lutris.*' -exec cp --parents -t "$to/share/icons/hicolor" {} +)
       # Foyer's helper imports this Lutris: the two always go together
       cp -r "$ROOT/helper/lco_lutris_helper.py" "$ROOT/helper/lco_helper" "$to/helper/"
       find "$to" -name __pycache__ -prune -exec rm -r {} +
@@ -75,6 +103,16 @@ tree_of() {
       sed -i '/^LOCALE_DIR = "\/usr\/share\/locale"$/c\import os\nLOCALE_DIR = os.path.normpath(os.path.join(os.path.dirname(__file__), "../../../share/locale"))' \
         "$to/lib/lutris/lutris/optional_settings.py"
       grep -q 'os.path.dirname(__file__)' "$to/lib/lutris/lutris/optional_settings.py" || die "optional_settings.py of Lutris is another one now"
+      # a library, settings and a name on the bus of its own: crates/lco-base/src/parts.rs has the same words (docs/components.md)
+      [[ -f $to/lib/lutris/lutris/build_profile.py ]] || die "this Lutris cannot keep its things apart from the system's"
+      printf '\n# Where this Lutris keeps everything, apart from that of the system\nPROFILE_DIR = "%s"\nPROFILE_APP_ID = "%s"\nPROFILE_NAME = "Lutris (Foyer)"\nPROFILE_THEME = "dark"\n' \
+        "$(rust_word OWN_LUTRIS)" "$(rust_word OWN_LUTRIS_NAME)" >>"$to/lib/lutris/lutris/optional_settings.py"
+      # it runs on the Python of the part "lutris-base" and starts Proton with its own umu. A shell reads the first lines of both and hands
+      # the file to that Python, for which they are a text in quotes, or something before the zip
+      install -m755 "$SHEETS/lutris/python3" "$to/bin/python3"
+      [[ $(head -1 "$from/usr/bin/lutris") == '#!/usr/bin/env python3' ]] || die "the starter of Lutris is another one now"
+      { cat "$SHEETS/lutris/head"; tail -n +2 "$from/usr/bin/lutris"; } >"$to/bin/lutris"
+      umu "$to"
       lic=foyer-lutris;;
     pictures)
       cp -r "$from/usr/lib/lutris-steamgrid/." "$to/"
@@ -88,6 +126,16 @@ tree_of() {
       { printf 'ExecStartPost=\nExecStopPost=\n'
         sed -n '/^\[Service\]/,/^\[Install\]/p' "$units/inputplumber.service" | grep -vE '^(\[|Type=|BusName=|ExecStart=|Environment=)'
         grep '^ExecStartPost=' "$units/inputplumber.service.d/foyer-manage.conf"; } >"$to/service.conf"
+      # and what it needs of a system without our package, where root.sh puts it: the folders of the administrator, never the
+      # distribution's own
+      s=$to/system; mkdir -p "$s"/etc/{systemd,dbus-1,polkit-1} "$s/usr/local/share"
+      cp -r "$units" "$s/etc/systemd/"; cp -r "$from/usr/lib/udev" "$from/usr/lib/modules-load.d" "$s/etc/"
+      cp -r "$from/usr/share/dbus-1/system.d" "$s/etc/dbus-1/"; cp -r "$from"/usr/share/polkit-1/{actions,rules.d} "$s/etc/polkit-1/"
+      install -m644 "$SHEETS/controllers-sudo.rules" "$s/etc/polkit-1/rules.d/org.shadowblip.InputPlumber-sudo.rules"
+      cp -r "$from/usr/share/wireplumber" "$s/usr/local/share/"
+      left=$(cd "$from/usr" && find . -type f ! -path './bin/inputplumber' ! -path './share/inputplumber/*' ! -path './share/licenses/*' ! -path './lib/systemd/system/*' \
+        ! -path './lib/udev/*' ! -path './lib/modules-load.d/*' ! -path './share/dbus-1/system*' ! -path './share/polkit-1/*' ! -path './share/wireplumber/*')
+      [[ -z $left ]] || die "InputPlumber has files for the system that are not packed: $left"
       lic=foyer-inputplumber;;
     steaminput)
       install -Dm755 -t "$to/bin" "$from/usr/bin/steaminput-shim"
@@ -114,6 +162,9 @@ tree_of() {
       mkdir -p "$to/$id" "$to/licences"; cp -r "$from/." "$to/$id/"; cp "$ROOT/LICENSE" "$to/licences/"
       [[ "theme $(theme_says "$from" api)" == "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["needs"]["api"])' "$SHEETS/$id.json")" ]] \
         || die "theme.toml and $SHEETS/$id.json name another Theme API"
+      return;;
+    lutris-base|mpv|yt-dlp)
+      cp -r "$from/." "$to/"
       return;;
     details)
       install -Dm755 -t "$to/bin" "$from/foyer-details"; install -m644 -t "$to" "$from/details.json"
@@ -156,7 +207,7 @@ pack() {
   out=${out:-$ROOT/target/components/$id-$version}
   WORK=$(mktemp -d); trap 'rm -rf --one-file-system -- "$WORK"' EXIT
   for package in "${packages[@]}"; do
-    [[ -f $package || -f $package/plugin.json || -f $package/theme.toml || -f $package/browser.json ]] || die "there is no $package"
+    [[ -f $package || -f $package/plugin.json || -f $package/theme.toml || -f $package/browser.json || -f $package/VERSION ]] || die "there is no $package"
     n=${#trees[@]}; mkdir "$WORK/package$n" "$WORK/tree$n"
     # the package says which version it is: the sheet must not claim another
     if [[ -f $package/theme.toml ]]; then
@@ -171,6 +222,12 @@ pack() {
       is=$(say "$sheet_of" version)
     elif [[ ${package##*/} == foyer-spotify ]]; then
       install -m755 "$package" "$WORK/package$n/"; is=$("$package" --version); is=${is#foyer-spotify }
+    elif [[ -f $package/VERSION && -d $package/usr ]]; then
+      cp -r "$package/usr" "$WORK/package$n/"
+      is=$(<"$package/VERSION")-${version##*-}
+    elif [[ -f $package/VERSION ]]; then
+      cp -r "$package/." "$WORK/package$n/"
+      is=$(<"$package/VERSION")
     elif [[ -d $package ]]; then
       cp -r "$package/." "$WORK/package$n/"
       is=$(say "$package/plugin.json" version)-${version##*-}

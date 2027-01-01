@@ -66,6 +66,11 @@ impl Live {
             Some((group, row.to_owned())),
         );
     }
+    /// B comes back to no row here any more.
+    pub(super) fn under_row_gone(&self) {
+        let at = self.stack.borrow().len();
+        keep(&mut self.under.rows.borrow_mut(), at, None);
+    }
     /// The row of `group` that B comes back to.
     pub(super) fn under_row(&self, group: &str) -> Option<String> {
         let at = self.stack.borrow().len();

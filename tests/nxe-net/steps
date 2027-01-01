@@ -16,13 +16,14 @@
 1500 shot n05-tools
 400 Up
 1500 shot n04-collections
-400 Up
+# the last channel: the list stops there, so the walk goes back down
+400 Down
+400 Down
+400 Down
+400 Down
+400 Down
 1500 shot n06-welcome
-400 Down
-400 Down
-400 Down
-400 Down
-400 Down
+400 Up
 400 Right
 1500 shot n07-home-profile-card
 1000 A
@@ -491,9 +492,9 @@
 300 Down
 300 Down
 300 Down
-300 Down
 600 A
-1500 A
+600 Down
+600 A
 1500 Guide
 1500 Down
 500 Down

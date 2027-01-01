@@ -55,7 +55,7 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-pub(super) fn after_commit(pga: &Path) {
+pub(crate) fn after_commit(pga: &Path) {
     #[cfg(test)]
     AFTER_COMMIT.with(|h| {
         if let Some(f) = h.borrow_mut().as_mut() {
@@ -97,14 +97,23 @@ impl Writer {
         }
     }
 
-    pub(super) fn wrap(&self) -> impl Fn(rusqlite::Error) -> Error + '_ {
+    /// The same for another library: what may be written is the same question, and its copies go into a folder of their own.
+    pub fn beside(&self, paths: LutrisPaths) -> Self {
+        Writer {
+            paths,
+            backups: self.backups.join("system-lutris"),
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn wrap(&self) -> impl Fn(rusqlite::Error) -> Error + '_ {
         |source| Error::Db {
             path: self.paths.pga_path.clone(),
             source,
         }
     }
 
-    pub(super) fn open_rw(&self) -> Result<Connection> {
+    pub(crate) fn open_rw(&self) -> Result<Connection> {
         // read-write, never create: a missing database is an error, not a new empty file
         let con = Connection::open_with_flags(
             &self.paths.pga_path,
@@ -115,7 +124,7 @@ impl Writer {
         Ok(con)
     }
 
-    pub(super) fn open_ro(&self) -> Result<Connection> {
+    pub(crate) fn open_ro(&self) -> Result<Connection> {
         let con = Connection::open_with_flags(
             &self.paths.pga_path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -126,7 +135,7 @@ impl Writer {
     }
 
     /// The first-write backup of the process (the existing rule, [`FIRST_WRITE_BACKUP_AGE`]).
-    pub(super) fn first_write_backup(&self) -> Result<()> {
+    pub(crate) fn first_write_backup(&self) -> Result<()> {
         backup_before_write(
             &self.paths.pga_path,
             &self.backups,

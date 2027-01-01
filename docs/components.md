@@ -8,10 +8,13 @@ back and (when they are optional) removed one by one, without a new Foyer.
 |---|---|---|---|---|
 | `recorder` | Settings › Updates | `gpu-screen-recorder`, our build | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | no clips and screenshots |
 | `downloads` | Settings › Updates | `aria2c`, our build of aria2-next | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | no downloads inside Foyer |
-| `lutris` | Settings › Updates | `lutris`, our build, with Foyer's helper for the settings of a game | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | no game starts |
+| `lutris` | Settings › Updates | `lutris`, our build, with Foyer's helper for the settings of a game and umu | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | no game starts |
+| `lutris-base` | Settings › Updates | what Lutris runs on: Python, GTK 3, WebKitGTK and the small programs it calls, from Ubuntu 24.04 | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | our Lutris does not start |
 | `pictures` | Settings › Updates | `lutris-steamgrid-heroes`, our build | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | no new covers, wide pictures and logos |
 | `controllers` | Settings › Updates | `inputplumber`, our build | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | no button layouts, gyro and calibration |
 | `steaminput` | Settings › Updates | `steaminput-shim`, ours | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | no controller in games that listen only to Steam |
+| `mpv` | Settings › Updates | `libmpv`, `ffmpeg` and `ffprobe`, built by us without changes to what they do | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | no clips and trailers, and no music of games; mpv and ffmpeg of the system stand in |
+| `yt-dlp` | Settings › Updates | `yt-dlp` as its makers publish it, with a small QuickJS that reads YouTube's player | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | no trailers and theme music from YouTube; a yt-dlp of the system stands in |
 | `browser` | Settings › Updates | the files of the web browser, ours (`crates/lco-web/browser`) | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | no tabs, typing and scrolling with a controller there |
 | `details` | Settings › Updates | `foyer-details` and its sheet `details.json`, ours (`crates/lco-details`) | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | no descriptions, ratings, news, trailers and themes of games |
 | `nxe`, `lumen`, `iris` | Settings › Updates, Themes | a folder of files, ours (`nxe/nxe`, `themes/`) | [foyer-components](https://github.com/OmenDjinn/foyer-components/releases) | this look, or one that has a fault |
@@ -50,10 +53,24 @@ At every start Foyer chooses again (`Store::settle`), so that neither side can w
 - A build of the user's own is never replaced. Its page offers ours beside it.
 - The normal `aria2c` of the distribution is no build of the user's own: Foyer works with it while there is none of ours, and ours is used as
   soon as it is there.
-- The same goes for the normal `lutris` of the distribution, and for the normal `ludusavi` of the distribution, and for the one from Flathub.
+- The same goes for the normal `ludusavi` of the distribution, and for the one from Flathub; and for `mpv`, `ffmpeg` and `yt-dlp` of the system.
+- Lutris is a case of its own: see the next section.
 - A version that does not fit this Foyer or this PC any more is not used.
 - Lutris and the program of the pictures are scripts, which are the same file in many versions. Outside of the parts only pacman says which
   version of ours they are; without our package, a `lutris` under `/usr` is the normal one and any other is the user's own.
+
+### Lutris
+
+Ours has a folder, a library and settings of its own, `~/.local/share/lutris-console/lutris`, and the name `org.lutrisconsole.Lutris` on the desktop. It shares
+nothing with a Lutris of the system, and neither starts the other. Everything it runs on is the part `lutris-base`, so it needs nothing of the system;
+`needs.parts` fetches the base along with it. The base is the same for many versions of Lutris, which keeps an update of Lutris small.
+
+- It is used from the moment it has a library (`own_lutris()` in `crates/lco-base/src/parts.rs`). From then on no other Lutris takes its place, and there
+  is no way back to one without a library of its own.
+- Who used Foyer before gets a copy of the library it worked with, with the same numbers, once (`crates/lco-core/src/own_lutris.rs`), and goes on
+  with the sync switched on. Somebody new begins with an empty one.
+- Settings › Lutris has the two bridges: the sync of both libraries, which keeps in step WHICH games there are, and the global launch options, which are
+  taken over once. Nothing else crosses. Both libraries are backed up before anything is written.
 
 Lutris and Foyer's helper are one part, because the helper imports that Lutris and reads its library. The check asks the helper which Lutris it
 uses, and a version whose helper finds another one is not taken. The entry "Lutris" in the menu of the desktop stays that of the system.
@@ -65,22 +82,34 @@ InputPlumber runs as root, so its program may not lie where another program of t
 password (`crates/lco-parts/src/root.rs` and `root.sh`):
 
 1. The version is fetched, checked and tried in the home folder like every other one.
-2. The page says what comes, then the desktop asks for the password (`pkexec`), once for each change.
+2. The page says what comes, then the desktop asks for the password (`pkexec`), once for each change. In a terminal `sudo` asks.
 3. As root, the files are copied to `/usr/local/lib/foyer-parts/controllers/VERSION` and compared there with the checksums of the card, because the
    folder they came from is not root's.
 4. `/etc/systemd/system/inputplumber.service.d/zz-foyer-part.conf` tells systemd to start that one, and the service starts again.
 5. When it does not answer on the system bus within ten seconds, the one before is started again and that version is not offered any more.
 
-The package is never touched: without that file it is used again, and that is what "Go back to" does. When the service keeps ending later, systemd
+Where there is a package it is never touched: without that file it is used again, and that is what "Go back to" does. When the service keeps ending later, systemd
 removes the file by itself (`foyer-controllers-back.service`), also when Foyer does not run. A package as new as the part removes it too
 (`foyer-inputplumber.install`).
 
-What comes only with the package: the rules of udev and polkit, and the part for the sound of a DualSense. So the part needs our package, which
-Foyer Setup installs; a change of those rules is a new version of the package. It is never updated by itself, because nobody would be there for the
-password. A service that the user set up is left alone.
+The rules of udev, D-Bus and polkit, the unit of the service and the part for the sound of a DualSense come with the part too, in its folder `system`.
+Where our Arch package is installed they are left to it. Elsewhere `root.sh` puts them into `/etc` and `/usr/local/share`, keeps a file that lay there
+before, and writes down each one. Taking the service out (`lutris-console --components remove controllers`, or `leave`) puts all of it back as it was. The
+same is done without Foyer by a script it leaves for that:
+
+    sudo sh /usr/local/lib/foyer-parts/remove            # everything of Foyer that root has; "service" after it: only the controller service
+
+It is never updated by itself, because nobody would be there for the password. A service that the user set up is left alone.
+
+The recorder has one thing of that kind: `gsr-kms-server`, which reads the screen without a question of the desktop, needs the right `cap_sys_admin`.
+`helper.sh` copies it to `/usr/local/lib/foyer-parts/recorder/bin` and gives it that right. Without it the recorder works as well; the desktop asks then
+which screen it may record.
+
+`tests/components/alone.sh` tries all of it with a real systemd in folders with Ubuntu 24.04, Fedora and Arch Linux, without touching the service of this PC.
 
 The Steam Input fix is run by a timer of the user (`~/.config/systemd/user/steaminput-shim.*`), which leads to the version in use. Whether the timer is
-on stays the user's choice in Foyer Setup.
+on stays the user's choice: Foyer Setup switches it on for somebody new, and its switch is in Settings › Controllers › Controller settings ›
+Advanced settings. Off also takes the fix out of the games it is in.
 
 ## The add-on in Steam
 
@@ -118,7 +147,7 @@ itself is not in it: the system updates that.
 ## The game details
 
 Which sites Foyer asks about a game, what it asks and how it reads the answers: IGDB, Steam, ProtonDB, Wikidata, the game papers, the store of the
-Xbox, YouTube and the startup intros. When one of them changes, this part is made again and Foyer is not. It is a sheet (`details.json`: the hosts and
+Xbox and YouTube. When one of them changes, this part is made again and Foyer is not. It is a sheet (`details.json`: the hosts and
 how often each may be asked, the order of the sources, the arguments of yt-dlp) and code (`crates/lco-details`: `answer(host, what, with)`).
 
 - Both are built into Foyer, and then it all runs inside Foyer. Only a newer version of the part is a program of its own, `bin/foyer-details`. It is
@@ -153,7 +182,7 @@ test and ends with Foyer.
 
 NXE, Lumen and Iris are folders of files that Foyer compiles when it starts (`crates/lco-parts/src/theme.rs`):
 
-- The version is the one in `theme.toml`, and `needs.api` is its `api`: `theme 1.63`. The Theme API only grows within a major number, so a theme
+- The version is the one in `theme.toml`, and `needs.api` is its `api`, such as `theme 1.64`. The Theme API only grows within a major number, so a theme
   fits this Foyer when it was written for its Theme API or an older one.
 - Before a new version is used it is compiled for a try with `lco-theme check`, which lies beside the program. One that does not compile is not taken.
 - It comes into use when Foyer starts the next time; its page offers that. Foyer goes on with the files it began with.
@@ -221,13 +250,13 @@ Foyer Setup put into the home folder in earlier versions goes with it. What the 
     lutris-console --components                 all parts, and what is new
     lutris-console --components look            read the list now
     lutris-console --components check           is each there, and the right one?
-    lutris-console --components install NAME    or: update [NAME], back NAME, remove NAME, own NAME, reset
+    lutris-console --components install NAME... or: update [NAME], back NAME, remove NAME, own NAME, reset
     lutris-console --components details         the text of "Copy details"
     lutris-console --components leave           all of them go, with what they put elsewhere: before Foyer is removed (docs/remove.md)
 
 ## Settings in config.toml
 
-    component_auto = false       # updates of parts are installed by themselves, once a day and never during a game
+    component_auto = false       # Foyer and its parts are updated without a question: fetched once a day, never during a game
     component_from = ""          # "" = our project on GitHub; else an https address or a folder of this PC that holds the list
     component_key = ""           # the public key for `component_from`; a list from elsewhere is never read with our key
     component_test_list = false  # read components-test.list: versions that are tried before all get them
@@ -258,25 +287,60 @@ Who packs does not need the secret key: with a made-up one (`key`) the list is p
 
 The new Foyer itself goes out after that, so that it finds the list on its first look.
 
-### A program we build (the recorder)
+### What is built in Ubuntu (the base of Lutris, the recorder, the controller service, mpv)
+
+These run on every distribution with glibc 2.38, so they are built on Ubuntu 24.04, in the folder or container the AppImage is built in:
+
+    packaging/components/lutris-base.sh OUT          # as root in there; lutris-base.libs is the list of what is taken
+    packaging/components/recorder.sh SOURCE VULKAN OUT   # with an ffmpeg and the libraries that needs, at fixed versions
+    packaging/components/controllers.sh SOURCE OUT
+    packaging/components/mpv.sh OUT                     # mpv.sources: every archive it is built from, with its checksum
+    packaging/components/yt-dlp.sh OUT                  # yt-dlp.sources: the program of its makers, and QuickJS
+    scripts/component.sh pack recorder OUT --out DIR --url https://github.com/OmenDjinn/foyer-components/releases/download/recorder-6.2.2-6
+
+SOURCE is the commit of the fork without its history (`git archive`). Each script says at its top what it needs. Before they go out, each is tried in
+bare systems: `tests/components/alone.sh CONTROLLERS.zip RECORDER.zip ROOT...`.
+
+The base gets a new version when Ubuntu fixes a fault in a library that reaches the internet (WebKitGTK, GnuTLS, OpenSSL, Python), as a distribution would do
+it: run the script again, raise `version` in `packaging/components/lutris-base.json`, pack it. Lutris itself stays as it is.
+
+### yt-dlp, and mpv
+
+YouTube changes its pages every few weeks, and yt-dlp follows. A new one needs no build of a program of ours:
+
+1. In `packaging/components/yt-dlp.sources`, write the new date into the two lines of yt-dlp, with the checksums of `SHA2-256SUMS` of its release. When its
+   release notes name another `yt-dlp-ejs`, change those lines, too (`package-lock.json` there names the versions of `meriyah` and `astring`).
+2. Write the date into `version`, `source` and `notes` of `packaging/components/yt-dlp.json`.
+3. In the Ubuntu 24.04: `packaging/components/yt-dlp.sh OUT`. It leaves OUT and `OUT.sources`.
+4. `scripts/component.sh pack yt-dlp OUT --out DIR --url https://github.com/OmenDjinn/foyer-components/releases/download/yt-dlp-VERSION`, and its source:
+   `FOYER_YT_DLP_SOURCES=OUT.sources scripts/source-archives.py DIR yt-dlp`.
+5. Fetch a trailer with it before it goes out. The rest is as for every part, below.
+
+`mpv` goes the same way with `mpv.sources`, `mpv.json`, `mpv.sh` and `FOYER_MPV_SOURCES`. FFmpeg's security releases are the reason for most new versions: the number
+behind the dash goes up when mpv itself stays. The program `bin/foyer-mpv` only loads everything and says the versions: Foyer itself opens `lib/libmpv.so.2`.
+
+yt-dlp runs on the Python of `lutris-base` and has `ffmpeg` of the part `mpv` cut the pieces. Without the first it takes the Python of the system, which has to be
+3.11 or newer.
+
+### A program of an Arch package (Ludusavi as the example)
 
 1. Commit the change in the fork and push it: the licence (GPL) asks for the source of exactly this build.
-2. Raise `pkgrel` (our change) or `pkgver` (a new version of the project) and `_commit` in `packaging/arch/foyer-recorder/PKGBUILD`, and build it
+2. Raise `pkgrel` (our change) or `pkgver` (a new version of the project) and `_commit` in `packaging/arch/foyer-ludusavi/PKGBUILD`, and build it
    with `packaging/arch/build.sh`.
-3. Write `version`, `notes`, `needs` and `source` in `packaging/components/recorder.json`. The version is that of the package.
+3. Write `version`, `notes`, `needs` and `source` in `packaging/components/ludusavi.json`. The version is that of the package.
 4. Make the package and the entry, with the address it will have:
 
-       scripts/component.sh pack recorder OUT/foyer-recorder-6.2.2-5-x86_64.pkg.tar.zst --out DIR \
-         --url https://github.com/OmenDjinn/foyer-components/releases/download/recorder-6.2.2-5
+       scripts/component.sh pack ludusavi OUT/foyer-ludusavi-0.32.2-1-x86_64.pkg.tar.zst --out DIR \
+         --url https://github.com/OmenDjinn/foyer-components/releases/download/ludusavi-0.32.2-1
 
 5. Put it on the test list and try it here (`component_test_list = true`), with Foyer as it is out there and as it is here:
 
-       scripts/component.sh list DIR/recorder-6.2.2-5.json LISTS/components.json --key KEY --test
+       scripts/component.sh list DIR/ludusavi-0.32.2-1.json LISTS/components.json --key KEY --test
 
-6. The same without `--test`, then `scripts/component.sh publish recorder 6.2.2-5 DIR LISTS/components.json`. It compares the files with the list
+6. The same without `--test`, then `scripts/component.sh publish ludusavi 0.32.2-1 DIR LISTS/components.json`. It compares the files with the list
    and prints the commands. The release holds the package, the source archive with `FOYER-CHANGES.md`, and `components.list`. The archive is made by
 
-       scripts/source-archives.py DIR recorder      # FOYER_RECORDER_CLONE names the clone
+       scripts/source-archives.py DIR ludusavi      # FOYER_LUDUSAVI_CLONE names the clone
 
    and `publish` stops without it: the page in Foyer leads to it, and the licence asks for it. It has no history, so nothing in a commit's head goes out.
 
@@ -312,23 +376,20 @@ SCSKiller updates itself from its makers' releases, which would replace our buil
 the name of who updates it, lies beside the program inside its AppImage (`usr/bin/`). `scskiller-image.sh` adds it, with the note that it is a
 changed build, and `pack` refuses an image without it.
 
-### Ludusavi
-
-As the recorder, with `ludusavi`, `packaging/arch/foyer-ludusavi` and `packaging/components/ludusavi.json`. It is under the MIT licence, whose
-text and those of its crates are in the package.
-
 ### Lutris, and the pictures of the games
 
-As the recorder, with `lutris`, `packaging/arch/foyer-lutris` and `packaging/components/lutris.json`; and `pictures`,
+As Ludusavi, with `lutris`, `packaging/arch/foyer-lutris` and `packaging/components/lutris.json`; and `pictures`,
 `packaging/arch/foyer-steamgrid` and `packaging/components/pictures.json`. The packages are the same for every PC (`-any.pkg.tar.zst`).
 
 `pack lutris` puts `helper/` of this repository beside Lutris. So a change of the helper alone is a new version of the part as well: raise
-`pkgrel` of the package. The source archive holds the helper too.
+`pkgrel` of the package. The source archive holds the helper too. It also writes the folder, the name and the dark look of ours into
+`lutris/build_profile.py`, and adds umu: the package for Arch Linux is a Lutris like any other, the part is the one that stands beside it.
 
 ### The controller service, and the Steam Input fix
 
-As the recorder, with `controllers`, `packaging/arch/foyer-inputplumber` and `packaging/components/controllers.json`; and `steaminput`,
-`packaging/arch/foyer-steaminput` and `packaging/components/steaminput.json`. Try the service in a copy of the system first:
+The service is built in Ubuntu (above), with the rules and the unit of `packaging/arch/foyer-inputplumber`, and is always released together with that
+package in the same version. The fix is made as Ludusavi, with `steaminput`, `packaging/arch/foyer-steaminput` and
+`packaging/components/steaminput.json`. Try the service beside the package in a copy of the system first:
 
     tests/components/service.sh target/release/lutris-console OUT/foyer-inputplumber-VERSION-x86_64.pkg.tar.zst
 

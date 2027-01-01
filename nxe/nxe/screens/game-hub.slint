@@ -188,10 +188,10 @@ export component Screen inherits Page {
         Nav.remember("game/section", s);
     }
     function turn(d: int) {
-        let a = Math.mod(root.section + d + 4, 4);
-        let b = Math.mod(a + d + 4, 4);
-        let c = Math.mod(b + d + 4, 4);
-        root.to(root.there(a) ? a : root.there(b) ? b : root.there(c) ? c : root.section);
+        let a = root.section + d;
+        let b = a + d;
+        let c = b + d;
+        root.to(a < 0 || a > 3 ? root.section : root.there(a) ? a : b < 0 || b > 3 ? root.section : root.there(b) ? b : c < 0 || c > 3 ? root.section : root.there(c) ? c : root.section);
     }
     function news-go(i: int) {
         let to = Math.max(0, Math.min(root.news - 1, i));

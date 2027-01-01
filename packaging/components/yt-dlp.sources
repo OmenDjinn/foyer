@@ -1,0 +1,8 @@
+# What the part "yt-dlp" is made of (yt-dlp.sh): file, address, SHA-256. A changed file stops the build. The first is the program itself,
+# as its makers publish it, with their checksum (SHA2-256SUMS of the release).
+yt-dlp-2026.12.12.pyz https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp 64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf
+yt-dlp-2026.12.12.tar.gz https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.tar.gz 8376e3b29d340851a8e17fe1d061dc78c9e9ff137f0e3bc21581105039acec25
+ejs-0.9.0.tar.gz https://github.com/yt-dlp/ejs/archive/refs/tags/0.9.0.tar.gz eb2a019e259dcc981b2991687c6c124466547817a28bfebbc6294603a153cce8
+meriyah-7.4.2.tgz https://registry.npmjs.org/meriyah/-/meriyah-7.4.2.tgz 83d65e631b29ae388523f0fc6d1525c5fec48efbdfdea66761812928736a28db
+astring-1.9.0.tgz https://registry.npmjs.org/astring/-/astring-1.9.0.tgz 422cca9707aca293e85eb54fdbbc5a0a167ad415236a325ff342e720e67afb49
+quickjs-2026-06-04.tar.xz https://bellard.org/quickjs/quickjs-2026-06-04.tar.xz b376e839b322978313d929fd20663b11ba58b75df5a46c126dd19ea2fa70ad2a

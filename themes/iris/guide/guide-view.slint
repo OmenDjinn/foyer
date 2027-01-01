@@ -275,10 +275,9 @@ export component GuideView inherits Rectangle {
         root.go(c);
         root.bumped = false;
     }
-    /// one up or down: past an end it goes on at the other one, but only by a new press
+    /// one up or down; it stops at both ends
     function step(d: int) {
-        let next = d > 0 ? root.fwd(root.spot + 1) : root.rev(root.spot - 1);
-        let n = next >= 0 || root.repeating ? next : d > 0 ? root.fwd(0) : root.rev(79);
+        let n = d > 0 ? root.fwd(root.spot + 1) : root.rev(root.spot - 1);
         if (n >= 0 && n != root.spot) { root.move(n); root.arrived(n); return; }
         if (!root.bumped) { root.bumped = true; Lco.sound("bump"); }
     }
@@ -401,8 +400,8 @@ export component GuideView inherits Rectangle {
     function menu-step(d: int) {
         let n = GuideMenu.menu-items.length;
         if (n == 0) { return; }
-        let t = (root.msel + d >= 0 && root.msel + d < n) || root.repeating ? root.msel + d : Math.mod(root.msel + d + n, n);
-        if (t >= 0 && t < n && t != root.msel) { root.msel = t; root.bumped = false; Taps.step("scroll"); }
+        let t = root.msel + d;
+        if (t >= 0 && t < n) { root.msel = t; root.bumped = false; Taps.step("scroll"); }
         else if (!root.bumped) { root.bumped = true; Lco.sound("bump"); }
     }
 

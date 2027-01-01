@@ -294,6 +294,25 @@ pub const DYNAMIC: &[(&str, &[&str])] = &[
             "drift-ms",
         ],
     ),
+    // live/update_page.rs `update_page_sync` (1.64): every member of Updates
+    (
+        "Updates",
+        &[
+            "state",
+            "title",
+            "lines",
+            "tone",
+            "progress",
+            "rows",
+            "buttons",
+            "cursor",
+            "news-title",
+            "news-side",
+            "news",
+            "news-empty",
+            "reading",
+        ],
+    ),
     // live/friends.rs `friends_sync` (1.60, 1.63): every member of Friends
     (
         "Friends",

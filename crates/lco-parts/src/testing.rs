@@ -5,8 +5,9 @@ use crate::job::{self, From, Step};
 use crate::list::{Key, LIST, List, SHIPPED, new_key, sign};
 use crate::make::{Sheet, add, release, shipped};
 use crate::parts::{
-    BROWSER, CONTROLLERS, DETAILS, DOWNLOADS, IRIS, Known, LUDUSAVI, LUMEN, LUTRIS, NXE, PICTURES,
-    PRESENTMON, RECORDER, SCSKILLER, SPOTIFY, STEAM_ADDON, STEAMINPUT, is_theme, known,
+    BROWSER, CONTROLLERS, DETAILS, DOWNLOADS, IRIS, Known, LUDUSAVI, LUMEN, LUTRIS, LUTRIS_BASE,
+    MPV, NXE, PICTURES, PRESENTMON, RECORDER, SCSKILLER, SPOTIFY, STEAM_ADDON, STEAMINPUT, YT_DLP,
+    is_theme, known,
 };
 use crate::store::{Dirs, Store};
 use lco_update::fetch::{Net, Trouble};
@@ -60,7 +61,10 @@ pub fn program(id: &str, version: &str, n: &str) -> String {
         NXE | LUMEN | IRIS => format!(
             "# {n}\nid = \"{id}\"\nversion = \"{v}\"\napi = \"1.63\"\nentry = \"theme.slint\"\n"
         ),
+        LUTRIS_BASE => format!("#!/bin/sh\n# {n}\necho lutris-base {version}\n"),
         LUTRIS => format!("#!/bin/sh\n# {n}\necho a warning\necho lutris-{v}\n"),
+        MPV => format!("#!/bin/sh\n# {n}\necho mpv v{v}\necho ffmpeg 9.0.3\n"),
+        YT_DLP => format!("#!/bin/sh\n# {n}\necho {v}\n"),
         PICTURES => format!("#!/bin/sh\n# {n}\necho '--kind --originals --squares'\n"),
         // (one of a later major version writes settings that an older one cannot read)
         LUDUSAVI => format!(
@@ -173,12 +177,21 @@ impl Pc {
             "[Unit]\nDescription=x\n[Service]\nExecStart=/usr/bin/inputplumber\n",
             false,
         );
+        self.systemd();
+        put(&d.join("answers"), crate::upstream(version), false);
+    }
+
+    /// A systemd and a bus that know no more than the tests need, and no service yet.
+    pub fn systemd(&self) {
+        let d = &self.dirs.system;
         let at = d.display();
         put(
             &d.join("usr/bin/systemctl"),
             &format!(
-                "#!/bin/sh\necho \"$*\" >>{at}/asked\ncase $1 in\nis-active) [ ! -e {at}/stopped ];;\nrestart)\n\
-                 p=$(cat {at}/usr/lib/systemd/system/inputplumber.service {at}/etc/systemd/system/inputplumber.service.d/*.conf 2>/dev/null | sed -n 's/^ExecStart=//p' | tail -n 1)\n\
+                "#!/bin/sh\necho \"$*\" >>{at}/asked\ncase $1 in\nis-active) [ -e {at}/answers ] && [ ! -e {at}/stopped ]; exit;;\n\
+                 is-enabled) [ -e {at}/enabled ]; exit;;\nenable) touch {at}/enabled;;\ndisable) rm -f {at}/enabled {at}/answers;;\nesac\n\
+                 case \"$1 $2\" in\nrestart*|'enable --now')\n\
+                 p=$(cat {at}/usr/lib/systemd/system/inputplumber.service {at}/etc/systemd/system/inputplumber.service {at}/etc/systemd/system/inputplumber.service.d/*.conf 2>/dev/null | sed -n 's/^ExecStart=//p' | tail -n 1)\n\
                  v=$({at}$p --version | cut -d' ' -f2)\ngrep -qx \"$v\" {at}/bad 2>/dev/null && v=none\necho \"$v\" >{at}/answers;;\nesac\n"
             ),
             true,
@@ -188,7 +201,6 @@ impl Pc {
             &format!("#!/bin/sh\necho \"s \\\"$(cat {at}/answers)\\\"\"\n"),
             true,
         );
-        put(&d.join("answers"), crate::upstream(version), false);
     }
     /// Steam is on this PC, with Millennium, which has these add-ons switched on.
     pub fn steam(&self, on: &[&str]) {
@@ -241,7 +253,7 @@ impl Pc {
         serde_json::from_value(serde_json::json!({
             "id": id, "name": k.name, "section": k.section, "summary": k.summary, "licence": "GPL-3.0-only",
             "version": version, "based_on": "original", "source": "", "notes": format!("What {version} brings"),
-            "needs": { "foyer": "0.3.0", "api": if is_theme(k) { "theme 1.63".into() } else { format!("{id} 1.0") } }
+            "needs": { "foyer": "0.3.0", "api": match id { _ if is_theme(k) => "theme 1.63".into(), LUTRIS => "lutris 2.0".into(), _ => format!("{id} 1.0") } }
         }))
         .unwrap()
     }
@@ -273,11 +285,40 @@ impl Pc {
         }
         if id == CONTROLLERS {
             put(&d.join("service.conf"), "Restart=on-failure\n", false);
+            if crate::vercmp(version, crate::root::ALONE).is_ge() {
+                let unit = "etc/systemd/system/inputplumber.service";
+                for (f, t) in [
+                    (
+                        unit,
+                        "[Service]\nExecStart=/usr/bin/inputplumber\n".to_string(),
+                    ),
+                    ("etc/udev/rules.d/60-pads.rules", format!("# {version}\n")),
+                    (
+                        "etc/polkit-1/actions/ip.policy",
+                        format!("<!-- {version} -->\n"),
+                    ),
+                    (
+                        &format!("etc/udev/hwdb.d/{version}.hwdb"),
+                        "only here\n".into(),
+                    ),
+                ] {
+                    put(&d.join("system").join(f), &t, false);
+                }
+            }
             put(
                 &d.join("share/inputplumber/devices/60-pad.yaml"),
                 &format!("# {version}\n"),
                 false,
             );
+        }
+        if id == RECORDER {
+            put(
+                &d.join("system/gsr-kms-server"),
+                &format!("helper {version}"),
+                true,
+            );
+            let f = "system/foyer-recorder-nvidia.conf";
+            put(&d.join(f), "options nvidia X=1\n", false);
         }
         if id == STEAM_ADDON {
             let v = crate::upstream(version);
@@ -308,6 +349,14 @@ impl Pc {
             let text = format!("// {version}\n");
             put(&d.join(id).join("theme.slint"), &text, false);
             put(&d.join(id).join("components/look.slint"), &text, false);
+        }
+        let beside: &[&str] = match id {
+            MPV => &["ffmpeg", "ffprobe"],
+            YT_DLP => &["qjs"],
+            _ => &[],
+        };
+        for b in beside {
+            put(&d.join("bin").join(b), "#!/bin/sh\nexit 0\n", true);
         }
         if id == PICTURES {
             put(
@@ -398,9 +447,15 @@ impl Pc {
 
     /// The file of this Foyer has this version packed in it, as its AppImage does.
     pub fn packs(&self, id: &str, version: &str) {
+        self.packs_with(id, version, |_| {});
+    }
+
+    pub fn packs_with(&self, id: &str, version: &str, f: impl FnOnce(&mut Sheet)) {
         let at = self.at("shipped");
         let tree = self.tree(id, version);
-        let (p, _) = release(&Pc::sheet(id, version), &[tree], &at, "", 1).unwrap();
+        let mut sheet = Pc::sheet(id, version);
+        f(&mut sheet);
+        let (p, _) = release(&sheet, &[tree], &at, "", 1).unwrap();
         let list = at.join(SHIPPED);
         let have = std::fs::read(&list).ok().map(|t| List::parse(&t).unwrap());
         let l = add(have, id, p, 1, true).unwrap();

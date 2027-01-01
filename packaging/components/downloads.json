@@ -1,6 +1,6 @@
 {
   "id": "downloads",
-  "name": "Downloads",
+  "name": "Downloader",
   "section": "core",
   "summary": "Fetches the files of the Downloads page, the browser and Nexus Mods.",
   "licence": "GPL-2.0-only, with the OpenSSL exception",

@@ -298,12 +298,14 @@ fn the_share_tab_keys() {
     p.share_drop(false);
     p.settle();
 
-    // no captures and no words: no strip, down wraps
+    // no captures and no words: no strip, down stays on the last row
     p.captures_empty();
     p.open_on(3, 2);
     p.settle();
+    let last = p.cursor().1;
+    assert_ne!(last, "share.shot");
     assert_eq!(events(&mut p, "down"), none);
-    at(&p, "share.shot", "nothing to land on");
+    at(&p, &last, "nothing to land on");
 
     // the mouse
     p.open_on(3, 0);

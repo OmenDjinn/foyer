@@ -1,0 +1,7 @@
+#!/bin/sh
+# yt-dlp as Foyer starts it: on the Python of the part "lutris-base", without that one on the system's, and with the small QuickJS beside it,
+# which reads the player of YouTube. Nothing of the user's own Python or settings is looked at.
+here=$(dirname "$(readlink -f "$0")")
+base=$(readlink -f "$here/../../../../../lutris-base/current/tree/bin/python3")
+[ -x "$base" ] || base=python3
+exec "$base" -I "$here/../lib/yt-dlp" --ignore-config --js-runtimes "quickjs:$here/qjs" "$@"

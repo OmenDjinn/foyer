@@ -1,0 +1,15 @@
+{
+  "id": "lutris-base",
+  "name": "Lutris base",
+  "section": "core",
+  "summary": "The Python, the windows and the web pages for signing in that Lutris runs on, so that it needs nothing of your system.",
+  "licence": "LGPL-2.1-or-later and others, see licences/packages.txt",
+  "version": "1.0.0-1",
+  "based_on": "",
+  "source": "https://github.com/OmenDjinn/foyer/blob/main/docs/sources.md#the-base-of-lutris",
+  "notes": "- New: Lutris comes with everything it needs. Nothing has to be installed for it any more.",
+  "needs": {
+    "foyer": "0.4.0",
+    "api": "lutris-base 1.0"
+  }
+}

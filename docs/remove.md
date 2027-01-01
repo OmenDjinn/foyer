@@ -32,7 +32,10 @@ All three also take out the parts of Foyer that were updated or installed on the
   if you used it;
 - SCSKiller, with its recorder in your games, and PresentMon;
 - the controller fix for Monster Hunter Wilds, with its file in the game's folder;
-- the Lutris, Ludusavi, aria2 and picture chooser of Foyer. Your normal Lutris goes on with the same library and settings.
+- the Lutris, recorder, Ludusavi, aria2, mpv, yt-dlp and picture chooser of Foyer. The library of Foyer's Lutris stays until you delete it (section 6). A Lutris of
+  your system has its own and is not touched;
+- the controller service and the recorder's helper, which lie in the system. Your password is asked for, and your system gets back what was there before.
+  Where you use our Arch package of the service, it stays: see the next section.
 
 If a part cannot be taken out right now, for example because a game still runs, it says so, and nothing else of Foyer is removed. Do what the line
 says and run it again. If another copy of Foyer is on this PC, the parts stay for it.
@@ -41,11 +44,17 @@ If Foyer still starts when you sign in, delete `~/.config/autostart/foyer.deskto
 
 ## 3. The controller service (InputPlumber)
 
-If you updated it in Foyer, let the system use its package again:
+If Foyer is gone already and could not take out what lies in the system, this does it:
+
+    sudo sh /usr/local/lib/foyer-parts/remove
+
+The file is there only while something is left. A Foyer until 0.3.0 did not write it; then:
 
     sudo rm -f /etc/systemd/system/inputplumber.service.d/zz-foyer-part.conf /etc/systemd/system/foyer-controllers-back.service
     sudo rm -rf /usr/local/lib/foyer-parts
     sudo systemctl daemon-reload
+
+The rest of this section is for the package `foyer-inputplumber`, which the wizard installed until 0.3.0 and you may have built yourself.
 
 If you had InputPlumber before Foyer, put the normal one back:
 
@@ -66,8 +75,8 @@ See which ones of ours you have:
 
     pacman -Qq | grep '^foyer'
 
-A new Foyer installs `foyer-recorder` and `foyer-inputplumber`. Until 0.2.4 the wizard installed more. Remove only the ones you see there, for
-example:
+A new Foyer installs none of them: everything comes as its own parts. Version 0.3.0 installed `foyer-recorder` and `foyer-inputplumber`, and until 0.2.4 the
+wizard installed more. Remove only the ones you see there, for example:
 
     sudo pacman -R foyer-recorder
 
@@ -98,8 +107,8 @@ Some of the older ones need more than that:
 - If the wizard renamed a program of your own, `~/.local/bin/lutris.before-foyer`, you can rename it back.
 - Ludusavi's backups go on with the Ludusavi of your distribution. The one from Flathub has settings of its own: before it makes a backup, look in its
   window at the folder, at how many backups are kept, and whether the games you left out or added since are there.
-- The wizard may have installed other programs from your distribution (Lutris, Steam, Millennium, drivers, ffmpeg, mpv, Brave Origin, Spotify, yt-dlp
-  and more). Keep or remove them as you like. It also updated your system, and if you let it, turned on the multilib list, the English (US) locale
+- The wizard may have installed other programs from your distribution (Steam, Millennium, Brave Origin, Spotify, and until 0.3.0
+  drivers, Lutris, ffmpeg, mpv and yt-dlp). Keep or remove them as you like. It also updated your system, and if you let it, turned on the multilib list, the English (US) locale
   and the Bluetooth service. Those are normal system settings and can stay.
 - If you turned off "Guide button focuses Steam" for Foyer, turn it on again in Steam, Settings, Controller.
 
@@ -111,8 +120,10 @@ This is optional, and it cannot be undone. This removes your Foyer settings, key
 
 The folder `~/.local/share/lutris-console` holds everything else. Look into it before you delete it, and copy out what you want to keep:
 
-- `backups/`: the copies of your Lutris library.
-- `saves/`: the backups of your saves, if Foyer keeps them in its own folder. Settings › Save backups › Where and how many says where they are. **Where Ludusavi keeps its own** is another folder, usually `~/ludusavi-backup`, and nothing here deletes it.
+- `lutris/`: the library and the settings of Foyer's Lutris, with the Wine versions it fetched. The games themselves lie elsewhere, unless you chose
+  this folder for one.
+- `backups/`: the copies of your Lutris libraries.
+- `saves/`: the backups of your saves, if Foyer keeps them in its own folder. Tools › Save backups › Settings › Where and how many says where they are. **Where Ludusavi keeps its own** is another folder, usually `~/ludusavi-backup`, and nothing here deletes it.
 - `nxe/my-files/`: music, trailers and pictures you put there yourself.
 - `user-assets/`: pictures, sounds, music and fonts you put there for another look, such as Lumen.
 - `nxe/avatars/`: the avatars you saved.

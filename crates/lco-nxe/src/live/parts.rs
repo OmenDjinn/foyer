@@ -7,8 +7,8 @@ use lco_parts::job::{self, From, Step};
 use lco_parts::list::{List, Section};
 use lco_parts::page::{self, Busy, Do, For, View};
 use lco_parts::parts::{
-    CONTROLLERS, DOWNLOADS, KNOWN, Known, LUDUSAVI, LUTRIS, PICTURES, PRESENTMON, RECORDER,
-    SCSKILLER, SPOTIFY, STEAM_ADDON, STEAMINPUT, is_theme, known,
+    CONTROLLERS, DOWNLOADS, KNOWN, Known, LUDUSAVI, LUTRIS, LUTRIS_BASE, PICTURES, PRESENTMON,
+    RECORDER, SCSKILLER, SPOTIFY, STEAM_ADDON, STEAMINPUT, is_theme, known,
 };
 use lco_parts::store::{Dirs, Store};
 use lco_parts::{details, words};
@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The Settings page that lists Foyer and its parts.
 pub(super) const LIST: &str = "updates";
+const LUTRIS_BASE_PAGE: &str = "part-lutris-base";
 /// `part-recorder`: the page of a part in that list.
 const PAGE: &str = "part-";
 /// The page of the first theme in that list: they stand under a heading of their own.
@@ -520,8 +521,8 @@ impl Live {
         if wanted(LUDUSAVI) && self.saves_at_work() {
             l.insert(LUDUSAVI);
         }
-        if wanted(LUTRIS) && lco_parts::check::lutris_runs() {
-            l.insert(LUTRIS);
+        if (wanted(LUTRIS) || wanted(LUTRIS_BASE)) && lco_parts::check::lutris_runs() {
+            l.extend([LUTRIS, LUTRIS_BASE]);
         }
         l
     }
@@ -559,13 +560,13 @@ impl Live {
                         let say = format!("{} was not updated. Settings has the reason.", k.name);
                         p.notes.borrow_mut().push_back(say);
                     }
-                } else if t == &(Todo::Look { asked: true }) {
+                } else if t == &(Todo::Look { asked: true }) && !self.on_update_page() {
                     self.toast(&words::trouble(e));
                 }
             }
             (None, Some(Todo::Look { asked: true })) => {
                 let none = p.views.borrow().values().all(|v| v.newer().is_none());
-                if none {
+                if none && !self.on_update_page() {
                     self.toast("All parts are up to date.");
                 }
             }
@@ -577,6 +578,8 @@ impl Live {
                 .and_then(Todo::id)
                 .is_some_and(|id| self.parts_open(id))
             {
+                // (the page "updates" shows it)
+                true if self.on_update_page() => {}
                 true => self.toast(&t),
                 false => p.notes.borrow_mut().push_back(t),
             }
@@ -585,16 +588,20 @@ impl Live {
             self.parts_copied(&t);
         }
         let auto = self.shared.share_config().component_auto;
-        for (id, version) in d.news {
-            let Some(k) = known(id) else { continue };
-            if !auto || id == CONTROLLERS {
-                let at = match k.section {
-                    Section::Extension => "Extensions",
-                    _ => "Settings › Updates",
-                };
-                let say = format!("{} {version} is available ({at}).", k.name);
-                p.notes.borrow_mut().push_back(say);
-            }
+        // one notice for all of them: one press takes them in
+        let new: Vec<_> = (d.news.into_iter())
+            .filter(|(id, _)| !auto || *id == CONTROLLERS)
+            .filter_map(|(id, version)| Some((known(id)?.name, version)))
+            .collect();
+        let say = match &new[..] {
+            _ if self.on_update_page() => None,
+            [] => None,
+            [(name, version)] => Some(format!("{name} {version} is available")),
+            l => Some(format!("{} updates are available", l.len())),
+        };
+        if let Some(t) = say {
+            let t = format!("{t} (Settings \u{203a} Updates).");
+            p.notes.borrow_mut().push_back(t);
         }
         if look && auto {
             self.parts_all();
@@ -632,17 +639,107 @@ impl Live {
         self.parts_go_on();
     }
 
+    /// What the page "updates" says of the parts.
+    pub(super) fn parts_told(&self) -> super::update_page_words::Parts {
+        use super::update_page_words::{Job, Part};
+        use lco_parts::check::Word;
+        let p = &self.parts;
+        let views = p.views.borrow();
+        let waits: Vec<Id> = p.todo.borrow().iter().filter_map(Todo::id).collect();
+        let now = p.now.borrow().as_ref().and_then(Todo::id);
+        let job = (now.or(waits.first().copied())).and_then(|id| {
+            Some(Job {
+                name: known(id)?.name,
+                busy: self.part_busy(id),
+                more: waits.len() - usize::from(now.is_none()),
+            })
+        });
+        // the page says that Foyer's restart is left: that is so of a theme, not of a program of which an old one runs
+        let old = views.iter().filter_map(|(id, v)| {
+            let k = known(id).filter(|k| is_theme(k))?;
+            (v.report.word == Word::StillOld && v.newer().is_none()).then(|| Part {
+                name: k.name,
+                version: v.report.version.clone().unwrap_or_default(),
+                notes: v.now.as_ref().map_or_else(String::new, |r| r.notes.clone()),
+                size: 0,
+            })
+        });
+        let list = p.list.borrow();
+        let wrong = p.wrong.borrow();
+        let wrong = (wrong.iter())
+            .filter_map(|(id, t)| Some(format!("{}: {t}", known(id)?.name)))
+            .chain((!list.is_empty()).then(|| format!("The parts could not be checked. {list}")));
+        super::update_page_words::Parts {
+            new: (views.iter())
+                .filter_map(|(id, v)| {
+                    let r = v.newer()?;
+                    Some(Part {
+                        name: known(id)?.name,
+                        version: r.version.clone(),
+                        notes: r.notes.clone(),
+                        size: page::bytes(r),
+                    })
+                })
+                .collect(),
+            asks: views.get(CONTROLLERS).is_some_and(|v| v.newer().is_some()),
+            looking: matches!(*p.now.borrow(), Some(Todo::Look { asked: true }))
+                || p.todo.borrow().contains(&Todo::Look { asked: true }),
+            job,
+            wrong: wrong.collect(),
+            old: old.collect(),
+        }
+    }
+
+    /// "Update now": every part that is newer, also the one that asks for a password.
+    pub(super) fn parts_all_asked(self: &Rc<Live>) {
+        self.parts_all();
+        let root = (self.parts.views.borrow().get(CONTROLLERS))
+            .and_then(|v| Some(v.newer()?.version.clone()));
+        self.parts_go_on();
+        if let Some(version) = root {
+            self.part_begin(Todo::Get {
+                id: CONTROLLERS,
+                version,
+            });
+        }
+    }
+
+    /// "Stop": what is fetched, and what waits behind it.
+    pub(super) fn parts_stop(self: &Rc<Live>) {
+        let p = &self.parts;
+        p.todo
+            .borrow_mut()
+            .retain(|t| !matches!(t, Todo::Get { .. }));
+        if matches!(*p.now.borrow(), Some(Todo::Get { .. })) {
+            p.held.set(false);
+            p.stop.borrow().store(true, Ordering::Relaxed);
+        }
+        self.parts_show();
+    }
+
+    /// "Check for updates": Foyer and all parts.
+    pub(super) fn parts_look_asked(self: &Rc<Live>) {
+        self.updates_press(super::updates_words::LOOK);
+        self.parts_do(Todo::Look { asked: true });
+    }
+
+    pub(super) fn parts_auto_flag(self: &Rc<Live>, on: bool) {
+        self.parts_auto(AUTO, on);
+    }
+
     /// Every update that can be installed without a question.
     fn parts_all(self: &Rc<Live>) {
-        let l: Vec<Todo> = (self.parts.views.borrow().iter())
-            .filter(|(id, _)| **id != CONTROLLERS)
-            .filter_map(|(id, v)| {
+        // in the order of the table: what another one needs comes first
+        let views = self.parts.views.borrow();
+        let l: Vec<Todo> = (KNOWN.iter().filter(|k| k.id != CONTROLLERS))
+            .filter_map(|k| {
                 Some(Todo::Get {
-                    id,
-                    version: v.newer()?.version.clone(),
+                    id: k.id,
+                    version: views.get(k.id)?.newer()?.version.clone(),
                 })
             })
             .collect();
+        drop(views);
         l.into_iter().for_each(|t| self.parts.add(t));
     }
 
@@ -776,7 +873,10 @@ impl Live {
     // ---- Settings › Updates
     /// The page of this part, or of all of them, is open.
     fn parts_open(&self, id: Id) -> bool {
-        self.on_form(LIST) || self.on_form(&format!("{PAGE}{id}")) || self.on_part_ext() == Some(id)
+        self.on_update_page()
+            || self.on_form(LIST)
+            || self.on_form(&format!("{PAGE}{id}"))
+            || self.on_part_ext() == Some(id)
     }
 
     /// The pages follow what happens while they are open.
@@ -795,10 +895,11 @@ impl Live {
         } else if self.top().route == "extensions" {
             self.ext_put();
         }
+        post(|h| h.update_page_sync());
     }
 
     /// A page of theirs is drawn: what is known may be old.
-    fn parts_look_again(&self) {
+    pub(super) fn parts_look_again(&self) {
         let old = self.parts.seen.get().is_none_or(|t| t.elapsed() > FRESH);
         if old && self.parts.dirs.is_some() {
             self.parts.add(Todo::Check(None));
@@ -820,10 +921,25 @@ impl Live {
         }
     }
 
+    /// Does this page of the settings stand in the list? What Foyer's own Lutris runs on is left out where the Lutris is
+    /// another one (that of the system, or a build of the user's): nothing is missing there.
+    pub(super) fn part_listed(&self, page: &str) -> bool {
+        if page != LUTRIS_BASE_PAGE {
+            return true;
+        }
+        let views = self.parts.views.borrow();
+        let other = (views.get(LUTRIS)).is_some_and(|v| v.report.origin.is_some());
+        let none = (views.get(LUTRIS_BASE))
+            .is_some_and(|v| v.report.word == lco_parts::check::Word::Missing);
+        !(other && none)
+    }
+
     /// The rows under Foyer and its parts.
     pub(super) fn parts_list_rows(&self) -> Vec<Value> {
         let c = self.shared.share_config();
         let looks = matches!(*self.parts.now.borrow(), Some(Todo::Look { asked: true }));
+        // (the page "updates" has these two)
+        let page = self.update_page_there();
         let mut l = vec![self.row(
             LOOK,
             "button",
@@ -839,9 +955,12 @@ impl Live {
             "Install updates by themselves",
             &[
                 ("flag", b(c.component_auto)),
-                ("help", s("The parts and the official extensions are then updated once a day, never while you play. Foyer itself still asks.")),
+                ("help", s(super::update_page_words::BY_ITSELF)),
             ],
         ));
+        if page {
+            l.clear();
+        }
         l.push(self.row(
             RESET,
             "button",
@@ -855,8 +974,20 @@ impl Live {
             &[("help", s("The versions of Foyer and of all parts, for a bug report. Nothing about you or your games is in it."))],
         ));
         let mut t = self.told.borrow_mut();
-        t.title = "Updates".into();
-        let foot = "Foyer, its parts and its themes are updated one by one. Extensions are updated on their own page.";
+        t.title = if page {
+            "Versions and repair"
+        } else {
+            "Updates"
+        }
+        .into();
+        let foot = match page {
+            true => {
+                "One update takes care of all of this. Here each part has its version, its news and the way back to the version before."
+            }
+            false => {
+                "Foyer, its parts and its themes are updated one by one. Extensions are updated on their own page."
+            }
+        };
         let wrong = self.parts.list.borrow();
         t.foot = match wrong.is_empty() {
             true => foot.into(),
@@ -929,10 +1060,7 @@ impl Live {
         match id {
             NEEDS_ADDON => self.parts_point_to(STEAM_ADDON),
             NEEDS_SPOTIFY => self.parts_point_to(SPOTIFY),
-            LOOK => {
-                self.updates_press(super::updates_words::LOOK);
-                self.parts_do(Todo::Look { asked: true });
-            }
+            LOOK => self.parts_look_asked(),
             RESET => self.updates_dialog(
                 ASK_RESET,
                 "Use the parts that came with Foyer?",
@@ -1243,6 +1371,8 @@ fn sample(what: &str) -> Views {
                 goes: !missing && !core,
                 aside: (missing && k.id == SPOTIFY).then(|| old.version.clone()),
                 failed: None,
+                service: k.id == CONTROLLERS,
+                packed: false,
             },
         );
     }

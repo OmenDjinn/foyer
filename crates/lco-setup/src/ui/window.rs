@@ -1,4 +1,4 @@
-//! The window: its title bar, the three columns, the terminal's side, the toast and the question before closing.
+//! The window: its title bar, the columns, the terminal's side, the toast and the question before closing.
 //! SPDX-License-Identifier: GPL-3.0-only
 
 use super::columns::Columns;
@@ -23,7 +23,6 @@ pub struct Window {
     foot: gtk4::Box,
     foot_head: gtk4::Label,
     foot_text: gtk4::Label,
-    toggle: gtk4::Button,
     toast: gtk4::Label,
     toasts: Rc<Cell<u32>>,
     pub dialog: Rc<RefCell<Option<gtk4::Box>>>,
@@ -39,13 +38,12 @@ impl Window {
         let window = gtk4::ApplicationWindow::builder()
             .application(app)
             .title("Foyer Setup")
-            .default_width(1240)
-            .default_height(800)
+            .default_width(1100)
+            .default_height(770)
             .build();
         window.add_css_class("foyer");
 
-        let (bar, toggle) = title_bar(&window);
-        window.set_titlebar(Some(&bar));
+        window.set_titlebar(Some(&title_bar(&window)));
 
         let spine = Rc::new(Spine::new(act.clone()));
         let doc = Rc::new(Doc::new(act));
@@ -77,12 +75,7 @@ impl Window {
         foot.append(&foot_text);
         aside.append(&foot);
 
-        let weak = toggle.downgrade();
-        let columns = Columns::new(move |folded| {
-            if let Some(t) = weak.upgrade() {
-                t.set_visible(folded);
-            }
-        });
+        let columns = Columns::default();
         let body = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         body.append(&spine.root);
         body.append(&doc.root);
@@ -95,16 +88,13 @@ impl Window {
         let toast = label("", &["toast"]);
         toast.set_halign(gtk4::Align::Start);
         toast.set_valign(gtk4::Align::End);
-        toast.set_margin_start(212);
-        toast.set_margin_bottom(96);
+        toast.set_margin_start(214);
+        toast.set_margin_bottom(88);
         toast.set_max_width_chars(60);
         toast.set_visible(false);
         toast.set_can_target(false);
         overlay.add_overlay(&toast);
         window.set_child(Some(&overlay));
-
-        let layout = columns.clone();
-        toggle.connect_clicked(move |_| layout.set_open(!layout.open()));
 
         Window {
             window,
@@ -117,7 +107,6 @@ impl Window {
             foot,
             foot_head,
             foot_text,
-            toggle,
             toast,
             toasts: Rc::default(),
             dialog: Rc::default(),
@@ -125,7 +114,8 @@ impl Window {
         }
     }
 
-    pub fn show_terminal_words(&self, view: &TerminalView) {
+    pub fn show_terminal(&self, view: &TerminalView) {
+        self.columns.show_terminal(view.shown);
         let set = |l: &gtk4::Label, text: &str| {
             if l.text() != text {
                 l.set_text(text);
@@ -144,7 +134,6 @@ impl Window {
         self.foot_text.set_visible(!view.text.is_empty());
         if view.ask && !self.foot.has_css_class("ask") {
             self.foot.add_css_class("ask");
-            self.reveal_terminal();
             self.foot.announce(
                 &format!("{} {}", view.head, view.text),
                 gtk4::AccessibleAnnouncementPriority::Medium,
@@ -152,17 +141,6 @@ impl Window {
         } else if !view.ask {
             self.foot.remove_css_class("ask");
         }
-    }
-
-    /// Opens the terminal if it is folded away.
-    pub fn reveal_terminal(&self) {
-        if self.columns.folded() {
-            self.columns.set_open(true);
-        }
-    }
-
-    pub fn toggle_shown(&self) -> bool {
-        self.toggle.is_visible()
     }
 
     pub fn toast(&self, text: &str) {
@@ -246,7 +224,7 @@ impl Window {
     }
 }
 
-fn title_bar(window: &gtk4::ApplicationWindow) -> (gtk4::WindowHandle, gtk4::Button) {
+fn title_bar(window: &gtk4::ApplicationWindow) -> gtk4::WindowHandle {
     let bar = row(2, &["top"]);
     let bytes = glib::Bytes::from_static(include_bytes!("../../assets/icon.png"));
     if let Ok(texture) = gdk::Texture::from_bytes(&bytes) {
@@ -260,11 +238,6 @@ fn title_bar(window: &gtk4::ApplicationWindow) -> (gtk4::WindowHandle, gtk4::But
     title.set_wrap(false);
     title.set_hexpand(true);
     bar.append(&title);
-
-    let toggle = button("Terminal", &["toggle"]);
-    toggle.set_visible(false);
-    toggle.set_valign(gtk4::Align::Center);
-    bar.append(&toggle);
 
     let add = |glyph: Glyph, name: &str, class: &str| {
         let b = gtk4::Button::new();
@@ -298,5 +271,5 @@ fn title_bar(window: &gtk4::ApplicationWindow) -> (gtk4::WindowHandle, gtk4::But
 
     let handle = gtk4::WindowHandle::new();
     handle.set_child(Some(&bar));
-    (handle, toggle)
+    handle
 }

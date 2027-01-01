@@ -132,7 +132,7 @@ check("report returns null with no answer", r == "null", r)
 local st = readfile(dir .. "/state.json")
 check("state.json written", st ~= nil)
 local d = json.decode(st)
-check("state.json is valid json with the plugin version", d.plugin == "0.4.0" and d.v == 1 and d.at == 1700000000000, st)
+check("state.json is valid json with the plugin version", d.plugin == "0.4.2" and d.v == 1 and d.at == 1700000000000, st)
 check("empty lists stay lists", st:find('"actions":[]', 1, true) and st:find('"running":[]', 1, true), st)
 check("no tmp left", not exists(dir .. "/state.json.tmp"))
 
@@ -144,7 +144,7 @@ check("content kept", d2.ack == "abc" and d2.actions[1].eulas[1].text == "a\nb" 
 
 -- an empty object still gives a valid state
 mod._report("{}", dir)
-check("empty object", json.decode(readfile(dir .. "/state.json")).plugin == "0.4.0")
+check("empty object", json.decode(readfile(dir .. "/state.json")).plugin == "0.4.2")
 
 local function nowms() return string.format("%d", os.time() * 1000) end
 -- the answer is handed over once and deleted

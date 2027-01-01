@@ -154,7 +154,7 @@ impl View<'_> {
     }
 
     /// What there is to do now, or how far it is.
-    fn main(&self) -> Row {
+    pub fn main(&self) -> Row {
         let s = self.state;
         if self.busy == Busy::Looking && !s.wanted {
             return self.kept().unwrap_or_else(looking);
@@ -368,10 +368,14 @@ impl View<'_> {
             .as_ref()
             .filter(|i| newer(&i.version, self.here))
             .map(|i| (&i.version, i.notes.as_str()));
+        // of the installed one: as they came with it, else as the last look saw them
         let own = (s.about.as_ref())
             .filter(|a| a.version == *self.here)
             .map(|a| (&a.version, a.notes.as_str()));
-        found.or(own).filter(|(_, t)| !t.is_empty())
+        let seen = (s.found.as_ref())
+            .filter(|i| i.version == *self.here)
+            .map(|i| (&i.version, i.notes.as_str()));
+        (found.or(own).into_iter().chain(seen)).find(|(_, t)| !t.is_empty())
     }
 
     /// The way back to the version that is kept.
@@ -574,6 +578,9 @@ pub fn said(s: &Say, kept: &str) -> Said {
         },
     }
 }
+
+/// The news of a large version, for the test pictures.
+pub const SAMPLE_PAGE: &str = include_str!("updates_sample.md");
 
 /// The made-up version of the test pictures.
 pub fn sample() -> Index {

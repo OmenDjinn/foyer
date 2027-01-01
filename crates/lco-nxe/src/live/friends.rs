@@ -130,6 +130,15 @@ impl Live {
 
     // ---- when Steam's add-on is asked
 
+    /// Before the window is up: what Foyer takes over is said at once, not with the first second. (Without the folder of
+    /// the files no add-on was there so far: nobody has to be told.)
+    pub(super) fn friends_first(self: &Rc<Live>) {
+        if self.friends_dir().is_some_and(|d| d.is_dir()) {
+            self.friends_second();
+            self.friends_beat();
+        }
+    }
+
     /// Once a second, and at once when the window came or went.
     pub(super) fn friends_second(self: &Rc<Live>) {
         self.friends_watch();
@@ -219,6 +228,8 @@ impl Live {
                 vec![]
             };
             f.take(takes);
+            // (Foyer tells of its controllers itself, and is often open on another screen than the one in use)
+            f.take_pads(there && says);
             there
         });
         let on = awake && there == Some(true);
@@ -1089,7 +1100,7 @@ impl Live {
             says,
             true,
             "While Foyer is in front, or a game you started here runs, Foyer shows what Steam would pop up, in its own look. \
-             On the desktop Steam shows its own. All of them stay in Steam's list.",
+             On the desktop Steam shows its own, but not when a controller comes or goes. All of them stay in Steam's list.",
         ));
         for g in Group::ALL {
             let (label, help) = said_of(g);

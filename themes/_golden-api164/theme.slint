@@ -1,0 +1,54 @@
+// Golden theme for the members theme API 1.64 added (the page "updates": the global `Updates` with its
+// two structs). Like _golden-api163 it is not a design: the part below the marker is generated and reads every member added after 1.63.
+
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { UpdateRow as T_UpdateRow, UpdateNews as T_UpdateNews, Blanks as G_Blanks, Updates as G_Updates } from "@lco/api.slint";
+component GoldenMembers164 inherits Rectangle {
+    property <T_UpdateRow> s-UpdateRow;
+    property <string> f0: s-UpdateRow.id;
+    property <string> f1: s-UpdateRow.kind;
+    property <string> f2: s-UpdateRow.text;
+    property <string> f3: s-UpdateRow.help;
+    property <bool> f4: s-UpdateRow.flag;
+    property <bool> f5: s-UpdateRow.enabled;
+    property <T_UpdateNews> s-UpdateNews;
+    property <string> f6: s-UpdateNews.kind;
+    property <string> f7: s-UpdateNews.lead;
+    property <string> f8: s-UpdateNews.text;
+    property <T_UpdateRow> p9: G_Blanks.update-row;
+    property <T_UpdateNews> p10: G_Blanks.update-news;
+    property <string> p11: G_Updates.state;
+    property <string> p12: G_Updates.title;
+    property <[string]> p13: G_Updates.lines;
+    property <string> p14: G_Updates.tone;
+    property <float> p15: G_Updates.progress;
+    property <[T_UpdateRow]> p16: G_Updates.rows;
+    property <int> p17: G_Updates.buttons;
+    property <int> p18: G_Updates.cursor;
+    property <string> p19: G_Updates.news-title;
+    property <string> p20: G_Updates.news-side;
+    property <[T_UpdateNews]> p21: G_Updates.news;
+    property <string> p22: G_Updates.news-empty;
+    property <bool> p23: G_Updates.reading;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Updates.key("");
+        G_Updates.select(0);
+        G_Updates.press(0);
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api164";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers164 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

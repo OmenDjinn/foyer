@@ -315,7 +315,7 @@ export component Screen inherits Page {
     shoulder(d) => {
         if (doors.deaf) { return; }
         root.wake();
-        if (root.menu) { ModsMenu.step-tab(d); } else if (root.browse) { Nexus.act(d > 0 ? "tab:next" : "tab:back"); }
+        if (root.menu) { ModsMenu.step-tab(d); } else if (root.browse && Nexus.tab + d >= 0 && Nexus.tab + d < Nexus.tabs.length) { Nexus.act(d > 0 ? "tab:next" : "tab:back"); }
     }
     activate => { root.key("act"); }
     secondary => { root.key("x"); }

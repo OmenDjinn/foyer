@@ -3,29 +3,27 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 
 mod end;
-pub(crate) mod extensions;
+mod extras;
 mod first;
-mod lutris;
-mod rest;
 
-use crate::facts::{Facts, Lock, Updates};
+use crate::facts::{Facts, Lock, Sudo, Tool, Updates};
 use crate::model::*;
 use crate::settings::Notes;
+use crate::shell;
 use lco_core::config::Config;
 use lco_parts::check::Word;
-use lco_parts::parts::STEAM_ADDON;
+use lco_parts::parts::{CONTROLLERS, RECORDER, STEAM_ADDON};
 use lco_parts::words;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Where our package is copied to before its command names it. No `$HOME` in any command.
-pub(crate) const CACHE: &str = "~/.cache/foyer-setup";
+pub(crate) use end::{away_value, keep_command, keeps};
+pub(crate) use first::how_many_missing;
 
-/// What steaminput-shim is called here: by the game it is for.
-const STEAM_ONLY: &str = "Monster Hunter Wilds controller fix";
-
-/// Our controller service, the row and the package.
-pub(crate) const IP_ROW: &str = "pads.inputplumber";
-const IP: &str = "foyer-inputplumber";
+const PARU_AUR: &str = "https://aur.archlinux.org/packages/paru-bin";
+const SUDO_WIKI: &str = "https://wiki.archlinux.org/title/Sudo";
+/// Built in a fresh folder, in brackets so that the terminal stays where it was. `makepkg -i` would ask for the password once more, whoever
+/// gave it a moment ago (it calls `sudo -k`), so the package is installed after it.
+const PARU_BUILD: &str = "sudo pacman -S --needed --noconfirm base-devel git && (d=$(mktemp -d) && git clone https://aur.archlinux.org/paru-bin.git \"$d\" && cd \"$d\" && PKGDEST=\"$d\" makepkg --noconfirm && sudo pacman -U --noconfirm \"$d\"/paru-bin-[0-9]*.pkg.tar.*)";
 
 /// A row's command.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,47 +31,76 @@ pub(crate) enum Cmd {
     /// Goes before everything else (the update, the multilib list).
     First(String),
     /// Packages from the system's lists.
-    Repo(Vec<String>),
-    /// Our packages, by file name.
-    Ours(Vec<String>),
+    Repo(Tool, Vec<String>),
     /// Community packages.
     Aur(&'static str, Vec<String>),
-    /// Foyer's own parts, by id: Foyer installs them itself, in the home folder and without a password. `run` starts it.
-    Parts { run: String, ids: Vec<&'static str> },
-    /// Any other line. `stop`: Ctrl+C does no harm.
-    Line { line: String, stop: bool },
+    /// Foyer's own parts, by id: Foyer installs them itself. `run` starts it, `then` comes after it.
+    Parts {
+        run: String,
+        ids: Vec<&'static str>,
+        then: Option<&'static str>,
+    },
+    /// Any other line. `root`: it asks for the password.
+    Line { line: String, root: bool },
 }
 
 impl Cmd {
     pub fn line(&self) -> String {
         match self {
             Cmd::First(l) | Cmd::Line { line: l, .. } => l.clone(),
-            Cmd::Repo(p) => format!("sudo pacman -S --needed {}", p.join(" ")),
-            Cmd::Ours(files) => {
-                let paths: Vec<String> = files.iter().map(|f| format!("{CACHE}/{f}")).collect();
-                format!("sudo pacman -U {}", paths.join(" "))
-            }
-            Cmd::Parts { run, ids } => {
+            // the button was the question: what pacman would do by itself is done
+            Cmd::Repo(tool, p) => match tool {
+                Tool::Apt => format!(
+                    "sudo apt-get update && sudo apt-get install -y {}",
+                    p.join(" ")
+                ),
+                Tool::Dnf => format!("sudo dnf install -y {}", p.join(" ")),
+                _ => format!("sudo pacman -S --needed --noconfirm {}", p.join(" ")),
+            },
+            // (community packages are for the user to look at: the helper goes on asking)
+            Cmd::Aur(helper, p) => format!("{helper} -S --needed --sudoloop {}", p.join(" ")),
+            Cmd::Parts { run, ids, then } => {
                 let steam = match ids.contains(&STEAM_ADDON) {
                     true => " --restart-steam",
                     false => "",
                 };
-                format!("{run} --components install {}{steam}", ids.join(" "))
+                let then = then.map_or(String::new(), |t| format!(" && {t}"));
+                format!("{run} --components install {}{steam}{then}", ids.join(" "))
             }
-            Cmd::Aur(helper, p) => format!("{helper} -S --needed --sudoloop {}", p.join(" ")),
         }
     }
-    /// A package transaction is never interrupted, nor is a restart of Steam.
-    pub fn stoppable(&self) -> bool {
-        match self {
-            Cmd::Line { stop, .. } => *stop,
-            Cmd::Parts { ids, .. } => !ids.contains(&STEAM_ADDON),
-            _ => false,
-        }
-    }
-    /// The system's package manager does it.
+    /// pacman does it, and nobody else may be at work with it.
     pub fn packaged(&self) -> bool {
-        !matches!(self, Cmd::Line { .. } | Cmd::Parts { .. })
+        matches!(
+            self,
+            Cmd::First(_) | Cmd::Repo(Tool::Pacman, _) | Cmd::Aur(..)
+        )
+    }
+    /// It is needed that the system is up to date, and that there is a way to install packages.
+    fn from_the_lists(&self) -> bool {
+        self.packaged() || matches!(self, Cmd::Line { line, .. } if line == PARU_BUILD)
+    }
+    /// It asks for the password.
+    pub fn as_root(&self) -> bool {
+        match self {
+            Cmd::First(_) | Cmd::Repo(..) | Cmd::Aur(..) => true,
+            // the service, and the right of the recorder
+            Cmd::Parts { ids, .. } => ids.contains(&CONTROLLERS) || ids.contains(&RECORDER),
+            Cmd::Line { root, .. } => *root,
+        }
+    }
+    /// It has questions of its own, besides the password.
+    pub fn asks(&self) -> bool {
+        matches!(self, Cmd::Aur(..))
+    }
+    /// Steam closes and starts again.
+    pub fn restarts_steam(&self) -> bool {
+        matches!(self, Cmd::Parts { ids, .. } if ids.contains(&STEAM_ADDON))
+    }
+    /// A game would go with it: Steam starts again, or the controller service.
+    pub fn stops_a_game(&self) -> bool {
+        self.restarts_steam()
+            || matches!(self, Cmd::Parts { ids, .. } if ids.contains(&CONTROLLERS))
     }
 }
 
@@ -84,7 +111,7 @@ pub(crate) struct Step {
     pub name: String,
     pub why: String,
     pub ready: bool,
-    /// The page is not done without it.
+    /// Foyer is not ready without it.
     pub required: bool,
     pub cmd: Option<Cmd>,
     /// What must come first; set only while it has not.
@@ -93,18 +120,17 @@ pub(crate) struct Step {
     pub hand: bool,
     /// The word while it is not ready, instead of the state's own.
     pub word: Option<String>,
-    pub one_line: bool,
     /// Its command is the user's to copy: the window never runs it.
     pub copy_only: bool,
     /// Its command cannot be copied: it only works while the window is open.
     pub no_copy: bool,
     /// Cannot be had here: the word that says why.
     pub unavailable: Option<String>,
-    pub skipped: Option<String>,
-    /// "Install all missing" takes it.
+    /// The page's button takes it.
     pub all: bool,
+    /// A switch above it says what it is: it shows only when there is more to say.
+    pub quiet: bool,
     pub buttons: Vec<ButtonView>,
-    pub fields: Vec<FieldView>,
 }
 
 impl Step {
@@ -126,10 +152,11 @@ impl Step {
         self.cmd = Some(cmd);
         self
     }
-    pub fn line(self, line: impl Into<String>) -> Self {
+    /// A line that asks for the password.
+    pub fn root(self, line: impl Into<String>) -> Self {
         self.cmd(Cmd::Line {
             line: line.into(),
-            stop: true,
+            root: true,
         })
     }
     /// Waits for `what` while `unmet`.
@@ -139,30 +166,27 @@ impl Step {
         }
         self
     }
-    pub fn copy_only(mut self) -> Self {
-        self.copy_only = true;
-        self.all = false;
-        self
-    }
     pub fn hand(mut self) -> Self {
         self.hand = true;
+        self.all = false;
         self
     }
     pub fn word(mut self, word: &str) -> Self {
         self.word = Some(word.into());
         self
     }
-    pub fn one_line(mut self) -> Self {
-        self.one_line = true;
+    pub fn why(mut self, why: &str) -> Self {
+        self.why = why.into();
         self
     }
-    pub fn not_in_all(mut self) -> Self {
+    /// Only its own button runs it.
+    pub fn alone(mut self) -> Self {
         self.all = false;
         self
     }
-    /// Only looks whether what is there works: without it the part is still set up.
-    pub fn is_test(&self) -> bool {
-        self.id == "record.test"
+    pub fn quiet(mut self) -> Self {
+        self.quiet = true;
+        self
     }
     pub fn unavailable(mut self, word: &str) -> Self {
         self.unavailable = Some(word.into());
@@ -175,20 +199,17 @@ impl Step {
         });
         self
     }
-    pub fn field(mut self, id: &str, label: &str) -> Self {
-        self.fields.push(FieldView {
-            id: id.into(),
-            label: label.into(),
-        });
-        self
-    }
     /// Can its command run now?
     pub fn runnable(&self) -> bool {
         !self.ready
+            && !self.copy_only
             && self.wait.is_none()
             && self.unavailable.is_none()
-            && self.skipped.is_none()
             && self.cmd.is_some()
+    }
+    /// Its command is still to come, now or after something else.
+    fn to_come(&self) -> Option<&Cmd> {
+        (self.cmd.as_ref()).filter(|_| !self.ready && self.unavailable.is_none())
     }
 }
 
@@ -197,12 +218,6 @@ impl Step {
 pub(crate) enum Entry {
     Step(Step),
     Item(Item),
-    Fold {
-        id: &'static str,
-        name: String,
-        why: String,
-        items: Vec<Entry>,
-    },
 }
 
 impl From<Step> for Entry {
@@ -218,19 +233,15 @@ impl From<Item> for Entry {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Page {
-    /// ", required"
+    /// ", optional"
     pub kicker: &'static str,
     pub title: String,
     pub lead: String,
     pub notes: Vec<(String, String)>,
     pub blocks: Vec<(Option<String>, Vec<Entry>)>,
-    /// Set on the pages that can be skipped: what that means.
-    pub skip_text: Option<&'static str>,
+    /// The words on the button that does everything.
+    pub all: &'static str,
     pub footer_note: String,
-    /// The word on the button that moves on.
-    pub go_on: Option<&'static str>,
-    /// What stands on it was switched on there: the button does it.
-    pub wanted: bool,
 }
 
 impl Page {
@@ -251,22 +262,14 @@ impl Page {
         }
         self
     }
-    /// Every requirement on the page, inside folds too.
+    /// Every requirement on the page.
     pub fn steps(&self) -> Vec<&Step> {
-        fn walk<'a>(items: &'a [Entry], out: &mut Vec<&'a Step>) {
-            for e in items {
-                match e {
-                    Entry::Step(s) => out.push(s),
-                    Entry::Fold { items, .. } => walk(items, out),
-                    Entry::Item(_) => {}
-                }
-            }
-        }
-        let mut out = Vec::new();
-        for (_, items) in &self.blocks {
-            walk(items, &mut out);
-        }
-        out
+        let all = self.blocks.iter().flat_map(|(_, items)| items);
+        all.filter_map(|e| match e {
+            Entry::Step(s) => Some(s),
+            Entry::Item(_) => None,
+        })
+        .collect()
     }
 }
 
@@ -278,8 +281,6 @@ pub(crate) struct Ctx<'a> {
     pub config: &'a Config,
     /// What the user changed and is not written yet: id of the switch or pick to its value.
     pub drafts: &'a BTreeMap<String, usize>,
-    pub pad_running: Option<bool>,
-    pub pad_heard: &'a str,
     /// Pages whose choices are waiting for Foyer to be closed.
     pub unsaved: &'a BTreeMap<PageId, String>,
     /// sudo turned a command away since the window opened.
@@ -288,71 +289,56 @@ pub(crate) struct Ctx<'a> {
     pub now: u64,
 }
 
-/// The next command of "Install all missing": the first kind that has something, all of that kind in one. Without the rows `left`,
+/// The next command of the page's button: the first kind that has something, all of that kind in one. Without the rows `left`,
 /// which did not work a moment ago.
 pub(crate) fn batch(page: &Page, left: &BTreeSet<&str>) -> Option<(Cmd, Vec<&'static str>)> {
-    let steps: Vec<&Step> = page
+    let steps: Vec<(&'static str, &Cmd)> = page
         .steps()
         .into_iter()
         .filter(|s| s.all && s.runnable() && !left.contains(s.id))
+        .filter_map(|s| Some((s.id, s.cmd.as_ref()?)))
         .collect();
     let ids = |want: fn(&Cmd) -> bool| -> Vec<(&'static str, &Cmd)> {
-        steps
-            .iter()
-            .filter_map(|s| Some((s.id, s.cmd.as_ref()?)))
-            .filter(|(_, c)| want(c))
-            .collect()
+        steps.iter().filter(|(_, c)| want(c)).copied().collect()
     };
     let first = ids(|c| matches!(c, Cmd::First(_)));
     if let Some((id, cmd)) = first.first() {
-        return Some(((*cmd).clone(), vec![id]));
+        return Some(((*cmd).clone(), vec![*id]));
     }
-    let merge = |found: &[(&'static str, &Cmd)]| {
-        let mut all: Vec<String> = Vec::new();
-        for (_, c) in found {
-            if let Cmd::Repo(p) | Cmd::Ours(p) | Cmd::Aur(_, p) = c {
-                for x in p {
-                    if !all.contains(x) {
-                        all.push(x.clone());
-                    }
+    for kind in [
+        (|c| matches!(c, Cmd::Repo(..))) as fn(&Cmd) -> bool,
+        |c| matches!(c, Cmd::Parts { .. }),
+        |c| matches!(c, Cmd::Aur(..)),
+    ] {
+        let found = ids(kind);
+        let Some((_, one)) = found.first() else {
+            continue;
+        };
+        let mut all = (*one).clone();
+        for (_, more) in &found[1..] {
+            match (&mut all, more) {
+                (Cmd::Repo(_, a), Cmd::Repo(_, b)) | (Cmd::Aur(_, a), Cmd::Aur(_, b)) => {
+                    let new = b.iter().filter(|x| !a.contains(x)).cloned();
+                    let new: Vec<String> = new.collect();
+                    a.extend(new);
                 }
+                (
+                    Cmd::Parts { ids, then, .. },
+                    Cmd::Parts {
+                        ids: b, then: also, ..
+                    },
+                ) => {
+                    ids.extend(b);
+                    *then = then.or(*also);
+                }
+                _ => {}
             }
         }
-        (all, found.iter().map(|(id, _)| *id).collect::<Vec<_>>())
-    };
-    let repo = ids(|c| matches!(c, Cmd::Repo(_)));
-    if !repo.is_empty() {
-        let (all, ids) = merge(&repo);
-        return Some((Cmd::Repo(all), ids));
-    }
-    let ours = ids(|c| matches!(c, Cmd::Ours(_)));
-    if !ours.is_empty() {
-        let (all, ids) = merge(&ours);
-        return Some((Cmd::Ours(all), ids));
-    }
-    let aur = ids(|c| matches!(c, Cmd::Aur(..)));
-    if let Some((_, Cmd::Aur(helper, _))) = aur.first() {
-        let (all, ids) = merge(&aur);
-        return Some((Cmd::Aur(helper, all), ids));
-    }
-    let parts = ids(|c| matches!(c, Cmd::Parts { .. }));
-    if let Some((_, Cmd::Parts { run, .. })) = parts.first() {
-        let mut all: Vec<&'static str> = Vec::new();
-        for (_, c) in &parts {
-            if let Cmd::Parts { ids, .. } = c {
-                all.extend(ids);
-            }
-        }
-        let rows = parts.iter().map(|(id, _)| *id).collect();
-        let run = run.clone();
-        return Some((Cmd::Parts { run, ids: all }, rows));
+        return Some((all, found.iter().map(|(id, _)| *id).collect()));
     }
     let line = ids(|c| matches!(c, Cmd::Line { .. }));
     line.first().map(|(id, c)| ((*c).clone(), vec![*id]))
 }
-
-pub(crate) use end::{how_many_missing, nothing_required_missing};
-pub(crate) use rest::{away_value, theme_music};
 
 /// Quotes a path for the shell. `None` when it holds something no quoting makes safe to feed to a terminal.
 pub(crate) fn quote(path: &str) -> Option<String> {
@@ -373,15 +359,16 @@ pub(crate) fn quote(path: &str) -> Option<String> {
 pub(crate) fn page(ctx: &Ctx, id: PageId) -> Page {
     match id {
         PageId::YourPc => first::your_pc(ctx),
-        PageId::Lutris => lutris::lutris(ctx),
-        PageId::Steam => first::steam(ctx),
-        PageId::Overlay => first::overlay(ctx),
-        PageId::Controllers => first::controllers(ctx),
-        PageId::Recording => rest::recording(ctx),
-        PageId::Extensions => extensions::extensions(ctx),
-        PageId::Extras => rest::extras(ctx),
-        PageId::Behave => rest::behave(ctx),
+        PageId::Extras => extras::extras(ctx),
         PageId::Finish => end::finish(ctx),
+    }
+}
+
+/// What a package is called here. The names are those of Arch.
+fn named(tool: Tool, package: &str) -> &str {
+    match (tool, package) {
+        (Tool::Apt, "spectacle") => "kde-spectacle",
+        _ => package,
     }
 }
 
@@ -394,31 +381,28 @@ impl Ctx<'_> {
             && !self.notes.updated_lately(self.now)
     }
 
-    /// Packages from the lists, or what stands in the way on this system.
-    pub fn repo(&self, step: Step, packages: &[&str]) -> Step {
-        let missing: Vec<String> = packages
-            .iter()
-            .filter(|p| !self.facts.has(p))
-            .map(|p| (*p).to_owned())
-            .collect();
-        let all = if missing.is_empty() {
-            packages.iter().map(|p| (*p).to_owned()).collect()
-        } else {
-            missing
-        };
-        self.after_the_basics(self.on_arch(step.cmd(Cmd::Repo(all))))
-    }
-
-    /// One of our packages.
-    pub fn ours(&self, step: Step, name: &str) -> Step {
-        match self.facts.bundle.get(name) {
-            _ if step.ready => step,
-            Some(p) => {
-                let step = step.cmd(Cmd::Ours(vec![p.file.clone()]));
-                self.after_the_basics(self.on_arch(step))
-            }
-            None => step.unavailable("Not in this version"),
+    /// Packages from the system's lists. Where those cannot be used, their names, for the user to install.
+    pub fn repo(&self, mut step: Step, packages: &[&str]) -> Step {
+        let tool = self.facts.system.tool;
+        if step.ready {
+            return step;
         }
+        if tool == Tool::Unknown {
+            step.why = format!(
+                "{} Install {} the way your system does that.",
+                step.why,
+                packages.join(", ")
+            );
+            return step.hand();
+        }
+        let missing = packages.iter().filter(|p| !self.facts.has(p));
+        let missing: Vec<&str> = missing.map(|p| named(tool, p)).collect();
+        let all = match missing.is_empty() {
+            true => packages.iter().map(|p| named(tool, p)).collect(),
+            false => missing,
+        };
+        let all = all.into_iter().map(str::to_owned).collect();
+        self.after_the_basics(step.cmd(Cmd::Repo(tool, all)))
     }
 
     /// How Foyer is started from a terminal: out of the image, or as the installed program.
@@ -426,6 +410,23 @@ impl Ctx<'_> {
         match &self.facts.image {
             Some(image) => quote(image.join("AppRun").to_str()?),
             None => Some("lutris-console".into()),
+        }
+    }
+
+    /// The command that puts these parts in.
+    pub fn install(
+        &self,
+        mut step: Step,
+        ids: Vec<&'static str>,
+        then: Option<&'static str>,
+    ) -> Step {
+        match self.foyer() {
+            Some(run) => {
+                // the image is gone once the window is closed
+                step.no_copy = self.facts.image.is_some();
+                step.cmd(Cmd::Parts { run, ids, then })
+            }
+            None => step.unavailable("Not from this folder"),
         }
     }
 
@@ -451,14 +452,11 @@ impl Ctx<'_> {
                 step.why = words::why(word);
                 // one of our packages that needs newer libraries than are here
                 if !to_come && v.report.origin.is_some() {
-                    step.why.push_str(if self.update_first() {
-                        " Install System updates, then check again."
-                    } else {
-                        " Foyer works without it. A newer one may start here."
-                    });
+                    step.why
+                        .push_str(" Foyer works without it. A newer one may start here.");
                     return step.unavailable("Does not start");
                 }
-                step.why.push_str(" Run installs it again.");
+                step.why.push_str(" It is installed again.");
             }
             _ => {
                 // the newest one is known, and that it cannot work here
@@ -475,22 +473,13 @@ impl Ctx<'_> {
         if *word != Word::Missing {
             step = step.word(words::state(word));
         }
-        match self.foyer() {
-            Some(run) => {
-                let mut step = step.cmd(Cmd::Parts { run, ids: vec![id] });
-                // the image is gone once the window is closed
-                step.no_copy = self.facts.image.is_some();
-                step
-            }
-            None => step.unavailable("Not from this folder"),
-        }
+        self.install(step, vec![id], None)
     }
 
     /// Community packages: from the system's own lists where it has them all, else through the AUR helper.
     pub fn extra(&self, step: Step, packages: &[&str]) -> Step {
         let lists = self.facts.system.distro.lists;
-        // headers are in every system's lists
-        if (packages.iter()).all(|p| lists.contains(p) || p.ends_with("-headers")) {
+        if packages.iter().all(|p| lists.contains(p)) {
             self.repo(step, packages)
         } else {
             self.aur(step, packages)
@@ -506,7 +495,7 @@ impl Ctx<'_> {
                 packages.iter().map(|p| (*p).to_owned()).collect(),
             ))
             .after(helper.is_none(), "the AUR helper");
-        self.after_the_basics(self.on_arch(step))
+        self.after_the_basics(step)
     }
 
     /// Nothing is installed over an old lock or on an out of date system.
@@ -515,12 +504,91 @@ impl Ctx<'_> {
             .after(self.update_first(), "System updates")
     }
 
-    fn on_arch(&self, step: Step) -> Step {
-        if !step.ready && !self.facts.system.arch {
-            step.unavailable("Not on this system yet")
+    /// What has to come before these rows, which go after it: rights, an old lock, the system's updates, the helper for community
+    /// packages. Where nothing is to be installed from the system's lists, none of it is asked for.
+    pub fn with_the_basics(&self, rows: Vec<Step>) -> Vec<Step> {
+        let s = &self.facts.system;
+        let some = |want: &dyn Fn(&Cmd) -> bool| rows.iter().filter_map(Step::to_come).any(want);
+        let lists = some(&|c| c.from_the_lists());
+        let mut out = Vec::new();
+        if some(&|c| c.as_root()) {
+            out.extend(self.rights());
+        }
+        if s.arch && lists {
+            let left = s.lock == Lock::Left;
+            if left {
+                // before the update: pacman does nothing while it is there
+                let why = "An earlier install was cut off, and pacman waits for it for ever. No package program is running now.";
+                out.push(
+                    Step::new("pc.lock", "Left-over package lock", why, false)
+                        .required()
+                        .cmd(Cmd::First("sudo rm /var/lib/pacman/db.lck".into())),
+                );
+            }
+            if self.update_first() {
+                let mut step = Step::new(
+                    "pc.updates",
+                    "System updates",
+                    "Installing on an out of date system can break it, so this comes first.",
+                    false,
+                )
+                .required()
+                .cmd(Cmd::First(s.distro.update.into()))
+                .after(left, "the old lock");
+                step.word = Some(match s.updates {
+                    Updates::Waiting(n) => format!("{n} waiting"),
+                    _ => "Comes first".into(),
+                });
+                out.push(step);
+            }
+            if s.aur.is_none() && some(&|c| matches!(c, Cmd::Aur(..))) {
+                let why = "Installs community packages (AUR), which one of the rows here is.";
+                let name = format!("AUR helper ({})", s.helper());
+                let step = Step::new("pc.aur", &name, why, false);
+                out.push(match s.distro.helper {
+                    Some(helper) => self.repo(step, &[helper]),
+                    None => self
+                        .after_the_basics(step.root(PARU_BUILD))
+                        .button("Open page", Action::OpenUrl(PARU_AUR.into())),
+                });
+            }
+        }
+        out.extend(rows);
+        out
+    }
+
+    /// How to get the right to install, where the user seems not to have it.
+    fn rights(&self) -> Option<Step> {
+        let s = &self.facts.system;
+        let missing = s.sudo == Sudo::Missing;
+        if s.sudo == Sudo::Ready && !self.sudo_refused {
+            return None;
+        }
+        let (line, how) = shell::sudo_fix(self.facts.rights(), !missing);
+        let why = if missing {
+            "Installing needs sudo, and this PC has none.".to_owned()
+        } else if self.sudo_refused {
+            "sudo turned your account away.".to_owned()
+        } else {
+            let group = s.tool.group();
+            format!("You are not in the group {group}, so installing may be refused.")
+        };
+        let name = if missing {
+            "sudo"
+        } else {
+            "Administrator rights"
+        };
+        let why = format!("{why} Copy the line into a terminal. {how}");
+        let mut step = Step::new("pc.sudo", name, &why, false)
+            .hand()
+            .root(line)
+            .button("Open page", Action::OpenUrl(SUDO_WIKI.into()));
+        step.copy_only = true;
+        Some(if missing {
+            step.required().word("Missing")
         } else {
             step
-        }
+        })
     }
 
     /// A switch or pick as the user left it, else what is set.
@@ -530,4 +598,15 @@ impl Ctx<'_> {
     pub fn on(&self, id: &str, set: bool) -> bool {
         self.choice(id, usize::from(set)) != 0
     }
+}
+
+/// A switch of a page.
+fn switch(id: &str, name: &str, why: &str, on: bool) -> Entry {
+    Item::Switch(SwitchView {
+        id: id.into(),
+        name: name.into(),
+        why: why.into(),
+        on,
+    })
+    .into()
 }

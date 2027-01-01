@@ -192,10 +192,11 @@ impl Program {
     pub(crate) fn command(&self) -> Command {
         // the part, when it was installed or changed since (docs/components.md)
         let part = of_part().filter(|_| self.follow);
-        let mut c = Command::new(part.as_ref().unwrap_or(&self.path));
-        if let Some(d) = lco_base::parts::lutris_modules().filter(|_| self.follow) {
-            c.env("PYTHONPATH", d);
-        }
+        let program = part.as_ref().unwrap_or(&self.path);
+        let mut c = match self.follow {
+            true => lco_base::parts::with_lutris(program),
+            false => Command::new(program),
+        };
         if let Some(d) = &self.cache {
             c.env("XDG_CACHE_HOME", d);
         }

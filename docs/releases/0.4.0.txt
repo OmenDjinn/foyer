@@ -1,0 +1,11 @@
+- Everything Foyer needs is in the one file now, its own Lutris too. Foyer Setup has three pages in place of ten.
+- Foyer's Lutris has a library and settings of its own, beside the one of your system. Your games came along. Settings › Lutris keeps both libraries the same, or not.
+- Games you install in Steam are in the library by themselves.
+- Updates: one button for Foyer and all its parts, and a large window with what is new.
+- Clips, button layouts and gyro work on Ubuntu, Fedora and other systems, too.
+- mpv, ffmpeg and yt-dlp come along, so clips, trailers and game music need nothing from your system. Updates brings a new yt-dlp when YouTube changes something.
+- Lists, menus and tabs stop at their first and last row, and no longer jump to the other end.
+- NXE shows its opening at every start, and the page of a game begins with the layout Cinema. If you chose a layout, yours stays.
+- Somebody new begins with the look Lumen. Your look stays as it is.
+- The store of startup intros is gone. Put videos of your own into the intro folder: Settings › Customization › Startup intro. What you downloaded stays.
+- While Foyer is open, Steam no longer says that a controller came or went (with the Steam add-on 0.4.2).

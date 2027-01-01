@@ -755,6 +755,38 @@ fn saves_a_store_keeps_are_left_to_it_when_the_user_says_so() {
     assert!(a.after(&shop, &[], &|_| ()).is_ok());
 }
 
+/// The settings of Ludusavi know the library of the system's Lutris at most. A game that only Foyer's own one has is found too.
+#[test]
+fn a_game_of_our_own_library_is_looked_for_there() {
+    let roots = "roots:\n  - store: lutris\n    path: HOME/.local/share/lutris\n";
+    let (d, mut a) = with_steam("own-lutris", roots);
+    let own = d
+        .join("home/.local/share")
+        .join(lco_base::parts::OWN_LUTRIS);
+    std::fs::create_dir_all(own.join("games")).expect("a folder");
+    let lutris = |d: &Path| {
+        let c = Ludu::read(&d.join("data/ludusavi")).expect("settings");
+        let l = c.roots().into_iter().filter(|r| r.store == "lutris");
+        l.map(|r| r.path).collect::<Vec<_>>()
+    };
+    let theirs = d.join("home/.local/share/lutris").display().to_string();
+    a.cfg.roots.configs = own.join("games");
+    // a library that is not there yet is none
+    a.all(&[], &|_| ()).expect("backed up");
+    assert_eq!(lutris(&d), [theirs.clone()]);
+    std::fs::write(own.join("pga.db"), "").expect("a library");
+    let both = [theirs, own.display().to_string()];
+    a.all(&[], &|_| ()).expect("backed up");
+    assert_eq!(lutris(&d), both);
+    std::fs::remove_dir_all(d.join("data/ludusavi")).expect("gone");
+    a.back_up(&game(), &|_| ()).expect("backed up");
+    assert_eq!(lutris(&d), both);
+    // the library that is the system's as well is in those settings, or the user took it out of them
+    a.cfg.roots.configs = d.join("home/.local/share/lutris/games");
+    a.all(&[], &|_| ()).expect("backed up");
+    assert_eq!(lutris(&d).len(), 1);
+}
+
 /// Ludusavi's settings may name no Steam folder: the saves that lie there were passed over without a word.
 #[test]
 fn a_steam_game_is_looked_for_in_steam_s_folders_too() {

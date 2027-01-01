@@ -37,6 +37,46 @@ pub fn settle(had: bool) {
     tracing::debug!("parts: looked at in {:?}", t.elapsed());
 }
 
+/// Our own Lutris, before anything reads a library: it comes out of the file of Foyer when it is not here yet, and gets its library.
+/// When that fails, Foyer goes on with the Lutris that was used until now. `had`: Foyer ran here before.
+pub fn lutris(had: bool) {
+    let t = Instant::now();
+    if let Some(dirs) = Dirs::from_env() {
+        let facts = Facts::gather(VERSION, &dirs.system);
+        let mut s = Store::open(dirs, KEYS);
+        if lco_parts::job::bring_lutris(&mut s, &facts) {
+            tracing::info!("parts: our Lutris came with this Foyer");
+        }
+    }
+    match lco_core::own_lutris::make_ready(had) {
+        Ok(lco_core::own_lutris::Ready::Was) => {}
+        Ok(did) => {
+            tracing::info!("our Lutris has its library: {did:?} in {:?}", t.elapsed());
+            if let lco_core::own_lutris::Ready::Copied(_) = did {
+                goes_on_together();
+            }
+        }
+        Err(e) => tracing::error!("our Lutris has no library yet: {e}"),
+    }
+}
+
+/// Until now there was one library for both: what was done in the one was there in the other. That goes on, until somebody turns it off.
+fn goes_on_together() {
+    let path = Config::default_path();
+    let saved = Config::load_from(&path).and_then(|mut c| {
+        c.lutris_sync = true;
+        c.save_to(&path)
+    });
+    if let Err(e) = saved {
+        tracing::warn!("the system's Lutris is not kept in step: {e}");
+    }
+    // what is known of the games of Steam goes along with the library
+    let was = lco_core::lutris_helper::console_data_dir().join("steam-games.json");
+    if let Some(own) = lco_base::parts::own_lutris().filter(|_| was.is_file()) {
+        let _ = std::fs::copy(was, own.join("foyer-steam.json"));
+    }
+}
+
 /// Is one of them in use that did not come with Foyer?
 pub fn changed() -> bool {
     there().is_some_and(|d| {

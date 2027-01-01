@@ -1,0 +1,27 @@
+// Foyer's own sign, for a place that speaks of Foyer itself (the page "updates"): the letter of its icon, drawn here so that no theme has to bring
+// a picture of it. It fills what it lies in, which should be a square.
+
+export component FoyerMark inherits Rectangle {
+    /// one of the small squares, and from one to the next, of the 224 the plate is wide
+    property <length> cell: root.width * 26 / 224;
+    property <length> step: root.width * 32 / 224;
+    border-radius: root.width * 50 / 224;
+    background: @linear-gradient(180deg, #241a3c 0%, #0a0814 100%);
+    border-width: Math.max(1px, root.width / 112);
+    border-color: #ffffff21;
+    for c in [
+        { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 },
+        { x: 0, y: 1 },
+        { x: 0, y: 2 }, { x: 1, y: 2 }, { x: 2, y: 2 },
+        { x: 0, y: 3 },
+        { x: 0, y: 4 },
+    ] : Rectangle {
+        x: root.width * 67 / 224 + c.x * root.step;
+        y: root.width * 35 / 224 + c.y * root.step;
+        width: root.cell;
+        height: root.cell;
+        border-radius: root.cell / 5;
+        // from pink above to violet below; the last one of the middle bar is the light one
+        background: c.x == 2 && c.y == 2 ? #ffe170 : #ff5ad9.mix(#8a4dff, 1 - (c.y + 0.5) / 5);
+    }
+}

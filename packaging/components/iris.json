@@ -4,11 +4,12 @@
   "section": "core",
   "summary": "A light look with large square pictures.",
   "licence": "GPL-3.0-only",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "based_on": "",
   "source": "https://github.com/OmenDjinn/foyer",
-  "notes": "- The first version that is updated on its own. It is the one that comes with Foyer.",
+  "notes": "- Lists, menus and tabs stop at their first and last row, and no longer jump to the other end.\n- The new Updates page: one button for everything, and a large window with what is new.\n- A page for Lutris in the settings. A controller reaches every row of Controllers and Updates.\n- The page of the intro store is gone. Settings, Startup intro opens the folder for videos of your own.",
   "needs": {
-    "api": "theme 1.63"
+    "foyer": "0.4.0",
+    "api": "theme 1.64"
   }
 }

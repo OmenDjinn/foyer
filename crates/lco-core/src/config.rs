@@ -105,6 +105,11 @@ pub struct Config {
     pub steam_lean: bool,
     /// A game that is hidden in Steam's own library is hidden here too (see [`crate::steam_hidden`]). On by default.
     pub steam_hidden: bool,
+    /// A game that is installed in Steam is in the library by itself (see [`crate::steam_library`]). On by default.
+    pub steam_games: bool,
+    /// Foyer's own Lutris and the one of the system hold the same games (see [`crate::library_sync`]). Off until somebody wants it; who
+    /// used Foyer when both had one library goes on with it on.
+    pub lutris_sync: bool,
     /// The user's friends on Steam are here too: the list and the chats (see [`crate::friends`]). On by default.
     pub steam_friends: bool,
     /// While Foyer is in front, or a game it started runs, it says itself what Steam would pop up (see
@@ -167,7 +172,7 @@ impl Default for Config {
             song_notice: "always".into(),
             online_details: false,
             trailers: true,
-            xbox_trailers: false,
+            xbox_trailers: true,
             idle_after_s: 60,
             overlay_buttons: crate::pad_combo::DEFAULT_COMBO.into(),
             home_button: "menu".into(),
@@ -186,6 +191,8 @@ impl Default for Config {
             steam_reclaim: true,
             steam_lean: true,
             steam_hidden: true,
+            steam_games: true,
+            lutris_sync: false,
             steam_friends: true,
             steam_notices: true,
             steam_notices_off: vec![],
@@ -246,6 +253,20 @@ impl Config {
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
             .unwrap_or_else(|| PathBuf::from("/"));
         base.join("lutris-console").join("config.toml")
+    }
+
+    /// The first start on a PC: games are looked up online from then on, and the file says so. Who used Foyer before that was so
+    /// keeps what they had, also where they never had a file: the default stays off. True: it was written.
+    pub fn first_start(path: &Path, had_foyer: bool) -> std::io::Result<bool> {
+        // (a dangling link of somebody's dotfiles is theirs to fill)
+        if had_foyer || std::fs::symlink_metadata(path).is_ok() {
+            return Ok(false);
+        }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(path, "online_details = true\n")?;
+        Ok(true)
     }
 
     /// Load from `path`. A missing file gives the defaults; a broken file is an error.

@@ -4,16 +4,12 @@
   "section": "core",
   "summary": "Finds covers, wide pictures and logos for your games at SteamGridDB.",
   "licence": "GPL-3.0-only",
-  "version": "0.3.0-6",
+  "version": "0.3.0-7",
   "based_on": "lutris-steamgrid",
-  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/pictures-0.3.0-6/pictures-0.3.0-6-source.tar.gz",
-  "notes": "- Square covers and upright ones side by side, for each theme its own.",
+  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/pictures-0.3.0-7/pictures-0.3.0-7-source.tar.gz",
+  "notes": "- Works with the Python that Foyer's own Lutris brings: nothing has to be installed for it.",
   "needs": {
+    "foyer": "0.4.0",
     "api": "pictures 1.0"
-  },
-  "system": {
-    "programs": [
-      "python3"
-    ]
   }
 }

@@ -111,7 +111,7 @@ fn open_again(p: &mut Preview, (w, h): (u32, u32)) {
     p.settle();
 }
 
-/// Every row the host has stands in the one list, the game first and Power last, and the list goes round.
+/// Every row the host has stands in the one list, the game first and Power last, and the list stops at both ends.
 #[test]
 fn the_list_holds_every_row_of_the_host() {
     let mut p = guide(1920, 1080, data("Halo Infinite", None, true, STILL));
@@ -121,7 +121,7 @@ fn the_list_holds_every_row_of_the_host() {
     let mut got = vec![at(&p)];
     loop {
         press(&mut p, "down");
-        if at(&p) == got[0] {
+        if Some(&at(&p)) == got.last() {
             break;
         }
         got.push(at(&p));
@@ -152,8 +152,8 @@ fn the_list_holds_every_row_of_the_host() {
     for id in ids(&p, "player").into_iter().chain(ids(&p, "system")) {
         assert!(got.contains(&id), "{id} of the host is nowhere: {got:?}");
     }
-    // up from the first row is the last one, and each row is met again on the way back
-    for id in got.iter().rev() {
+    // each row is met again on the way back, and up from the first one stays there
+    for id in got.iter().rev().skip(1).chain([&got[0]]) {
         press(&mut p, "up");
         assert_eq!(at(&p), *id);
     }
@@ -177,7 +177,11 @@ fn power_is_a_page_of_its_own() {
         assert_eq!(at(&p), *id);
         press(&mut p, "down");
     }
-    assert_eq!(at(&p), rows[0], "past the last one it begins again");
+    assert_eq!(at(&p), *rows.last().unwrap(), "it stops at the last one");
+    for _ in &rows {
+        press(&mut p, "up");
+    }
+    assert_eq!(at(&p), rows[0], "and at the first one");
     press(&mut p, "activate");
     assert_eq!(answer(&mut p), [format!("Invoke({:?})", rows[0])]);
     press(&mut p, "back");

@@ -12,8 +12,8 @@ pub const ENV_DATA_DIR: &str = "LCO_LUTRIS_DATA_DIR";
 /// Resolved Lutris locations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LutrisPaths {
-    /// Lutris data dir: `$XDG_DATA_HOME/lutris` (default `~/.local/share/lutris`), or
-    /// the value of [`ENV_DATA_DIR`]. Holds `coverart/`, `banners/`, `pga.db`.
+    /// Lutris data dir: that of Foyer's own Lutris when it is in use (`lco_base::parts::own_lutris`), else
+    /// `$XDG_DATA_HOME/lutris` (default `~/.local/share/lutris`), or the value of [`ENV_DATA_DIR`]. Holds `coverart/`, `banners/`, `pga.db`.
     pub data_dir: PathBuf,
     /// `~/.config/lutris` only if it already exists, else `None`. Never created.
     pub config_dir: Option<PathBuf>,
@@ -30,6 +30,51 @@ impl LutrisPaths {
     /// that may run outside test mode uses `crate::policy::discover_paths` instead (spec 4.9, F7).
     pub fn discover() -> Self {
         Self::discover_with(&|k| std::env::var_os(k))
+    }
+
+    /// The folders of the system's own Lutris, whichever Foyer uses: the library is brought over from there and kept in step.
+    pub fn of_the_system(get: &dyn Fn(&str) -> Option<OsString>) -> Self {
+        let home = get("HOME").map(PathBuf::from).unwrap_or_default();
+        let abs = |k: &str, d: &str| match get(k).map(PathBuf::from) {
+            Some(p) if p.is_absolute() => p,
+            _ => home.join(d),
+        };
+        let data = abs("XDG_DATA_HOME", ".local/share");
+        let icons = data.join("icons/hicolor/128x128/apps");
+        let (config, cache) = (
+            abs("XDG_CONFIG_HOME", ".config"),
+            abs("XDG_CACHE_HOME", ".cache"),
+        );
+        Self::in_folders(
+            data.join("lutris"),
+            config.join("lutris"),
+            cache.join("lutris"),
+            icons,
+        )
+    }
+
+    /// The folders of a Lutris from Flathub, which keeps its own below `~/.var/app`.
+    pub fn of_the_flatpak(home: &Path) -> Self {
+        let app = home.join(".var/app/net.lutris.Lutris");
+        Self::in_folders(
+            app.join("data/lutris"),
+            app.join("config/lutris"),
+            app.join("cache/lutris"),
+            app.join("data/icons/hicolor/128x128/apps"),
+        )
+    }
+
+    fn in_folders(data_dir: PathBuf, config: PathBuf, cache: PathBuf, icons_dir: PathBuf) -> Self {
+        let config_dir = config.is_dir().then_some(config);
+        let conf = config_dir.as_deref().unwrap_or(&data_dir);
+        let (pga, cache_dir) = read_lutris_conf(&conf.join("lutris.conf"));
+        LutrisPaths {
+            pga_path: pga.unwrap_or_else(|| data_dir.join("pga.db")),
+            cache_dir: cache_dir.unwrap_or(cache),
+            icons_dir,
+            config_dir,
+            data_dir,
+        }
     }
 
     /// Resolve with an injectable environment lookup (for tests). Reads `lutris.conf`
@@ -49,11 +94,17 @@ impl LutrisPaths {
         let override_dir = get(ENV_DATA_DIR)
             .map(PathBuf::from)
             .filter(|p| !p.as_os_str().is_empty());
+        // Foyer's own Lutris keeps everything in one folder, and never looks into ~/.config/lutris
+        let own = match &override_dir {
+            Some(_) => None,
+            None => lco_base::parts::own_lutris_in(&xdg_data),
+        };
         let data_dir = override_dir
             .clone()
+            .or_else(|| own.clone())
             .unwrap_or_else(|| xdg_data.join("lutris"));
         let cfg = xdg_config.join("lutris");
-        let config_dir = if cfg.is_dir() { Some(cfg) } else { None };
+        let config_dir = (own.is_none() && cfg.is_dir()).then_some(cfg);
         // Lutris itself falls back to the data dir for lutris.conf when ~/.config/lutris is absent.
         let conf_file = config_dir
             .clone()
@@ -69,10 +120,12 @@ impl LutrisPaths {
         let keep_inside = override_dir.is_some() && !xdg_data_set;
         let icons_dir = match &override_dir {
             Some(d) if keep_inside => d.join("icons"),
+            _ if own.is_some() => data_dir.join("icons"),
             _ => xdg_data.join("icons/hicolor/128x128/apps"),
         };
         let cache_dir = conf_cache.unwrap_or_else(|| match &override_dir {
             Some(d) if keep_inside => d.join("cache"),
+            _ if own.is_some() => xdg_cache.join(lco_base::parts::OWN_LUTRIS),
             _ => xdg_cache.join("lutris"),
         });
         let pga_path = conf_pga.unwrap_or_else(|| data_dir.join("pga.db"));

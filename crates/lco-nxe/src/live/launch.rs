@@ -117,6 +117,11 @@ impl Live {
             self.parts_failed(lco_parts::parts::LUTRIS, &e.cause());
         }
     }
+    /// They were changed outside this page: they are read anew before they are shown.
+    pub(super) fn launch_global_changed(self: &Rc<Live>) {
+        *self.launching_with.global.borrow_mut() = None;
+        self.launch_refresh_global(std::time::Duration::ZERO);
+    }
     /// the global options as last read
     fn launch_kept_global(&self) -> Option<Open> {
         let g = self.launching_with.global.borrow();
@@ -202,7 +207,6 @@ impl Live {
             }
         });
     }
-    /// Settings asks for the options of every game.
     /// The global options from outside Settings (a Welcome tip): read first, then Settings opens already showing
     /// them, so its own entry never flashes by; B goes back to where it was opened from.
     pub(super) fn launch_open_global_direct(self: &Rc<Live>) {
@@ -239,44 +243,6 @@ impl Live {
                 *h.launching_with.open.borrow_mut() = Some(Open::new(GLOBAL, id, game, schema, ""));
                 h.launching_with.inline.set(true);
                 h.launching_with.direct.set(true);
-                h.launch_show();
-            }
-        });
-    }
-    pub(super) fn launch_open_global(self: &Rc<Live>) {
-        if self.launching_with.setup.get().is_none() {
-            self.refuse("Lutris' helper is not set up.");
-            return;
-        }
-        if self.launching_with.saving.get() {
-            self.refuse("The last change is still being saved.");
-            return;
-        }
-        self.accept();
-        if let Some(o) = self.launch_kept_global() {
-            *self.launching_with.open.borrow_mut() = Some(o);
-            self.launching_with.inline.set(true);
-            self.sound("page-in");
-            self.launch_show();
-            self.launch_refresh_global(std::time::Duration::ZERO);
-            return;
-        }
-        if self.launching_with.reading.get() {
-            return;
-        }
-        let at = self.stack.borrow().len();
-        self.launch_schema(GLOBAL, move |h, r| match r {
-            Err(why) => h.refuse(&why),
-            Ok((id, game, schema)) => {
-                let here = h.stack.borrow().len() == at
-                    && h.layers.borrow().is_empty()
-                    && h.top().route == "settings";
-                if !here {
-                    return;
-                }
-                *h.launching_with.open.borrow_mut() = Some(Open::new(GLOBAL, id, game, schema, ""));
-                h.launching_with.inline.set(true);
-                h.sound("page-in");
                 h.launch_show();
             }
         });

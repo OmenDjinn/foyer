@@ -26,6 +26,8 @@ const START_KEEN: Duration = Duration::from_secs(30);
 const RETRY_KEEN: Duration = Duration::from_secs(5);
 /// A recorder that was told to stop gets this long before it is killed.
 const STOP_WAIT: Duration = Duration::from_secs(3);
+/// The recorder of the Foyer before this one gets this long to write its last clip.
+const LEFT_WAIT: Duration = Duration::from_secs(10);
 /// The recorder's own messages, kept in one file of at most this size (the old one is kept once).
 const LOG_MAX: u64 = 64 * 1024;
 /// A recorder that ran this long before it ended ran well: the next start counts its restarts from nought.
@@ -118,6 +120,8 @@ struct Run {
 
 #[derive(Default)]
 pub(super) struct Share {
+    /// what an earlier Foyer left hanging was looked for
+    looked_back: Cell<bool>,
     run: RefCell<Option<Run>>,
     /// the recorder's last known state (no run: Off)
     recorder: RefCell<Option<Recorder>>,
@@ -401,6 +405,20 @@ impl Live {
             .window()
             .with_winit_window(|w: &Window| w.current_monitor().and_then(|m| m.name()))
             .flatten()
+    }
+
+    /// Once, with the first tick: the recorders that an earlier Foyer left hanging are ended. They kept files and memory of the
+    /// graphics card, and the page of the parts saw an old version that runs for ever.
+    pub(super) fn share_leftovers(&self) {
+        if self.trial || self.share.looked_back.replace(true) {
+            return;
+        }
+        std::thread::spawn(|| {
+            let n = sh::end_left_behind(&share_dir().join("gsr.sock"), LEFT_WAIT);
+            if n > 0 {
+                tracing::info!("share: {n} recorder(s) of an earlier Foyer hung and were ended");
+            }
+        });
     }
 
     /// What should be recording now.

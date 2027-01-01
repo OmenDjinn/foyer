@@ -40,4 +40,4 @@ mod page_tests;
 mod tests;
 
 pub use lco_base::version::{upstream, vercmp};
-pub use links::timer_says;
+pub use links::{fix_on, switch_fix, timer_says};

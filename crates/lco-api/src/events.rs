@@ -293,6 +293,9 @@ events! {
     "Friends"."set-tab" => FriendsSetTab { index: i32 },
     "Friends"."act" => FriendsAct { what: String },
     "Friends"."chat-room" => FriendsChatRoom { steps: i32 },
+    "Updates"."key" => UpdatesKey { key: String },
+    "Updates"."select" => UpdatesSelect { index: i32 },
+    "Updates"."press" => UpdatesPress { index: i32 },
     // ---- theme API 1.30 (the download queue)
     "Downloads"."refresh" => DownloadsRefresh {},
     "Downloads"."select" => DownloadsSelect { index: i32 },

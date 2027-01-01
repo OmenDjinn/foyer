@@ -1097,3 +1097,36 @@ fn the_page_gives_back_what_it_held() {
     p.act("row:all");
     assert!(p.jobs().is_empty());
 }
+
+/// Their settings open from this page: one page with all seven, what each is set to, and B back to the row it was opened from, then to this
+/// page.
+#[test]
+fn the_settings_open_from_the_page_and_lead_back_to_it() {
+    let p = Page::new();
+    let l = p.l();
+    p.act("settings");
+    assert_eq!(
+        (l.top().route.as_str(), l.form_now().0),
+        ("settings", "saves")
+    );
+    let form = || l.get("Forms", "current");
+    let list = |m: &str| crate::live::forms::items_of(&field(&form(), m));
+    assert_eq!(text(&field(&form(), "title")), "Save backups");
+    assert_eq!(text(&field(&form(), "level")), "rows");
+    assert_eq!(list("pages").len(), 1);
+    let rows = list("rows");
+    let ids: Vec<String> = rows.iter().map(|r| text(&field(r, "id"))).collect();
+    assert_eq!(ids.len(), 7, "{ids:?}");
+    assert_eq!(text(&field(&rows[0], "text")), "When a game closes");
+    let out = ids.iter().position(|i| i == "saves-games").unwrap();
+    l.form_press(out as i32);
+    assert_eq!(l.form_now().0, "saves-games");
+    l.back();
+    assert_eq!(l.form_now().0, "saves");
+    assert_eq!(num(&l.get("Forms", "cursor-row")) as usize, out);
+    l.back();
+    assert_eq!(
+        (l.top().route.as_str(), l.top().page.as_str()),
+        ("home", "saves")
+    );
+}

@@ -1,0 +1,10 @@
+// Foyer: on this system the people who may use sudo are in the group "sudo". They may set up the controllers without a password, as those in
+// "wheel" may with the rule of InputPlumber itself.
+polkit.addRule(function(action, subject) {
+  if (
+    (action.id.indexOf("org.shadowblip.Input") == 0 || action.id.indexOf("org.shadowblip.Output") == 0) &&
+    subject.isInGroup("sudo")
+  ) {
+    return polkit.Result.YES;
+  }
+});

@@ -1,4 +1,4 @@
-/* The look of mockup B. Lengths in `tx` grow with the system's text size. SPDX-License-Identifier: GPL-3.0-only */
+/* Lengths in `tx` grow with the system's text size. SPDX-License-Identifier: GPL-3.0-only */
 window.foyer { background: #1b1d1f; color: #eceeef; font-family: "Titillium Web", "Titillium", sans-serif; font-size: 15tx; line-height: 22tx; }
 window.foyer label { caret-color: #eceeef; }
 window.foyer selection { background: #8cc4ff; color: #101112; }
@@ -6,7 +6,7 @@ window.foyer selection { background: #8cc4ff; color: #101112; }
 button { background: #26292c; background-image: none; color: #eceeef; border: 1px solid #474c52; border-radius: 6px; box-shadow: none; text-shadow: none; padding: 0 12px; min-height: 28px; min-width: 0; font-weight: 600; font-size: 14tx; outline: 2px solid transparent; outline-offset: 2px; transition: none; }
 button:hover { background: #303438; border-color: #666c73; }
 button:active { background: #3a3f44; }
-button:focus-visible, entry:focus-within, dropdown > button:focus-visible { outline: 2px solid #8cc4ff; outline-offset: 2px; }
+button:focus-visible { outline: 2px solid #8cc4ff; outline-offset: 2px; }
 button.tall { min-height: 36px; padding: 0 16px; }
 button.primary { background: #a4d636; border-color: #a4d636; color: #141a05; min-height: 36px; padding: 0 22px; font-size: 15tx; }
 button.primary:hover { background: #b6e64c; border-color: #b6e64c; }
@@ -23,7 +23,8 @@ headerbar.top, .top { background: #161719; border: 0; border-bottom: 1px solid #
 .top button.win { background: transparent; border-color: transparent; color: #b9bec4; min-width: 30px; min-height: 26px; padding: 0; }
 .top button.win:hover { background: #303438; color: #eceeef; }
 .top button.win.close:hover { background: #b3404a; color: #ffffff; }
-.top button.toggle { min-height: 24px; margin-right: 8px; }
+button.link { background: transparent; border-color: transparent; border-radius: 4px; padding: 0; color: #b9bec4; font-weight: 400; text-decoration: underline; }
+button.link:hover { background: transparent; border-color: transparent; color: #eceeef; }
 
 /* Spine */
 .nav { background: #161719; border-right: 1px solid #2f3235; }
@@ -32,11 +33,9 @@ button.page { background: transparent; border-color: transparent; color: #b9bec4
 button.page:hover { background: #303438; color: #eceeef; }
 button.page.current { background: #26292c; border-color: #474c52; color: #eceeef; font-weight: 600; }
 .lbl { line-height: 17tx; }
-.tag { font-size: 12tx; color: #969ca3; font-weight: 400; }
 .mk { border: 1px solid #474c52; border-radius: 99px; min-width: 22tx; min-height: 22tx; font-size: 14tx; line-height: 16tx; font-weight: 600; color: #969ca3; background: #161719; }
 .mk.done { border-color: #a4d636; color: #a4d636; }
 .mk.now { border: 2px solid #eceeef; color: #eceeef; min-width: 20tx; min-height: 20tx; }
-.mk.skip { border: 1px dashed #969ca3; }
 
 /* Scrollbars */
 scrollbar { background: transparent; border: 0; box-shadow: none; }
@@ -46,7 +45,7 @@ scrollbar > range > trough > slider:hover { background-color: #6a7077; }
 scrolledwindow > overshoot, scrolledwindow > undershoot { background: none; border: none; box-shadow: none; }
 
 /* Page */
-.doc { padding: 22px 32px 32px 32px; }
+.doc { padding: 24px 40px 28px 40px; }
 .welcome { background: #26292c; border: 1px solid #474c52; border-radius: 8px; padding: 10px 14px; margin-bottom: 18px; }
 .welcome .hello { font-weight: 600; }
 .welcome .more { color: #b9bec4; font-size: 14tx; line-height: 20tx; }
@@ -61,46 +60,25 @@ scrolledwindow > overshoot, scrolledwindow > undershoot { background: none; bord
 .row { padding: 9px 0; border-bottom: 1px solid #2f3235; }
 .row .name { font-weight: 600; }
 .row .why { color: #b9bec4; font-size: 14tx; line-height: 20tx; }
-.row .why.inline { color: #969ca3; }
 .state { font-size: 14tx; font-weight: 600; }
 .ready .state, .row.ready .state-icon { color: #a4d636; }
 .missing .state, .row.missing .state-icon { color: #e8b95a; }
 .running .state, .row.running .state-icon { color: #eceeef; }
-.waiting .state, .hand .state, .skipped .state, .optional .state, .unavailable .state { color: #969ca3; }
-.row.waiting .state-icon, .row.hand .state-icon, .row.skipped .state-icon, .row.optional .state-icon, .row.unavailable .state-icon { color: #969ca3; }
+.waiting .state, .hand .state, .optional .state, .unavailable .state { color: #969ca3; }
+.row.waiting .state-icon, .row.hand .state-icon, .row.optional .state-icon, .row.unavailable .state-icon { color: #969ca3; }
 .row.running { background: #26292c; margin: 0 -12px; padding-left: 12px; padding-right: 12px; border-radius: 6px; }
 
 .cmd { margin-top: 8px; }
 .code { font-family: "Adwaita Mono", "DejaVu Sans Mono", monospace; font-size: 14tx; line-height: 20tx; min-height: 20px; padding: 4px 8px; background: #101112; border: 1px solid #2f3235; border-radius: 6px; }
-.field-name { color: #b9bec4; font-size: 14tx; }
-entry { background: #101112; background-image: none; color: #eceeef; border: 1px solid #474c52; border-radius: 6px; box-shadow: none; min-height: 28px; padding: 0 8px; outline: 2px solid transparent; outline-offset: 2px; font-size: 14tx; }
 
 /* Footer */
-.foot { border-top: 1px solid #2f3235; min-height: 83px; padding: 0 32px; }
+.foot { border-top: 1px solid #2f3235; min-height: 72px; padding: 0 40px; }
 .note { color: #b9bec4; font-size: 14tx; line-height: 19tx; }
 
-.banner { margin-top: 14px; border: 1px dashed #969ca3; border-radius: 6px; padding: 10px 14px; color: #b9bec4; font-size: 14tx; }
-
-/* Overlay drawing */
-.pic { margin-top: 14px; min-height: 162px; border: 1px solid #474c52; border-radius: 8px; }
-.pic .game { background: #3a3f45; color: #d5d9dd; font-size: 14tx; }
-.pic .panel { background: #101112; border-left: 2px solid #b9bec4; padding: 10px 8px; font-size: 14tx; }
-.pic .panel .entry { padding: 0 10px; min-height: 27px; border-radius: 4px; }
-.pic .panel .entry.sel { background: #303438; font-weight: 600; }
-.pic .panel .small { color: #969ca3; font-size: 12tx; padding: 0 10px; }
-
-/* Choices */
-.cards { margin-top: 8px; }
-button.choice { background: transparent; border: 1px solid #474c52; border-radius: 8px; padding: 10px 14px; font-weight: 400; font-size: 15tx; }
-button.choice:hover { background: #303438; }
-button.choice.checked { border: 2px solid #eceeef; padding: 9px 13px; background: #26292c; }
-button.choice .name { font-weight: 600; }
-button.choice .why { color: #b9bec4; font-size: 14tx; }
-.radio { border: 2px solid #b9bec4; border-radius: 9px; min-width: 14px; min-height: 14px; }
-button.choice.checked .radio { border: 6px solid #eceeef; min-width: 6px; min-height: 6px; }
-
-.test { margin-top: 14px; color: #b9bec4; font-size: 14tx; }
-.test.on { color: #eceeef; font-weight: 600; }
+.card { background: #24282b; border-radius: 8px; padding: 12px 16px; margin-top: 16px; }
+.card .name { font-weight: 600; }
+.card label { font-size: 14tx; line-height: 20tx; }
+.card flowboxchild { padding: 0; }
 
 .set { padding: 8px 0; border-bottom: 1px solid #2f3235; }
 .set .name { font-weight: 600; }
@@ -108,42 +86,17 @@ button.choice.checked .radio { border: 6px solid #eceeef; min-width: 6px; min-he
 button.sw { background: transparent; border-color: transparent; padding: 2px 0 2px 6px; color: #b9bec4; font-weight: 400; }
 button.sw:hover { background: #303438; }
 button.sw.on { color: #eceeef; }
-button.sw:disabled { background: transparent; border-color: transparent; opacity: 0.5; }
 .seg button { border-radius: 0; font-weight: 400; color: #b9bec4; margin-left: -1px; }
 .seg button.first { border-radius: 6px 0 0 6px; margin-left: 0; }
 .seg button.last { border-radius: 0 6px 6px 0; }
 .seg button.first.last { border-radius: 6px; }
 .seg button:focus-visible { outline-offset: 0; }
 .seg button.checked { background: #eceeef; border-color: #eceeef; color: #141516; font-weight: 600; }
-dropdown > button { font-weight: 400; }
 popover > contents, popover > arrow { background: #26292c; color: #eceeef; border: 1px solid #474c52; box-shadow: 0 6px 18px rgba(0,0,0,0.5); }
 popover > contents { border-radius: 8px; padding: 4px; }
-popover listview, popover list { background: transparent; color: #eceeef; }
-popover row { padding: 4px 10px; border-radius: 4px; }
-popover row:hover, popover row:selected { background: #303438; color: #eceeef; }
 popover modelbutton { min-height: 28px; padding: 0 10px; border-radius: 4px; }
 popover modelbutton:hover, popover modelbutton:focus { background: #303438; }
 popover modelbutton:disabled { color: #969ca3; }
-
-/* Folds */
-.fold { border-bottom: 1px solid #2f3235; }
-button.foldhead { background: transparent; border-color: transparent; border-radius: 4px; min-height: 40px; padding: 0 2px; font-weight: 400; font-size: 15tx; }
-button.foldhead:hover { background: #26292c; }
-button.foldhead:focus-visible { outline-offset: -2px; }
-.fold-name { font-weight: 600; }
-.foldhead .why { color: #b9bec4; font-size: 14tx; line-height: 20tx; }
-.fold.ready .foldhead .state-icon { color: #a4d636; }
-.fold.missing .foldhead .state-icon { color: #e8b95a; }
-.fold.optional .foldhead .state-icon, .fold.hand .foldhead .state-icon, .fold.waiting .foldhead .state-icon, .fold.skipped .foldhead .state-icon, .fold.unavailable .foldhead .state-icon { color: #969ca3; }
-.chevron { color: #969ca3; }
-.chevron.open { transform: rotate(180deg); }
-.fold .in { padding: 0 0 12px 30px; color: #b9bec4; font-size: 14tx; }
-.fold .in .name { color: #eceeef; }
-.fold .in .row { padding: 6px 0; }
-
-.ons { padding-top: 10px; }
-.lime { color: #a4d636; }
-.text { margin-top: 8px; }
 
 /* Terminal */
 .aside { background: #101112; border-left: 1px solid #2f3235; }

@@ -37,11 +37,13 @@ mod flags;
 mod names;
 mod outcome;
 mod steam_game;
+mod take_out;
 mod writer;
 pub use backup::*;
 pub use flags::*;
 pub use names::*;
 pub use outcome::*;
+pub(crate) use writer::after_commit;
 pub use writer::*;
 
 // `cats restore` (spec 4.8): the plan and the write, in their own file.

@@ -1,0 +1,6 @@
+#!/bin/sh
+# The Python of Foyer's Lutris: the one of the part "lutris-base", which brings GTK and all modules along. Without that part the system's.
+here=$(dirname "$(readlink -f "$0")")
+base=$(readlink -f "$here/../../../../../lutris-base/current/tree/bin/python3")
+[ -x "$base" ] || base=/usr/bin/python3
+exec "$base" "$@"

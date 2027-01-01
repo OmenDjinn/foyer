@@ -38,6 +38,10 @@ pub(super) struct Shared {
     steam_lean: Cell<bool>,
     /// what is hidden in Steam is hidden here too (`config.toml` `steam_hidden`)
     steam_hidden: Cell<bool>,
+    /// what is installed in Steam is in the library by itself (`steam_games`)
+    steam_games: Cell<bool>,
+    /// our Lutris and the system's hold the same games (`lutris_sync`)
+    lutris_sync: Cell<bool>,
     /// Steam's friends are here too (`config.toml` `steam_friends`)
     steam_friends: Cell<bool>,
     /// Foyer says what Steam would pop up (`steam_notices`), without these groups (`steam_notices_off`)
@@ -73,6 +77,8 @@ impl Shared {
             steam_reclaim: Cell::new(c.steam_reclaim),
             steam_lean: Cell::new(c.steam_lean),
             steam_hidden: Cell::new(c.steam_hidden),
+            steam_games: Cell::new(c.steam_games),
+            lutris_sync: Cell::new(c.lutris_sync),
             steam_friends: Cell::new(c.steam_friends),
             steam_notices: Cell::new(c.steam_notices),
             steam_notices_off: RefCell::new(c.steam_notices_off.clone()),
@@ -97,6 +103,8 @@ impl Shared {
             self.steam_reclaim.set(c.steam_reclaim);
             self.steam_lean.set(c.steam_lean);
             self.steam_hidden.set(c.steam_hidden);
+            self.steam_games.set(c.steam_games);
+            self.lutris_sync.set(c.lutris_sync);
             self.steam_friends.set(c.steam_friends);
             self.steam_notices.set(c.steam_notices);
             *self.steam_notices_off.borrow_mut() = c.steam_notices_off.clone();
@@ -217,7 +225,11 @@ impl Shared {
     }
     /// It says this group of them.
     pub(super) fn steam_says(&self, g: lco_core::friend_notes::Group) -> bool {
-        !self.steam_notices_off.borrow().iter().any(|n| n == g.name())
+        !self
+            .steam_notices_off
+            .borrow()
+            .iter()
+            .any(|n| n == g.name())
     }
     /// Change it. False: it could not be saved.
     pub(super) fn set_steam_says(&self, g: lco_core::friend_notes::Group, on: bool) -> bool {
@@ -238,6 +250,23 @@ impl Shared {
     }
     /// Change it. False: it could not be saved.
     pub(super) fn set_steam_hidden(&self, on: bool) -> bool {
+        self.switch(&self.steam_hidden, on, |c| &mut c.steam_hidden)
+    }
+    /// What is installed in Steam is in the library by itself.
+    pub(super) fn steam_games(&self) -> bool {
+        self.steam_games.get()
+    }
+    pub(super) fn set_steam_games(&self, on: bool) -> bool {
+        self.switch(&self.steam_games, on, |c| &mut c.steam_games)
+    }
+    /// Our Lutris and the system's hold the same games.
+    pub(super) fn lutris_sync(&self) -> bool {
+        self.lutris_sync.get()
+    }
+    pub(super) fn set_lutris_sync(&self, on: bool) -> bool {
+        self.switch(&self.lutris_sync, on, |c| &mut c.lutris_sync)
+    }
+    fn switch(&self, here: &Cell<bool>, on: bool, of: fn(&mut Config) -> &mut bool) -> bool {
         if self.write {
             let mut c = match Config::load_from(&self.path) {
                 Ok(c) => c,
@@ -246,13 +275,13 @@ impl Shared {
                     return false;
                 }
             };
-            c.steam_hidden = on;
+            *of(&mut c) = on;
             if let Err(e) = c.save_to(&self.path) {
                 tracing::warn!("the console's settings are not saved: {e}");
                 return false;
             }
         }
-        self.steam_hidden.set(on);
+        here.set(on);
         true
     }
     /// Is the overlay on: the setting, and a desktop that can draw it. The one question everywhere.
@@ -561,12 +590,12 @@ mod tests {
         assert!(s.set(TRAILER, "off") && s.set("layout", "hub"));
         let c = Config::load_from(&p).expect("read");
         assert!(!c.online_details && !c.trailers);
-        // the Xbox store: not asked until the user says yes
-        assert_eq!(s.value(XBOX, "true".into()), "false");
-        assert!(s.set(XBOX, "true"));
+        // the Xbox store: asked until the user says no
         assert_eq!(s.value(XBOX, "false".into()), "true");
-        assert!(Config::load_from(&p).expect("read").xbox_trailers);
-        assert!(Shared::new(&p, true).xbox.get());
+        assert!(s.set(XBOX, "false"));
+        assert_eq!(s.value(XBOX, "true".into()), "false");
+        assert!(!Config::load_from(&p).expect("read").xbox_trailers);
+        assert!(!Shared::new(&p, true).xbox.get());
         // a try writes nothing
         let s = Shared::new(&p, false);
         assert!(s.set(ONLINE, "true") && s.online.get());

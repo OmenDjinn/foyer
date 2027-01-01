@@ -12,8 +12,9 @@ fn schema() -> ApiSchema {
 #[test]
 fn the_shipped_api_reads_as_data() {
     let s = schema();
-    assert_eq!(s.globals.len(), 62, "{:?}", s.global_names());
+    assert_eq!(s.globals.len(), 63, "{:?}", s.global_names());
     for g in [
+        "Updates",
         "Lco",
         "Motion",
         "Params",
@@ -76,6 +77,7 @@ fn the_shipped_api_reads_as_data() {
         "ModsMenu",
         "Backups",
         "Friends",
+        "Updates",
     ] {
         assert!(s.global(g).is_some(), "global {g}");
     }

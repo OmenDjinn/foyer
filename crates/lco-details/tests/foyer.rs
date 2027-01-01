@@ -42,7 +42,9 @@ fn install(root: &Path, version: &str, program: &[u8]) {
     let part = root.join("lutris-console/components/details");
     let tree = part.join("versions").join(version).join("tree");
     std::fs::create_dir_all(tree.join("bin")).unwrap();
-    let sheet = include_str!("../details.json").replacen("1.0.0", version, 1);
+    let sheet = include_str!("../details.json");
+    let mine = serde_json::from_str::<serde_json::Value>(sheet).unwrap()["version"].clone();
+    let sheet = sheet.replacen(mine.as_str().unwrap(), version, 1);
     std::fs::write(tree.join(SHEET), sheet).unwrap();
     std::fs::write(tree.join(PROGRAM), program).unwrap();
     std::fs::set_permissions(tree.join(PROGRAM), std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -121,7 +123,7 @@ fn foyer_looks_a_game_up_through_the_part_and_without_it() {
 
     // an update while Foyer runs: used at once, and what the older one read is read again
     let real = std::fs::read(env!("CARGO_BIN_EXE_foyer-details")).unwrap();
-    install(t.path(), "1.0.1", &real);
+    install(t.path(), "9.0.1", &real);
     assert_eq!((look(), times()), (json!("gold"), 1));
     assert_eq!(heard.recv_timeout(Duration::from_secs(5)), Ok(Ok(())));
     let l = children("foyer-details");
@@ -135,7 +137,7 @@ fn foyer_looks_a_game_up_through_the_part_and_without_it() {
     }
 
     // one that is broken: the game is looked up all the same, and it is heard
-    install(t.path(), "1.0.2", b"#!/bin/sh\nexit 1\n");
+    install(t.path(), "9.0.2", b"#!/bin/sh\nexit 1\n");
     assert_eq!((look(), times()), (json!("gold"), 1));
     let e = heard.recv_timeout(Duration::from_secs(5)).unwrap();
     assert!(e.unwrap_err().contains("ended at once"));

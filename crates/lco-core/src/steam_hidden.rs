@@ -327,6 +327,52 @@ pub struct Report {
     pub added: usize,
 }
 
+/// The Steam games of the library that are installed there: the row, Steam's number, and whether Lutris or Foyer put it in from Steam's
+/// list (its file of settings is named for that), not the user by hand.
+pub(crate) fn of_the_library(w: &Writer) -> crate::Result<Vec<(i64, u32, bool)>> {
+    let lib = crate::library::Library::load(&w.paths)?;
+    let listed = |id: i64, app: u32| {
+        let own = format!("steam-{app}-");
+        (lib.games().iter()).any(|g| {
+            g.id == id && g.service == "steam" && g.configpath.starts_with(own.as_str())
+        })
+    };
+    Ok((mine(w)?.iter())
+        .map(|g| (g.id, g.app, listed(g.id, g.app)))
+        .collect())
+}
+
+/// Every number that Steam has a manifest of in the libraries of `roots`, whatever it is, and whether all of its folders were there: with
+/// a drive that is not, nothing can be said to be gone. `None`: no Steam.
+pub(crate) fn manifests(roots: &[PathBuf]) -> Option<(BTreeSet<u32>, bool)> {
+    let mut all = BTreeSet::new();
+    let (mut any, mut whole) = (false, true);
+    for l in libraries(roots) {
+        let dir = l.join("steamapps");
+        // (of the places Steam may be in, most are not there; a library it names has to be)
+        if roots.contains(&l) && !dir.is_dir() {
+            continue;
+        }
+        let Ok(l) = std::fs::read_dir(&dir) else {
+            whole = false;
+            continue;
+        };
+        for e in l {
+            let Ok(e) = e else {
+                whole = false;
+                continue;
+            };
+            let name = e.file_name();
+            let number: Option<u32> = (name.to_str())
+                .and_then(|n| n.strip_prefix("appmanifest_")?.strip_suffix(".acf"))
+                .and_then(|n| n.parse().ok());
+            all.extend(number);
+        }
+        any = true;
+    }
+    any.then_some((all, whole))
+}
+
 impl Report {
     /// The library is not as it was.
     pub fn changed(&self) -> bool {

@@ -1,11 +1,10 @@
 # The AppImage
 
 One file that runs Foyer without installing it: `Foyer-<version>-x86_64.AppImage`. Make it executable and start it. The
-first start opens **Foyer Setup**, the wizard that puts the other parts on the PC; after that the file starts Foyer.
-Foyer's own parts go into the home folder ([components.md](../../docs/components.md)), on every system they run on. What needs
-rights of the system the wizard installs on Arch Linux and CachyOS, and on EndeavourOS, Garuda and Manjaro, which nobody has
-tried it on with a real PC yet: the recorder and the controller service are Arch packages. To take it all away again:
-[remove.md](../../docs/remove.md).
+first start opens **Foyer Setup**, the wizard that gets the PC ready; after that the file starts Foyer.
+Everything Foyer cannot do without is in the file, and goes into the home folder ([components.md](../../docs/components.md)) on every system. Two
+things go into the system, with the password asked for once: the controller service, and the helper that lets the recorder read the screen. What belongs to
+the system stays the system's: the graphics driver, its 32-bit part, Steam. To take it all away again: [remove.md](../../docs/remove.md).
 
 | Start it with | What happens |
 |---|---|
@@ -43,7 +42,8 @@ If you do not use the menu entries, just start the new file and delete the old o
 After an update, whichever way:
 
 - Foyer's parts are used in the newest version that is there and fits: one that came with the new file, or a newer one that was fetched before.
-- The two packages the wizard installed are still the old ones. Settings › Updates offers a newer version when there is one.
+- The controller service and the recorder's helper are still the ones from before, because they need the password. Settings › Updates offers the
+  newer version when there is one.
 
 ## What it needs from the system
 
@@ -51,9 +51,8 @@ After an update, whichever way:
   driver, PipeWire, ALSA, fontconfig and FreeType are the system's own. SDL 3 is in the image for Foyer, and GTK 4 and VTE
   for the wizard.
 - An x86-64 PC with **KDE Plasma 6 on Wayland** and a graphics card with Vulkan. Plasma 5 (Kubuntu 24.04) is not supported.
-- **Lutris** installed as a normal package (not the Flatpak): it brings the libraries that Foyer's own Lutris needs. The wizard
-  installs it on Arch Linux, CachyOS, EndeavourOS, Garuda and Manjaro.
-- For some pages, when they are there: `bubblewrap` (extensions), `ffmpeg`, `mpv` and `yt-dlp` (trailers and clips).
+- For games that run on Windows: the 32-bit part of the graphics driver.
+- For some pages, when they are there: `bubblewrap` (extensions) and Brave Origin (YouTube and the web browser). The wizard installs them.
 
 ## What is in it for the wizard
 
@@ -62,12 +61,9 @@ After an update, whichever way:
   it does not know stops the build.
 - `usr/share/foyer-setup`: the GTK settings schemas, an empty folder for GIO modules and the image loader list. The wizard
   points `GSETTINGS_SCHEMA_DIR`, `GIO_MODULE_DIR` and `GDK_PIXBUF_MODULE_FILE` there; without the last it shows no SVG.
-- With `PARTS`, so that a new PC needs no network for what Foyer cannot do without:
-  - `usr/share/lutris-console/components`: Lutris with Foyer's helper, aria2, the picture chooser and the controller fix for Monster Hunter
-    Wilds, as the same files that are published for updates, and their list. The recorder as well: it takes the place of the one that an
-    older Foyer installed, and a PC without one still gets the package below;
-  - `usr/share/foyer-setup/packages`: `foyer-inputplumber` and `foyer-recorder`, built by `../arch`. These two stay packages: the service runs
-    as root, and the recorder needs a helper with rights of its own.
+- With `PARTS`, so that a new PC needs no network for what Foyer cannot do without: `usr/share/lutris-console/components`, with Lutris and Foyer's
+  helper, the base Lutris runs on, the recorder, the controller service, aria2, mpv with ffmpeg, yt-dlp, the picture chooser and the controller fix for Monster Hunter Wilds.
+  They are the same files that are published for updates, and their list.
 - The licences of the bundled libraries in `usr/share/licenses/foyer/bundled`, with their Ubuntu package and version.
 
 ## What is not in it
@@ -106,13 +102,12 @@ On Ubuntu 24.04, or in a container or folder of it, with Rust 1.95 or newer:
     packaging/appimage/build.sh OUT_DIR
     PARTS=DIR packaging/appimage/build.sh OUT_DIR   # with what the wizard installs without a network
 
-`DIR` holds `foyer-inputplumber-*.pkg.tar.zst`, `foyer-recorder-*.pkg.tar.zst` and the folder `components`. The folder is made of the
-versions that are published, right after each was packed ([components.md](../../docs/components.md), "Publishing"):
+`DIR` is made of the versions that are published, right after each was packed ([components.md](../../docs/components.md), "Publishing"):
 
-    scripts/component.sh image DIR/components ENTRY...     # the .json files that "pack" wrote: lutris, downloads, pictures, steaminput, recorder
+    scripts/component.sh image DIR ENTRY...     # the .json files that "pack" wrote: lutris, lutris-base, downloads, pictures, steaminput,
+                                                # recorder, controllers, mpv, yt-dlp
 
-A package that is broken, is not what its file name says, is for another kind of PC or names somebody's home folder stops the build. So does
-a file in `components` that is not the one its list names.
+One that is missing stops the build, and so does a file that is not the one the list in `DIR` names.
 
 `CHECK_WORDS="NAME ..."` names what must be in no file of the image, such as your login and the name of your PC: a
 container does not know them.

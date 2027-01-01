@@ -986,6 +986,13 @@ impl Live {
             });
         });
     }
+    /// The save backups: their page among the tools, or where there is no Ludusavi, its entry among the extensions.
+    pub(super) fn saves_open(self: &Rc<Live>) {
+        match self.saves_there() {
+            true => self.go("home", "", "saves"),
+            false => self.parts_point_to(LUDUSAVI),
+        }
+    }
     pub(super) fn saves_none(&self) -> Vec<Value> {
         let help = "Ludusavi makes the backups, and it is not on this computer. It is an official extension: press A to see it.";
         vec![self.row(
@@ -1382,7 +1389,7 @@ impl Live {
                     match (self.saves_ours(), set.place == "ludusavi") {
                         (true, true) => "Its own window, for what is not here: smart sync with your other computers (Other, Cloud), what each game saved, and its other settings.",
                         (true, false) => "Its own window, for what is not here: what each game saved, its other settings, and smart sync with your other computers (Other, Cloud). That takes only backups kept where Ludusavi keeps its own: Where and how many, Keep them in.",
-                        (false, _) => "Its own window, for what is not here: what each game saved, its other settings and its own backups. Smart sync with your other computers is in Foyer's own Ludusavi, which Foyer Setup installs on Arch-based systems.",
+                        (false, _) => "Its own window, for what is not here: what each game saved, its other settings and its own backups. Smart sync with your other computers is in the extension Save backups, which is Foyer's own Ludusavi.",
                     },
                     true,
                 ));
@@ -1763,7 +1770,7 @@ impl Live {
                         t.foot = match (self.saves_ours(), set.place == "ludusavi") {
                             (true, true) => "Ludusavi sets one up in its own window: Other, Cloud. Smart sync is there too: it keeps your backups the same on all your computers.",
                             (true, false) => "Ludusavi sets one up in its own window: Other, Cloud. Smart sync is there too: it keeps backups the same on all your computers. Both take only what is kept where Ludusavi keeps its own: Where and how many, Keep them in.",
-                            (false, _) => "Ludusavi sets one up in its own window: Other, Cloud. Foyer's own Ludusavi, which Foyer Setup installs on Arch-based systems, can also keep your backups the same on all your computers.",
+                            (false, _) => "Ludusavi sets one up in its own window: Other, Cloud. The extension Save backups, which is Foyer's own Ludusavi, can also keep your backups the same on all your computers.",
                         }
                         .into();
                     } else {

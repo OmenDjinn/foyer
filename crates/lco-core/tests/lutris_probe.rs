@@ -128,6 +128,7 @@ fn lutris_probe_dbus_name() {
             proc_root: empty_proc.path().to_path_buf(),
             uid: 0,
             own_pid: std::process::id(),
+            below: None,
         },
     );
 

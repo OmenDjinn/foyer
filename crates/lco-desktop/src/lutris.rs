@@ -14,15 +14,24 @@ use std::time::Duration;
 /// The bus name a running Lutris GUI owns.
 pub const LUTRIS_BUS_NAME: &str = "net.lutris.Lutris";
 
+/// The name the window of the Lutris that Foyer uses has: its own one (`lco_base::parts::own_lutris`) has a name of its own, and an open
+/// window of the system's Lutris works on another library.
+pub fn bus_name() -> &'static str {
+    match lco_base::parts::own_lutris() {
+        Some(_) => lco_base::parts::OWN_LUTRIS_NAME,
+        None => LUTRIS_BUS_NAME,
+    }
+}
+
 /// Limit for one probe. The bus answers in milliseconds; a dead bus must not hold the 5 s probe tick.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// Does `net.lutris.Lutris` have an owner on the session bus of this process (`DBUS_SESSION_BUS_ADDRESS`,
+/// Does [`bus_name`] have an owner on the session bus of this process (`DBUS_SESSION_BUS_ADDRESS`,
 /// else `$XDG_RUNTIME_DIR/bus`)? `Err` when the bus cannot be reached: the caller then scans `/proc`.
 pub fn lutris_on_session_bus() -> Result<bool, String> {
     bus::block_within(PROBE_TIMEOUT, async {
         let c = zbus::Connection::session().await.map_err(es)?;
-        has_owner(&c, LUTRIS_BUS_NAME).await
+        has_owner(&c, bus_name()).await
     })
 }
 

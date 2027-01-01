@@ -108,7 +108,7 @@ pub(super) fn sound_of(net: &Net, url: &str, stop: &AtomicBool) -> Result<String
 
 /// ffmpeg, reading a stream of a store and nothing else.
 pub(super) fn stream_command() -> Command {
-    let mut c = Command::new("ffmpeg");
+    let mut c = lco_base::parts::video("ffmpeg");
     c.args(["-nostdin", "-v", "error", "-y"])
         .args(["-tls_verify", "1", "-rw_timeout", "20000000"])
         .args(["-protocol_whitelist", "https,tls,tcp,hls"]);
@@ -130,8 +130,55 @@ fn stream(d: &Path, net: &Net, url: &str, start: u32, stop: &AtomicBool) -> Resu
     run(&mut c, stop)
 }
 
-/// yt-dlp of the system, and a folder that has what it needs (none is brought along).
+type Heard = Box<dyn Fn(Result<(), String>) + Send + Sync>;
+static HEARD: std::sync::OnceLock<Heard> = std::sync::OnceLock::new();
+
+/// Who hears whether our yt-dlp does its work, each time it was asked. On other threads.
+pub fn listen(f: impl Fn(Result<(), String>) + Send + Sync + 'static) {
+    let _ = HEARD.set(Box::new(f));
+}
+
+/// What a run of yt-dlp says of the program itself. `None`: nothing, as with a video that is gone, or no network. A refusal is an
+/// answer of YouTube's, so the program works.
+fn says(r: &Result<(), String>) -> Option<Result<(), String>> {
+    // (a shell that finds no Python, a Python that cannot read it, and no program at all)
+    const BROKEN: [&str; 5] = [
+        "not found",
+        "No such file",
+        "Permission denied",
+        "Error: ",
+        "error while loading shared libraries",
+    ];
+    match r {
+        Ok(()) => Some(Ok(())),
+        Err(e) if tube::refusal(e) => Some(Ok(())),
+        // (what it says itself of a video begins with this word)
+        Err(e) if e.starts_with("ERROR:") => None,
+        Err(e) if BROKEN.iter().any(|b| e.contains(b)) => Some(Err(e.clone())),
+        Err(_) => None,
+    }
+}
+
+/// [`run`] for yt-dlp.
+pub(super) fn run_tube(c: &mut Command, stop: &AtomicBool) -> Result<(), String> {
+    let r = run(c, stop);
+    let ours = part().is_some_and(|p| p.as_os_str() == c.get_program());
+    if let (true, Some(f), Some(said)) = (ours, HEARD.get(), says(&r)) {
+        f(said);
+    }
+    r
+}
+
+fn part() -> Option<PathBuf> {
+    lco_base::parts::file("yt-dlp", "bin/yt-dlp")
+}
+
+/// yt-dlp, and the folder that has what it needs: the part of Foyer, which has all of it, then the
+/// one of the system.
 fn tube_tool() -> Option<(PathBuf, Option<PathBuf>)> {
+    if let Some(p) = part() {
+        return Some((p, None));
+    }
     let path = std::env::var_os("PATH")?;
     let home = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/bin"));
     let dirs: Vec<PathBuf> = std::env::split_paths(&path).chain(home).collect();
@@ -227,6 +274,10 @@ pub(super) fn tube_command() -> Result<Command, String> {
         let l = std::iter::once(b).chain(std::env::split_paths(&old));
         c.env("PATH", std::env::join_paths(l).map_err(|e| e.to_string())?);
     }
+    // it has ffmpeg cut the piece out
+    if let Some(ours) = lco_base::parts::folder("mpv", "bin") {
+        c.arg("--ffmpeg-location").arg(ours);
+    }
     Ok(c)
 }
 
@@ -241,7 +292,7 @@ fn from_tube(d: &Path, url: &str, start: u32, stop: &AtomicBool) -> Result<(), S
         .arg("-o")
         .arg(d.join("a.%(ext)s"))
         .args(["--", url]);
-    run(&mut c, stop)
+    run_tube(&mut c, stop)
 }
 
 /// The file of a trailer, made or fetched when it is not there yet and `net` is given. `tools`: other programs may ask for it.
@@ -290,6 +341,32 @@ pub fn get(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_yt_dlp_that_does_not_start_is_told_apart_from_a_video_that_is_gone() {
+        let said = |e: &str| says(&Err(e.into())).map(|r| r.is_ok());
+        assert_eq!(says(&Ok(())), Some(Ok(())));
+        // YouTube's answer came through it
+        let no = "ERROR: [youtube] x: Sign in to confirm you're not a bot.";
+        assert!(tube::refusal(no));
+        assert_eq!(said(no), Some(true));
+        for e in [
+            "ERROR: [youtube] x: Video unavailable",
+            "ERROR: unable to download webpage: [Errno 2] No such file or directory",
+            "it took too long",
+            "stopped",
+            "it failed",
+        ] {
+            assert_eq!(said(e), None, "{e}");
+        }
+        for e in [
+            "/x/bin/yt-dlp: 8: exec: python3: not found",
+            "python3: can't open file '/x/lib/yt-dlp': [Errno 2] No such file or directory",
+            "ModuleNotFoundError: No module named 'yt_dlp'",
+        ] {
+            assert_eq!(said(e), Some(false), "{e}");
+        }
+    }
 
     use lco_details::films::{tube_page, xbox_stream};
     const TUBE: &str = "https://www.youtube.com/watch?v=";

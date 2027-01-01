@@ -1224,3 +1224,24 @@ fn the_correction_of_a_stick_is_read_saved_and_put_back_like_the_zones() {
     assert_eq!(e.cal(&key), before);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn the_steam_input_fix_has_a_switch_where_it_is_installed() {
+    let (_, mut e) = demo();
+    let has = |e: &Env| {
+        rows("pads-adv", e, "")
+            .into_iter()
+            .find(|r| r.id == "pads-steam-fix")
+    };
+    assert!(has(&e).is_none(), "it is not on this PC");
+    assert!(flag("pads-adv", &e, "", "pads-steam-fix", true).is_none());
+    e.steam_fix = Some(false);
+    assert!(!has(&e).unwrap().flag);
+    let c = flag("pads-adv", &e, "", "pads-steam-fix", true).unwrap();
+    assert_eq!(c, Change::SteamFix(true));
+    // the page shows it at once, and nothing of it goes into controllers.json
+    let saved = e.saved.clone();
+    preview(&mut e, &c);
+    assert!(has(&e).unwrap().flag);
+    assert_eq!(e.saved, saved);
+}

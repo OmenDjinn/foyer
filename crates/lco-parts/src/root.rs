@@ -1,15 +1,17 @@
 //! The controller service runs as root, so what it starts may not lie where a program of the user could change it. A version of ours is
 //! copied into a folder of root's, and a small file tells systemd to start it in the place of the installed one. The installed one is
-//! never touched: without that file it is used again. The user's password is asked for by the desktop, once for each change.
-//! SPDX-License-Identifier: GPL-3.0-only
+//! never touched: without that file it is used again. Where no package of ours is installed, what the service needs of the system (its
+//! unit, the rules for the devices, who may ask it for something) comes with the version and lies in `/etc`. The recorder's helper is
+//! the other thing that only root can put in its place. The user's password is asked for by the desktop, once for each change, or by
+//! `sudo` in a terminal. SPDX-License-Identifier: GPL-3.0-only
 
 use crate::card::Card;
 use crate::outside;
-use crate::parts::{CONTROLLERS, known};
+use crate::parts::{CONTROLLERS, RECORDER, known};
 use crate::store::Dirs;
 use lco_base::parts::TREE;
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -25,6 +27,13 @@ const UNITS: [&str; 4] = [
     "usr/lib/systemd/system",
 ];
 const SCRIPT: &str = include_str!("root.sh");
+const HELPER: &str = include_str!("helper.sh");
+/// The package that brings what the service needs of the system.
+const PACKAGE: &str = "foyer-inputplumber";
+/// The first version that brings it itself.
+pub const ALONE: &str = "0.85.0-6";
+/// The folder of a version with what goes into the system.
+const SYSTEM: &str = "system";
 /// So long somebody may look for the password.
 const PATIENCE: Duration = Duration::from_secs(300);
 
@@ -104,34 +113,92 @@ pub fn installed(d: &Dirs) -> Option<PathBuf> {
     Some(d.system.join(now?))
 }
 
+/// Is our package there, which brings what the service needs of the system?
+pub fn packaged(system: &Path) -> bool {
+    outside::package(system, PACKAGE).is_some()
+}
+
+/// What we put into the system for the service, without a package.
+pub fn placed(d: &Dirs) -> bool {
+    d.system.join(PLACE).join("files").is_file()
+}
+
+/// How all of it is taken out when there is no Foyer any more: the script itself, with what it is asked for.
+fn by_hand() -> String {
+    format!(
+        "#!/bin/sh\n# Takes out what Foyer put into the system: sudo sh /usr/local/lib/foyer-parts/remove\n# With the word \"service\" behind it only the controller service\nset -- '' '' '' \"${{1:-all}}\" ''\n{SCRIPT}"
+    )
+}
+
 /// Let systemd start this version, or the installed one. Everything stays as it was when that does not work.
 pub fn switch(d: &Dirs, to: Option<&str>) -> Result<(), String> {
     let (tree, sums) = match to {
-        Some(v) => {
-            let dir = d.version(CONTROLLERS, v);
-            let (card, _) = Card::of(&dir)?;
-            let l = card.files.iter();
-            let l: String = l.map(|(f, s)| format!("{}  {f}\n", s.sha256)).collect();
-            (dir.join(TREE), l)
-        }
+        Some(v) => of(&d.version(CONTROLLERS, v), "")?,
         None => Default::default(),
     };
+    let ours = if packaged(&d.system) { "" } else { "1" };
+    let text = by_hand();
+    let args = [to.unwrap_or_default(), &tree, ours, &text];
+    as_root(d, SCRIPT, "foyer-controllers", &args, &sums)
+}
+
+/// Everything goes that we put into the system: the service and the recorder's helper.
+pub fn away(d: &Dirs) -> Result<(), String> {
+    match d.system.join("usr/local/lib/foyer-parts").is_dir() {
+        true => as_root(d, SCRIPT, "foyer-remove", &["", "", "all", ""], ""),
+        false => Ok(()),
+    }
+}
+
+/// Is a helper of ours there: that of our package, or the one from [`helper`]?
+pub fn has_helper(d: &Dirs) -> bool {
+    crate::fits::helper(&d.system).is_some()
+}
+
+/// The recorder's helper, out of the version in use, with the right to read the picture of a screen.
+pub fn helper(d: &Dirs, v: &str) -> Result<(), String> {
+    let (tree, sums) = of(&d.version(RECORDER, v), SYSTEM)?;
+    if sums.is_empty() {
+        return Err("this version does not bring it".into());
+    }
+    as_root(d, HELPER, "foyer-recorder", &[&tree, &by_hand()], &sums)
+}
+
+/// The files of a version, or of one folder in it, and their checksums as its card has them.
+fn of(version: &Path, folder: &str) -> Result<(String, String), String> {
+    let (card, _) = Card::of(version)?;
+    let tree = version.join(TREE);
+    let (tree, before) = match folder {
+        "" => (tree, String::new()),
+        f => (tree.join(f), format!("{f}/")),
+    };
+    let sums = (card.files.iter())
+        .filter_map(|(f, s)| Some(format!("{}  {}\n", s.sha256, f.strip_prefix(&before)?)))
+        .collect();
+    let tree = tree.to_str().ok_or("a folder with a strange name")?;
+    Ok((tree.into(), sums))
+}
+
+/// Run one of our scripts as root. Its first argument is the system, or the folder of a test.
+fn as_root(d: &Dirs, script: &str, name: &str, args: &[&str], sums: &str) -> Result<(), String> {
     let real = d.system == Path::new("/");
     // SAFETY: a plain system call
     let root = unsafe { libc::geteuid() } == 0;
     let ask = real && !root;
-    let mut c = match ask {
-        true => {
-            let mut c = Command::new("pkexec");
-            c.arg("/usr/bin/sh");
-            c
-        }
-        false => Command::new("/usr/bin/sh"),
-    };
-    c.args(["-c", SCRIPT, "foyer-controllers"])
+    // in a terminal sudo asks, and it asks once for several commands. (one that misses is found out by starting it)
+    let terminal = ask && std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    let sudo = terminal && d.path.iter().any(|p| p.join("sudo").is_file());
+    let mut c = Command::new(match ask {
+        true if sudo => "sudo",
+        true => "pkexec",
+        false => "/usr/bin/sh",
+    });
+    if ask {
+        c.arg("/usr/bin/sh");
+    }
+    c.args(["-c", script, name])
         .arg(if real { Path::new("") } else { &d.system })
-        .arg(to.unwrap_or_default())
-        .arg(&tree)
+        .args(args)
         .current_dir("/")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -164,11 +231,13 @@ pub fn switch(d: &Dirs, to: Option<&str>) -> Result<(), String> {
     }
     match code {
         Some(0) => Ok(()),
+        // (what sudo had to say stands in the terminal)
+        Some(1) if sudo => Err("the password was not given".into()),
         Some(126) if ask => Err("the password was not given".into()),
         Some(127) if ask => Err("your desktop did not ask for the password".into()),
         Some(3) => Err(SILENT.into()),
         c => {
-            tracing::warn!("parts: the controller service: {c:?}: {said}");
+            tracing::warn!("parts: {name}: {c:?}: {said}");
             Err(said.lines().last().unwrap_or("it was not copied").into())
         }
     }

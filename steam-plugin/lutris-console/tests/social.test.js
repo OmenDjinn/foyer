@@ -77,7 +77,10 @@ class Store {
   ChooseSound(info) { return info.sound || null; }
   Process(type, data, o = {}) {
     const info = Object.assign({ showToast: true, sound: 7 }, o.info);
-    const toast = Object.assign({ eType: type, eSource: 1, data, notificationID: 5 }, o.toast);
+    const toast = Object.assign({ eType: type, eSource: 1, data, notificationID: 5, bNewIndicator: true }, o.toast);
+    return this.ProcessNotification(info, toast, 0);
+  }
+  ProcessNotification(info, toast) {
     const show = this.BShowToast(info, toast);
     const sound = this.ChooseSound(info, toast);
     if (show) this.shown.push(toast);
@@ -123,19 +126,20 @@ function world(o = {}) {
       },
     },
   };
-  const w = { calls, players, friendIds, chats, store, invites, app, files: [], asks: { console: null, overlay: null }, t: 1_700_000_000_000, opened: [], timers: [], off: false, running: null, missing: [], connect: "", pauses: 0 };
+  const w = { calls, players, friendIds, chats, store, invites, app, files: [], asks: { console: null, overlay: null }, t: 1_700_000_000_000, opened: [], timers: [], late: [], hang: false, off: false, running: null, missing: [], connect: "", pauses: 0 };
   w.social = api.lcoCreateSocial({
     app: () => w.app, store: () => w.store, boot: "b1", now: () => w.t,
     callBackend: async (m, a) => {
       assert.strictEqual(m, "Social");
       if (w.off) return "null";
+      if (w.hang) return new Promise(() => {});
       if (a.payload) w.files.push(JSON.parse(a.payload));
       return JSON.stringify(w.asks);
     },
     appName: (n) => ({ 620: "Portal 2", 570: "Dota 2" })[n] || "",
     openUrl: (u) => w.opened.push(u),
     running: () => w.running, installed: (n) => !w.missing.includes(n), connectString: async (n) => (w.calls.push(["connect?", n]), w.connect),
-    schedule: (fn, ms) => { w.timers.push(ms); if (ms === 250) { w.t += ms; w.pauses++; if (w.onPause) w.onPause(); setImmediate(fn); } return w.timers.length; }, cancel() {},
+    schedule: (fn, ms) => { w.timers.push(ms); if (ms === 1000 && w.hang) w.late.push(fn); if (ms === 250) { w.t += ms; w.pauses++; if (w.onPause) w.onPause(); setImmediate(fn); } return w.timers.length; }, cancel() {},
     log: (...a) => process.env.DBG && console.log(...a),
   });
   w.ask = (o2) => { w.asks.console = Object.assign({ v: 1, at: w.t, takes: [], cmds: [] }, o2); };
@@ -174,7 +178,7 @@ const cmd = (w, n, what, o = {}) => Object.assign({ n, at: w.t, do: what }, o);
     assert.strictEqual(w.files.length, 1);
     assert.strictEqual(w.store.Process(8, proto({ steamid: id(ANNA), body: "hi" })), true);
     assert.deepStrictEqual(w.store.sounds, [7]);
-    assert.ok(!Object.prototype.hasOwnProperty.call(w.store, "BShowToast"));
+    assert.ok(!Object.prototype.hasOwnProperty.call(w.app.UIStore, "ShowAndOrActivateChat"));
     assert.strictEqual(w.social.delay(), 2000);
   });
 
@@ -296,6 +300,82 @@ const cmd = (w, n, what, o = {}) => Object.assign({ n, at: w.t, do: what }, o);
     assert.ok(w.calls.includes("took"));
   });
 
+  /* a receiver starts anew two seconds after Foyer did, and the add-on looks every two seconds */
+  await test("a controller's pop-up before the next beat: Foyer is asked at once", async () => {
+    const w = world();
+    await w.beat();
+    w.ask({ takes: ["ours"] });
+    for (const type of [62, 63, 64]) assert.strictEqual(w.store.Process(type, proto({ controller_index: 0 })), false);
+    await settle();
+    same([w.store.shown, w.store.sounds], [[], []]);
+    assert.ok(w.timers.includes(60), "and the next beat comes at once");
+    /* another kind does not wait: it would be in Steam's list twice */
+    assert.strictEqual(w.store.Process(1, proto({ appid: 570 })), true);
+  });
+
+  await test("a controller's pop-up without Foyer, or while it is behind other windows, is Steam's: once, with its sound", async () => {
+    for (const takes of [null, []]) {
+      const w = world();
+      if (takes) w.ask({ takes });
+      await w.beat();
+      w.store.Process(63, proto({ controller_index: 0 }));
+      assert.strictEqual(w.store.shown.length, 0);
+      await settle();
+      assert.strictEqual(w.store.shown.length, 1);
+      same(w.store.sounds, [7]);
+      await settle();
+      assert.strictEqual(w.store.shown.length, 1);
+      /* the user switched it off in Steam: nobody is asked */
+      w.store.Process(64, proto({}), { info: { showToast: () => false } });
+      await settle();
+      assert.strictEqual(w.store.shown.length, 1);
+    }
+  });
+
+  await test("Foyer is open behind other windows: a controller comes and goes without a word of Steam, all else is Steam's", async () => {
+    for (const beats of [0, 1, 3]) {
+      const w = world();
+      await w.beat(); /* the add-on is there before Foyer */
+      const wrote = w.files.length;
+      w.ask({ takes: [], pads: true, rest: true });
+      for (let i = 0; i < beats; i++) await w.beat();
+      w.store.Process(64, proto({ controller_index: 0 }));
+      w.store.Process(63, proto({ controller_index: 0 }));
+      await settle();
+      same([beats, w.store.shown, w.store.sounds], [beats, [], []]);
+      w.store.Process(62, proto({ controller_index: 0 }));
+      await settle();
+      assert.strictEqual(w.store.shown.length, 1, "a low battery is said");
+      w.store.Process(1, proto({ appid: 570 }));
+      assert.strictEqual(w.store.shown.length, 2);
+      /* nothing is read of Steam, and nothing is written, for this */
+      assert.strictEqual(w.files.length, wrote);
+      assert.strictEqual(w.social.delay(), 2000);
+      /* over a game with Steam's own overlay, once the add-on knows */
+      if (beats) assert.strictEqual(w.store.BShowToast({ showToast: true }, { eType: 63, eSource: 1, data: proto({}), notificationID: 9 }), false);
+    }
+  });
+
+  await test("a controller's pop-up is not lost when nobody answers", async () => {
+    const w = world();
+    w.store.Process(63, proto({}));
+    await w.beat();
+    w.hang = true;
+    w.store.Process(63, proto({}));
+    await settle();
+    assert.strictEqual(w.store.shown.length, 1);
+    w.late.forEach((f) => f());
+    assert.strictEqual(w.store.shown.length, 2);
+    w.late.forEach((f) => f());
+    assert.strictEqual(w.store.shown.length, 2, "once");
+    /* over a game with Steam's own overlay it cannot be shown later: it stays as it was */
+    w.hang = false;
+    const before = w.store.shown.length;
+    const toast = { eType: 63, eSource: 1, data: proto({}), notificationID: 9 };
+    assert.strictEqual(w.store.BShowToast({ showToast: true }, toast), true);
+    assert.strictEqual(w.store.shown.length, before);
+  });
+
   await test("Foyer goes silent: after six seconds Steam's pop-ups are back, chats leave the file", async () => {
     const w = world();
     w.ask({ takes: ["message"], keep: false });
@@ -307,7 +387,7 @@ const cmd = (w, n, what, o = {}) => Object.assign({ n, at: w.t, do: what }, o);
     await w.social.tick();
     assert.strictEqual(w.last().state, "idle");
     assert.strictEqual(w.last().notes, undefined);
-    assert.ok(!Object.prototype.hasOwnProperty.call(w.store, "BShowToast"), "Steam's own method is back");
+    assert.ok(!Object.prototype.hasOwnProperty.call(w.app.UIStore, "ShowAndOrActivateChat"), "Steam's own method is back");
     assert.strictEqual(w.app.UIStore.ShowAndOrActivateChat({}, chat(ANNA), false), "view");
   });
 

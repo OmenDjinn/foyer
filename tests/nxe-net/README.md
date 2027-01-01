@@ -151,7 +151,7 @@ picture with only `binary` changed points at the Rust side; with only `nxe` chan
   do it yet.
 - **Screens the walk does not open yet:** the options menu, a typed search, the stop-the-game confirmation, the
   guide's other tabs, an open settings form.
-- **Anything from the network:** IGDB, news, trailers, the intro store.
+- **Anything from the network:** IGDB, news, trailers.
 - **Movement.** Motion is off, so animations, the moving floor, the avatar and the attract mode are not drawn. The
   pictures are still screens only; those are checked by hand.
 - **The in-game overlay** (`--overlay`). It is a separate process.

@@ -212,6 +212,9 @@ uninstall_parts() {
     if [ -f "$mine" ]; then cp "$mine" "$layer" && echo "Put back, it was yours: $layer"; fi
   fi
   rm -rf "$parts" && echo "Removed: $parts"
+  if [ -e /usr/local/lib/foyer-parts/remove ]; then
+    echo "Still in your system: the controller service or the recorder's helper. This takes them out: sudo sh /usr/local/lib/foyer-parts/remove"
+  fi
 }
 
 uninstall_copy() {

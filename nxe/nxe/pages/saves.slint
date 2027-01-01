@@ -183,7 +183,7 @@ export component Screen inherits Page {
 
     WidePanel {
         strength: doors.fade;
-        if root.missing : Empty { sign: "saves"; title: Lco.tr("Ludusavi was not found"); text: Lco.tr("Foyer backs up the saves of your games with Ludusavi. Install it with Foyer Setup, page Save backups, or take the one from Flathub. Then start Foyer again."); }
+        if root.missing : Empty { sign: "saves"; title: Lco.tr("Ludusavi was not found"); text: Lco.tr("Foyer backs up the saves of your games with Ludusavi, an official extension. Add it under Extensions."); }
         if !root.missing && !root.read : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
 
         // ---- Overview, at the left: how things stand

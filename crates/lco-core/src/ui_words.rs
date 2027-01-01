@@ -1162,22 +1162,6 @@ pub fn music_empty_text(lists_available: bool) -> String {
     }
 }
 
-/// `IntroItem.line`: the title, "by" and the maker, the detail and "in use", each after a dot with three spaces round it.
-pub fn intro_line(title: &str, by: &str, detail: &str, on: bool) -> String {
-    let dot = "   \u{00b7}   ";
-    let mut s = title.to_string();
-    if !by.is_empty() {
-        s.push_str(&format!("{dot}{} {by}", tr("by")));
-    }
-    if !detail.is_empty() {
-        s.push_str(&format!("{dot}{detail}"));
-    }
-    if on {
-        s.push_str(&format!("{dot}{}", tr("in use")));
-    }
-    s
-}
-
 /// `GamePage.start-line`: the label of the first action and the game's name ("Play Hades"); the name alone with no action.
 pub fn start_line(action_label: &str, game_name: &str) -> String {
     format!("{action_label} {game_name}")
@@ -1543,6 +1527,7 @@ pub fn range_number_text(v: f32) -> String {
 /// The step of a ranged facet of dates (one day) and of durations (one hour), as the rule engine gives them. A number
 /// or a rating steps by 1 or 0.1, so the step tells the kind of range; `lco-org` has a test that the engine keeps it.
 pub const RANGE_STEP_DATE: f32 = 86_400.0;
+/// See [`RANGE_STEP_DATE`].
 pub const RANGE_STEP_DURATION: f32 = 3_600.0;
 
 /// A short day of this place's clock, "18 Dec 2026", from unix seconds.

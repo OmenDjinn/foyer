@@ -1,5 +1,5 @@
 // The clock of a page that comes and goes. Every page has one; what it draws asks it for parts of the way.
-import { Nav, Lco, Motion } from "@lco/api.slint";
+import { Nav, Lco, Motion, Intro, Params } from "@lco/api.slint";
 import { Timeline, Ease, Table } from "@lco/motion.slint";
 import { Look, Test, Clock } from "look.slint";
 
@@ -28,6 +28,15 @@ export global Pace {
     public pure function home(t: duration) -> float { return Table.at(root.home-in, t / 20ms); }
 }
 
+/// The app's own start (opening.slint): our ball stands on the dark screen, and the page behind it waits with its coming.
+export global Opening {
+    /// it was there, or a film of the user's own was in its place
+    in-out property <bool> over: false;
+    /// it has the ball of the stage
+    in-out property <bool> ball: false;
+    out property <bool> holds: Lco.starting && !Lco.returning && !Lco.entering && !Lco.overlay && !Intro.active && !root.over && Nav.layer == "none" && Params.flag("boot");
+}
+
 /// Its times are frames of 1/60 s since the key, for the page it stands in.
 ///     doors := Doors { leaving: page.leaving; }            // a page of slates
 ///     doors := Doors { leaving: page.leaving; panel: true; }   // the dashboard, the second level, the cards: a panel swings
@@ -52,13 +61,17 @@ export component Doors {
     // (the page turns of the 360, when the user chose them, take no short cut: every frame passes at 60 a second)
     property <bool> brisk: !Look.paced && (root.how == "push" || root.how == "pop" || root.how == "return");
     pure function quick(t: duration) -> float { return root.how == "return" ? Pace.home(t) : Pace.in(t, root.how == "pop", root.in-from); }
-    out property <float> t-in: root.how == "none" ? 9999 : root.fresh ? root.quick(0ms) : !enter.running ? 9999
+    out property <float> t-in: root.how == "none" ? 9999 : root.held ? 0 : root.fresh ? root.quick(0ms) : !enter.running ? 9999
         : root.brisk ? root.quick(enter.t + root.ahead) : root.in-from + enter.t / 1000ms * 60;
     out property <float> t-out: !root.going ? 0 : back.running ? root.t-out-now() : 9999;
     out property <bool> running: enter.running || back.running || root.fresh;
     // the first picture of a page takes longer to make than a door to swing: the clock starts when it is up, and then not before the door does
     property <bool> fresh: false;
     property <duration> ahead: 0ms;
+    // the app's start waits for the ball in front of it
+    property <bool> held: false;
+    property <bool> waits: Opening.holds;
+    changed waits => { if (!root.waits && root.held) { root.held = false; enter.play(); } }
     Timer { interval: 1ms; running: root.fresh; triggered => { root.fresh = false; enter.play(); } }
     /// the door's angle while it comes (90 to 0) and while it goes (0 to 90); 0 = it stands
     out property <angle> angle-in: root.fades || root.how == "none" ? 0deg
@@ -89,7 +102,7 @@ export component Doors {
     /// A is dropped for 300 ms after the A that opened the page: a double tap must not start a game unseen
     out property <bool> deaf: root.how == "push" && (Look.paced ? root.t-in < 18 : root.fresh || (enter.running && enter.t < 300ms));
     /// a key that needs the page: everything is there at once
-    public function finish() { root.fresh = false; enter.finish(); }
+    public function finish() { root.fresh = false; root.held = false; if (Opening.holds) { Opening.over = true; } enter.finish(); }
     callback arrived();
     // where the two clocks begin when the way is turned round; `again`: by the frame of the going, from 28 on in steps of 2
     property <float> in-from: 0;
@@ -135,6 +148,8 @@ export component Doors {
         root.broke = 0;
         root.ahead = !root.brisk || root.how == "return" ? 0ms : root.how == "push" ? 80ms : 40ms;
         // (without movement there is nothing to wait for)
+        root.held = root.how == "start" && Opening.holds;
+        if (root.held) { return; }
         if (root.brisk && Motion.scale > 0) { root.fresh = true; } else if (root.how != "none") { enter.play(); }
     }
 }

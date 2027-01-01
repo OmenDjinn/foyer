@@ -1,4 +1,4 @@
-// The channel names, a ring: the big one is chosen, up to four smaller ones stand above it. Each is laid out once at its largest size and only moved,
+// The channel names: the big one is chosen, up to four of those after it stand above it, smaller. They end at both ends. Each is laid out once at its largest size and only moved,
 // made smaller, turned and faded. The turn has an element of its own, because it has another axis than the size.
 import { Channel, Lco, Motion } from "@lco/api.slint";
 import { Ladder, RowSlot } from "@lco/shelf.slint";
@@ -37,7 +37,6 @@ export component Names inherits Rectangle {
     ladder := Ladder {
         count: root.list.length;
         current <=> root.current;
-        wrap: root.list.length > 1;
         ahead: 4;
         behind: 1;
         accel: Look.names-accel;  brake: Look.names-brake;  end-speed: Look.names-end;  lead: Look.names-lead;

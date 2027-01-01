@@ -81,6 +81,8 @@ pub struct Terminal(Rc<Inner>);
 const NO_PARENT_ENV: u32 = 1 << 25;
 /// PCRE2_MULTILINE, which VTE insists on.
 const MULTILINE: u32 = 0x400;
+/// The file that says sudo is to be kept from asking again.
+const HOLD: &str = "hold";
 
 impl Terminal {
     pub fn new(
@@ -102,7 +104,10 @@ impl Terminal {
             .open(&fifo_path)?;
         std::fs::write(
             dir.join("bashrc"),
-            channel::rcfile(&fifo_path.to_string_lossy()),
+            channel::rcfile(
+                &fifo_path.to_string_lossy(),
+                &dir.join(HOLD).to_string_lossy(),
+            ),
         )?;
 
         let mut vars: Vec<String> = shell::environment(env)
@@ -205,17 +210,19 @@ impl Terminal {
         }
     }
 
-    /// Ctrl+C. A line still waiting is dropped and counts as stopped.
-    pub fn interrupt(&self) {
-        let waiting = matches!(*self.0.line.borrow(), Line::Queued(_));
-        if waiting {
-            *self.0.line.borrow_mut() = Line::None;
-            (self.0.events)(Event::Ended {
-                code: 130,
-                ours: true,
-            });
-        } else {
-            self.0.term.feed_child(b"\x03");
+    /// While several commands run one after another, sudo is told now and then that they are still at it, so that a long one does
+    /// not make it ask again. The password itself is never here.
+    pub fn hold(&self, on: bool) {
+        let file = self.0.dir.join(HOLD);
+        let done = match on {
+            true => std::fs::write(&file, ""),
+            false => std::fs::remove_file(&file).or_else(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => Ok(()),
+                _ => Err(e),
+            }),
+        };
+        if let Err(error) = done {
+            eprintln!("foyer-setup: {}: {error}", file.display());
         }
     }
 
@@ -534,7 +541,8 @@ impl Terminal {
 
 impl Drop for Inner {
     fn drop(&mut self) {
-        // Only the two files made above, then the then empty folder.
+        // Only the files made above, then the then empty folder.
+        let _ = std::fs::remove_file(self.dir.join(HOLD));
         let _ = std::fs::remove_file(self.dir.join("done"));
         let _ = std::fs::remove_file(self.dir.join("bashrc"));
         let _ = std::fs::remove_dir(&self.dir);

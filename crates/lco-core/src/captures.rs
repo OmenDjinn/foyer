@@ -319,7 +319,7 @@ pub fn read_len(cache: &Path, id_: &str) -> Option<Duration> {
 
 /// The length of a clip by ffprobe (a few ms to a second; never call it from a scan).
 pub fn duration(path: &Path) -> Option<Duration> {
-    let mut cmd = Command::new("ffprobe");
+    let mut cmd = lco_base::parts::video("ffprobe");
     cmd.args([
         "-v",
         "error",
@@ -460,7 +460,7 @@ pub(crate) fn still_of_clip(
     to: &Path,
 ) -> Result<(), String> {
     let t = thumb_second(len);
-    let mut cmd = Command::new("ffmpeg");
+    let mut cmd = lco_base::parts::video("ffmpeg");
     cmd.args(["-y", "-v", "error", "-ss", &format!("{t:.3}"), "-i"])
         .arg(src)
         .args(["-frames:v", "1", "-vf", filter])

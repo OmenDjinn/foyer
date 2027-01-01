@@ -30,8 +30,6 @@ pub trait Host: Send + Sync {
     /// Runs a program that only looks, never one that changes something. Code and output; `None`: it is not there or
     /// took too long.
     fn run(&self, program: &str, args: &[&str], at_most: Duration) -> Option<(i32, String)>;
-    /// Can this device or file be opened for reading?
-    fn can_read(&self, path: &Path) -> bool;
     fn size(&self, path: &Path) -> Option<u64>;
     /// Are both files there, with the same bytes?
     fn same(&self, a: &Path, b: &Path) -> bool;
@@ -51,8 +49,10 @@ pub trait Host: Send + Sync {
     fn copy(&self, from: &Path, to: &Path) -> io::Result<()>;
     /// Removes one file of the wizard's own.
     fn remove(&self, path: &Path) -> io::Result<()>;
-    /// How many games are installed in Lutris's library; `None`: it is not there or cannot be read.
-    fn games(&self) -> Option<usize>;
+    /// How many games are in the library of the system's Lutris; `None`: it is not there or cannot be read.
+    fn their_games(&self) -> Option<usize>;
+    /// May the recorder read the screen? `recorder`: the one that is used.
+    fn screen_helper(&self, recorder: Option<&Path>) -> bool;
     /// Each part of Foyer: is it there, is it the right one, and what is there to install (`lco_parts::page`)?
     fn parts(&self) -> std::collections::BTreeMap<&'static str, lco_parts::page::View>;
     /// Seconds since 1970.
@@ -252,14 +252,6 @@ impl Host for Pc {
         Some((code?, String::from_utf8_lossy(&bytes?).into_owned()))
     }
 
-    fn can_read(&self, path: &Path) -> bool {
-        std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(path)
-            .is_ok()
-    }
-
     fn size(&self, path: &Path) -> Option<u64> {
         std::fs::metadata(path).ok().map(|m| m.len())
     }
@@ -336,11 +328,25 @@ impl Host for Pc {
         }
     }
 
-    fn games(&self) -> Option<usize> {
-        let paths = lco_core::paths::LutrisPaths::discover_with(&|k| self.var(k).cloned());
+    fn their_games(&self) -> Option<usize> {
+        use lco_core::paths::LutrisPaths;
+        let native = LutrisPaths::of_the_system(&|k| self.var(k).cloned());
+        let flatpak = LutrisPaths::of_the_flatpak(&self.home());
+        let paths = [native, flatpak]
+            .into_iter()
+            .find(|p| p.pga_path.is_file())?;
         let library = lco_core::library::Library::load(&paths).ok()?;
         Some(library.games().len())
     }
+
+    fn screen_helper(&self, recorder: Option<&Path>) -> bool {
+        const NAME: &str = "gsr-kms-server";
+        // in our package, where Foyer puts it, beside the recorder, or anywhere a program is looked for
+        lco_parts::fits::helper(Path::new("/")).is_some()
+            || recorder.is_some_and(|r| r.with_file_name(NAME).is_file())
+            || self.which(NAME).is_some()
+    }
+
     fn remove(&self, path: &Path) -> io::Result<()> {
         std::fs::remove_file(path)
     }

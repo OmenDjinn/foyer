@@ -5,15 +5,16 @@ The [README](../README.md) has the overview and the first steps.
 
 ## Updates
 
-Foyer updates itself: Settings › Updates. It asks before it downloads, and the new version goes in when Foyer restarts. If that one does not start properly, the version before comes back by itself. You can also go back on that page.
+Foyer updates itself and its parts: Settings › Updates. One button, **Update now**, does all of it, and beside it stands what is new (RB to read it). A new Foyer goes in when it restarts. If that one does not start properly, the version before comes back by itself. You can also go back: **Versions and repair** on that page.
 
 - **AppImage:** the file is replaced where it lies and keeps its name, so your menu entries go on working. The folder has to be one you may write to; elsewhere Foyer only tells you that a newer version is out.
 - **A copy in your home folder** (put there by `scripts/install.sh`, see [building.md](building.md)) updates the same way.
 - **An Arch package** you built yourself (`packaging/arch`) is not changed. Foyer only tells you that a newer version is out.
 
 The parts of Foyer have versions of their own: the recorder, Lutris, downloads, the pictures, controllers, the web browser, the game details and the
-three themes. Settings › Updates lists them with the version that is in use, what is new and what changed. Each is updated by itself, and
-**Go back to** on its page uses the version before again. **Install updates by themselves** does it once a day, never while a game runs; it is off at first.
+three themes. You need not care about them one by one: **Update now** covers them. **Versions and repair** lists each with the version that is in use and
+what changed, and **Go back to** on its page uses the version before again. **Update by itself** fetches new versions once a day, never while a game
+runs: parts go in at once, a new Foyer when it starts the next time. It is off at first.
 The optional parts (PresentMon, SCSKiller, Save backups, Spotify, the Steam add-on) are in the Extensions tab under Official. There they are added,
 updated and removed. What needs one that is not there is grey, and leads to it.
 
@@ -25,7 +26,7 @@ you stopped. **Open Foyer anyway** in the "Welcome back" box stops that, and so 
 
 To open Foyer Setup again: with Foyer kept on this PC, use **Foyer Setup** in the menu. Without that, start the Foyer file with `--setup`:
 
-    ~/Downloads/Foyer-0.3.0-x86_64.AppImage --setup
+    ~/Downloads/Foyer-0.4.0-x86_64.AppImage --setup
 
 A version that does not start at all can be taken back from a terminal. With an AppImage (name your own file, if you never
 ran `--install`):
@@ -43,18 +44,20 @@ Updates are not signed. More, also what to do when even that does not start: [do
 Most settings are on the Settings page. The file is `~/.config/lutris-console/config.toml`, all keys optional:
 
     output   = "DP-2"      # monitor name; empty = compositor default
-    lutris_bin = ""        # empty = first of PATH, ~/.local/bin/lutris, /usr/bin/lutris
+    lutris_bin = ""        # empty = Foyer's own Lutris; without one the first of PATH, ~/.local/bin/lutris, /usr/bin/lutris
+    steam_games = true     # games that Steam has installed are in your library by themselves (Settings › Lutris)
+    lutris_sync = false    # Foyer's Lutris and the one of your system hold the same games (Settings › Lutris, "Sync with system Lutris")
     preset   = "dracula"   # palette of the base theme: "dracula" or "classic"
     renderer = ""          # empty = Skia, falling back to femtovg; or "skia" / "femtovg" / "skia-software"
     glyphs   = "auto"      # button glyphs: auto (from the pad), xbox, playstation, nintendo
     show_hidden = false    # show games Lutris has hidden
-    online_details = false # ask game sites for facts, pictures and news of your games (Settings › Customization › Game page › Online details)
+    online_details = false # ask game sites for facts, pictures and news of your games (Settings › Customization › Game page › Online details). On a new PC, Foyer writes `true` here at its first start
     trailers = true        # play trailers on pages that show them
-    xbox_trailers = false  # games Steam does not have may take their trailer from the Xbox store (needs online_details)
+    xbox_trailers = true   # games Steam does not have may take their trailer from the Xbox store (needs online_details)
     library_sort = "name"  # name, last_played, playtime; applies to the Library only (X cycles it; Home is always by last played)
     take_focus = true      # when a game you started from the console ends, take the focus back, but only if nothing else has it (see Behaviour notes)
     clean_stale_categories = false  # off by default; when on and Lutris gives a deleted game's id to a new game, remove the old game's category links (never more than 3 ids at once)
-    lutris_python = ""     # the Python that runs the game settings helper (the one Lutris runs under); empty = /usr/bin/python3
+    lutris_python = ""     # the Python that runs the game settings helper (the one Lutris runs under); empty = the one that comes with Foyer's Lutris, else /usr/bin/python3
     ui_sounds = true       # UI sounds: the console's own (open, close, accept, back, launch, favourite, toast, error) and the theme's move and scroll
     ui_sound_volume = 85   # 0 to 100; the gain is 10^((v - 100) / 40), so 85 is 0.42 and 0 is silent
     music = true           # theme music (your files in user-assets/<theme-id>/music/ come first); pauses when the console is not in front, stops while a game runs
@@ -74,7 +77,7 @@ Most settings are on the Settings page. The file is `~/.config/lutris-console/co
     home_button = "menu"   # the Home button in a game: menu (tap for the menu, hold for Home) or home (tap for Home, hold for the menu) (Settings › Overlay options, "Home button in a game")
     update_look = true     # once a day Foyer checks for a new version of itself; it asks before it downloads one (Settings › Updates, "Check every day")
     update_from = ""       # where it checks: "" = the releases of this project on GitHub, else an https address of a latest.json or a folder of this PC with a release that scripts/release.sh made; no Settings row
-    component_auto = false # updates of parts of Foyer install themselves, once a day and never during a game (Settings › Updates, "Install updates by themselves")
+    component_auto = false # Foyer and its parts are updated without a question: fetched once a day, never during a game; a new Foyer goes in at the next start (Settings › Updates, "Update by itself")
     component_from = ""    # where the list of parts is read: "" = this project on GitHub, else an https address or a folder of this PC; no Settings row
     component_key = ""     # the public key of a list from component_from; no Settings row
     component_test_list = false # versions of parts that are still being tried; no Settings row (docs/components.md)
@@ -102,6 +105,21 @@ Renderer apply on the next start. Comments and unknown keys are kept on save. A 
 `config.toml.bad` (the console then starts with defaults and tells you; open the `.bad` file to see what was wrong, and fix
 or delete it); an unreadable one is left alone and saving is turned off. The theme you kept is stored in `ui.toml` in the same
 folder.
+
+## Lutris
+
+Foyer brings its own Lutris, with a library and settings of its own in `~/.local/share/lutris-console/lutris`. A Lutris you have on your system is
+another program: what you change in one stays there. Settings › Lutris has what connects them, and the rest of Lutris:
+
+- **Global launch options:** what every game starts with. **Import global launch options** takes over those of your system's Lutris; that is one copy, and later changes
+  stay on the side where you make them.
+- **Find Steam games by itself:** a game you install in Steam is in Foyer's library, and it leaves when you remove it in Steam.
+- **Sync with system Lutris:** both libraries hold the same games. A game that comes in on one side comes in on the other, with its settings that
+  once; a game you remove on one side leaves the other library too. Its files are never moved or deleted. A game that both know already, also through Steam, is
+  not added twice. If many games are missing at once, nothing is removed until you have said so. Both libraries are backed up before something is written.
+- **Open Lutris:** its own window, for installing games and everything else it can do.
+
+If you used Foyer before it had its own Lutris, your library was copied once, and the sync is on.
 
 ## Backups and recovery
 
@@ -147,11 +165,11 @@ the saves of now are kept as a copy of their own, so there is a way back.
 Ludusavi keeps in its cloud are deleted there too, unless the cloud holds something else than this computer: then its copy is left alone, and Foyer says so.
 
 After a game Foyer backs its saves up by itself, if you leave that on. Where the backups go, how many are kept and whether they go to a cloud is in
-Settings › Save backups. A second drive is the better place: backups on the drive the games are on do not help when it breaks.
+Tools › Save backups › Settings. A second drive is the better place: backups on the drive the games are on do not help when it breaks.
 
 ### Leaving games out
 
-Settings › Save backups › Left out of backups says what is not backed up.
+Tools › Save backups › Settings › Left out of backups says what is not backed up.
 
 - **Leave out all games from** leaves out whole stores: Steam, GOG, Epic Games, EA, Ubisoft, Amazon, Battle.net, Humble Bundle, itch.io, and also what
   runs with Wine or another runner and is from no store. These games are not backed up, not counted and not asked about. What you added to Steam by hand
@@ -171,10 +189,10 @@ to Steam by hand are known to Foyer only. Another Ludusavi has no such switch: t
 
 The extension Save backups is our own version of Ludusavi, **Ludusavi Smart Sync**. Add it in the Extensions tab, or in Foyer Setup. Foyer uses that one for all
 your games as soon as it is there. Smart sync keeps the backups of your games the same on several PCs, through your own cloud, in both directions; when
-both sides have changed, it asks you. You start it in Ludusavi's own window: Settings › Save backups › Open Ludusavi, then Other, Cloud. On the other PC
+both sides have changed, it asks you. You start it in Ludusavi's own window: Tools › Save backups › Settings › Open Ludusavi, then Other, Cloud. On the other PC
 you then put the newest backup back, like any other. It needs `rclone` from your distribution.
 
-- Smart sync and the cloud take only the backups that are kept **Where Ludusavi keeps its own**: Settings › Save backups › Where and how many › Keep them
+- Smart sync and the cloud take only the backups that are kept **Where Ludusavi keeps its own**: Tools › Save backups › Settings › Where and how many › Keep them
   in. Its window shows the same ones. On a PC that never had backups Foyer starts with that place. Where it kept them in another one, it goes on there until
   you choose this one. Backups made before stay where they are.
 - What you had set in the normal Ludusavi or in the Flatpak goes on: folders, games you left out, games you added, the cloud. If both had settings, the
@@ -261,7 +279,7 @@ through your key and Foyer's download queue. What else the protocol has is not s
 
 Extensions run in a bubblewrap sandbox when `bwrap` works (`LCO_EXT_SANDBOX=off` turns it off; there is no settings switch yet). Without `bwrap` they run as normal programs and the permission screen says so. Programs an extension starts through `host.exec` are never sandboxed. `lco-ext run` starts an extension as you, not in a sandbox, and asks first (`--yes` skips). Consent is bound to the whole manifest and, for a folder in your extensions folder, to every file in it: updating an extension that changes any file asks again, and every user extension asked once more when this consent format (v3, which hashes every byte of up to 20,000 files and 512 MiB) arrived. Extensions have no network of their own: the sandbox has an empty network, and the only way out is `host.http`, limited to the names the permission screen showed. The consent, removal, command-setting, open-link and run-command questions are drawn by the console's own window, not by the theme, and only keys that window receives answer them (a theme cannot press a key); **Working:** the kind `mods`, the settings page with its buttons, the events `downloads.done`, `settings.changed` and `app.stopping`, and the folder poll (10 s). **In the protocol, but not used by the console yet:** fields, badges and achievements of a game, entries in a game's menu, library sources, panels other than the mods page, the events about games, `app.started`, `host.toast` and `host.ui.prompt`.
 
-**Themes.** NXE, Lumen and Iris come with Foyer. Change from one to the other under Settings › Customization › Theme, or on the Themes page (in
+**Themes.** NXE, Lumen and Iris come with Foyer. A new Foyer begins with Lumen; who used Foyer before keeps their look. Change from one to the other under Settings › Customization › Theme, or on the Themes page (in
 NXE behind the Themes tile of Home, there one step to the right; in Lumen and Iris the card Themes under Welcome). Foyer starts again behind a screen of the other one, which takes a second or two, and keeps it. Lumen (`themes/lumen/`, Theme API 1.59) has its own sounds, its own quiet music and
 settings of its own (Settings › Customization › Dashboard, and Settings › Accessibility); its pictures, icons, sounds and music are made by
 `scripts/make-lumen-*.py`; only the typeface, Noto Sans, comes from elsewhere (`themes/lumen/NOTICE.md`). Iris (`themes/iris/`, Theme API 1.59) is a plain
@@ -271,7 +289,13 @@ made by `scripts/make-iris-*.py` (`themes/iris/NOTICE.md`). A theme is a folder 
 `~/.local/share/lutris-console/themes/<id>/` and appear on the Themes page. A broken theme is refused with the reason, and the
 console falls back to NXE. Start at [docs/themes/README.md](themes/README.md). The API reference
 [docs/themes/api-reference.md](themes/api-reference.md) is generated from `themes/lco/api.slint`. The `lco-theme` tool
-checks a theme (`./Foyer-0.3.0-x86_64.AppImage --theme-tool` runs it from the AppImage).
+checks a theme (`./Foyer-0.4.0-x86_64.AppImage --theme-tool` runs it from the AppImage).
+
+**Startup intro.** A video of your own can play before Foyer comes up. Settings › Customization › Startup intro › **Open the intro
+folder** opens the folder on your desktop (`~/.local/share/lutris-console/nxe/intros/`, the same for every look). Put videos into it: mp4, webm,
+mkv, mov, m4v, avi or ogv, five minutes at most. They show up on the page by themselves. Then choose **One I choose** or **Shuffle my intros**.
+To remove one, take its file out of the folder. Foyer writes only into `.made` there, never into your files. Foyer comes with no intros, and
+its store of them is gone since 0.4.0. What you downloaded from it stays, each in a folder of its own.
 
 **Pictures in Lumen.** The rows have square covers, and the game in front shows its portrait cover beside the time played. Start on a game ›
 More options › SteamGrid… › Browse pictures has all four to choose from: the wide picture, the name, the square cover and the portrait
@@ -296,6 +320,8 @@ Backdrop of Welcome; Start on that page changes it too.
 - Games are launched with `lutris lutris:rungameid/<id>` with the console's own `SLINT_*`,
   `LCO_*`, `WINIT_*` variables (and Steam's `Steam*`/`STEAM_COMPAT_*` ids, if the console was
   started by Steam) removed. Your own `SDL_*` variables are passed on.
+- Steam can come forward when you press the Guide button. If you want the button for Foyer alone, turn off "Guide button focuses
+  Steam" in Steam, Settings, Controller.
 - The library reloads on a worker thread when `pga.db` changes; the UI never waits for it.
 - Test mode (`LCO_TEST_MODE=1`, `LGUI_FIXTURE`): power and window activation are
   fakes (the real backend is never constructed), and Stop and database writes only touch fixture games.

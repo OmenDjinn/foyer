@@ -192,6 +192,22 @@ pub fn real_lutris_dir(passwd_home: &Path) -> PathBuf {
     d.canonicalize().unwrap_or(d)
 }
 
+/// The user's Lutris folders, both: the one of the system's Lutris and the one of Foyer's own. No test run works in either.
+pub fn real_lutris_dirs(passwd_home: &Path) -> [PathBuf; 2] {
+    let own = passwd_home
+        .join(".local/share")
+        .join(lco_base::parts::OWN_LUTRIS);
+    [
+        real_lutris_dir(passwd_home),
+        own.canonicalize().unwrap_or(own),
+    ]
+}
+
+/// Is `path` in one of [`real_lutris_dirs`]?
+pub fn in_real_lutris(passwd_home: &Path, path: &Path) -> bool {
+    (real_lutris_dirs(passwd_home).iter()).any(|d| path.starts_with(d))
+}
+
 /// The one marker lookup (R2-2), used by the policy, the helper (in Python, the same rule) and the
 /// helper-test guard. `root` is made absolute with `canonicalize` (a missing root has no marker), then
 /// `root` and each parent are tried, nearest first; the first folder that holds a regular file
@@ -334,7 +350,7 @@ fn fixture_of(
         .canonicalize()
         .map_err(|e| format!("{ENV_DATA_DIR}={}: {e}", var.display()))?;
     if let Some(h) = passwd_home
-        && root.starts_with(real_lutris_dir(h))
+        && in_real_lutris(h, &root)
     {
         return Err(format!("{} is the real Lutris data folder", root.display()));
     }
@@ -385,7 +401,7 @@ pub fn resolve_cli(
         return WritePolicy::Off("no passwd home".into());
     };
     let canon = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    if canon != real_lutris_dir(home) {
+    if !real_lutris_dirs(home).contains(&canon) {
         return WritePolicy::Off(format!(
             "{} is not the Lutris folder of the login home",
             root.display()

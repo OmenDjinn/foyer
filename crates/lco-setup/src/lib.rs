@@ -7,7 +7,7 @@ pub mod demo;
 pub mod facts;
 pub mod host;
 pub mod model;
-pub mod pads;
+
 mod pages;
 mod settings;
 pub mod shell;

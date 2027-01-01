@@ -42,6 +42,21 @@ impl Writer {
             .map_or(0, |d| d.as_secs());
         let own = format!("steam-{app}");
         let games = self.paths.settings_dir().join("games");
+        // one that was here before has its settings again; the newest of them
+        let mut left: Vec<(u64, String)> = (std::fs::read_dir(&games).into_iter().flatten().flatten())
+            .filter_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                let config = name.strip_suffix(".yml")?;
+                let at = config.strip_prefix(own.as_str())?.strip_prefix('-')?;
+                Some((at.parse().ok()?, config.to_string()))
+            })
+            .collect();
+        left.sort();
+        if let Some((_, config)) = left.pop() {
+            return self
+                .steam_row(app, name, &own, &config, now as i64)
+                .map(|r| r.0);
+        }
         // (a folder of Lutris that is not there is not made here)
         let config = (0..100)
             .map(|k| format!("{own}-{}", now + k))

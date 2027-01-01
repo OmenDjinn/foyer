@@ -18,10 +18,9 @@ fn show(items: &[Item]) {
                 r.word,
                 r.command.as_deref().unwrap_or("")
             ),
-            Item::Fold(f) => show(&f.items),
             Item::Switch(s) => println!("  switch {} {}", s.id, s.on),
-            Item::Pick(p) | Item::Cards(p) => println!("  pick {} {}", p.id, p.picked),
-            _ => {}
+            Item::Pick(p) => println!("  pick {} {}", p.id, p.picked),
+            Item::Card(head, names) => println!("  {head}: {}", names.join(", ")),
         }
     }
 }
@@ -34,10 +33,10 @@ fn main() {
     let mut shown = facts.clone();
     // the settings themselves are the user's own
     shown.config_text = shown.config_text.map(|_| "(there)".into());
-    shown.nxe_text = shown.nxe_text.map(|_| "(there)".into());
     println!("{shown:#?}");
     let mut wizard = Wizard::new(pc);
     wizard.facts(facts);
+    wizard.act(Action::Commands(true));
     for page in PAGES.into_iter().filter(|p| *p != PageId::Finish) {
         wizard.act(Action::Go(page));
         println!("== {}", page.name());

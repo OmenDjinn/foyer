@@ -4,7 +4,7 @@ members = ["crates/lco-base", "crates/lco-rules", "crates/lco-org", "crates/lco-
 exclude = ["vendor"] # other people's crates, built from here (vendor/README.md)
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 license = "GPL-3.0-only"
 rust-version = "1.95"

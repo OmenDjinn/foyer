@@ -2,7 +2,7 @@
     "$schema": "https://raw.githubusercontent.com/SteamClientHomebrew/Millennium/main/src/sys/plugin-schema.json",
     "name": "lutris-console",
     "common_name": "Foyer",
-    "version": "0.4.0",
+    "version": "0.4.2",
     "description": "Bridges Steam's launch prompts (agreement, which way to start, Vulkan shader processing), friends, chat and pop-ups to Foyer.",
     "useBackend": true,
     "backendType": "lua"

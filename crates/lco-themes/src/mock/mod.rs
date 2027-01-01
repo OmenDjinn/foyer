@@ -37,6 +37,7 @@ mod rig;
 mod shaders;
 #[cfg(test)]
 mod tests;
+mod updates;
 
 pub use callbacks::{ScriptStep, parse_script};
 pub use forms::ConfirmQuestion;

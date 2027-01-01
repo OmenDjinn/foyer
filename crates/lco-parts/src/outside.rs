@@ -3,8 +3,8 @@
 
 use crate::list::Release;
 use crate::parts::{
-    BROWSER, CONTROLLERS, DETAILS, DOWNLOADS, Known, LUDUSAVI, LUTRIS, PICTURES, PRESENTMON,
-    RECORDER, SCSKILLER, SPOTIFY, STEAM_ADDON, STEAMINPUT, is_script, is_theme,
+    BROWSER, CONTROLLERS, DETAILS, DOWNLOADS, Known, LUDUSAVI, LUTRIS, MPV, PICTURES, PRESENTMON,
+    RECORDER, SCSKILLER, SPOTIFY, STEAM_ADDON, STEAMINPUT, YT_DLP, is_script, is_theme,
 };
 use crate::store::Dirs;
 use lco_update::sums;
@@ -100,6 +100,8 @@ pub(crate) fn places(k: &Known, d: &Dirs) -> Vec<PathBuf> {
             .chain([d.home.join(".local/bin"), d.system.join("usr/bin")])
             .map(|p| p.join("steaminput-shim"))
             .collect(),
+        // (none of ours lies outside)
+        MPV | YT_DLP => spares(k, d),
         _ => vec![],
     }
 }
@@ -184,6 +186,8 @@ fn spares(k: &Known, d: &Dirs) -> Vec<PathBuf> {
     match k.id {
         DOWNLOADS => d.path.iter().map(|p| p.join("aria2c")).collect(),
         LUDUSAVI => d.path.iter().map(|p| p.join("ludusavi")).collect(),
+        MPV => d.path.iter().map(|p| p.join("mpv")).collect(),
+        YT_DLP => d.path.iter().map(|p| p.join("yt-dlp")).collect(),
         // (our own package has the same name for its program)
         LUTRIS if packaged(k, d).is_none() => (d.path.iter().cloned())
             .chain([d.system.join("usr/bin")])

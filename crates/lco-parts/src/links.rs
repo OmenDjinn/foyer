@@ -66,25 +66,19 @@ fn starter(d: &Dirs, on: bool) {
     }
 }
 
-/// The recorder looks for its helper beside itself, then on `PATH`. Ours has rights that only a system package can give it.
+/// The recorder looks for its helper beside itself, then on `PATH`. Ours has a right that only root can give it, so it lies elsewhere.
 fn helper(d: &Dirs, v: Option<&str>) -> std::io::Result<()> {
     let Some(v) = v else { return Ok(()) };
     let link = d.version(RECORDER, v).join(TREE).join("bin").join(HELPER);
-    let theirs = d.system.join(crate::fits::HELPER);
+    let theirs = crate::fits::helper(&d.system);
     let have = std::fs::read_link(&link).ok();
-    match (theirs.is_file(), have) {
-        (true, Some(h)) if h == theirs => Ok(()),
-        (false, None) => Ok(()),
-        (there, have) => {
-            if have.is_some() {
-                std::fs::remove_file(&link)?;
-            }
-            match there {
-                true => std::os::unix::fs::symlink(&theirs, &link),
-                false => Ok(()),
-            }
-        }
+    if have == theirs {
+        return Ok(());
     }
+    if have.is_some() {
+        std::fs::remove_file(&link)?;
+    }
+    theirs.map_or(Ok(()), |t| std::os::unix::fs::symlink(t, &link))
 }
 
 /// SCSKiller writes itself into the menu, the programs that start with the desktop, and a timer: each with the full path of its
@@ -295,6 +289,36 @@ pub(crate) fn stop_timer(d: &Dirs) {
     if ours && d.system == Path::new("/") {
         user_units(&["disable", "--now", "steaminput-shim.timer"]);
     }
+}
+
+/// Is the fix's timer switched on? `None`: it is not on this PC.
+pub fn fix_on() -> Option<bool> {
+    let t = user_units(&[
+        "show",
+        "steaminput-shim.timer",
+        "-p",
+        "LoadState",
+        "-p",
+        "UnitFileState",
+    ])?;
+    let has = |l: &str| t.lines().any(|x| x == l);
+    has("LoadState=loaded").then(|| has("UnitFileState=enabled"))
+}
+
+/// Switches the fix on or off for this user. Off also takes it out of the games it is in.
+pub fn switch_fix(on: bool) -> Result<(), String> {
+    let end = std::time::Duration::from_secs(60);
+    let mut units = std::process::Command::new("systemctl");
+    let word = if on { "enable" } else { "disable" };
+    units.args(["--user", word, "--now", "steaminput-shim.timer"]);
+    lco_update::job::answer(&mut units, end)?;
+    if !on {
+        let program = lco_base::parts::file(STEAMINPUT, "bin/steaminput-shim");
+        let program = program.unwrap_or_else(|| SHIM.into());
+        let mut c = std::process::Command::new(program);
+        lco_update::job::answer(c.args(["remove", "--all"]), end)?;
+    }
+    Ok(())
 }
 
 /// How the last run of the fix went, which its timer starts and not Foyer. `None`: it has not run.

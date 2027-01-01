@@ -171,6 +171,18 @@ fn restart_with_theme(id: &str) -> std::io::Error {
     start_again(&[(THEME_ENV, id), (ONCE_ENV, "1")])
 }
 
+/// At the first start on a PC the console begins with [`crate::ui_state::FIRST`], when this program can show it.
+pub fn first_look(had_foyer: bool) {
+    let config = lco_core::config::Config::default_path();
+    let Some(dir) = config.parent() else { return };
+    let there = api_theme(crate::ui_state::FIRST, &lco_themes::ThemeRoots::from_env()).is_some();
+    match crate::ui_state::first_theme(dir, had_foyer, there) {
+        Ok(false) => {}
+        Ok(true) => tracing::info!("the first start: the look is {}", crate::ui_state::FIRST),
+        Err(e) => tracing::warn!("the first look is not written down: {e}"),
+    }
+}
+
 /// The theme this start shows: the override of this start, else the saved one. `None`: NXE (nothing saved).
 pub fn attempted(s: &Start) -> Option<String> {
     s.theme_override

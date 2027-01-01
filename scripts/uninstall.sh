@@ -53,6 +53,7 @@ parts_go() {
     fi
   fi
   rm -r -- "$parts"; echo "removed: $parts"
+  if [[ -e /usr/local/lib/foyer-parts/remove ]]; then echo "still in your system: the controller service or the recorder's helper. This takes them out: sudo sh /usr/local/lib/foyer-parts/remove"; fi
 }
 if [[ ! -f $MANIFEST ]]; then echo "nothing to uninstall: $MANIFEST does not exist"; else
   parts_go
@@ -106,6 +107,7 @@ list_kept() {
   describe "$DATA_DIR" "state.db (identities, play records), extension data, user themes and extensions"
   if [[ $WITHBK == 1 ]]; then describe "$BACKUPS" "dated backups of Lutris's pga.db (deleted too: --backups)"
   else describe "$BACKUPS" "dated backups of Lutris's pga.db: KEPT by --purge --yes (add --backups to delete them)"; fi
+  describe "$DATA_DIR/lutris" "the library, settings and Wine versions of Foyer's Lutris (deleted with the data folder; a Lutris of your system has its own)"
   describe "$DATA_DIR/helper-cache" "the Properties helper's own Lutris cache and log (deleted with the data folder)"
   describe "$STATE_DIR" "logs, theme validation cache, boot record"
   describe "$CACHE_DIR" "cache.db and downloaded art"

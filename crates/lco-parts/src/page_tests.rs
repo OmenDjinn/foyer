@@ -45,6 +45,8 @@ fn view(word: Word) -> View {
         goes: there,
         aside: None,
         failed: None,
+        service: false,
+        packed: false,
     }
 }
 

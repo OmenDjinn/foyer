@@ -68,11 +68,10 @@ export component WhichLayout inherits Rectangle {
         if (!root.tiles) { l.jump(root.cur); }
     }
     function put(box: bool) { root.on-box = box; if (!box && !root.tiles) { l.land-again(); } root.moved(); }
-    /// one step to the side or up and down; from the box under a list down goes round to its first row, as in every list here
+    /// one step to the side or up and down; the box under a list is its last row
     public function go(dx: int, dy: int, repeating: bool) {
         if (root.on-box) {
             if (dy < 0) { root.put(false); }
-            else if (dy > 0 && !root.tiles && !repeating) { l.place(0); root.put(false); }
         } else if (dy > 0 && root.has-box && (root.tiles || l.current >= root.count - 1)) {
             root.put(true);
         } else if (!root.tiles) {

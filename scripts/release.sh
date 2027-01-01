@@ -7,8 +7,8 @@
 #   --notes FILE   what is new, in plain text ("- one thing" per line): Foyer shows it in its question and on its page
 #   --page FILE    the text of the release's page on GitHub (default: the notes)
 #   --appimage FILE   the AppImage of this version (packaging/appimage/build.sh); without it no AppImage is offered this version
-#   --packages DIR what the AppImage was built with (its PARTS): the Arch packages and components/. The recorder and aria2c of the
-#                  package are taken out of them, so every download has the same ones, and the AppImage is compared with them
+#   --packages DIR the Arch packages, and components/, which the AppImage was built with (its PARTS). The recorder of the parts and aria2c
+#                  of its package go into the download for home copies, and the AppImage is compared with components/
 #   --sources DIR  the source archives of the changed programs (scripts/source-archives.py)
 #   --out DIR      where the files go (default target/release-<version>)
 #   --url ADDRESS  the folder the package will lie in (default: this version's release on GitHub; "" = beside the index)
@@ -36,6 +36,8 @@ ARCH=$ROOT/packaging/arch
 # (the official extensions are releases of their own, with their own sources: docs/components.md)
 PROGRAMS=(aria2-next:aria2 gpu-screen-recorder:recorder inputplumber:inputplumber lutris:lutris lutris-steamgrid:steamgrid
   steaminput-shim:steaminput)
+# what is in the AppImage as a part and has no package: its archive holds the list of the files it is made of
+PARTS=(mpv yt-dlp)
 packages=()
 if [[ -n $PACKAGES ]]; then
   for p in "${PROGRAMS[@]}"; do
@@ -59,6 +61,14 @@ if [[ -n $SOURCES ]]; then
     tar -xzOf "${a[0]}" "$top/foyer-packaging/$of" 2>/dev/null | cmp -s - "$now" ||
       { echo "release.sh: ${a[0]##*/} is older than $of: make it again (scripts/source-archives.py)" >&2; exit 2; }
     archives+=("${a[0]}")
+  done
+  for n in "${PARTS[@]}"; do
+    v=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"].rsplit("-", 1)[0])' "$ROOT/packaging/components/$n.json")
+    a=$SOURCES/foyer-source-$n-$v.tar.gz; top=${a##*/}; top=${top%.tar.gz}
+    [[ -f $a ]] || { echo "release.sh: the source archive of $n $v is not in $SOURCES" >&2; exit 2; }
+    tar -xzOf "$a" "$top/foyer-packaging/$n.sources" 2>/dev/null | cmp -s - "$ROOT/packaging/components/$n.sources" ||
+      { echo "release.sh: ${a##*/} is older than $n.sources: make it again (scripts/source-archives.py)" >&2; exit 2; }
+    archives+=("$a")
   done
 fi
 command -v readelf > /dev/null || { echo "release.sh: readelf is needed (binutils)" >&2; exit 1; }
@@ -114,15 +124,17 @@ mkdir -p "$WORK/home" "$WORK/tree"
 if [[ -n $PACKAGES ]]; then
   mkdir "$WORK/parts"
   for f in "${packages[@]}"; do
-    case ${f##*/} in foyer-recorder-*|foyer-aria2-*) tar -xf "$f" -C "$WORK/parts";; esac
+    case ${f##*/} in foyer-aria2-*) tar -xf "$f" -C "$WORK/parts";; esac
   done
+  # the one that runs on every distribution, as in the AppImage: the package for Arch uses the ffmpeg of the system
+  unzip -q "$PACKAGES"/components/foyer-recorder-*-x86_64.zip -d "$WORK/parts/recorder"
   # what is written about the two has to be about these
   for part in recorder:recorder aria2:downloads; do
     is=$(tar -xOf "$(printf '%s\n' "${packages[@]}" | grep "/foyer-${part%:*}-")" .PKGINFO | sed -n 's/^pkgver = //p')
     grep -qF "\"version\": \"$is\"" "$ROOT/packaging/components/${part#*:}.json" ||
       { echo "release.sh: foyer-${part%:*} is $is, packaging/components/${part#*:}.json says another version" >&2; exit 1; }
   done
-  export LCO_GSR_BUILD=$WORK/parts/usr/lib/lutris-console/gsr/gpu-screen-recorder
+  export LCO_GSR_BUILD=$WORK/parts/recorder/tree/bin/gpu-screen-recorder
   export LCO_ARIA2_BUILD=$WORK/parts/usr/lib/lutris-console/aria2c/aria2c
 fi
 env -u XDG_CONFIG_HOME HOME="$WORK/home" XDG_DATA_HOME="$WORK/home/.local/share" \
@@ -167,15 +179,9 @@ if [[ -n $APPIMAGE ]]; then
     { rm -f "$OUT/$name"; echo "release.sh: $APPIMAGE is not version $VERSION (it says '$says')" >&2; exit 1; }
   if [[ -n $PACKAGES ]]; then
     mkdir "$WORK/image"
-    (cd "$WORK/image" && "$OUT/$name" --appimage-extract 'usr/share/foyer-setup/packages/*' > /dev/null &&
-      "$OUT/$name" --appimage-extract 'usr/share/lutris-console/components/*' > /dev/null)
+    (cd "$WORK/image" && "$OUT/$name" --appimage-extract 'usr/share/lutris-console/components/*' > /dev/null)
     diff -rq "$PACKAGES/components" "$WORK/image/squashfs-root/usr/share/lutris-console/components" >&2 ||
       { rm -f "$OUT/$name"; echo "release.sh: $APPIMAGE was not built with $PACKAGES/components" >&2; exit 1; }
-    for f in "${packages[@]}"; do
-      [[ ${f##*/} == foyer-inputplumber-* || ${f##*/} == foyer-recorder-* ]] || continue
-      cmp -s "$f" "$WORK/image/squashfs-root/usr/share/foyer-setup/packages/${f##*/}" ||
-        { rm -f "$OUT/$name"; echo "release.sh: $APPIMAGE was not built with ${f##*/}" >&2; exit 1; }
-    done
   fi
   image=(--image "$OUT/$name")
 else echo "note: no --appimage: the release is only for home copies that update themselves" >&2; fi
@@ -185,6 +191,8 @@ mkdir -p "$WORK/licences/lco-gyro"
 cp "$ROOT/docs/third-party-licences.txt" "$WORK/licences/"
 cp -r "$ROOT/docs/licences/aria2" "$ROOT/docs/licences/recorder" "$WORK/licences/"
 cp "$ROOT/crates/lco-gyro/NOTICE.md" "$WORK/licences/lco-gyro/"
+# the recorder of the parts has ffmpeg and more inside, and their texts beside it
+[[ ! -d $WORK/parts/recorder/tree/licences ]] || cp -r "$WORK/parts/recorder/tree/licences/." "$WORK/licences/recorder/"
 "$TOOL" pack --tree "$WORK/tree" --out "$OUT" --notes "$NOTES" --url "$URL" --with "$ROOT/LICENSE" --with "$ROOT/NOTICE.md" \
   --with "$ROOT/docs/third-party.md" --with "$ROOT/docs/third-party-crates.md" --with "$ROOT/docs/sources.md" \
   --with "$WORK/licences" "${image[@]}" > /dev/null

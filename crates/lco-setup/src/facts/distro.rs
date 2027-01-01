@@ -15,23 +15,14 @@ pub struct Distro {
     pub helper: Option<&'static str>,
     /// Packages that Arch has only in the AUR and that are in this system's own lists.
     pub lists: &'static [&'static str],
-    /// The same for the drivers of older NVIDIA cards.
-    pub old_drivers: bool,
-    /// What to say when an NVIDIA card has no driver, where the system has a tool of its own.
-    pub driver: Option<&'static str>,
-    /// The oldest card (PCI number) that tool installs NVIDIA's driver for.
-    pub driver_from: u32,
 }
 
 pub static ARCH: Distro = Distro {
     id: "arch",
     tested: true,
-    update: "sudo pacman -Syu",
+    update: "sudo pacman -Syu --noconfirm",
     helper: None,
     lists: &[],
-    old_drivers: false,
-    driver: None,
-    driver_from: 0,
 };
 
 static OTHERS: [Distro; 4] = [
@@ -46,10 +37,6 @@ static OTHERS: [Distro; 4] = [
             "xpadneo-dkms",
             "xone-dkms",
         ],
-        old_drivers: true,
-        driver: Some(
-            "Use CachyOS's own hardware tool (chwd) to install the NVIDIA driver, then restart.",
-        ),
         ..ARCH
     },
     Distro {
@@ -57,9 +44,6 @@ static OTHERS: [Distro; 4] = [
         tested: false,
         helper: Some("paru"),
         lists: &["paru"],
-        driver: Some("Run nvidia-inst --32, EndeavourOS's own driver tool, then restart."),
-        // older cards get the free nouveau driver from it
-        driver_from: 0x1e00,
         ..ARCH
     },
     Distro {
@@ -75,12 +59,6 @@ static OTHERS: [Distro; 4] = [
             "xpadneo-dkms",
             "xone-dkms",
         ],
-        old_drivers: true,
-        driver: Some(
-            "Run sudo garuda-hardware-tool --nonfree, Garuda Linux's own driver tool, then restart.",
-        ),
-        // nothing for cards before Maxwell
-        driver_from: 0x1340,
         ..ARCH
     },
     Distro {
@@ -88,11 +66,6 @@ static OTHERS: [Distro; 4] = [
         tested: false,
         helper: Some("yay"),
         lists: &["yay"],
-        old_drivers: true,
-        // `nvidia-open` is no package here: pacman would take the older 580 driver for that name
-        driver: Some(
-            "In Manjaro Settings Manager, open Hardware Configuration and choose Auto Install Proprietary Driver, then restart.",
-        ),
         ..ARCH
     },
 ];

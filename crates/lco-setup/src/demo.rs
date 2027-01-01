@@ -2,8 +2,8 @@
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
-use crate::facts::bundle::vercmp;
 use crate::host::Host;
+use lco_base::version::vercmp;
 use lco_parts::check::{Report, Word};
 use lco_parts::fits::Unfit;
 use lco_parts::list::Release;
@@ -41,30 +41,42 @@ struct State {
     locks: BTreeSet<PathBuf>,
     written: Vec<(PathBuf, u32)>,
     modes: BTreeMap<PathBuf, u32>,
-    games: Option<usize>,
+    their_games: Option<usize>,
+    /// Parts that lie packed in the image.
+    packed: BTreeSet<String>,
 }
 
 const HOME: &str = "/demo/user";
 const IMAGE: &str = "/tmp/.mount_Foyer";
-/// Our packages as the image brings them.
-const PACKAGES: [&str; 2] = [
-    "foyer-recorder-6.2.2-5-x86_64",
-    "foyer-inputplumber-0.85.0-5-x86_64",
+/// What the image brings as files of its own. The rest of what belongs to Foyer is in its program.
+const PACKED: [&str; 9] = [
+    RECORDER,
+    DOWNLOADS,
+    LUTRIS_BASE,
+    LUTRIS,
+    PICTURES,
+    CONTROLLERS,
+    STEAMINPUT,
+    MPV,
+    YT_DLP,
 ];
 
 /// The newest version of each part that Foyer brings or fetches.
-pub const NEWEST: [(&str, &str); 16] = [
-    (RECORDER, "6.2.2-5"),
+pub const NEWEST: [(&str, &str); 19] = [
+    (RECORDER, "6.2.2-6"),
     (DOWNLOADS, "3.1.5-1"),
+    (LUTRIS_BASE, "1.0.0-1"),
     (LUTRIS, "0.5.23-4"),
     (PICTURES, "0.3.0-5"),
-    (CONTROLLERS, "0.85.0-5"),
+    (CONTROLLERS, "0.85.0-6"),
     (STEAMINPUT, "0.1.1-1"),
+    (MPV, "0.42.0-1"),
+    (YT_DLP, "2026.12.12-1"),
     (BROWSER, "1.0.0"),
-    (DETAILS, "1.0.0"),
-    (NXE, "1.0.0"),
-    (LUMEN, "1.0.0"),
-    (IRIS, "1.0.0"),
+    (DETAILS, "1.1.0"),
+    (NXE, "1.1.0"),
+    (LUMEN, "1.1.0"),
+    (IRIS, "1.1.0"),
     (PRESENTMON, "0.3.0-1"),
     (SCSKILLER, "1.2.0-1"),
     (LUDUSAVI, "0.32.2-2"),
@@ -123,9 +135,9 @@ impl Fake {
         self.state().answers.insert(line.into(), (code, out.into()));
     }
 
-    /// So many games stand in Lutris's library.
+    /// So many games stand in the library of the system's Lutris.
     pub fn games_in_lutris(&self, n: usize) {
-        self.state().games = Some(n);
+        self.state().their_games = Some(n);
     }
 
     pub fn lock(&self, path: &str) {
@@ -245,6 +257,9 @@ impl Fake {
         let normal = match k.id {
             LUTRIS => self.which("lutris"),
             DOWNLOADS => self.which("aria2c"),
+            CONTROLLERS => self.which("inputplumber"),
+            MPV => self.which("mpv"),
+            YT_DLP => self.which("yt-dlp"),
             _ => None,
         };
         match normal {
@@ -288,14 +303,22 @@ impl Fake {
             // it comes along with Foyer, and is used where somebody wants it
             aside: (k.id == SPOTIFY && !have).then(|| newest(k.id).into()),
             failed: None,
+            service: k.id == CONTROLLERS,
+            packed: self.state().packed.contains(k.id),
         }
     }
 
-    /// Without the packages that would come in the image.
+    /// Without the parts that would come in the image.
     pub fn strip_image(&self) {
-        self.delete(&format!("{IMAGE}/usr/share/foyer-setup"));
+        self.state().packed.clear();
     }
 }
+
+/// What may read the screen for the recorder: of our package, and where Foyer puts it.
+pub const HELPERS: [&str; 2] = [
+    "/usr/lib/lutris-console/gsr/gsr-kms-server",
+    "/usr/local/lib/foyer-parts/recorder/bin/gsr-kms-server",
+];
 
 impl Host for Fake {
     fn home(&self) -> PathBuf {
@@ -333,15 +356,22 @@ impl Host for Fake {
             .chain(args.iter().copied())
             .collect::<Vec<_>>()
             .join(" ");
-        self.state()
+        let answer = self
+            .state()
             .answers
             .iter()
             .filter(|(k, _)| line.starts_with(k.as_str()))
             .max_by_key(|(k, _)| k.len())
-            .map(|(_, v)| v.clone())
-    }
-    fn can_read(&self, path: &Path) -> bool {
-        self.exists(path)
+            .map(|(_, v)| v.clone());
+        if line.starts_with("pacman -T") {
+            // what was installed since is not missing any more
+            return answer.map(|(_, said)| {
+                let left = said.lines().filter(|p| self.packaged(p).is_none());
+                let left: String = left.map(|p| format!("{p}\n")).collect();
+                (if left.is_empty() { 0 } else { 127 }, left)
+            });
+        }
+        answer
     }
     fn size(&self, path: &Path) -> Option<u64> {
         self.state().files.get(path).map(|b| b.len() as u64)
@@ -380,8 +410,11 @@ impl Host for Fake {
         let bytes = bytes.ok_or(io::ErrorKind::NotFound)?;
         self.write(to, &bytes, 0o644)
     }
-    fn games(&self) -> Option<usize> {
-        self.state().games
+    fn their_games(&self) -> Option<usize> {
+        self.state().their_games
+    }
+    fn screen_helper(&self, _: Option<&Path>) -> bool {
+        HELPERS.iter().any(|h| self.exists(Path::new(h)))
     }
     fn remove(&self, path: &Path) -> io::Result<()> {
         self.state().files.remove(path);
@@ -389,7 +422,7 @@ impl Host for Fake {
     }
 }
 
-/// An AppImage on a CachyOS with KDE and an NVIDIA card, and nothing of Foyer's yet.
+/// An AppImage on a CachyOS with KDE, and nothing of Foyer's yet.
 pub fn fresh() -> Fake {
     let mut pc = Fake {
         image: Some(IMAGE.into()),
@@ -405,8 +438,9 @@ pub fn fresh() -> Fake {
     ] {
         pc.env.insert(k.into(), v.into());
     }
-    pc.program(&["pacman", "paru", "sudo"]);
+    pc.program(&["pacman", "paru", "sudo", "spectacle"]);
     pc.answer("checkupdates", 0, &"pkg 1 -> 2\n".repeat(14));
+    pc.answer("pacman -T", 127, "bubblewrap\n");
     pc.answer("locale -a", 0, "C\nPOSIX\nen_US.utf8\n");
     pc.file(
         "/etc/os-release",
@@ -416,44 +450,29 @@ pub fn fresh() -> Fake {
         "/etc/pacman.conf",
         "[core]\n[extra]\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n",
     );
-    pc.file("/sys/class/drm/card1/device/vendor", "0x10de\n");
-    pc.file("/sys/class/drm/card1-DP-1/status", "connected\n");
-    pc.file("/sys/class/drm/card1-DP-2/status", "connected\n");
-    pc.file("/usr/lib/libGLX_nvidia.so.0", "");
-    pc.file(
-        "/proc/driver/nvidia/version",
-        "NVRM version: NVIDIA UNIX x86_64 Kernel Module  595.80  Mon Jan  5 2026\n",
-    );
-    pc.file("/proc/swaps", "Filename\n/dev/zram0 partition\n");
-    pc.file("/proc/sys/kernel/random/boot_id", "boot-one\n");
     pc.file("/proc/sys/kernel/osrelease", "6.0.0\n");
     pc.file("/usr/lib/modules/6.0.0/build/Makefile", "");
     pc.package(&["glibc 2.42-1", "systemd 258-1", "nano 8.7-1"]);
-    for p in PACKAGES {
-        pc.file(
-            &format!("{IMAGE}/usr/share/foyer-setup/packages/{p}.pkg.tar.zst"),
-            p,
-        );
-    }
+    pc.state().packed = PACKED.iter().map(|p| (*p).to_owned()).collect();
     pc.file("Downloads/Foyer.AppImage", "foyer image");
     pc
 }
 
-const PAD: &str = "I: Bus=0003\nN: Name=\"Test Pad\"\nH: Handlers=event7 js0\n\n";
-
 /// Part of the way: Steam and a normal Lutris are there.
 pub fn half() -> Fake {
     let pc = fresh();
-    pc.program(&["steam", "lutris", "wine", "ffmpeg", "fusermount3"]);
+    pc.program(&["steam", "lutris", "fusermount3"]);
     pc.package(&[
         "steam 1.0.0-1",
         "lutris 0.5.22-1",
         "lib32-nvidia-utils 595.80-1",
         "nvidia-utils 595.80-1",
-        "ffmpeg 8.0-1",
         "fuse3 3.17-1",
     ]);
-    pc.file("/usr/lib32/libGLX_nvidia.so.0", "");
+    pc.file(
+        "/proc/driver/nvidia/version",
+        "NVRM version: NVIDIA UNIX x86_64 Kernel Module  595.80  Mon Jan  5 2026\n",
+    );
     pc.file(
         ".local/share/Steam/steamapps/appmanifest_1.acf",
         "\"StateFlags\"  \"4\"\n",
@@ -462,9 +481,7 @@ pub fn half() -> Fake {
         ".local/share/Steam/config/loginusers.vdf",
         "\"AccountName\"  \"player\"\n",
     );
-    pc.file(".local/share/lutris/pga.db", "library");
     pc.games_in_lutris(3);
-    pc.file("/proc/bus/input/devices", PAD);
     pc.file("/dev/input/event7", "");
     pc
 }
@@ -477,25 +494,18 @@ pub fn done() -> Fake {
     all.extend(
         [
             "foyer-lutris 0.5.23-4",
-            "foyer-recorder 6.2.2-5",
+            "foyer-recorder 6.2.2-6",
             "foyer-aria2 3.1.5-1",
             "foyer-steamgrid 0.3.0-5",
-            "foyer-inputplumber 0.85.0-5",
+            "foyer-inputplumber 0.85.0-6",
             "foyer-presentmon 0.3.0-1",
             "foyer-ludusavi 0.32.2-2",
             "foyer-steaminput 0.1.1-1",
             "steam 1.0.0-1",
-            "umu-launcher 1.2-1",
-            "yt-dlp 2026.1-1",
             "nvidia-utils 595.80-1",
             "lib32-nvidia-utils 595.80-1",
             "millennium 2.0-1",
             "steam-devices 1.0-1",
-            "wine 10.0-1",
-            "winetricks 1-1",
-            "proton-cachyos-slr 10.0-1",
-            "wireplumber 0.5-1",
-            "spectacle 6.5-1",
         ]
         .map(str::to_owned),
     );
@@ -504,76 +514,37 @@ pub fn done() -> Fake {
     pc.up_to_date();
     pc.answer("pacman -T", 0, "");
     pc.answer("systemctl", 0, "");
-    pc.program(&[
-        "yt-dlp",
-        "wpctl",
-        "spectacle",
-        "umu-run",
-        "mpv",
-        "spotify",
-        "flatpak",
-        "brave-origin",
-    ]);
-    pc.file("/usr/lib/lutris-console/gsr/gsr-kms-server", "");
-    for id in [SCSKILLER, SPOTIFY, STEAM_ADDON] {
+    pc.program(&["spotify", "flatpak", "rclone", "brave-origin"]);
+    pc.file(HELPERS[0], "");
+    for id in [MPV, YT_DLP, SCSKILLER, SPOTIFY, STEAM_ADDON] {
         pc.fetched(id);
     }
-    pc.file(".cache/foyer-setup/test.mp4", &"x".repeat(20_000));
     pc.file(
         ".config/millennium/config.json",
         "{\"plugins\":{\"enabledPlugins\":[\"lutris-console\"]}}",
     );
     pc.file(
         ".config/lutris-console/config.toml",
-        "# mine\noutput = \"DP-2\"   # the television\ngame_while_away = \"keep\"\nonline_details = true\n",
+        "# mine\noutput = \"DP-2\"   # the television\ngame_while_away = \"keep\"\nlutris_sync = true\nonline_details = true\n",
     );
-    pc.file(
-        ".local/share/lutris-console/nxe/settings.toml",
-        "glyphs = \"ps\"\n",
-    );
-    pc.file(
-        ".config/lutris-console/igdb.toml",
-        "client_id = \"a\"\nclient_secret = \"b\"\n",
-    );
-    pc.file(
-        ".local/share/lutris/steamgrid/config.json",
-        "{\"api_key\":\"k\"}",
-    );
-    pc.file(
-        ".local/bin/lutris",
-        "#!/bin/sh\n# lutris-steamgrid wrapper (generated by /usr/lib/lutris-steamgrid/install.sh; remove with uninstall.sh)\n",
-    );
+    pc.file(".local/share/lutris-console/state.db", "");
     pc.file("Applications/Foyer.AppImage", "foyer image");
     pc
 }
 
-/// The same PC after an update of Foyer: two of its packages are still the ones from before. Foyer's own Updates bring the newer ones.
-pub fn updated() -> Fake {
-    let pc = done();
-    pc.behind("foyer-presentmon", "0.3.0-1", "0.1.0-1");
-    pc.behind("foyer-steamgrid", "0.3.0-5", "0.3.0-3");
-    pc
-}
-
-/// Everything there but in the versions of the system: the normal Lutris and InputPlumber (a newer one than ours), and the regular Brave.
-/// The controller fix and the save backups are not there.
+/// Everything there but in the versions of the system: the normal Lutris and InputPlumber.
 pub fn normal() -> Fake {
     let pc = done();
     for gone in [
         "foyer-lutris-0.5.23-4",
-        "foyer-inputplumber-0.85.0-5",
+        "foyer-inputplumber-0.85.0-6",
         "foyer-steaminput-0.1.1-1",
         "foyer-ludusavi-0.32.2-2",
     ] {
         pc.delete(&format!("/var/lib/pacman/local/{gone}"));
     }
-    pc.package(&[
-        "lutris 0.5.23-2",
-        "inputplumber 0.86.0-1.1",
-        "brave-bin 1:1.101.63-1",
-    ]);
-    pc.no_program(&["brave-origin"]);
-    pc.program(&["brave"]);
+    pc.package(&["lutris 0.5.23-2", "inputplumber 0.86.0-1.1"]);
+    pc.program(&["inputplumber"]);
     pc
 }
 
@@ -590,33 +561,29 @@ pub fn gnome() -> Fake {
     pc
 }
 
-/// Not an Arch system at all.
+/// Kubuntu: another way to install, other folders.
 pub fn ubuntu() -> Fake {
-    let mut pc = gnome();
-    pc.env
-        .insert("XDG_CURRENT_DESKTOP".into(), "ubuntu:GNOME".into());
+    let pc = fresh();
     pc.file(
         "/etc/os-release",
         "PRETTY_NAME=\"Ubuntu 26.04 LTS\"\nID=ubuntu\nID_LIKE=debian\n",
     );
+    pc.program(&["apt-get", "wpctl"]);
     pc.delete("/etc/pacman.conf");
     pc.delete("/var/lib/pacman");
     pc.no_program(&["pacman", "paru"]);
     pc.no_answer("checkupdates");
-    pc.unfit(RECORDER, "glibc 2.43");
+    pc.no_answer("pacman -T");
     pc
 }
 
-pub const NAMES: [&str; 7] = [
-    "fresh", "half", "done", "updated", "normal", "gnome", "ubuntu",
-];
+pub const NAMES: [&str; 6] = ["fresh", "half", "done", "normal", "gnome", "ubuntu"];
 
 /// One of [`NAMES`]; anything else is "fresh".
 pub fn named(name: &str) -> Arc<dyn Host> {
     Arc::new(match name {
         "half" => half(),
         "done" => done(),
-        "updated" => updated(),
         "normal" => normal(),
         "gnome" => gnome(),
         "ubuntu" => ubuntu(),

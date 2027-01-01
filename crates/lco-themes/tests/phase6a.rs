@@ -376,7 +376,7 @@ const ALLOWED: &[(&str, &str)] = &[
     // an on/off row of the setup wizard, in the words of its test output
     (
         "crates/lco-setup/src/ui/runner.rs",
-        "Item::Switch(s) => into.push(json!({\"id\": s.id, \"switch\": s.on, \"name\": s.name})),",
+        "Item::Switch(s) => json!({\"id\": s.id, \"switch\": s.on, \"name\": s.name, \"why\": s.why}),",
     ),
 ];
 
@@ -688,7 +688,7 @@ fn theme_api14_golden() {
     assert_eq!(a.manifest.as_ref().unwrap().api_version(), (1, 4));
     assert_eq!(
         (lco_themes::vocab::API_MAJOR, lco_themes::vocab::API_MINOR),
-        (1, 63)
+        (1, 64)
     );
     // its generated block reads the two 1.4 members
     let src = std::fs::read_to_string(themes.join("_golden-api14/theme.slint")).unwrap();

@@ -50,7 +50,7 @@
       ]
     },
     "downloads": {
-      "name": "Downloads",
+      "name": "Downloader",
       "section": "core",
       "summary": "Fetches the files of the Downloads page, the browser and Nexus Mods.",
       "licence": "GPL-2.0-or-later",
@@ -228,6 +228,52 @@
               "size": 14100000,
               "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
               "unpacked": 47400000
+            }
+          ]
+        }
+      ]
+    },
+    "lutris-base": {
+      "name": "Lutris base",
+      "section": "core",
+      "summary": "The Python, the windows and the web pages for signing in that Lutris runs on, so that it needs nothing of your system.",
+      "licence": "LGPL-2.1-or-later and others, see licences/packages.txt",
+      "releases": [
+        {
+          "version": "1.0.0-1",
+          "based_on": "Ubuntu 24.04",
+          "time": 1798000000,
+          "notes": "- The web engine has the security updates of December.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-lutris-base-1.0.0-1-x86_64.zip",
+              "size": 96000000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 277000000
+            }
+          ]
+        },
+        {
+          "version": "0.9.0-1",
+          "based_on": "Ubuntu 24.04",
+          "time": 1796000000,
+          "notes": "- The first one.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-lutris-base-0.9.0-1-x86_64.zip",
+              "size": 96000000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 277000000
             }
           ]
         }
@@ -746,6 +792,98 @@
               "size": 900000,
               "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
               "unpacked": 2100000
+            }
+          ]
+        }
+      ]
+    },
+    "mpv": {
+      "name": "mpv",
+      "section": "core",
+      "summary": "Plays your clips, and cuts trailers, clips and music for games (mpv and ffmpeg).",
+      "licence": "LGPL-3.0-or-later and others, see licences",
+      "releases": [
+        {
+          "version": "0.42.0-1",
+          "based_on": "mpv 0.42.0",
+          "time": 1798000000,
+          "notes": "- Clips with AV1 pictures play.",
+          "needs": {
+            "foyer": "0.4.0"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-mpv-0.42.0-1-x86_64.zip",
+              "size": 13900000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 39600000
+            }
+          ]
+        },
+        {
+          "version": "0.41.0-1",
+          "based_on": "mpv 0.41.0",
+          "time": 1796000000,
+          "notes": "- The first one.",
+          "needs": {
+            "foyer": "0.4.0"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-mpv-0.41.0-1-x86_64.zip",
+              "size": 13900000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 39600000
+            }
+          ]
+        }
+      ]
+    },
+    "yt-dlp": {
+      "name": "yt-dlp",
+      "section": "core",
+      "summary": "Fetches trailers and theme music of games from YouTube. It needs a new version whenever YouTube changes something.",
+      "licence": "Unlicense, and MIT and ISC for its helpers",
+      "releases": [
+        {
+          "version": "2026.12.12-1",
+          "based_on": "yt-dlp 2026.12.12",
+          "time": 1798000000,
+          "notes": "- Trailers come again after a change at YouTube.",
+          "needs": {
+            "foyer": "0.4.0"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-yt-dlp-2026.12.12-1-x86_64.zip",
+              "size": 3600000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 4200000
+            }
+          ]
+        },
+        {
+          "version": "2026.11.20-1",
+          "based_on": "yt-dlp 2026.11.20",
+          "time": 1796000000,
+          "notes": "- The first one.",
+          "needs": {
+            "foyer": "0.4.0"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-yt-dlp-2026.11.20-1-x86_64.zip",
+              "size": 3600000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 4200000
             }
           ]
         }

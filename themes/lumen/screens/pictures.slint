@@ -46,7 +46,7 @@ export component Screen inherits Sheet {
     up => { root.step(0, -1); }
     down => { root.step(0, 1); }
     wheel(d) => { cells.step(0, d); }
-    shoulder(d) => { root.turn(Math.mod(root.section + d + 4, 4)); }
+    shoulder(d) => { if (root.section + d < 0 || root.section + d > 3) { root.bump(); } else { root.turn(root.section + d); } }
     trigger(d) => { if (root.count > 0) { cells.jump(d > 0 ? root.count - 1 : 0); Lco.sound("move"); cells.moved(cells.current); } else { root.bump(); } }
     activate => { root.choose(); }
     secondary => { if (!root.saving) { Artwork.reset(Artwork.kind); } else { root.bump(); } }

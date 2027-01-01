@@ -312,7 +312,7 @@ host                                        extension
 ```json
 {
   "protocol": "1.0",
-  "host": {"name": "lutris-console", "version": "0.3.0"},
+  "host": {"name": "lutris-console", "version": "0.4.0"},
   "extension": {"id": "dev.example.hello-metadata", "version": "0.1.0",
                 "dir": "/home/u/.local/share/lutris-console/extensions/dev.example.hello-metadata",
                 "data_dir": "...", "cache_dir": "..."},

@@ -19,7 +19,7 @@ Directory: `$XDG_RUNTIME_DIR/lutris-console/steam/` (fallback `/tmp/lutris-conso
 `state.json`, written by the plugin (temporary file, then rename):
 
 ```json
-{"plugin":"0.4.0","v":1,"at":1700000000000,"ack":null,
+{"plugin":"0.4.2","v":1,"at":1700000000000,"ack":null,
  "actions":[{"id":"7","appid":1234,"action":"LaunchApp","task":"ShowEula","request":"ShowEula",
              "done":0,"total":0,"eulas":[{"id":"..","version":3,"url":"..","text":".."}],
              "starts":[],"start":-1,"since":1700000000000}],
@@ -57,7 +57,8 @@ back to showing Steam's own dialog when it is not.
 Since 0.3.0. The files, the orders and the table of pop-up kinds are in `docs/steam-friends.md`. In short: the console (and
 its overlay over a game) writes what it wants to `ask-console.json` and `ask-overlay.json`; while one of them is under 6 s
 old the plugin writes `social.json` and stops the pop-ups whose kinds are named there. With no fresh ask nothing is
-wrapped, nothing is read and Steam behaves as if the plugin was not there. The plugin never writes a message, answers a
+read and every pop-up is Steam's; only the gate stays wrapped, because a controller's pop-up (62, 63, 64) is asked about at
+once: Steam shows it a few milliseconds late unless the console takes it. The plugin never writes a message, answers a
 request or changes the status by itself: each comes from an order the user gave, is done once and is dropped when it is
 over 15 s old. `social.json` has private words in it, so without `$XDG_RUNTIME_DIR` this part stays off.
 

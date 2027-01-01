@@ -28,6 +28,10 @@ pub struct View {
     pub aside: Option<String>,
     /// the last version that was thrown out, and why
     pub failed: Option<(String, String)>,
+    /// it is the controller service
+    pub service: bool,
+    /// a version of it lies packed beside this Foyer, as in its AppImage: nothing has to be fetched
+    pub packed: bool,
 }
 
 impl View {
@@ -46,6 +50,8 @@ impl View {
             own: own && current,
             ours: own && !current && !s.installed(k.id).is_empty(),
             failed: (s.remembered(k.id).failed.pop()).map(|f| (f.version, f.why)),
+            service: k.id == CONTROLLERS,
+            packed: s.packed(k),
             report,
         }
     }
@@ -61,6 +67,8 @@ impl View {
             .fits
             .as_ref()
             .filter(|_| self.there() && self.report.word != Word::Own)
+            // (the service of the distribution is exchanged when somebody asks for ours, not by the way)
+            .filter(|_| !(self.service && self.report.word == Word::Spare))
     }
 }
 
@@ -166,7 +174,7 @@ fn day(time: u64) -> String {
     format!("{d} {} {y}", MONTHS[(m as usize + 11) % 12])
 }
 
-fn bytes(r: &Release) -> u64 {
+pub fn bytes(r: &Release) -> u64 {
     r.builds.first().map_or(0, |b| b.package.size)
 }
 

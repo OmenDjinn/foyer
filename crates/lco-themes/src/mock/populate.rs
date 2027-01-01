@@ -870,6 +870,7 @@ impl MockApp {
         self.populate_downloads(inst);
         self.populate_backups(inst);
         self.populate_friends(inst);
+        self.populate_updates(inst);
         self.populate_captures(inst);
         self.populate_nexus(inst);
         self.populate_mod_list(inst);

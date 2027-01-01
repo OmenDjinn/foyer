@@ -7,8 +7,9 @@ use crate::fits::Facts;
 use crate::links;
 use crate::outside::{Origin, is_program};
 use crate::parts::{
-    BROWSER, CONTROLLERS, DETAILS, DOWNLOADS, Known, LUDUSAVI, LUTRIS, PICTURES, PRESENTMON,
-    RECORDER, SCSKILLER, SPOTIFY, STEAM_ADDON, STEAMINPUT, commands, is_addon, is_theme,
+    BROWSER, CONTROLLERS, DETAILS, DOWNLOADS, Known, LUDUSAVI, LUTRIS, LUTRIS_BASE, MPV, PICTURES,
+    PRESENTMON, RECORDER, SCSKILLER, SPOTIFY, STEAM_ADDON, STEAMINPUT, YT_DLP, commands, is_addon,
+    is_theme,
 };
 use crate::store::Store;
 use crate::{upstream, vercmp};
@@ -132,6 +133,9 @@ pub fn starts(k: &Known, program: &Path, version: Option<&str>) -> Result<String
     if k.id == DETAILS {
         return details(program, version);
     }
+    if k.id == LUTRIS_BASE {
+        return base(program, version);
+    }
     if k.id == SPOTIFY {
         let v = greets(program, lco_spotify::INTERFACE)?;
         return match version.filter(|w| *w != v) {
@@ -166,6 +170,11 @@ pub fn starts(k: &Known, program: &Path, version: Option<&str>) -> Result<String
         STEAMINPUT => {
             let v = first.split_whitespace().nth(1).unwrap_or_default();
             v.trim_end_matches(';')
+        }
+        // `mpv v0.42.0 Copyright ...`
+        MPV => {
+            let v = first.split_whitespace().nth(1).unwrap_or_default();
+            v.trim_start_matches('v')
         }
         _ => v,
     };
@@ -252,6 +261,30 @@ fn helper_cache() -> PathBuf {
     data.join("lutris-console/helper-cache")
 }
 
+/// What Lutris runs on has to load all that Lutris imports of it: with nothing of the system's Python, and no window.
+fn base(program: &Path, version: Option<&str>) -> Result<String, String> {
+    const ALL: &str = "import own_base, gi\n\
+        for n, v in (('Gtk', '3.0'), ('WebKit2', '4.1'), ('GnomeDesktop', '3.0'), ('Notify', '0.7')): gi.require_version(n, v)\n\
+        from gi.repository import Gtk, WebKit2, GnomeDesktop, Notify, GdkPixbuf\n\
+        import cairo, certifi, dbus, distro, evdev, lxml.etree, PIL.Image, requests, setproctitle, sqlite3, ssl, yaml\n\
+        assert any(f.get_name() == 'svg' for f in GdkPixbuf.Pixbuf.get_formats())\n\
+        print('lutris-base', own_base.VERSION)";
+    let mut c = Command::new(program);
+    c.args(["-I", "-c", ALL])
+        .env("XDG_CACHE_HOME", helper_cache());
+    let said =
+        answer(&mut c, Duration::from_secs(30)).map_err(|e| match missing_library(program) {
+            Some(l) => format!("{l} is missing"),
+            None => e,
+        })?;
+    let v = said.lines().find_map(|l| l.strip_prefix("lutris-base "));
+    let v = v.ok_or("it does not say which version it is")?;
+    match version {
+        Some(want) if v != want => Err(format!("it says {v:?} instead of {want}")),
+        _ => Ok(v.to_string()),
+    }
+}
+
 /// The picture program says no version; its help is written after it has loaded what it needs of Lutris.
 fn pictures(program: &Path, version: Option<&str>) -> Result<String, String> {
     let at = program.canonicalize().map_err(|e| e.to_string())?;
@@ -265,11 +298,8 @@ fn pictures(program: &Path, version: Option<&str>) -> Result<String, String> {
     if let Some(want) = version.filter(|w| upstream(w) != v) {
         return Err(format!("it says {v:?} instead of {want}"));
     }
-    let mut c = Command::new(program);
+    let mut c = lco_base::parts::with_chosen_lutris(program);
     c.arg("--help").env("XDG_CACHE_HOME", helper_cache());
-    if let Some(d) = lco_base::parts::lutris_modules() {
-        c.env("PYTHONPATH", d);
-    }
     let said = answer(&mut c, Duration::from_secs(20))
         .map_err(|_| "it does not work with the Lutris that is in use".to_string())?;
     match ["--kind", "--originals", "--squares"]
@@ -284,8 +314,10 @@ fn pictures(program: &Path, version: Option<&str>) -> Result<String, String> {
 /// Does Foyer's helper that comes with Lutris answer, and does it use the Lutris of the same version?
 fn helper(tree: &Path) -> Result<(), String> {
     let mut c = Command::new("sh");
-    let ask = r#"printf '{"method":"info"}' | /usr/bin/python3 -I "$1""#;
-    c.args(["-c", ask, "sh"]).arg(tree.join(HELPER));
+    let ask = r#"printf '{"method":"info"}' | "$2" -I "$1""#;
+    c.args(["-c", ask, "sh"])
+        .arg(tree.join(HELPER))
+        .arg(lco_base::parts::lutris_python_in(tree));
     let said = answer(&mut c, Duration::from_secs(20)).map_err(|e| format!("its helper: {e}"))?;
     let said = said.lines().find_map(|l| l.strip_prefix("LCO1 "));
     let v: serde_json::Value = said
@@ -300,7 +332,7 @@ fn helper(tree: &Path) -> Result<(), String> {
     }
 }
 
-/// Does Lutris run, its window or a game of it? It is a script: its own name is that of a file it was started with.
+/// Does our Lutris run, or a game that it started? The one of the system works on another library.
 pub fn lutris_runs() -> bool {
     let all = std::fs::read_dir("/proc").into_iter().flatten().flatten();
     all.filter(|e| e.file_name().to_string_lossy().parse::<u32>().is_ok())
@@ -311,7 +343,11 @@ pub fn lutris_runs() -> bool {
                 let name = a.rsplit(|b| *b == b'/').next().unwrap_or_default();
                 name.starts_with(b"python")
             });
-            python && l.get(1).is_some_and(|a| a.ends_with(b"/lutris"))
+            let ours = |a: &&[u8]| {
+                let a = String::from_utf8_lossy(a);
+                a.ends_with("/lutris") && a.contains("/lutris-console/components/lutris/")
+            };
+            python && l.get(1).is_some_and(ours)
         })
 }
 
@@ -350,6 +386,17 @@ pub fn version_in(k: &Known, dir: &Path, version: &str) -> Result<(), Word> {
         if !own {
             return Err(Word::Damaged("it has no file for the games".into()));
         }
+    }
+    // (the main program of these two does not start the ones beside it)
+    let beside: &[(&str, &[&str])] = match k.id {
+        MPV => &[("ffmpeg", &["-version"]), ("ffprobe", &["-version"])],
+        YT_DLP => &[("qjs", &["-e", "1"])],
+        _ => &[],
+    };
+    for (name, args) in beside {
+        let p = program.with_file_name(name);
+        answer(Command::new(&p).args(*args), Duration::from_secs(10))
+            .map_err(|e| Word::Broken(format!("{name}: {e}")))?;
     }
     if k.id == PRESENTMON
         && !dir

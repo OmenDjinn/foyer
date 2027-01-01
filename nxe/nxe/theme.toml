@@ -2,8 +2,8 @@
 # alone stands here: colours and times as [tokens] and [motion], the channels, the drop-in files, the words of the prompts.
 id = "nxe"
 name = "NXE"
-version = "1.0.0"
-api = "1.63"
+version = "1.1.0"
+api = "1.64"
 entry = "theme.slint"
 complete = true
 summary = "A console dashboard of 2008: a green stage, rows that go back into the room, slates, an avatar of your own."
@@ -22,7 +22,7 @@ aspects = ["16:9"]
 
 [screens]
 implemented = ["home", "library", "collection", "hidden", "game", "details", "search", "settings", "properties", "extensions", "theme-picker", "categories", "achievements", "attract", "splash", "credits", "panel", "pictures", "main-menu", "context-menu", "submenu", "add-to-category", "power", "dialog", "picker", "osk", "text-entry", "filter", "pause", "logo", "toast"]
-pages = ["profile", "figures", "first", "creations", "editor", "group", "spotify", "intros", "collections", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery", "saves"]
+pages = ["profile", "figures", "first", "creations", "editor", "group", "spotify", "collections", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery", "saves", "updates"]
 params = ["organizer", "rules"]
 after_game = "home"
 
@@ -336,7 +336,7 @@ id = "saves"
 label = "Save backups"
 text = "Ludusavi can copy your saves when a game closes, to this PC or the cloud. A opens Save backups, where you turn it on."
 picture = "tip-saves"
-action = "settings:saves"
+action = "page:saves"
 
 [[tip]]
 id = "music"
@@ -347,7 +347,7 @@ action = "settings:sound"
 [[tip]]
 id = "steam"
 label = "Steam games"
-text = "Steam stays out of sight, and quitting a game really quits it. With the Steam add-on of Foyer Setup its questions come up here too."
+text = "Steam stays out of sight, and quitting a game really quits it. With the Steam add-on, an extension, its questions come up here too."
 
 [[tip]]
 id = "game-page"
@@ -363,9 +363,9 @@ action = "settings:attract"
 
 [[tip]]
 id = "intros"
-label = "Startup intros"
-text = "Pick the video the console starts with from the intro store. A opens it."
-action = "page:intros"
+label = "Startup intro"
+text = "Let the console start with a video of your own. A opens the page with the folder it goes into."
+action = "settings:intro"
 
 [[tip]]
 id = "presentmon"
@@ -672,6 +672,14 @@ default = true
 section = "Profile"
 
 [[param]]
+key = "boot"
+label = "Opening"
+kind = "toggle"
+default = true
+section = "Dashboard"
+help = "Our ball on a dark screen for a moment when the console starts."
+
+[[param]]
 key = "welcome"
 label = "Welcome channel"
 kind = "toggle"
@@ -749,7 +757,7 @@ help = "The covers of its games on the wall behind a collection. First game: the
 key = "game-page"
 label = "Layout"
 kind = "select"
-default = "hub"
+default = "cinema"
 section = "Game page"
 options = [{ id = "dashboard", label = "Dashboard" }, { id = "slates", label = "Slates" }, { id = "hub", label = "Hub" }, { id = "cinema", label = "Cinema" }]
 help = "How the page of a game looks. Dashboard: rows of cards under its picture. Slates: panels that turn like pages. Hub: everything on one wide panel with tabs. Cinema: its trailer fills the screen."
@@ -775,7 +783,7 @@ help = "The short trailer of the game, without sound. Needs Online details."
 key = "xbox-trailers"
 label = "Trailers from the Xbox store"
 kind = "toggle"
-default = false
+default = true
 section = "Game page"
 help = "For games Steam does not have: the Xbox store is asked by the game's name before YouTube. Needs Online details."
 
@@ -977,42 +985,6 @@ label = "Play/pause"
 [[hints."home/spotify/list"]]
 key = "lb"
 label = "Songs"
-
-[[hints."home/intros/list"]]
-key = "a"
-label = "Use"
-[[hints."home/intros/list"]]
-key = "b"
-label = "Back"
-[[hints."home/intros/list"]]
-key = "y"
-label = "Watch"
-[[hints."home/intros/list"]]
-key = "lb+rb"
-label = "Section"
-
-[[hints."home/intros/mine"]]
-key = "a"
-label = "Use"
-[[hints."home/intros/mine"]]
-key = "b"
-label = "Back"
-[[hints."home/intros/mine"]]
-key = "x"
-label = "Remove"
-[[hints."home/intros/mine"]]
-key = "y"
-label = "Watch"
-[[hints."home/intros/mine"]]
-key = "lb+rb"
-label = "Section"
-
-[[hints."home/intros/note"]]
-key = "b"
-label = "Back"
-[[hints."home/intros/note"]]
-key = "lb+rb"
-label = "Section"
 
 [[hints."home/presentmon/games"]]
 key = "a"

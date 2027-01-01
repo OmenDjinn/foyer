@@ -175,7 +175,8 @@ impl Live {
             } else {
                 (Saved::load(), Layouts::load(), joycon::joycon_state())
             };
-            let env = read(&*p, saved, &lay, joy);
+            let mut env = read(&*p, saved, &lay, joy);
+            env.steam_fix = (!demo).then(lco_parts::fix_on).flatten();
             post(move |h| h.pads_env_done(env, epoch));
         });
     }
@@ -525,7 +526,10 @@ impl Live {
             let p = plumber(demo);
             let files = if demo { None } else { Files::real() };
             for c in rx {
-                let r = apply(&*p, files.as_ref(), &c);
+                let r = match c {
+                    Change::SteamFix(on) if !demo => lco_parts::switch_fix(on),
+                    _ => apply(&*p, files.as_ref(), &c),
+                };
                 if r.is_ok() && matches!(c, Change::Nintendo { .. }) && !demo {
                     // a changed layout takes effect on the pad now (and in a game)
                     lco_desktop::layout_apply::reconcile_now(&*p);

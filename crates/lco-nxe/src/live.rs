@@ -18,10 +18,10 @@ use lco_core::guide_sound::CAPTURE;
 use lco_core::launch::Launcher;
 use lco_core::paths::LutrisPaths;
 use lco_core::tracker::{RunningGame, SteamPhase, Tracker, TrackerConfig, TrackerEvent};
-use lco_parts::parts::LUTRIS;
 use lco_desktop::layout_apply;
 use lco_input::repeat::Repeater;
 use lco_input::{Dir, PadEvent};
+use lco_parts::parts::LUTRIS;
 use slint::platform::{Key, WindowEvent};
 use slint::{
     Color, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode,
@@ -59,6 +59,8 @@ mod ext_bridge;
 mod ext_form;
 mod favourites;
 mod forms;
+mod friends;
+mod friends_art;
 mod front_cover;
 mod gallery;
 mod guide_cards;
@@ -66,8 +68,6 @@ mod guide_menu;
 mod halt;
 mod heap;
 mod hero;
-mod friends;
-mod friends_art;
 mod hidden_page;
 mod home_tile;
 mod hot;
@@ -80,6 +80,7 @@ mod notices;
 pub(crate) use layout::release_pads;
 mod logo;
 mod logo_edit;
+mod lutris_page;
 mod media_icons;
 mod memory_log;
 mod modes;
@@ -118,6 +119,8 @@ mod tester;
 mod theme_page;
 mod under;
 mod unlocks;
+mod update_page;
+mod update_page_words;
 mod updates;
 mod updates_words;
 mod web;
@@ -492,6 +495,8 @@ pub struct Live {
     backups: saves_page::SavesPage,
     /// 1.54: the settings page "Hidden games", and Steam's list
     hidden_page: hidden_page::HiddenPage,
+    lutris_page: lutris_page::LutrisPage,
+    update_page: update_page::UpdatePage,
     friends: friends::Host,
     /// what of the avatar editor has to be earned
     unlocks: unlocks::Unlocks,
@@ -710,7 +715,7 @@ pub struct Start {
 }
 
 /// The kinds `Live::made` is called with, and the `Blanks` member (@lco/api.slint) that holds the empty struct of each.
-pub(crate) const BLANK_KINDS: [(&str, &str); 49] = [
+pub(crate) const BLANK_KINDS: [(&str, &str); 48] = [
     ("game", "game"),
     ("detail", "game-detail"),
     ("media", "media-set"),
@@ -739,7 +744,6 @@ pub(crate) const BLANK_KINDS: [(&str, &str); 49] = [
     ("news", "news-item"),
     ("media-item", "media-item"),
     ("music-item", "music-item"),
-    ("intro-item", "intro-item"),
     ("pad-item", "pad-item"),
     ("frame-session", "frame-session"),
     ("frame-game", "frame-game"),
@@ -1165,6 +1169,8 @@ impl Live {
             gallery: Default::default(),
             backups: Default::default(),
             hidden_page: Default::default(),
+            lutris_page: Default::default(),
+            update_page: Default::default(),
             friends: Default::default(),
             unlocks: Default::default(),
             updates: updates::Updates::new(&at.version, trial),
@@ -1222,7 +1228,6 @@ impl Live {
         live.put("Artwork", "available", b(live.has_art()));
         live.put("Online", "available", b(true));
         live.put("Online", "trailers", b(true));
-        live.put("Intros", "available", b(true));
         live.put("Frames", "available", b(presentmon::available()));
         // the host of extensions starts when its page opens (`ext.rs`): until then the page says none are installed
         live.put(
@@ -1946,6 +1951,8 @@ impl Live {
         self.put_plain_sorts();
         self.power_start();
         self.steam_start();
+        // Steam's add-on hears at once which pop-ups are Foyer's: a controller's receiver may start anew within two seconds
+        self.friends_first();
         self.channels();
         self.main_rows();
         self.clock();
@@ -3295,6 +3302,7 @@ impl Live {
         self.gallery_gate();
         self.backups_gate();
         self.friends_gate();
+        self.update_page_gate();
         self.launch_inline_off();
         self.ext_form_off();
         // a screen of the settings or the properties that comes anew (another route than the one before) stands on its list
@@ -3390,7 +3398,6 @@ impl Live {
             }
             // the controller layout of a game, as its menu opens it
             "layout-game" => self.layout_open(params),
-            "intro-store" => self.intro_open(),
             // the Controller layouts form from the Settings list: the global profiles, never a game's left over
             "settings" if params == "controller-layouts" => self.layout_profiles_open_global(),
             "presentmon" => self.go("home", params, "presentmon"),
@@ -3399,14 +3406,21 @@ impl Live {
             "shaders" => self.parts_point_to(lco_parts::parts::SCSKILLER),
             "downloads" => self.go("home", params, "downloads"),
             "gallery" => self.go("home", params, "gallery"),
-            "saves" => self.go("home", params, "saves"),
+            "saves" if self.saves_there() => self.go("home", params, "saves"),
+            "saves" => self.saves_open(),
             // 1.60: "go friends", "go friends messages", "go friends chat:<id>"
             "friends" => self.friends_open(params),
+            // 1.64
+            "updates" if self.update_page_there() => self.go("home", "", update_page::PAGE),
+            "updates" => self.go("settings", parts::LIST, ""),
             "nexus" => self.go("home", params, "nexus"),
             _ => self.go(route, params, page),
         }
     }
     fn go(self: &Rc<Live>, route: &str, params: &str, page: &str) {
+        if route == "settings" && params == "saves" && !self.saves_there() {
+            return self.saves_open();
+        }
         // before a form of the settings is chosen below
         self.under_note();
         match route {
@@ -3420,6 +3434,7 @@ impl Live {
                 // Settings over the launch options shown inside it is the same place: `change` would not close them
                 self.launch_inline_off();
                 self.pads_entering(params);
+                self.update_page_settings(params);
                 self.form.set(form_at(params).unwrap_or(0));
                 // drawn before its place is pushed: what is still on top (an editor, the launch options) must not
                 // draw its own form in its stead
@@ -3444,6 +3459,8 @@ impl Live {
             "home" if page == "gallery" || page == "saves" => {}
             // 1.60: and that of the friends (`friends_gate`)
             "home" if page == friends::PAGE => {}
+            // 1.64: and that of the updates (`update_page_gate`)
+            "home" if page == update_page::PAGE => {}
             // 1.38: a game's mods as a list, after `modman_open` said whose
             "home" if page == "mods" && !self.modman_ready(params) => {
                 self.refuse("Open the mods from the page of their game.");
@@ -3478,7 +3495,6 @@ impl Live {
             self.menu_before.take();
             self.push_layer();
         }
-        let intros = route == "home" && page == "intros";
         if route == "home" && page.is_empty() {
             self.change(
                 |st| {
@@ -3497,10 +3513,6 @@ impl Live {
                 },
                 "push",
             )
-        }
-        // once the page is in front: its pictures are asked for only then
-        if intros {
-            self.intro_enter();
         }
     }
     /// B came back to a page of the "properties" route: its own rows again, for a page of the settings opened on top of
@@ -4039,7 +4051,12 @@ impl Live {
                     return;
                 }
                 self.accept();
-                if let Some(p) = act.strip_prefix("page:") {
+                if act == "page:saves" {
+                    self.saves_open()
+                } else if act == "page:intros" {
+                    // (the tip of an older NXE)
+                    self.go("settings", "intro", "")
+                } else if let Some(p) = act.strip_prefix("page:") {
                     self.go("home", "", p)
                 } else if act == "settings" {
                     self.go("settings", "", "")
@@ -4101,7 +4118,7 @@ impl Live {
             }
             (_, "page") if k == "saves" => {
                 self.accept();
-                self.go("home", "", "saves")
+                self.saves_open()
             }
             (_, "page") => {
                 self.accept();
@@ -4896,11 +4913,14 @@ impl Live {
         self.shaders_tick();
         // 1.30: the download manager starts with the first tick (a thread; the engine only with the first download)
         self.downloads_start();
+        self.share_leftovers();
         self.gallery_start();
         self.hidden_tick();
+        self.lutris_tick();
         self.friends_second();
         self.updates_tick();
         self.parts_tick();
+        self.update_page_sync();
         self.brave_tick();
         let idle = self.attract_on()
             || !self.focused.get()
@@ -5137,6 +5157,7 @@ impl Live {
         let yes = match id.as_str() {
             saves_page::DELETE => self.backups_goes(i),
             steam::START => self.steam_starts_at(i),
+            lutris_page::ASK_GONE => i < 2,
             _ => i == CONFIRM_YES,
         };
         self.sound(if yes { "accept-layer" } else { "back-layer" });
@@ -5174,8 +5195,13 @@ impl Live {
             "power" if i == CONFIRM_YES => self.power_yes(),
             updates::ASK if i == CONFIRM_YES => self.updates_yes(),
             updates::ASK_BACK if i == CONFIRM_YES => self.updates_back_yes(),
-            parts::ASK_REMOVE | parts::ASK_RESET | parts::ASK_ROOT | parts::ASK_STEAM => self.parts_answered(&id, i == CONFIRM_YES),
+            parts::ASK_REMOVE | parts::ASK_RESET | parts::ASK_ROOT | parts::ASK_STEAM => {
+                self.parts_answered(&id, i == CONFIRM_YES)
+            }
             brave_swap::ASK => self.brave_answered(i),
+            lutris_page::ASK_SYNC | lutris_page::ASK_GONE | lutris_page::ASK_IMPORT => {
+                self.lutris_answered(&id, i)
+            }
             "nexus-game" => self.nexus_game_answered(i),
             modman::ASK if i == CONFIRM_YES => self.modman_remove_yes(),
             "ext-consent" | "ext-remove" | "ext-command" => {
@@ -5236,11 +5262,13 @@ impl Live {
             "saves" => self.backups_prompts(),
             // (the list at the left of the page has the words of tabs)
             friends::PAGE if zone != "tabs" => self.friends_prompts(false),
+            update_page::PAGE => Some(self.update_page_prompts()),
             _ => None,
         };
         let shaders_key = shaders.as_ref().map_or(String::new(), |v| format!("{v:?}"));
-        let key =
-            format!("{route}/{page}/{layer}/{zone}/{lay}{ro}{test}{pad}{message}{order_key}{shaders_key}");
+        let key = format!(
+            "{route}/{page}/{layer}/{zone}/{lay}{ro}{test}{pad}{message}{order_key}{shaders_key}"
+        );
         if *self.last_hints.borrow() == key {
             return;
         }
@@ -5525,15 +5553,16 @@ const MORE: [&str; 7] = [
 ];
 
 /// The settings: id, name, and the list it stands in. A page that other pages stand in holds them: A on it opens its list, B
-/// comes back. The editor's avatar is in none.
-const FORMS: [(&str, &str, &str); 60] = [
+/// comes back. The editor's avatar is in none, and the save backups are not in the list of the settings either: they have a page among the
+/// tools, and their settings open from there, on a page of their own.
+const FORMS: [(&str, &str, &str); 64] = [
     ("profile", "Profile", ""),
     ("customization", "Customization", ""),
     // (only for a theme that has something for it: `Live::access_there`)
     (access::PAGE, access::SECTION, ""),
     ("sound", "Sound", ""),
-    ("saves", "Save backups", ""),
-    ("launch", "Global launch options", ""),
+    ("saves", "Save backups", "tools"),
+    (lutris_page::PAGE, "Lutris", ""),
     (hidden_page::PAGE, "Hidden games", ""),
     ("controllers", "Controllers", ""),
     ("overlay", "Overlay options", ""),
@@ -5580,16 +5609,21 @@ const FORMS: [(&str, &str, &str); 60] = [
     // Foyer itself, and the parts of it that are updated on their own (parts.rs)
     ("updates-foyer", "Foyer", "updates"),
     ("part-recorder", "Recorder", "updates"),
-    ("part-downloads", "Downloads", "updates"),
+    ("part-downloads", "Downloader", "updates"),
     ("part-lutris", "Lutris", "updates"),
+    ("part-lutris-base", "Lutris base", "updates"),
     ("part-pictures", "Game pictures", "updates"),
     ("part-controllers", "Controllers", "updates"),
     ("part-steaminput", "Steam Input fix", "updates"),
+    ("part-mpv", "mpv", "updates"),
+    ("part-yt-dlp", "yt-dlp", "updates"),
     ("part-browser", "Web browser", "updates"),
     ("part-details", "Game details", "updates"),
     (parts::FIRST_THEME, "NXE", "updates"),
     ("part-lumen", "Lumen", "updates"),
     ("part-iris", "Iris", "updates"),
+    // (they open from a row of the page "Lutris")
+    ("launch", "Global launch options", "options"),
     ("avatar", "Avatar", "avatar"),
 ];
 fn form_at(id: &str) -> Option<usize> {
@@ -5967,7 +6001,10 @@ mod guide_row_tests {
         let l = main_row_specs(&of(Some(2), 1));
         assert_eq!(ids(&l)[..3], ["nav.home", guide::FRIENDS, guide::MESSAGES]);
         assert_eq!(ids(&l)[3..], REST[1..]);
-        assert_eq!((l[1].hint.as_str(), l[2].hint.as_str()), ("2 online", "1 new"));
+        assert_eq!(
+            (l[1].hint.as_str(), l[2].hint.as_str()),
+            ("2 online", "1 new")
+        );
         // nobody is there, or it is not known: no number
         let l = main_row_specs(&of(None, 0));
         assert!(l.iter().all(|r| r.hint.is_empty()));

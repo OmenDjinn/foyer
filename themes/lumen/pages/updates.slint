@@ -1,0 +1,175 @@
+// Updates: one button for Foyer and all its parts, and beside it what is new. The app looks, fetches, words and knows what each key does (the
+// global `Updates`); up and down scroll the news while the user reads them.
+import { Lco, Motion, Updates } from "@lco/api.slint";
+import { FoyerMark } from "@lco/mark.slint";
+import { Look } from "../components/look.slint";
+import { Sheet } from "../components/sheet.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Beam } from "../components/list.slint";
+import { Bar, Pill, Switch, Touch } from "../components/parts.slint";
+
+/// What is new, in a plate that scrolls.
+component News inherits Rectangle {
+    in property <bool> on;
+    callback wanted();
+    property <float> at: 0;
+    animate at { duration: Motion.dur(160); easing: ease-out; }
+    property <length> room: root.height - 56 * Look.u;
+    property <float> most: Math.max(0, (words.preferred-height - root.room) / Look.u);
+    // other news begin at their top
+    property <string> whose: Updates.news-side;
+    changed whose => { root.at = 0; }
+    public function scroll(d: int, held: bool) {
+        let to = Math.clamp(root.at + d * 168, 0, root.most);
+        Lco.sound(to != root.at ? "scroll" : held ? "" : "bump");
+        root.at = to;
+    }
+    border-radius: Look.corner * Look.u;
+    background: #ffffff12;
+    border-width: Look.edge-w; border-color: Look.edge;
+    Rectangle {
+        y: 28 * Look.u;
+        height: root.room;
+        clip: true;
+        words := VerticalLayout {
+            x: 52 * Look.u;
+            y: -Math.min(root.at, root.most) * Look.u;
+            width: parent.width - 104 * Look.u;
+            height: self.preferred-height;
+            padding-top: 16 * Look.u;
+            padding-bottom: 24 * Look.u;
+            HorizontalLayout {
+                alignment: start; spacing: 22 * Look.u;
+                T { text: Updates.news-title; size: 38; }
+                if Updates.news-side != "" : VerticalLayout { alignment: end; padding-bottom: 6 * Look.u; T { text: Updates.news-side; size: 24; color: Look.ink-3; } }
+            }
+            if Updates.news.length == 0 : VerticalLayout { padding-top: 18 * Look.u; Lines { text: Updates.news-empty; size: 27; color: Look.ink-2; } }
+            for n[i] in Updates.news : VerticalLayout {
+                padding-top: (n.kind == "title" ? (i == 0 ? 24 : 42) : n.kind == "head" ? 30 : n.kind == "item" ? 16 : 20) * Look.u;
+                if n.kind == "title" : T { text: n.text; size: 32; }
+                if n.kind == "head" : T { text: n.text; size: 23; bold: 500; color: Look.ink-3; letter-spacing: 1.5 * Look.u; }
+                if n.kind != "title" && n.kind != "head" : HorizontalLayout {
+                    if n.kind == "item" : Rectangle {
+                        width: 30 * Look.u;
+                        Rectangle { x: 3 * Look.u; y: 0.68 * 28 * Look.u * Look.fs - self.height / 2; width: 8 * Look.u; height: self.width; border-radius: self.width / 2; background: Look.ink-3; }
+                    }
+                    StyledText {
+                        horizontal-stretch: 1;
+                        text: n.lead != "" ? @markdown("**\{n.lead}** \{n.text}") : @markdown("\{n.text}");
+                        default-font-family: "Noto Sans";
+                        default-font-size: Math.max(Lco.min-text(), 28 * Look.u * Look.fs);
+                        default-color: Look.contrast ? Look.ink : #ffffffe0;
+                    }
+                }
+            }
+        }
+    }
+    // the last lines go out of sight softly, as long as there are more
+    Rectangle {
+        y: parent.height - self.height; height: 110 * Look.u; border-radius: parent.border-radius;
+        opacity: Math.clamp((root.most - root.at) / 60, 0, 1);
+        background: @linear-gradient(180deg, #10131900 0%, #101319f0 100%);
+    }
+    Rectangle {
+        property <float> part: Math.min(1, root.room / Math.max(1px, words.preferred-height));
+        visible: root.most > 0;
+        x: parent.width - 18 * Look.u;
+        y: 20 * Look.u + (root.height - 40 * Look.u - self.height) * (root.most > 0 ? Math.clamp(root.at / root.most, 0, 1) : 0);
+        width: 6 * Look.u;
+        height: (root.height - 40 * Look.u) * self.part;
+        border-radius: self.width / 2;
+        background: root.on ? #ffffffcc : #ffffff66;
+    }
+    Ring { on: root.on; corner: Look.corner; edge: true; }
+    TouchArea {
+        clicked => { root.wanted(); }
+        scroll-event(e) => { root.scroll(e.delta-y > 0 ? -1 : 1, true); return accept; }
+    }
+}
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "updates";
+    zone: "grid";
+    own-back: true;
+    own-shoulder: true;
+    title: Lco.tr("Updates");
+    line: Lco.tr("Settings");
+
+    left => { Updates.key("left"); }
+    right => { Updates.key("right"); }
+    up => { if (Updates.reading) { news.scroll(-1, root.repeating); } else { Updates.key("up"); } }
+    down => { if (Updates.reading) { news.scroll(1, root.repeating); } else { Updates.key("down"); } }
+    shoulder(d) => { Updates.key(d < 0 ? "lb" : "rb"); }
+    activate => { Updates.key("activate"); }
+    back => { Updates.key("back"); }
+    wheel(d) => { news.scroll(d, true); }
+
+    Rectangle {
+        x: Look.ox + 99 * Look.u;
+        y: Look.oy + 192 * Look.u;
+        width: 600 * Look.u;
+        height: 480 * Look.u;
+        VerticalLayout {
+            alignment: start;
+            HorizontalLayout { alignment: start; FoyerMark { width: 112 * Look.u; height: self.width; } }
+            VerticalLayout { padding-top: 26 * Look.u; Lines { text: Updates.title; size: 42; } }
+            VerticalLayout {
+                padding-top: 8 * Look.u;
+                for l in Updates.lines : Lines { text: l; size: 26; color: Updates.tone == "warn" ? Look.warn : Look.ink-2; }
+            }
+            if Updates.state == "working" || Updates.state == "looking" : VerticalLayout {
+                padding-top: 22 * Look.u;
+                Bar { value: Updates.progress; }
+            }
+            if Updates.buttons > 0 : HorizontalLayout {
+                padding-top: 32 * Look.u; spacing: 22 * Look.u; alignment: start;
+                for r[i] in Updates.rows : Rectangle {
+                    property <bool> is: i < Updates.buttons;
+                    visible: self.is;
+                    width: self.is ? pill.width : 0px;
+                    height: 76 * Look.u;
+                    pill := Pill {
+                        text: r.text; least: 172; tall: 76; size: 29; enabled: r.enabled;
+                        on: root.on-top && !Updates.reading && Updates.cursor == i;
+                        came => { Updates.select(i); }
+                        pressed => { Updates.press(i); }
+                    }
+                }
+            }
+        }
+    }
+    for r[i] in Updates.rows : Rectangle {
+        property <int> n: i - Updates.buttons;
+        property <bool> front: !Updates.reading && Updates.cursor == i;
+        visible: self.n >= 0;
+        x: Look.ox + 75 * Look.u;
+        y: Look.oy + (704 + self.n * 95) * Look.u;
+        width: 609 * Look.u;
+        height: 95 * Look.u;
+        accessible-role: button;
+        accessible-label: r.text;
+        Rectangle { y: parent.height - 1px; height: 1px; background: Look.line; }
+        Beam { on: parent.front; }
+        T { x: 24 * Look.u; width: parent.width - 130 * Look.u; height: 100%; text: r.text; size: 30; color: r.enabled ? Look.ink : Look.ink-4; }
+        if r.kind == "toggle" : Switch { x: parent.width - self.width - 24 * Look.u; y: (parent.height - self.height) / 2; on: r.flag; owner: r.id; }
+        if r.kind == "page" : Icon { x: parent.width - self.width - 18 * Look.u; y: (parent.height - self.height) / 2; name: "chevron-right"; size: 30; ink: Look.ink-2; }
+        Touch { enabled: parent.visible; came => { Updates.select(i); } clicked => { Updates.press(i); } }
+    }
+    // what the row in front does
+    property <int> told: Updates.reading ? -1 : Updates.cursor;
+    if root.told >= Updates.buttons && root.told < Updates.rows.length : Lines {
+        x: Look.ox + 99 * Look.u; y: Look.oy + 912 * Look.u; width: 585 * Look.u; height: 108 * Look.u;
+        text: Updates.rows[root.told].help; size: 23; color: Look.ink-3;
+    }
+    news := News {
+        x: Look.ox + 750 * Look.u;
+        y: Look.oy + 183 * Look.u;
+        width: 1071 * Look.u;
+        height: 762 * Look.u;
+        on: root.on-top && Updates.reading;
+        wanted => { if (!Updates.reading) { Updates.key("rb"); } }
+    }
+}

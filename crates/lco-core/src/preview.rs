@@ -23,6 +23,26 @@ use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
+type Heard = Box<dyn Fn(Result<(), String>) + Send + Sync>;
+static HEARD: std::sync::OnceLock<Heard> = std::sync::OnceLock::new();
+
+/// Who hears whether clips can be played here: with each that shows a picture, and when there is no mpv that can be used.
+pub fn listen(f: impl Fn(Result<(), String>) + Send + Sync + 'static) {
+    let _ = HEARD.set(Box::new(f));
+}
+
+/// What the helper says when it finds no libmpv it can load (`lco_fpv::main`).
+const NO_MPV: &str = "no libmpv";
+
+/// What an event says of mpv itself. `None`: nothing; a clip that cannot be read is no fault of it.
+fn says(e: &Event, was: State) -> Option<Result<(), String>> {
+    match e {
+        Event::Frame(_) if was == State::Poster => Some(Ok(())),
+        Event::Failed(why) if why == NO_MPV => Some(Err(why.clone())),
+        _ => None,
+    }
+}
+
 /// Slots in the ring.
 pub const SLOTS: usize = 3;
 
@@ -411,6 +431,9 @@ impl Frames for Player {
             out.push(Event::Failed("the player stopped".into()));
         }
         for e in &out {
+            if let (Some(f), Some(r)) = (HEARD.get(), says(e, self.state)) {
+                f(r);
+            }
             apply(&mut self.state, e, self.trims);
         }
         out

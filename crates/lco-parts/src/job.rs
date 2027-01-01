@@ -7,7 +7,7 @@ use crate::list::{KEYS, Key, LIST, LIST_MOST, Release, TEST_LIST, Unread};
 use crate::outside::by_setup;
 use crate::parts::{
     CONTROLLERS, KNOWN, Known, LUTRIS, PICTURES, SCSKILLER, STEAM_ADDON, STEAMINPUT, commands,
-    known,
+    known, with_lutris,
 };
 use crate::store::{Dirs, Store};
 use lco_base::parts::TREE;
@@ -116,13 +116,28 @@ pub fn remove(s: &mut Store, k: &Known) -> Result<(), String> {
 
 /// A Foyer that brings newer core parts in its file puts them in, without the network. Gives those that are used now.
 pub fn bring(s: &mut Store, facts: &Facts, stop: &AtomicBool) -> Vec<&'static str> {
+    bring_of(s, facts, stop, |_| true)
+}
+
+/// Our Lutris, when there is none here yet: at the start, before anything looks for a library.
+pub fn bring_lutris(s: &mut Store, facts: &Facts) -> bool {
+    s.current(LUTRIS).is_none()
+        && bring_of(s, facts, &AtomicBool::new(false), |k| with_lutris(k.id)).contains(&LUTRIS)
+}
+
+fn bring_of(
+    s: &mut Store,
+    facts: &Facts,
+    stop: &AtomicBool,
+    of: impl Fn(&Known) -> bool,
+) -> Vec<&'static str> {
     let Ok(from) = From::new("", "", false) else {
         return vec![];
     };
     let mut done = vec![];
-    for k in &KNOWN {
+    for k in KNOWN.iter().filter(|k| of(k)) {
         // two versions of it would write the library at once
-        if k.id == LUTRIS && crate::check::lutris_runs() {
+        if with_lutris(k.id) && crate::check::lutris_runs() {
             continue;
         }
         let Some(r) = s.brought(k, facts).cloned() else {
@@ -141,8 +156,8 @@ pub fn bring(s: &mut Store, facts: &Facts, stop: &AtomicBool) -> Vec<&'static st
 }
 
 /// Foyer is being removed: all of its parts go, with what they put elsewhere on this PC. One that cannot undo its work now stays
-/// whole, so that it can be tried again, and is named in the error; the others go. The controller service belongs to the system and
-/// stays: that takes the password.
+/// whole, so that it can be tried again, and is named in the error; the others go. What a package of the system brought stays. What we
+/// put into the system goes, which takes the password.
 pub fn leave_all(s: &mut Store, out: &mut dyn FnMut(&str)) -> Result<(), String> {
     let (ours, idle): (Vec<&Known>, Vec<&Known>) =
         KNOWN.iter().partition(|k| s.current(k.id).is_some());
@@ -160,7 +175,7 @@ pub fn leave_all(s: &mut Store, out: &mut dyn FnMut(&str)) -> Result<(), String>
             STEAM_ADDON if crate::steam::runs(&s.dirs) => {
                 Err("Steam is running. Close it, then try again".into())
             }
-            CONTROLLERS => {
+            CONTROLLERS if crate::root::packaged(&s.dirs.system) => {
                 out(
                     "The controller service stays: it belongs to your system. docs/remove.md says how to take it out.",
                 );
@@ -175,6 +190,11 @@ pub fn leave_all(s: &mut Store, out: &mut dyn FnMut(&str)) -> Result<(), String>
                 stay.push(k);
             }
         }
+    }
+    if let Err(e) = crate::root::away(&s.dirs) {
+        out(&format!(
+            "The controller service and the recorder's helper are still in your system: {e}. This takes them out: sudo sh /usr/local/lib/foyer-parts/remove"
+        ));
     }
     let root = s.dirs.root();
     let gone: Vec<PathBuf> = match stay.is_empty() {
@@ -241,6 +261,13 @@ pub fn get(
     stop: &AtomicBool,
     tell: &mut dyn FnMut(Step),
 ) -> Result<(), Trouble> {
+    // what it needs of the others comes first
+    for (n, need) in crate::store::needed(r, k) {
+        let there = s.used(n).is_some_and(|v| crate::vercmp(&v, need).is_ge());
+        if let Some(first) = s.offer(n, facts).fits.filter(|_| !there) {
+            get(s, net, from, n, &first, facts, stop, tell)?;
+        }
+    }
     let b = s
         .build(r, k, facts)
         .map_err(|e| Trouble::Unfit(format!("{e:?}")))?;
@@ -295,7 +322,7 @@ pub fn get(
             })
         });
     if let Err(e) = done {
-        let _ = std::fs::remove_dir_all(&to);
+        let _ = Store::leave_room(&to);
         if let Trouble::Unfit(why) = &e {
             // it is a good package, but not for this PC: it is not offered again
             let _ = s.refuse(k, &r.version, why);
@@ -308,7 +335,7 @@ pub fn get(
         CONTROLLERS => Trouble::Unused(e),
         _ => Trouble::Disk(e),
     });
-    let _ = std::fs::remove_dir_all(&to);
+    let _ = Store::leave_room(&to);
     let _ = std::fs::remove_file(&part);
     // what was begun of versions that nobody wants any more
     for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {

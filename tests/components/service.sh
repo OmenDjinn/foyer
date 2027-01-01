@@ -10,7 +10,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 BIN=$(realpath "$1") PKG=$(realpath "$2")
 export FOYER_PARTS=${FOYER_PARTS:-$(dirname "$BIN")/foyer-parts}
 T=$(mktemp -d); trap 'rm -rf --one-file-system -- "${T:?}"' EXIT
-mkdir -p "$T"/{web,sheets,in}
+mkdir -p "$T"/{web,in}; cp -r "$ROOT/packaging/components" "$T/sheets"
 KEY=$T/secret; PUB=$("$ROOT/scripts/component.sh" key "$KEY")
 V=$(bsdtar -xOf "$PKG" .PKGINFO | sed -n 's/^pkgver = //p'); B=${V%-*} N=${V##*-}
 # the next versions of the package: the same program with a few bytes at its end, or another one

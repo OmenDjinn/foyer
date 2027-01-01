@@ -14,14 +14,19 @@ source of each lies.
 
 | Program | Licence | Whose it is | Ours in it | Comes with |
 |---|---|---|---|---|
-| gpu-screen-recorder 6.2.2, the recorder of the Share tab | GPL-3.0-only | dec05eba | changed | the AppImage, the update package, its own updates |
+| gpu-screen-recorder 6.2.2, the recorder of the Share tab | GPL-3.0-only; it holds FFmpeg and the libraries that needs, whose licences are in the part | dec05eba | changed | the AppImage, the update package, its own updates |
 | aria2-next 3.1.5, the engine of the Downloads page | GPL-2.0-only, OpenSSL exception; it holds Boost, curl, Expat, FFmpeg, GPAC, libssh2, libtorrent, nghttp2, OpenSSL, spdlog, SQLite and zlib, whose licences are in the package | AnInsomniacy; Tatsuhiro Tsujikawa and others (aria2) | changed | the AppImage, the update package, its own updates |
-| Lutris 0.5.23 | GPL-3.0-only | the Lutris team | changed | the AppImage, its own updates |
+| Lutris 0.5.23 | GPL-3.0-only; umu (GPL-3.0) comes with it | the Lutris team | changed | the AppImage, its own updates |
+| the base of Lutris: Python 3.12, GTK 3, WebKitGTK and what they need | mostly LGPL-2.1-or-later and the PSF licence; each in `licences/packages.txt` of the part | their authors, as built by Ubuntu 24.04 | changed where they look for each other ([sources.md](sources.md#the-base-of-lutris)) | the AppImage, its own updates |
 | InputPlumber 0.85.0, the controller service | GPL-3.0-or-later | ShadowBlip | changed | the AppImage, its own updates |
 | SCSKiller 1.4.10, the shader builder | GPL-3.0-or-later with an exception | the SCSKiller authors | changed | the extension Shaders |
 | presentmon-linux, frame limits and recordings | MIT; it is based on Intel's PresentMon (MIT) | OmenDjinn, Intel | ours | the extension PresentMon |
 | lutris-steamgrid, the picture chooser | GPL-3.0-only | OmenDjinn | ours | the AppImage, its own updates |
 | steaminput-shim 0.1.1, the controller fix for Monster Hunter Wilds | MIT; it holds parts of the mingw-w64 runtime, whose licences are in the package | OmenDjinn | ours | the AppImage, its own updates |
+| mpv 0.42.0 (libmpv), which plays clips and trailers | LGPL-2.1-or-later: it is built without its parts under the GPL; it holds libass (ISC), FreeType (FTL), HarfBuzz (MIT), FriBidi and libplacebo (LGPL-2.1-or-later), whose licences are in the part | the mpv developers | unchanged | the AppImage, its own updates |
+| FFmpeg 9.0.3, which cuts trailers, clips and music | LGPL-3.0-or-later as it is built: without its parts under the GPL; it holds Mbed TLS (Apache-2.0), dav1d (BSD-2-Clause), Opus, Vorbis and Ogg (BSD-3-Clause), whose licences are in the part | the FFmpeg developers | where it looks for the certificates of the system | the AppImage, its own updates, with mpv |
+| yt-dlp 2026.12.12, which fetches trailers and theme music from YouTube | Unlicense; it holds meriyah (ISC) and astring (MIT) | the yt-dlp developers | unchanged; ours is the starter | the AppImage, its own updates |
+| QuickJS 2026-06-04, which reads YouTube's player for yt-dlp | MIT | Fabrice Bellard, Charlie Gordon | unchanged | the AppImage, with yt-dlp |
 | Ludusavi 0.32.2, which backs up the saves | MIT | Matthew T. Kennerly (mtkennerly) and others | changed | the extension Save backups |
 | GTK 4, VTE and the libraries they need, for the setup wizard | mostly LGPL-2.1-or-later | their authors, as built by Ubuntu 24.04 | code unchanged, symbols stripped | the AppImage |
 | SDL 3.4.20, controllers | Zlib | Sam Lantinga | unchanged | the AppImage |

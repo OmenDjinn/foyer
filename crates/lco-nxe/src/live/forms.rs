@@ -139,7 +139,6 @@ impl Live {
             })
             .unwrap_or_default()
     }
-    /// A page holds others here: not that of the save backups while Ludusavi is not here.
     /// The settings page that is open: id, name and the list it stands in.
     pub(super) fn form_now(&self) -> (&'static str, &'static str, &'static str) {
         FORMS[self.form.get().min(FORMS.len() - 1)]
@@ -165,8 +164,14 @@ impl Live {
             && !self.on_launch()
             && !self.layout_game_page()
     }
+    /// A page holds others here.
     fn form_group(&self, id: &str) -> bool {
-        holds(id) && !pads::is_page(id) && (id != "saves" || self.saves_there())
+        holds(id) && !pads::is_page(id)
+    }
+    /// A on this page in the list goes on to the pages it holds: it has nothing else to show. One with rows of its own opens those rows,
+    /// or no pad would ever get to them.
+    fn form_leads(&self, id: &str) -> bool {
+        self.form_group(id) && !OWN_ROWS.contains(&id)
     }
     /// The pages of a list, in their order.
     fn pages_of(&self, list: &str) -> Vec<&'static (&'static str, &'static str, &'static str)> {
@@ -175,6 +180,7 @@ impl Live {
             .filter(|f| f.2 == list && !pads::is_page(f.0))
             .filter(|f| f.0 != access::PAGE || self.access_there())
             .filter(|f| f.0 != theme_page::PAGE || self.theme_page_there())
+            .filter(|f| self.part_listed(f.0))
             // (where there is no Steam nothing speaks of it)
             .filter(|f| f.0 != super::friends::FORM || self.trial || self.steam_here())
             .collect()
@@ -184,7 +190,8 @@ impl Live {
     pub(super) fn form_target(&self, id: &str) -> Option<usize> {
         let (now, _, list) = self.form_now();
         match id {
-            ".." => form_at(list).filter(|_| !list.is_empty()),
+            // (the save backups are in no list: their pages were opened by themselves)
+            ".." => form_at(list).filter(|_| !matches!(list, "" | "saves")),
             ">" | "<" => {
                 let l = self.pages_of(list);
                 let at = l.iter().position(|f| f.0 == now)?;
@@ -192,7 +199,7 @@ impl Live {
                 loop {
                     i += if id == ">" { 1 } else { -1 };
                     let f = l.get(usize::try_from(i).ok()?)?;
-                    if !self.form_group(f.0) {
+                    if !self.form_leads(f.0) {
                         return form_at(f.0);
                     }
                 }
@@ -200,11 +207,16 @@ impl Live {
             g if g.ends_with('/') => FORMS
                 .iter()
                 .position(|f| f.2 == &g[..g.len() - 1] && !pads::is_page(f.0)),
+            "saves" => None,
             _ => form_at(id),
         }
     }
     /// The rows of a page that holds others: each of them, with what it is set to.
     fn group_rows(&self, g: &str) -> Vec<Value> {
+        // 1.64: where the theme has the page "updates", this list stands behind "Versions and repair"
+        if g == super::parts::LIST && !self.update_page_list() {
+            return self.update_page_brief();
+        }
         // the controller settings open from their own button, not from the list of pages
         let own: Vec<Value> = if g == "controllers" {
             self.pads_open_row()
@@ -226,6 +238,7 @@ impl Live {
                     .filter(|f| f.2 == g && !pads::is_page(f.0))
                     .filter(|f| group_lists(g, f.0))
                     .filter(|f| f.0 != theme_page::PAGE || self.theme_page_there())
+                    .filter(|f| self.part_listed(f.0))
                     .flat_map(|f| {
                         let t = match g {
                             "sound" => self.sound_summary(f.0),
@@ -413,11 +426,8 @@ impl Live {
             .map(|f| {
                 s(if !list.is_empty() && list != "avatar" {
                     "child"
-                } else if self.form_group(f.0) {
+                } else if self.form_leads(f.0) {
                     "group"
-                } else if f.0 == "launch" {
-                    // A opens the global launch options themselves
-                    "open"
                 } else {
                     ""
                 })
@@ -438,6 +448,7 @@ impl Live {
             "captures" => l.extend(self.captures_page()),
             "downloads" => l.extend(self.downloads_page()),
             super::hidden_page::PAGE => l.extend(self.hidden_page()),
+            super::lutris_page::PAGE => l.extend(self.lutris_page()),
             super::friends::FORM => l.extend(self.friends_page()),
             "nexus" => l.extend(self.nexus_page()),
             "updates-foyer" => l.extend(self.updates_page()),
@@ -603,7 +614,6 @@ impl Live {
                 }
                 footer = LICENCE_SAYS;
             }
-            "saves" => l.extend(self.saves_none()),
             "launch" => {
                 let there = self.launch_there(launch::GLOBAL);
                 let says: &[&str] = if there {
@@ -643,14 +653,14 @@ impl Live {
         }
         // the switches stand under the other settings of their part of the page. A controller layout goes by its buttons, and the rows of
         // the controller pages come in that order already (their first row was picked from it)
-        if !id.starts_with("controllers-") && !pads::is_page(id) {
+        if !id.starts_with("controllers-") && !pads::is_page(id) && id != super::lutris_page::PAGE {
             l = lco_core::form_order::switches_last(l, |r| text(&field(r, "kind")));
             let first = self.first_rows(id);
             // (a stable sort: nothing else changes its place)
             l.sort_by_key(|r| !first.contains(&text(&field(r, "id"))));
         }
         // back from the page of a row: the cursor stands on it again
-        if self.form_direct("")
+        if (self.form_direct("") || self.in_own_rows() || id == super::lutris_page::PAGE)
             && let Some(row) = self.under_row(id)
             && let Some(i) = l.iter().position(|r| text(&field(r, "id")) == row)
         {
@@ -881,9 +891,24 @@ impl Live {
         if !matches!(cur, Value::Struct(_)) || layout_form(&cur) || i < 0 {
             return -1;
         }
-        let mut st = self.form_state.get();
+        // 1.64: "Updates" is a page of its own where the theme has one
+        if text(&field(&cur, "level")) == "pages"
+            && self.update_page_there()
+            && (items_of(&field(&cur, "page-ids")).get(i as usize))
+                .is_some_and(|p| text(p) == super::parts::LIST)
+        {
+            self.accept();
+            self.go("home", "", super::update_page::PAGE);
+            return -1;
+        }
+        let was = self.form_state.get();
+        let mut st = was;
         let out = self.form_shape(&cur, |sh| fl::press(sh, &mut st, i as usize));
         self.form_state.set(st);
+        // gone in from the list: the rows begin at the top, not where a page was opened from before
+        if st.in_page && !was.in_page {
+            self.under_row_gone();
+        }
         self.form_ran(out)
     }
     /// `Forms.back()` (1.21): B inside the form, one level up. Returns where the cursor goes, -1 when it stays.
@@ -1022,6 +1047,7 @@ impl Live {
             "steam-memory" => self.reclaim_flag(v == "true"),
             "steam-lean" => self.lean_flag(v == "true"),
             "steam-hidden" => self.hidden_flag(v == "true"),
+            _ if self.lutris_flag(id, v == "true") => {}
             _ if self.friends_setting(id, v == "true") => {}
             "share-recording" | "share-mic" => self.captures_flag(id, v == "true"),
             "nexus-adult" => self.nexus_adult_flag(v == "true"),
@@ -1192,11 +1218,15 @@ impl Live {
         }
         self.form_activate(id);
     }
+    /// The rows of such a page are shown, not the list of pages.
+    fn in_own_rows(&self) -> bool {
+        OWN_ROWS.contains(&self.form_now().0) && self.form_state.get().in_page
+    }
     /// A on a row that stands for a page (`FormRow.opens` "page"): that page opens on top of the one that holds it.
     fn group_press(self: &Rc<Live>, id: &str) -> bool {
         let group = self.form_now().0;
         if self.top().route != "settings"
-            || !self.form_direct("")
+            || !(self.form_direct("") || self.in_own_rows())
             || !self.form_group(group)
             || !group_lists(group, id)
             || !self.pages_of(group).iter().any(|f| f.0 == id)
@@ -1210,6 +1240,10 @@ impl Live {
     pub(super) fn form_activate(self: &Rc<Live>, id: &str) {
         if self.group_press(id) {
             return;
+        }
+        if self.form_now().0 == "controllers" && matches!(id, "pads" | "controller-layouts") {
+            // B comes back to this row
+            self.under_row_left("controllers", id);
         }
         if id == "controller-layouts" && self.form_now().0 == "controllers" {
             self.layout_profiles_open_global();
@@ -1252,8 +1286,8 @@ impl Live {
             _ if self.saves_press(id) || self.sound_press(id) || self.intro_press(id) => {
                 self.show_form()
             }
-            "launch" | "launch-global" => self.launch_open_global(),
             _ if self.hidden_press(id) => {}
+            _ if self.lutris_press(id) => {}
             _ if self.friends_press(id) => {}
             _ if self.updates_press(id) || self.parts_press(id) => {}
             "own-file" => {
@@ -1307,6 +1341,9 @@ impl Live {
         self.toast("The folder of your own files is open on your desktop.");
     }
 }
+
+/// The pages that hold others and have rows of their own: the buttons of the controllers, and what stands under the parts of Foyer.
+const OWN_ROWS: [&str; 2] = ["controllers", super::parts::LIST];
 
 /// Does the group page `g` list the form `id` as a row of its own? The Controllers group opens its two pages from buttons
 /// ("Controller settings", "Controller layouts"), and the seven editor pages are the editor's sidebar, not rows.

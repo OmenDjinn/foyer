@@ -155,7 +155,7 @@ export component Screen inherits Page {
     up => { root.wake(); root.along(-1); }
     down => { root.wake(); root.along(1); }
     wheel(d) => { root.wake(); root.along(d); }
-    shoulder(d) => { root.turn(Math.mod(root.section + d + 5, 5)); }
+    shoulder(d) => { root.turn(Math.clamp(root.section + d, 0, 4)); }
     trigger(d) => { root.wake(); if (root.count > 0) { root.go(d > 0 ? root.count - 1 : 0); } }
     activate => { root.choose(); }
     secondary => { if (doors.deaf || root.saving) { return; } root.wake(); Artwork.reset(Artwork.kind); }

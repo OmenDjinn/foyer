@@ -1172,7 +1172,7 @@ impl Live {
             }
             "settings" => {
                 self.accept();
-                self.go("settings", "saves-home", "");
+                self.go("settings", "saves", "");
             }
             // the games of a platform that is left out are shown, or not any more
             w if w.starts_with("from:") => {

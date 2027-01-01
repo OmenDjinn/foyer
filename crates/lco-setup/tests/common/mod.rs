@@ -3,7 +3,7 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 #![allow(dead_code)]
 
-use lco_setup::demo::Fake;
+use lco_setup::demo::{Fake, HELPERS};
 use lco_setup::facts::Facts;
 use lco_setup::model::*;
 use lco_setup::wizard::Wizard;
@@ -22,6 +22,12 @@ impl Walk {
         walk.look();
         walk
     }
+    /// The same with the commands shown: every row is there, with its line.
+    pub fn open(pc: Fake) -> Walk {
+        let mut walk = Walk::new(pc);
+        walk.w.act(Action::Commands(true));
+        walk
+    }
     pub fn look(&mut self) -> Vec<Effect> {
         let facts = Facts::gather(self.pc.as_ref());
         self.w.facts(facts)
@@ -37,10 +43,25 @@ impl Walk {
         self.find(page, id)
             .unwrap_or_else(|| panic!("no row {id} on {page:?}"))
     }
-    /// The green button of a page: what it types.
+    pub fn line(&mut self, page: PageId, id: &str) -> String {
+        self.row(page, id).command.unwrap_or_default()
+    }
+    /// The button of a page: what it types first.
     pub fn all(&mut self, page: PageId) -> Option<String> {
         self.page(page);
         fed(&self.w.act(Action::RunAll))
+    }
+    /// One press on the button of a page, and everything it leads to. `fails`: a line with this in it ends with an error.
+    pub fn press(&mut self, page: PageId, fails: &str) -> Vec<String> {
+        let mut lines = Vec::new();
+        let mut next = self.all(page);
+        while let Some(line) = next {
+            let code = i32::from(!fails.is_empty() && line.contains(fails));
+            next = fed(&self.carry_out(&line, code));
+            lines.push(line);
+            assert!(lines.len() < 20, "{lines:?}");
+        }
+        lines
     }
     pub fn run(&mut self, page: PageId, id: &str) -> Option<String> {
         self.page(page);
@@ -54,23 +75,51 @@ impl Walk {
         assert!(self.w.ended(code).contains(&Effect::Look));
         self.look()
     }
+    /// The line ends with `code`, after the terminal printed `said`.
+    pub fn end(&mut self, line: &str, code: i32, said: &str) -> Vec<Effect> {
+        self.w.ended(code);
+        self.w
+            .printed(&format!("Checked your PC\n$ {line}\n{said}\n$"));
+        self.look()
+    }
+    pub fn config(&self) -> String {
+        self.pc.text(CONFIG).unwrap_or_default()
+    }
 }
 
+pub const CONFIG: &str = ".config/lutris-console/config.toml";
+pub const APP_LOCK: &str = ".local/share/lutris-console/app.lock";
+/// Foyer's own program for the parts, out of the image.
+pub const RUN: &str = "/tmp/.mount_Foyer/AppRun --components install";
+
+/// Nothing waits for an update.
+pub fn ready(pc: Fake) -> Fake {
+    pc.up_to_date();
+    pc
+}
+
+/// Every row a page shows, and what its switches and cards say.
 pub fn rows(view: &PageView) -> Vec<RowView> {
-    fn walk(items: &[Item], out: &mut Vec<RowView>) {
-        for item in items {
-            match item {
-                Item::Row(r) => out.push(r.clone()),
-                Item::Fold(f) => walk(&f.items, out),
-                _ => {}
-            }
-        }
-    }
-    let mut out = Vec::new();
-    for b in &view.blocks {
-        walk(&b.items, &mut out);
-    }
-    out
+    let items = view.blocks.iter().flat_map(|b| &b.items);
+    let row = |i: &Item| match i {
+        Item::Row(r) => Some(r.clone()),
+        _ => None,
+    };
+    items.filter_map(row).collect()
+}
+
+pub fn ids(view: &PageView) -> Vec<String> {
+    rows(view).into_iter().map(|r| r.id).collect()
+}
+
+/// The names in the box at the top.
+pub fn card(view: &PageView) -> (String, Vec<String>) {
+    let items = view.blocks.iter().flat_map(|b| &b.items);
+    let card = |i: &Item| match i {
+        Item::Card(head, names) => Some((head.clone(), names.clone())),
+        _ => None,
+    };
+    items.filter_map(card).next().unwrap_or_default()
 }
 
 pub fn switches(view: &PageView) -> Vec<SwitchView> {
@@ -89,77 +138,64 @@ pub fn fed(effects: &[Effect]) -> Option<String> {
     })
 }
 
+pub fn toasts(effects: &[Effect]) -> String {
+    let toast = |e: &Effect| match e {
+        Effect::Toast(t) => Some(t.clone()),
+        _ => None,
+    };
+    effects
+        .iter()
+        .filter_map(toast)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// What each kind of command leaves behind.
 pub fn apply(pc: &Fake, line: &str) {
     let words: Vec<&str> = line.split_whitespace().collect();
-    if line == "sudo pacman -Syu" {
-        pc.answer("checkupdates", 2, "");
-    } else if line.starts_with("sudo sed ") {
-        pc.file("/etc/pacman.conf", "[core]\n[extra]\n[multilib]\n");
-        pc.answer("checkupdates", 2, "");
-    } else if line.starts_with("sudo pacman -U ") {
-        for path in &words[3..] {
-            let file = path.rsplit('/').next().unwrap();
-            let stem = file.strip_suffix(".pkg.tar.zst").unwrap();
-            let (stem, _arch) = stem.rsplit_once('-').unwrap();
-            let (stem, release) = stem.rsplit_once('-').unwrap();
-            let (name, version) = stem.rsplit_once('-').unwrap();
-            pc.package(&[&format!("{name} {version}-{release}")]);
-            if name == "foyer-recorder" {
-                pc.file("/usr/lib/lutris-console/gsr/gsr-kms-server", "");
-            }
+    if line.contains("pacman -Syu") || line == "garuda-update" {
+        pc.up_to_date();
+        if line.starts_with("sudo sed ") {
+            pc.file("/etc/pacman.conf", "[core]\n[extra]\n[multilib]\n");
         }
-    } else if line.contains(" -S --needed ") {
-        let at = words.iter().position(|w| *w == "--needed").unwrap() + 1;
+    } else if line.contains("dl.brave.com") {
+        pc.program(&["brave-origin"]);
+    } else if line.contains(" -S --needed ") || line.contains(" install -y ") {
+        let after = match line.contains(" -S ") {
+            true => "--needed",
+            false => "-y",
+        };
+        let at = words.iter().position(|w| *w == after).unwrap() + 1;
         for name in words[at..].iter().filter(|w| !w.starts_with('-')) {
             pc.package(&[name]);
             let program = match *name {
-                "steam" => "steam",
-                "ffmpeg" => "ffmpeg",
-                "mpv" => "mpv",
                 "fuse3" => "fusermount3",
-                "rclone" => "rclone",
                 "brave-origin-bin" => "brave-origin",
-                "umu-launcher" => "umu-run",
-                "spotify-launcher" => "spotify-launcher",
-                "wine" => "wine",
-                "lutris" => {
-                    // the one of the system, in its own version
-                    pc.behind("lutris", "1.0-1", "0.5.22-1");
-                    "lutris"
-                }
-                _ => continue,
+                name => name,
             };
             pc.program(&[program]);
-        }
-        if words.contains(&"lib32-nvidia-utils") {
-            pc.file("/usr/lib32/libGLX_nvidia.so.0", "");
         }
     } else if let Some(at) = words.iter().position(|w| *w == "--components") {
         assert_eq!(words[at + 1], "install", "{line}");
         let ids = words[at + 2..].iter().take_while(|w| **w != "&&");
         for id in ids.filter(|w| !w.starts_with("--")) {
             pc.fetched(id);
+            match *id {
+                "recorder" => pc.file(HELPERS[1], ""),
+                "lutris" => pc.fetched("lutris-base"),
+                _ => {}
+            }
         }
         if words.contains(&"steaminput-shim.timer") {
-            shim_on(pc);
+            pc.answer(TIMER, 0, "");
         }
-    } else if line.ends_with(" --list-games") {
-        pc.file(".local/share/lutris/pga.db", "library");
-    } else if line == "sudo systemctl enable --now inputplumber" {
-        pc.answer("systemctl is-active --quiet inputplumber", 0, "");
-        pc.answer("systemctl is-enabled --quiet inputplumber", 0, "");
-    } else if line.ends_with("enable --now steaminput-shim.timer") {
-        shim_on(pc);
+    } else if line.ends_with(" --install") {
+        let file = pc.text("Downloads/Foyer.AppImage").unwrap();
+        pc.file("Applications/Foyer.AppImage", &file);
     }
-    // what remains are tests and Foyer's own steps: they are not needed for what follows
 }
 
 pub const TIMER: &str = "systemctl --user is-enabled --quiet steaminput-shim.timer";
-
-fn shim_on(pc: &Fake) {
-    pc.answer(TIMER, 0, "");
-}
 
 /// What only the user can do.
 pub fn by_hand(pc: &Fake) {

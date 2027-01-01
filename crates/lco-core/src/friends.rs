@@ -318,6 +318,7 @@ pub struct Friends {
     /// the theme draws the card about playing together
     cards: bool,
     takes: Vec<&'static str>,
+    pads: bool,
     tab: Tab,
     /// the friend and the line the cursor is on, for each tab
     at: [(String, usize); 3],
@@ -350,6 +351,7 @@ impl Friends {
             minds: false,
             cards: true,
             takes: vec![],
+            pads: false,
             tab: Tab::People,
             at: Default::default(),
             chat: String::new(),
@@ -404,6 +406,11 @@ impl Friends {
     /// Foyer draws these kinds of Steam's pop-ups from now on.
     pub fn take(&mut self, kinds: Vec<&'static str>) {
         self.takes = kinds;
+    }
+
+    /// Whether Steam keeps quiet about a controller that came or went.
+    pub fn take_pads(&mut self, on: bool) {
+        self.pads = on;
     }
 
     /// Everything the add-on said last.
@@ -466,6 +473,7 @@ impl Friends {
         let seen = shown && !self.behind;
         Wants {
             takes: if there { self.takes.clone() } else { vec![] },
+            pads: there && self.pads,
             minds: there && self.minds,
             watch: shown,
             chats: shown && self.tab == Tab::Chats,
@@ -539,6 +547,7 @@ impl Friends {
     /// waited for, for a moment.
     pub fn stop(&mut self) {
         self.takes.clear();
+        self.pads = false;
         self.hide();
         let until = Instant::now() + LAST_ORDER;
         while self.ordered() && self.steam == Steam::There && Instant::now() < until {

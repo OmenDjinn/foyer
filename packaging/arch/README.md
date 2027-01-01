@@ -1,9 +1,12 @@
 # Arch and CachyOS packages
 
+Nobody needs these to use Foyer: the AppImage and the home copy bring everything as parts of their own ([components.md](../../docs/components.md)). They are
+for whoever wants Foyer from pacman, and some of the parts are made from them.
+
 | Package | What it is |
 |---|---|
 | `foyer` | The console, its theme, the theme checker, the Steam launch wrapper and the Steam add-on |
-| `foyer-lutris` | Lutris 0.5.23 with the low-memory changes. Takes the place of `lutris`; the library and settings stay |
+| `foyer-lutris` | Lutris 0.5.23 with the low-memory changes. Takes the place of `lutris`; the library and settings stay. The part of Foyer is made from it, and stands beside the system's instead |
 | `foyer-recorder` | The patched gpu-screen-recorder of the Share tab, with its own screen-reading helper. The distribution's one can stay |
 | `foyer-aria2` | The patched aria2-next of the Downloads page. The distribution's aria2 can stay. `FOYER_ARIA2_BUILT` packs the one built for every system (`docs/components.md`) |
 | `foyer-steamgrid` | lutris-steamgrid: wide art, logos, large covers and the picture chooser, from SteamGridDB with the user's own key |

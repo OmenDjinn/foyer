@@ -65,7 +65,7 @@ pub(crate) fn backup_dir_for_with(
     let test_world = data_dir_var
         .filter(|v| !v.is_empty())
         .is_some_and(|v| canon(Path::new(v)) == dir)
-        && !passwd_home.is_some_and(|h| dir.starts_with(crate::policy::real_lutris_dir(h)));
+        && !passwd_home.is_some_and(|h| crate::policy::in_real_lutris(h, &dir));
     if test_world {
         paths.data_dir.join("backups")
     } else {

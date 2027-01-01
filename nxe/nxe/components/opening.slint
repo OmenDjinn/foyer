@@ -1,0 +1,104 @@
+// The app's own start: our ball on the dark screen with a soft light behind it. Then it goes to where the stage has the same ball, and the page
+// swings in as the dark goes. It is the entrance a change of the look shows (theme.toml, [entrance]; lco-desktop, curtain/picture.rs), drawn here:
+// same pictures, places and curves. After that one, after a game and after a film of the user's own there is none. A key ends it, and holds nothing back.
+import { Lco, Motion, Nav, Intro } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { Opening } from "doors.slint";
+
+export component OpeningScreen inherits Rectangle {
+    out property <bool> there: root.live || Opening.holds;
+    property <bool> live: false;
+    /// seconds since it began; a step adds 50 ms at most, so that the time in which the console still loads is not taken from it
+    property <float> t: 0;
+    /// when the dark began to go (-1 = it waits), and how long that takes
+    property <float> lifts: -1;
+    property <float> over: 0.65;
+    property <duration> seen: 0ms;
+    property <bool> still: false;
+    /// a key, a layer: it goes at once, and the ball with it
+    property <bool> short: false;
+    property <float> stays: root.still ? 0.7 : 1.15;
+    property <bool> lands: !root.short && !root.still && !(Nav.route == "home" && (Nav.page == "editor" || Nav.page == "first"));
+
+    pure function cut(v: float) -> float { return Math.clamp(v, 0, 1); }
+    pure function soft(v: float) -> float { let p = root.cut(v); return p * p * (3 - 2 * p); }
+    /// begins and ends slower than `soft`
+    pure function softer(v: float) -> float { let p = root.cut(v); return p * p * p * (p * (p * 6 - 15) + 10); }
+
+    function begin() {
+        if (root.live || !Opening.holds) { return; }
+        root.still = Motion.reduced;
+        root.short = false;
+        root.t = 0;
+        root.lifts = -1;
+        root.seen = animation-tick();
+        Opening.ball = true;
+        root.live = true;
+    }
+    function lift(short: bool) {
+        if (!root.live || root.lifts >= 0) { return; }
+        root.short = short;
+        root.over = root.still ? 0.2 : short ? 0.25 : 0.65 * Math.max(0.1, Motion.scale);
+        root.lifts = root.t;
+        Opening.over = true;
+        if (!root.lands) { Opening.ball = false; }
+    }
+    property <bool> holds: Opening.holds;
+    changed holds => {
+        if (root.holds) { root.begin(); }
+        // (without movement the app's start is over before anybody has seen it)
+        else if (!root.still) { root.lift(true); }
+    }
+    property <string> place: Nav.route + "|" + Nav.page;
+    changed place => { root.lift(true); }
+    property <bool> film: Intro.active;
+    changed film => { if (root.film) { Opening.over = true; } }
+    // the cover of a change of the look has shown the ball already, and goes before the app's start is over
+    property <bool> cover: Lco.entering;
+    changed cover => { if (root.cover) { Opening.over = true; } }
+    init => { if (root.film || root.cover) { Opening.over = true; } root.begin(); }
+
+    Timer {
+        interval: 16ms;
+        running: root.live;
+        triggered => {
+            root.t += Math.min(50ms, animation-tick() - root.seen) / 1s;
+            root.seen = animation-tick();
+            if (root.lifts < 0) { if (root.t >= root.stays) { root.lift(false); } }
+            else {
+                if (root.t >= root.lifts + root.over) { Opening.ball = false; }
+                if (root.t >= root.lifts + root.over + 0.16) { root.live = false; }
+            }
+        }
+    }
+
+    if root.there : Rectangle {
+        property <float> part: root.lifts < 0 ? 0 : root.cut((root.t - root.lifts) / root.over);
+        Rectangle { background: #04070a; opacity: (1 - parent.part) * (1 - parent.part); }
+        // the light breathes while it waits, and goes where it stands
+        property <float> come: root.still ? 1 : root.cut((root.t - 0.12) / 0.48);
+        property <float> grown: 1 - 0.08 * Math.pow(1 - self.come, 3);
+        property <float> breath: root.still ? 0 : 0.225 * (1 - Math.cos(Math.max(0, (root.lifts < 0 ? root.t : root.lifts) - 0.6) / 1.9 * 360deg));
+        Image {
+            property <length> d: 413.3 * Lco.px * parent.grown * (1 - 0.05 * parent.breath);
+            width: self.d; height: self.d;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            source: @image-url("../assets/entrance/glow.png");
+            image-fit: fill;
+            opacity: root.soft(parent.come) * (1 - parent.breath) * (1 - parent.part) * (1 - parent.part);
+        }
+        Image {
+            property <bool> own: Lco.revision >= 0 && Lco.asset-source("orb") == "user";
+            property <float> way: root.lands ? root.softer(parent.part) : 0;
+            // (a little behind: it falls into its place)
+            property <float> down: root.lands ? root.softer(Math.pow(parent.part, 1.12)) : 0;
+            property <length> d: (160 * parent.grown * (1 - self.way) + 64 * self.way) * Lco.px;
+            width: self.d; height: self.d;
+            x: parent.width / 2 + (parent.width / 2 - 122.7 * Lco.px) * self.way - self.width / 2;
+            y: parent.height / 2 + 274 * Lco.px * self.down - self.height / 2;
+            source: self.own ? Lco.asset("orb") : @image-url("../assets/entrance/ball.png");
+            image-fit: self.own ? contain : fill;
+            opacity: root.soft(parent.come) * (root.lands ? 1 - root.soft((root.t - root.lifts - root.over - 0.06) / 0.1 * (root.lifts < 0 ? 0 : 1)) : (1 - parent.part) * (1 - parent.part));
+        }
+    }
+}

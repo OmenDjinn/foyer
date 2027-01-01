@@ -4,7 +4,7 @@
 # gpu-screen-recorder can be installed too, in any version.
 pkgname=foyer-recorder
 pkgver=6.2.2
-pkgrel=5
+pkgrel=6
 _commit=3864dd7 # branch lco-replay-pause
 pkgdesc="Screen recorder of Foyer's Share tab (patched gpu-screen-recorder)"
 arch=(x86_64)

@@ -580,3 +580,29 @@ fn steam_friends_and_notices_are_on_until_turned_off() {
     assert!(!c.steam_friends && !c.steam_notices);
     assert_eq!(c.steam_notices_off, ["people"]);
 }
+
+#[test]
+fn only_the_first_start_on_a_pc_looks_games_up_online() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("lutris-console/config.toml");
+    // Foyer ran here before, without a file: nothing is switched on
+    assert!(!Config::first_start(&p, true).unwrap());
+    assert!(!p.exists() && !Config::load_from(&p).unwrap().online_details);
+    // somebody new
+    assert!(Config::first_start(&p, false).unwrap());
+    let mut c = Config::load_from(&p).unwrap();
+    assert!(c.online_details);
+    c.online_details = false;
+    assert_eq!(
+        c,
+        Config::default(),
+        "everything else is as it always started"
+    );
+    // a file that is there is not touched, whoever made it
+    std::fs::write(&p, "take_focus = false\n").unwrap();
+    assert!(!Config::first_start(&p, false).unwrap());
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), "take_focus = false\n");
+    let link = d.path().join("link.toml");
+    std::os::unix::fs::symlink(d.path().join("gone/config.toml"), &link).unwrap();
+    assert!(!Config::first_start(&link, false).unwrap());
+}

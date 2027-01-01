@@ -77,12 +77,14 @@ pub struct Lib {
 }
 
 impl Lib {
-    /// `libmpv.so.2`, then `libmpv.so`; an error names what was missing.
+    /// The one of the part "mpv", then `libmpv.so.2` and `libmpv.so` of the system; an error names what was missing.
     pub fn open() -> Result<Lib, String> {
         let mut last = String::new();
-        for name in ["libmpv.so.2", "libmpv.so"] {
+        let ours = lco_base::parts::file("mpv", "lib/libmpv.so.2");
+        let theirs = ["libmpv.so.2", "libmpv.so"].map(std::path::PathBuf::from);
+        for name in ours.into_iter().chain(theirs) {
             // SAFETY: loading a shared library runs its initialisers; libmpv's are the usual ones.
-            match unsafe { libloading::Library::new(name) } {
+            match unsafe { libloading::Library::new(&name) } {
                 Ok(lib) => return Self::resolve(lib),
                 Err(e) => last = e.to_string(),
             }

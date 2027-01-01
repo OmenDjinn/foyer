@@ -75,9 +75,15 @@ pub fn sandbox_masked_folders(lutris_data: &[PathBuf], home: Option<&Path>) -> V
     let mut v: Vec<PathBuf> = lutris_data.iter().map(|d| d.join("steamgrid")).collect();
     if let Some(h) = home {
         v.push(h.join(".local/share/lutris/steamgrid"));
+        v.push(
+            h.join(".local/share")
+                .join(lco_base::parts::OWN_LUTRIS)
+                .join("steamgrid"),
+        );
     }
     if let Some(x) = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from) {
         v.push(x.join("lutris/steamgrid"));
+        v.push(x.join(lco_base::parts::OWN_LUTRIS).join("steamgrid"));
     }
     v.retain(|p| p.is_absolute() && p.is_dir());
     v.sort();

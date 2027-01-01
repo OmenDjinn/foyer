@@ -792,6 +792,27 @@ mirror!(
 );
 
 mirror!(
+    /// One thing on the page "updates" that can be pressed (1.64).
+    UpdateRow {
+        id: String = "id",
+        kind: String = "kind",
+        text: String = "text",
+        help: String = "help",
+        flag: bool = "flag",
+        enabled: bool = "enabled"
+    }
+);
+
+mirror!(
+    /// One piece of what is new (1.64).
+    UpdateNews {
+        kind: String = "kind",
+        lead: String = "lead",
+        text: String = "text"
+    }
+);
+
+mirror!(
     /// One row of the page "saves" (1.54).
     BackupRow {
         kind: String = "kind",
@@ -1319,6 +1340,8 @@ pub const ALL: &[(&str, &[(&str, Kind)])] = &[
     (Friend::SLINT, Friend::FIELDS),
     (ChatLine::SLINT, ChatLine::FIELDS),
     (AttractLayer::SLINT, AttractLayer::FIELDS),
+    (UpdateRow::SLINT, UpdateRow::FIELDS),
+    (UpdateNews::SLINT, UpdateNews::FIELDS),
     (ModItem::SLINT, ModItem::FIELDS),
     (ModsRow::SLINT, ModsRow::FIELDS),
     (NexusMod::SLINT, NexusMod::FIELDS),
@@ -1547,6 +1570,8 @@ pub fn all_defaults() -> Vec<(&'static str, Value)> {
         (Friend::SLINT, Friend::default().to_value()),
         (ChatLine::SLINT, ChatLine::default().to_value()),
         (AttractLayer::SLINT, AttractLayer::default().to_value()),
+        (UpdateRow::SLINT, UpdateRow::default().to_value()),
+        (UpdateNews::SLINT, UpdateNews::default().to_value()),
         (ModItem::SLINT, ModItem::default().to_value()),
         (ModsRow::SLINT, ModsRow::default().to_value()),
         (NexusMod::SLINT, NexusMod::default().to_value()),

@@ -1,7 +1,7 @@
 //! The program `foyer-details`: [`crate::answer`] for a Foyer at the other end of stdin and stdout. Every question has a thread of its
 //! own, so a slow page holds up none of the others. SPDX-License-Identifier: GPL-3.0-only
 
-use crate::{Ask, Host, No, Set, answer_with};
+use crate::{Ask, Host, No, Set, answer};
 use lco_link::Voice;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -95,7 +95,6 @@ pub fn run() {
             let stop = Arc::new(AtomicBool::new(false));
             held(&open).0.insert(id, (tx, stop.clone()));
             let (with, open, voice) = (v["with"].take(), open.clone(), voice.clone());
-            let me2 = me.clone();
             std::thread::spawn(move || {
                 let far = Far {
                     id,
@@ -103,7 +102,7 @@ pub fn run() {
                     got: rx,
                     stop,
                 };
-                let done = match answer_with(&me2, &far, &what, &with) {
+                let done = match answer(&far, &what, &with) {
                     Ok(v) => json!({"ok": v}),
                     Err(no) => json!({"no": no}),
                 };

@@ -62,12 +62,8 @@ export component MenuBox inherits Rectangle {
     animate up { duration: Motion.dur(117); easing: ease-out-quad; }
     public function step(d: int, held: bool) -> bool {
         let a = root.current + d;
-        if (a < 0 || a >= root.count) {
-            // a menu goes round when the key is pressed anew
-            if (held || root.count < 2) { if (!held) { Lco.sound("bump"); hit.play(); } return false; }
-            root.current = a < 0 ? root.count - 1 : 0;
-        }
-        else { root.current = a; }
+        if (a < 0 || a >= root.count) { if (!held) { Lco.sound("bump"); hit.play(); } return false; }
+        root.current = a;
         Taps.step("scroll");
         return true;
     }

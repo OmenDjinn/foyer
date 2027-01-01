@@ -2,9 +2,7 @@
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
-use crate::host::Host;
 use std::os::unix::net::UnixStream;
-use std::path::Path;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_registry;
 use wayland_client::{Connection, Dispatch, QueueHandle};
@@ -32,13 +30,4 @@ pub(crate) fn read(stream: UnixStream) -> Option<Vec<String>> {
             .contents()
             .with_list(|list| list.iter().map(|g| g.interface.clone()).collect()),
     )
-}
-
-/// An NVIDIA card and the driver's files are there but its module is not loaded.
-pub(crate) fn nvidia_not_loaded(host: &dyn Host) -> bool {
-    let card = !super::system::nvidia_cards(host).is_empty();
-    let library = ["/usr/lib", "/usr/lib64", "/usr/lib/x86_64-linux-gnu"]
-        .iter()
-        .any(|d| host.exists(&Path::new(d).join("libGLX_nvidia.so.0")));
-    card && library && !host.exists(Path::new("/proc/driver/nvidia/version"))
 }

@@ -138,7 +138,6 @@ walk() {
   # pictures for game 900003 (the pictures of the new shots, art/): a hidden run has no SteamGrid mod to fetch them
   python3 -I "$HERE/seed_art.py" "$FX" "$HERE/art" || { echo "run.sh: seeding the art failed" >&2; return 4; }
   cp "$HERE/ui.toml" "$FX/config/lutris-console/ui.toml"
-  echo "xbox_trailers = true" >>"$FX/config/lutris-console/config.toml"   # as the goldens were taken
   # the download records of the Downloads page (n90-n92): three fixed ones; no engine runs in a hidden run
   python3 -I "$HERE/seed_downloads.py" "$FX" > /dev/null || { echo "run.sh: seeding the downloads failed" >&2; return 4; }
   python3 -I "$HERE/seed_nexus.py" "$FX" "$HERE/art" > /dev/null || { echo "run.sh: seeding Nexus Mods failed" >&2; return 4; }

@@ -9,12 +9,14 @@ Each is of the commit its Arch package is built from, without history. With PART
 The clones are named as for packaging/arch/build.sh: FOYER_ARIA2_CLONE, FOYER_RECORDER_CLONE,
 FOYER_INPUTPLUMBER_CLONE, FOYER_LUTRIS_CLONE, FOYER_STEAMGRID_CLONE, FOYER_PRESENTMON_CLONE, FOYER_LUDUSAVI_CLONE,
 FOYER_STEAMINPUT_CLONE, and FOYER_SCSKILLER_CLONE.
+FOYER_RECORDER_SOURCES names the folder "sources" that packaging/components/recorder.sh made: what is built into the recorder.
 The two git crates of InputPlumber come from cargo's store, so InputPlumber must have been built here once.
 
 It stops when an archive would hold the name or a private mail address of whoever made our commits, or a path of
 this PC. A folder of /mnt is replaced by /mnt/games first. Nothing in any clone is changed.
 """
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -102,11 +104,19 @@ def crate(folder, url_name, at):
     die(f"{url_name} at {at} is not in cargo's store: build foyer-inputplumber once")
 
 
+# the programs that are built for every distribution: what builds them, beside the PKGBUILD of the Arch package
+BUILT_IN_UBUNTU = {
+    "foyer-aria2": ["packaging/components/aria2-next.sh"],
+    "foyer-recorder": ["packaging/components/recorder.sh"],
+    "foyer-inputplumber": ["packaging/components/controllers.sh"],
+}
+
+
 def packaging(package):
     """The build file of our package and what lies beside it."""
     files = {}
     paths = git(ROOT, "ls-files", "-z", "-co", "--exclude-standard", "--", f"packaging/arch/{package}", "packaging/arch/makepkg.conf",
-                *(["packaging/components/aria2-next.sh"] if package == "foyer-aria2" else []))
+                *BUILT_IN_UBUNTU.get(package, []))
     for path in filter(None, paths.decode().split("\0")):
         source = ROOT / path
         mode = "100755" if os.access(source, os.X_OK) else "100644"
@@ -198,12 +208,23 @@ def aria2():
 
 
 def recorder():
-    return forked(
+    # the libraries that are built into the one for every distribution, as their makers gave them out
+    given = os.environ.get("FOYER_RECORDER_SOURCES")
+    libraries = sorted(pathlib.Path(given).iterdir()) if given else []
+    for name in ("ffmpeg", "x264"):
+        if not any(f.name.startswith(f"{name}-") for f in libraries):
+            die(f"FOYER_RECORDER_SOURCES names the folder with the source of {name} (packaging/components/recorder.sh makes it)")
+    files, repo, full = forked(
         clone("RECORDER"), "foyer-recorder", "b8633f7", "gpu-screen-recorder",
         "https://git.dec05eba.com/gpu-screen-recorder", "gpu-screen-recorder 6.2.2",
         ["Replay mode can be paused, and takes screenshots and reports its state over IPC.",
          "A pause leaves no trace in the clip: the join is settled, a leap of the game after it is repaired with "
-         "motion compensated frames or caught up with, and the sound stays with the picture without holes."])
+         "motion compensated frames or caught up with, and the sound stays with the picture without holes."],
+        more="The program that Foyer brings and updates is built on Ubuntu 24.04 with `foyer-packaging/recorder.sh SOURCE VULKAN OUT`. "
+             "These are built into it, unchanged; their source is in `libraries/`:\n\n"
+             + "".join(f"- {f.name}\n" for f in libraries))
+    files.update({f"libraries/{f.name}": ("100644", f.read_bytes()) for f in libraries})
+    return files, repo, full
 
 
 def inputplumber():
@@ -230,7 +251,8 @@ evdev = { path = "foyer-crates/evdev" }
 virtual-usb = { path = "foyer-crates/virtual-usb-rs" }
 ```
 
-and leave `--locked` out of the PKGBUILD: `Cargo.lock` changes then. The other Rust crates are on https://crates.io at the versions and check sums
+and leave `--locked` out of the PKGBUILD: `Cargo.lock` changes then. The program that Foyer brings and updates is built on Ubuntu 24.04 with
+`foyer-packaging/controllers.sh SOURCE OUT`. The other Rust crates are on https://crates.io at the versions and check sums
 in Cargo.lock.
 """
     files, repo, full = forked(repo, "foyer-inputplumber", "0f4b199", "InputPlumber",
@@ -251,8 +273,14 @@ def lutris():
          "Vulkan is asked in a short child process, smaller library and store objects, optional parts loaded when used.",
          "The game's exit code is kept, a finished game is not reported as still running, and the runner list request "
          "has a time limit.",
+         "It can have a library and settings of its own, beside those of another Lutris on the same PC.",
+         "It can run on a Python, GTK and WebKit that come with it, and finds programs that come with it (umu).",
          "The changes of Arch Linux's 0.5.23-2 package are in as well."],
-        more="Foyer's helper, which comes with this Lutris when it is updated from within Foyer, is in `foyer-helper/`.\n")
+        more="Foyer's helper, which comes with this Lutris when it is updated from within Foyer, is in `foyer-helper/`.\n\n"
+             "The part also holds `tools/umu-run`: umu-launcher 1.4.4 (GPL-3.0), the file of its makers with another first line. "
+             "It is a zip file with its source in it; <https://github.com/Open-Wine-Components/umu-launcher/tree/1.4.4> has the "
+             "whole project. What Lutris runs on (Python, GTK, WebKit) is a part of its own: "
+             "<https://github.com/OmenDjinn/foyer/blob/main/docs/sources.md#the-base-of-lutris>.\n")
     for path in filter(None, git(ROOT, "ls-files", "-z", "--", "helper").decode().split("\0")):
         mode = "100755" if os.access(ROOT / path, os.X_OK) else "100644"
         files[f"foyer-{path}"] = (mode, (ROOT / path).read_bytes())
@@ -414,6 +442,39 @@ They are not in this archive. AMD's AGS library is fetched the same way and is c
     return files, repo, full
 
 
+def fetched(part, variable):
+    """A part that is put together from what others publish: every file as it was fetched, and what builds the part."""
+    def collect():
+        here = pathlib.Path(os.environ.get(variable, "")).resolve()
+        sheets = ROOT / "packaging" / "components"
+        files = {"LICENSE": ("100644", (ROOT / "LICENSE").read_bytes())}
+        names = []
+        for line in (sheets / f"{part}.sources").read_text().splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            name, _, sum_ = line.split()
+            path = here / name
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != sum_:
+                die(f"{part}: {name} is not in {variable}, or is another file: packaging/components/{part}.sh OUT leaves them in OUT.sources")
+            files[f"libraries/{name}"] = ("100644", path.read_bytes())
+            names.append(name)
+        for path in sorted([*sheets.glob(f"{part}.*"), *sheets.glob(f"{part}-*"), *(sheets / part).glob("*")]):
+            if path.is_file():
+                rel = path.relative_to(sheets)
+                files[f"foyer-packaging/{rel}"] = ("100755" if os.access(path, os.X_OK) else "100644", path.read_bytes())
+        files["README.md"] = ("100644", (
+            f"# What the part \"{part}\" of Foyer is made of\n\n"
+            "`libraries/` holds the files as their makers publish them; `foyer-packaging/` is what Foyer adds: the script that builds the part, the\n"
+            f"address and the checksum of each file (`{part}.sources`) and the changes, if there are any (`*.patch`).\n\n"
+            f"To build it again, in an Ubuntu 24.04: `CACHE=libraries foyer-packaging/{part}.sh OUT`\n\n"
+            "Each file in `libraries/` has its own licence in it. What Foyer adds is under the GPL-3.0-only (`LICENSE`).\n").encode())
+        commit = git(ROOT, "log", "-1", "--format=%H", "--", f"packaging/components/{part}.sources").decode().strip()
+        if not commit:
+            die(f"{part}: packaging/components/{part}.sources is not committed yet")
+        return files, ROOT, commit
+    return collect
+
+
 PROGRAMS = {  # the name in the archive: (what collects it, the package that has its version)
     "aria2-next": (aria2, "foyer-aria2"),
     "gpu-screen-recorder": (recorder, "foyer-recorder"),
@@ -424,6 +485,8 @@ PROGRAMS = {  # the name in the archive: (what collects it, the package that has
     "ludusavi": (ludusavi, "foyer-ludusavi"),
     "steaminput-shim": (steaminput, "foyer-steaminput"),
     "scskiller": (scskiller, None),
+    "mpv": (fetched("mpv", "FOYER_MPV_SOURCES"), None),
+    "yt-dlp": (fetched("yt-dlp", "FOYER_YT_DLP_SOURCES"), None),
 }
 
 # the parts that are updated on their own and whose source goes with them as an archive: the name here
@@ -436,7 +499,17 @@ PARTS = {
     "steaminput": "steaminput-shim",
     "ludusavi": "ludusavi",
     "scskiller": "scskiller",
+    "mpv": "mpv",
+    "yt-dlp": "yt-dlp",
 }
+
+
+def sheet_version(name):
+    """Of what has no package: the version of its sheet, without our number behind the dash. A new image of ours of the same SCSKiller."""
+    if name == "scskiller":
+        return "1.4.10"
+    says = json.loads((ROOT / "packaging" / "components" / f"{name}.json").read_text())["version"]
+    return says.rsplit("-", 1)[0]
 
 
 def part_version(part, name, version):
@@ -549,7 +622,7 @@ def main():
     for name, (collect, package) in PROGRAMS.items():
         if part and name != PARTS[part]:
             continue
-        version = pkgbuild(package, "pkgver") if package else "1.4.10"
+        version = pkgbuild(package, "pkgver") if package else sheet_version(name)
         made[name] = (version, *collect())
         same_version(name, version, *made[name][2:])
     refused = forbidden([(repo, commit) for _, _, repo, commit in made.values()])

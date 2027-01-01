@@ -1,0 +1,18 @@
+{
+  "id": "yt-dlp",
+  "name": "yt-dlp",
+  "section": "core",
+  "summary": "Fetches trailers and theme music of games from YouTube. It needs a new version whenever YouTube changes something.",
+  "licence": "Unlicense, and MIT and ISC for its helpers",
+  "version": "2026.12.12-1",
+  "based_on": "yt-dlp",
+  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/yt-dlp-2026.12.12-1/yt-dlp-2026.12.12-1-source.tar.gz",
+  "notes": "- New: yt-dlp comes with Foyer and is updated here, so trailers and theme music go on when YouTube changes something.",
+  "needs": {
+    "foyer": "0.4.0",
+    "api": "yt-dlp 1.0",
+    "parts": {
+      "lutris-base": "1.0.0-1"
+    }
+  }
+}

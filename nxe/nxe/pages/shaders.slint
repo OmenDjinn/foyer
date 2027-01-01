@@ -254,7 +254,7 @@ export component Screen inherits Page {
     shoulder(d) => {
         root.wake();
         if (!root.ok) { return; }
-        if (root.game) { Lco.sound("list-click"); Shaders.act(d > 0 ? "game-tab:next" : "game-tab:back"); }
+        if (root.game) { if (Shaders.game-tab + d >= 0 && Shaders.game-tab + d < Shaders.game-tabs.length) { Lco.sound("list-click"); Shaders.act(d > 0 ? "game-tab:next" : "game-tab:back"); } }
         else if (Shaders.tab + d >= 0 && Shaders.tab + d < Shaders.tabs.length) { Lco.sound("list-click"); root.pane = -1; Shaders.set-tab(Shaders.tab + d); }
     }
     trigger(d) => { root.wake(); if (!root.game && Shaders.tab == 0 && root.pane < 0 && Shaders.rows.length > 0) { list.end(d > 0); } }

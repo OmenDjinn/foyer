@@ -38,6 +38,9 @@ pub struct ProcScan {
     pub uid: u32,
     /// This process, never counted.
     pub own_pid: u32,
+    /// Only a Lutris below this folder counts: Foyer's own one, when that is in use. An open window of the system's Lutris works on
+    /// another library then.
+    pub below: Option<PathBuf>,
 }
 
 impl Default for ProcScan {
@@ -53,12 +56,19 @@ impl ProcScan {
             proc_root: PathBuf::from("/proc"),
             uid: nix::unistd::getuid().as_raw(),
             own_pid: std::process::id(),
+            below: lco_base::parts::own_lutris()
+                .and_then(|_| Some(lco_base::parts::root()?.join("lutris"))),
         }
     }
 
     /// The pid of a running Lutris GUI, if any.
     pub fn find(&self) -> Option<u32> {
-        procinfo::lutris_pid(&self.proc_root, self.uid, self.own_pid)
+        procinfo::lutris_pid(
+            &self.proc_root,
+            self.uid,
+            self.own_pid,
+            self.below.as_deref(),
+        )
     }
 }
 
@@ -159,6 +169,7 @@ mod tests {
             proc_root: dir.path().to_path_buf(),
             uid: nix::unistd::getuid().as_raw(),
             own_pid: 1,
+            below: None,
         }
     }
 

@@ -1,14 +1,13 @@
 //! The middle column (the page and its footer) and the spine at the left. A redraw keeps the scroll position, the
-//! keyboard focus and what is typed in a field. SPDX-License-Identifier: GPL-3.0-only
+//! keyboard focus. SPDX-License-Identifier: GPL-3.0-only
 
 use super::icons::{Glyph, icon};
-use super::items::{Ctx, build};
+use super::items::build;
 use super::widgets::{button, clear, column, key_of, label, row, walk};
+use gtk4::glib;
 use gtk4::prelude::*;
-use gtk4::{gdk, glib};
 use lco_setup::model::*;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 pub struct Doc {
@@ -17,7 +16,6 @@ pub struct Doc {
     body: gtk4::Box,
     foot: gtk4::Box,
     shown: RefCell<Option<PageView>>,
-    pub fields: RefCell<HashMap<String, gtk4::Entry>>,
     /// A focused thing that was switched off, to go back to when it returns.
     lost: RefCell<Option<String>>,
     act: Rc<dyn Fn(Action)>,
@@ -43,7 +41,6 @@ impl Doc {
             body,
             foot,
             shown: RefCell::new(None),
-            fields: RefCell::default(),
             lost: RefCell::default(),
             act,
         }
@@ -69,15 +66,7 @@ impl Doc {
         let focused = anywhere.filter(|f| f.is_ancestor(&self.root));
         let lost = self.lost.borrow_mut().take().filter(|_| idle);
         let kept = focused.as_ref().and_then(key_of).or(lost);
-        let cursor = focused
-            .as_ref()
-            .and_then(|f| f.ancestor(gtk4::Entry::static_type()))
-            .and_downcast::<gtk4::Entry>()
-            .map(|e| e.position());
         let at = self.scroll.vadjustment().value();
-        if !same_page {
-            self.fields.borrow_mut().clear();
-        }
         // The focus must not jump to a neighbour while its widget is away.
         if kept.is_some()
             && let Some(w) = &window
@@ -92,7 +81,7 @@ impl Doc {
         let adjustment = self.scroll.vadjustment();
         if same_page {
             if let Some(key) = kept
-                && !restore_focus(self.root.upcast_ref(), &key, cursor)
+                && !restore_focus(self.root.upcast_ref(), &key)
             {
                 *self.lost.borrow_mut() = Some(key);
             }
@@ -102,7 +91,7 @@ impl Doc {
         } else {
             adjustment.set_value(0.0);
             if kept.is_some()
-                && let Some(primary) = self.foot.last_child().and_then(|e| e.first_child())
+                && let Some(primary) = self.foot.last_child().and_then(|e| e.last_child())
             {
                 primary.grab_focus();
             }
@@ -111,11 +100,6 @@ impl Doc {
 
     fn draw_body(&self, view: &PageView) {
         clear(&self.body);
-        let mut fields = self.fields.borrow_mut();
-        let mut ctx = Ctx {
-            act: self.act.clone(),
-            fields: &mut fields,
-        };
         if let Some(welcome) = &view.welcome {
             let bar = row(14, &["welcome"]);
             let words = column(0, &[]);
@@ -146,25 +130,7 @@ impl Doc {
         title.add_css_class("h1");
         head.append(&title);
         head.append(&label(&view.lead, &["lead"]));
-        // The last page greets with the orb beside its title.
-        if view.id == PageId::Finish {
-            let hello = row(16, &[]);
-            head.set_hexpand(true);
-            head.set_valign(gtk4::Align::Center);
-            hello.append(&head);
-            let bytes = glib::Bytes::from_static(include_bytes!("../../assets/orb.png"));
-            if let Ok(texture) = gdk::Texture::from_bytes(&bytes) {
-                // a picture only: nothing for Tab to stop on
-                let orb = gtk4::Image::from_paintable(Some(&texture));
-                orb.set_pixel_size(64);
-                orb.set_valign(gtk4::Align::Center);
-                orb.update_property(&[gtk4::accessible::Property::Label("Foyer's orb")]);
-                hello.append(&orb);
-            }
-            self.body.append(&hello);
-        } else {
-            self.body.append(&head);
-        }
+        self.body.append(&head);
 
         if !view.notes.is_empty() {
             let grid = gtk4::Grid::builder()
@@ -184,24 +150,6 @@ impl Doc {
             self.body.append(&grid);
         }
 
-        if let Some(text) = &view.skipped {
-            let banner = row(14, &["banner"]);
-            let words = label("", &[]);
-            words.set_markup(&format!(
-                "<span weight=\"600\" foreground=\"#eceeef\">Skipped.</span> {}\nYou can set it up later.",
-                glib::markup_escape_text(text)
-            ));
-            words.set_hexpand(true);
-            banner.append(&words);
-            let undo = button("Undo skip", &[]);
-            undo.set_widget_name("k:unskip:");
-            undo.set_valign(gtk4::Align::Center);
-            let act = self.act.clone();
-            undo.connect_clicked(move |_| act(Action::Unskip));
-            banner.append(&undo);
-            self.body.append(&banner);
-        }
-
         for block in &view.blocks {
             if let Some(heading) = &block.heading {
                 let h = gtk4::Label::builder()
@@ -213,7 +161,7 @@ impl Doc {
                 self.body.append(&h);
             }
             for item in &block.items {
-                self.body.append(&build(item, &mut ctx));
+                self.body.append(&build(item, &self.act));
             }
         }
     }
@@ -232,16 +180,25 @@ impl Doc {
             let back = add("Back", &["plain", "tall", "back"], "back", Action::Back);
             self.foot.append(&back);
         }
-        if footer.skip {
-            self.foot
-                .append(&add("Skip this", &["tall"], "skip", Action::Skip));
+        if let Some(c) = &footer.commands {
+            let link = add(&c.label, &["link"], "commands", c.action.clone());
+            self.foot.append(&link);
         }
         let note = label(&footer.note, &["note"]);
         note.set_hexpand(true);
+        note.set_xalign(1.0);
         note.set_valign(gtk4::Align::Center);
         note.set_max_width_chars(40);
         self.foot.append(&note);
         let end = row(10, &[]);
+        if let Some(o) = &footer.other {
+            end.append(&add(
+                &o.label,
+                &["plain", "tall"],
+                "other",
+                o.action.clone(),
+            ));
+        }
         let primary = add(
             &footer.primary.label,
             &["primary"],
@@ -255,7 +212,7 @@ impl Doc {
 }
 
 /// The control with this name again, or else another one for the same thing.
-fn restore_focus(root: &gtk4::Widget, key: &str, cursor: Option<i32>) -> bool {
+fn restore_focus(root: &gtk4::Widget, key: &str) -> bool {
     let about = key.splitn(3, ':').nth(2).unwrap_or("");
     let mut exact = None;
     let mut near = None;
@@ -277,17 +234,7 @@ fn restore_focus(root: &gtk4::Widget, key: &str, cursor: Option<i32>) -> bool {
     else {
         return false;
     };
-    match found.downcast::<gtk4::Entry>() {
-        Ok(entry) => {
-            entry.grab_focus_without_selecting();
-            if let Some(at) = cursor {
-                entry.set_position(at);
-            }
-        }
-        Err(other) => {
-            other.grab_focus();
-        }
-    }
+    found.grab_focus();
     true
 }
 
@@ -359,7 +306,7 @@ impl Spine {
             self.list.append(&self.entry(entry));
         }
         if let Some(key) = kept {
-            restore_focus(self.list.upcast_ref(), &key, None);
+            restore_focus(self.list.upcast_ref(), &key);
         }
         self.lines.queue_draw();
         *self.shown.borrow_mut() = entries.to_vec();
@@ -370,18 +317,15 @@ impl Spine {
         b.add_css_class("page");
         let inside = row(10, &[]);
         let number = e.page.number().to_string();
-        let skipped = e.mark == Mark::Skipped && !e.current;
         let mark: gtk4::Widget = if e.current {
             label(&number, &["mk", "now"]).upcast()
-        } else if e.mark == Mark::Done {
+        } else if e.done {
             let ring = column(0, &["mk", "done"]);
             let tick = icon(Glyph::Tick, 12, None);
             tick.set_vexpand(true);
             tick.set_hexpand(true);
             ring.append(&tick);
             ring.upcast()
-        } else if skipped {
-            label("", &["mk", "skip"]).upcast()
         } else {
             label(&number, &["mk"]).upcast()
         };
@@ -401,22 +345,12 @@ impl Spine {
         let name = label(e.page.name(), &[]);
         name.set_hexpand(true);
         words.append(&name);
-        let tag = if e.page == PageId::Overlay {
-            "Off"
-        } else {
-            "Skipped"
-        };
-        if skipped {
-            words.append(&label(tag, &["tag"]));
-        }
         inside.append(&words);
         b.set_child(Some(&inside));
         b.set_widget_name(&format!("k:go:{}", e.page.number()));
         let mut said = format!("Page {number}, {}", e.page.name());
-        match e.mark {
-            Mark::Done => said.push_str(", done"),
-            Mark::Skipped => said.push_str(&format!(", {}", tag.to_lowercase())),
-            Mark::Number => {}
+        if e.done {
+            said.push_str(", done");
         }
         if e.current {
             b.add_css_class("current");

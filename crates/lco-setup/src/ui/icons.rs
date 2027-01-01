@@ -1,4 +1,4 @@
-//! Every icon, drawn with cairo from the mockup's paths: nothing comes from an icon theme. SPDX-License-Identifier: GPL-3.0-only
+//! Every icon, drawn with cairo: nothing comes from an icon theme. SPDX-License-Identifier: GPL-3.0-only
 
 use gtk4::prelude::*;
 use gtk4::{cairo, glib};
@@ -12,12 +12,10 @@ pub enum Glyph {
     Running,
     Waiting,
     Hand,
-    Skipped,
     Optional,
     Unavailable,
     /// The small check of the spine.
     Tick,
-    Chevron,
     Minimise,
     Maximise,
     Close,
@@ -31,7 +29,6 @@ impl Glyph {
             State::Running => Glyph::Running,
             State::Waiting => Glyph::Waiting,
             State::Hand => Glyph::Hand,
-            State::Skipped => Glyph::Skipped,
             State::Optional => Glyph::Optional,
             State::Unavailable => Glyph::Unavailable,
         }
@@ -41,7 +38,6 @@ impl Glyph {
     fn frame(self) -> (f64, f64) {
         match self {
             Glyph::Tick => (12.0, 2.2),
-            Glyph::Chevron => (12.0, 1.75),
             Glyph::Minimise | Glyph::Maximise | Glyph::Close => (14.0, 1.4),
             _ => (18.0, 1.75),
         }
@@ -56,7 +52,6 @@ pub fn state_name(state: State) -> &'static str {
         State::Running => "Running now",
         State::Waiting => "Waiting",
         State::Hand => "By hand",
-        State::Skipped => "Skipped",
         State::Optional => "Optional",
         State::Unavailable => "Not available",
     }
@@ -132,10 +127,9 @@ fn draw(cr: &cairo::Context, glyph: Glyph, size: f64, turn: f64) {
             line(&[(5.5, 9.2), (7.9, 11.6), (12.5, 6.8)]);
         }
         Glyph::Missing => {
-            line(&[(9.0, 2.2), (16.6, 15.4), (1.4, 15.4)]);
-            cr.close_path();
-            line(&[(9.0, 7.0), (9.0, 10.5)]);
-            line(&[(9.0, 13.0), (9.01, 13.0)]);
+            circle();
+            line(&[(9.0, 5.2), (9.0, 9.6)]);
+            line(&[(9.0, 12.6), (9.01, 12.6)]);
         }
         Glyph::Running => {
             cr.translate(9.0, 9.0);
@@ -152,13 +146,6 @@ fn draw(cr: &cairo::Context, glyph: Glyph, size: f64, turn: f64) {
             circle();
             line(&[(5.5, 9.0), (12.5, 9.0)]);
         }
-        Glyph::Skipped => {
-            cr.set_dash(&[3.0, 3.0], 0.0);
-            circle();
-            let _ = cr.stroke();
-            cr.set_dash(&[], 0.0);
-            line(&[(5.5, 9.0), (12.5, 9.0)]);
-        }
         Glyph::Optional => {
             circle();
             line(&[(9.0, 5.6), (9.0, 12.4)]);
@@ -169,7 +156,6 @@ fn draw(cr: &cairo::Context, glyph: Glyph, size: f64, turn: f64) {
             line(&[(3.8, 14.2), (14.2, 3.8)]);
         }
         Glyph::Tick => line(&[(2.5, 6.3), (4.8, 8.6), (9.5, 3.7)]),
-        Glyph::Chevron => line(&[(2.5, 4.5), (6.0, 8.0), (9.5, 4.5)]),
         Glyph::Minimise => line(&[(3.0, 9.0), (11.0, 9.0)]),
         Glyph::Maximise => {
             let corner = |x: f64, y: f64, from: f64| cr.arc(x, y, 1.0, from, from + FRAC_PI_2);

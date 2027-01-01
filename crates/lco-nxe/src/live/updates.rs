@@ -135,6 +135,11 @@ impl Updates {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn asks(&self) -> bool {
+        self.offer().is_some()
+    }
+
     /// The version to ask about; none for a copy that cannot update itself.
     fn offer(&self) -> Option<Index> {
         let s = self.store.borrow();
@@ -161,7 +166,7 @@ fn guarded<T>(f: impl FnOnce() -> Result<T, Trouble>) -> Result<T, Trouble> {
 }
 
 impl Live {
-    fn updates_view<R>(&self, f: impl FnOnce(&View) -> R) -> R {
+    pub(super) fn updates_view<R>(&self, f: impl FnOnce(&View) -> R) -> R {
         let u = &self.updates;
         let place = u.place(self.trial);
         let (store, wrong) = (u.store.borrow(), u.wrong.borrow());
@@ -250,6 +255,7 @@ impl Live {
         {
             self.show_form();
         }
+        post(|h| h.update_page_sync());
     }
 
     pub(super) fn updates_auto(self: &Rc<Live>, on: bool) {
@@ -336,6 +342,14 @@ impl Live {
                 self.updates_go_on();
             }
             return;
+        }
+        // what may come by itself is not asked about: it is fetched, and goes in when Foyer starts the next time
+        if t >= FIRST
+            && u.place(self.trial) == Place::Itself
+            && self.shared.share_config().component_auto
+            && u.offer().is_some()
+        {
+            self.updates_want();
         }
         if t >= OPENED {
             self.updates_talk();
@@ -660,6 +674,32 @@ impl Live {
         }
     }
 
+    /// "Later": this version is not asked about again. The page goes on offering it.
+    pub(super) fn updates_later(&self) {
+        let u = &self.updates;
+        let mut s = u.store.borrow_mut();
+        let v = s.state.offer(&u.here).map(|i| i.version.clone());
+        if let Some(v) = v.filter(|v| s.state.quiet.as_ref() != Some(v)) {
+            s.state.quiet = Some(v);
+            s.save();
+        }
+    }
+
+    /// "Update by itself" was switched on: what is out is fetched, also a version that was put off, but not one that failed here.
+    pub(super) fn updates_take(self: &Rc<Live>) {
+        let u = &self.updates;
+        let fits = {
+            let s = &u.store.borrow().state;
+            s.next.is_none()
+                && !s.wanted
+                && (s.offer(&u.here))
+                    .is_some_and(|i| s.failed.as_ref().is_none_or(|f| f.version != i.version))
+        };
+        if fits && !self.trial && u.kind.updates() {
+            self.updates_want();
+        }
+    }
+
     /// The question about a new version. It counts as asked once it is shown: whatever takes it away, the page still offers
     /// that version.
     fn updates_ask(self: &Rc<Live>) {
@@ -840,7 +880,14 @@ impl Live {
         let clock = lco_core::captures::clock().duration_since(UNIX_EPOCH);
         let state = State {
             looked: clock.map_or(0, |d| d.as_secs() - 3600),
-            found: (what != "none").then(|| i.clone()),
+            found: (what != "none").then(|| Index {
+                // longer than the page, with headings
+                notes: match what {
+                    "long" => words::SAMPLE_PAGE.into(),
+                    _ => i.notes.clone(),
+                },
+                ..i.clone()
+            }),
             wanted: matches!(what, "fetching" | "checking"),
             next: (what == "ready").then(|| Next::update(set(i.version.clone()))),
             previous: (what == "back").then(|| set(Version::new(0, 0, 9))),

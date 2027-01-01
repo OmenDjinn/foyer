@@ -299,6 +299,51 @@ pub fn hold_incoming(videos: &Path) -> Option<IncomingHold> {
     (r == 0).then_some(IncomingHold(f))
 }
 
+/// The recorders of this socket whose Foyer is gone, each with the time of its start (a number that is used again is
+/// another program). A recorder ends with its Foyer; one that hangs does not hear it and stays for ever.
+pub fn left_behind(socket: &Path) -> Vec<(u32, u64)> {
+    use std::os::unix::ffi::OsStrExt;
+    let of = |pid: u32| -> Option<(u32, u64)> {
+        let dir = PathBuf::from(format!("/proc/{pid}"));
+        let line = std::fs::read(dir.join("cmdline")).ok()?;
+        let args: Vec<&[u8]> = line.split(|b| *b == 0).collect();
+        let ours = Path::new(std::ffi::OsStr::from_bytes(args[0])).file_name()?
+            == "gpu-screen-recorder"
+            && (args.windows(2)).any(|w| w[0] == b"-ipc" && w[1] == socket.as_os_str().as_bytes());
+        if !ours {
+            return None;
+        }
+        // behind the name, which may hold anything: the state, the parent (4th), ... the start (22nd)
+        let stat = std::fs::read_to_string(dir.join("stat")).ok()?;
+        let l: Vec<&str> = stat.rsplit_once(") ")?.1.split(' ').collect();
+        let (parent, start) = (l.get(1)?, l.get(19)?.parse().ok()?);
+        let parent = std::fs::read_link(format!("/proc/{parent}/exe")).unwrap_or_default();
+        // (a Foyer that was replaced while it runs: "lutris-console (deleted)")
+        let lives = (parent.file_name()).is_some_and(|n| {
+            n.to_string_lossy().trim_end_matches(" (deleted)") == "lutris-console"
+        });
+        (!lives && l[0] != "Z").then_some((pid, start))
+    };
+    let all = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    all.filter_map(|e| of(e.file_name().to_str()?.parse().ok()?))
+        .collect()
+}
+
+/// End the recorders that an earlier Foyer left behind, if they do not end by themselves within `wait` (one that was told
+/// to stop may still write its last clip). Returns how many it were. It waits: only on a thread.
+pub fn end_left_behind(socket: &Path, wait: Duration) -> usize {
+    let before = left_behind(socket);
+    if before.is_empty() {
+        return 0;
+    }
+    std::thread::sleep(wait);
+    let still = left_behind(socket);
+    (still.iter().filter(|p| before.contains(p)))
+        // SAFETY: kill(2) takes plain integers.
+        .filter(|(pid, _)| unsafe { nix::libc::kill(*pid as i32, nix::libc::SIGKILL) } == 0)
+        .count()
+}
+
 /// Put in order what an earlier recorder left in `.incoming`, older than `before`: a clip (`Replay_*.mp4`,
 /// `Video_*.mp4`) with something in it is moved to `Foyer/Recovered` (a save whose move failed, a recording cut by the
 /// end of the console: never deleted), an empty one is removed, and a ring folder of a disk recording

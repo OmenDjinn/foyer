@@ -115,11 +115,8 @@ export component PlateBox inherits Rectangle {
         if (i < 0 || i >= root.count || i == root.current) { return false; }
         root.current = i; root.settle(); bar.land(); root.moved(); return true;
     }
-    /// one row; down goes round to the first one when the key is pressed anew, up stops
-    public function step(d: int, repeating: bool) -> bool {
-        if (d > 0 && !repeating && root.current + d >= root.count) { return root.go(0); }
-        return root.go(root.current + d);
-    }
+    /// one row; it stops at both ends
+    public function step(d: int, repeating: bool) -> bool { return root.go(root.current + d); }
     public function page(d: int) -> bool { return root.go(Math.clamp(root.current + d * Math.max(1, root.rows - 1), 0, Math.max(0, root.count - 1))); }
     public function end(last: bool) -> bool { return root.go(last ? root.count - 1 : 0); }
     changed count => { root.current = Math.clamp(root.current, 0, Math.max(0, root.count - 1)); root.settle(); }

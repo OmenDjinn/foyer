@@ -2,8 +2,8 @@
 # Every number of the look that the app needs stands here; the rest is in components/look.slint.
 id = "iris"
 name = "Iris"
-version = "1.0.0"
-api = "1.63"
+version = "1.1.0"
+api = "1.64"
 entry = "theme.slint"
 complete = true
 summary = "Large square games on a plain ground, round buttons below, a ring of colour, a panel over the running game."
@@ -28,7 +28,7 @@ shape = "square"
 
 [screens]
 implemented = ["home", "library", "collection", "hidden", "game", "details", "search", "settings", "properties", "extensions", "theme-picker", "attract", "splash", "panel", "pictures", "main-menu", "context-menu", "submenu", "add-to-category", "power", "dialog", "osk", "text-entry", "filter", "logo", "toast"]
-pages = ["welcome", "apps", "profile", "figures", "first", "creations", "editor", "group", "collections", "spotify", "intros", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery", "saves", "friends"]
+pages = ["welcome", "apps", "profile", "figures", "first", "creations", "editor", "group", "collections", "spotify", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery", "saves", "updates", "friends"]
 params = ["organizer", "rules"]
 after_game = "home"
 
@@ -774,9 +774,6 @@ without = ["category-deck", "category-wall", "fact", "welcome"]
 "home/spotify/player" = [{ key = "x", label = "Play/pause" }, { key = "lb+rb", label = "Songs" }, { key = "lt+rt", label = "10 seconds" }, { key = "b", label = "Back" }, { key = "a", label = "Select" }]
 "home/spotify/volume" = [{ key = "dpad-h", label = "Adjust" }, { key = "x", label = "Play/pause" }, { key = "lb+rb", label = "Songs" }, { key = "b", label = "Back" }]
 "home/spotify/list" = [{ key = "x", label = "Play/pause" }, { key = "lb+rb", label = "Songs" }, { key = "b", label = "Back" }, { key = "a", label = "Play" }]
-"home/intros/list" = [{ key = "y", label = "Watch" }, { key = "b", label = "Back" }, { key = "a", label = "Use" }]
-"home/intros/have" = [{ key = "y", label = "Watch" }, { key = "x", label = "Remove" }, { key = "b", label = "Back" }, { key = "a", label = "Use" }]
-"home/intros/empty" = [{ key = "b", label = "Back" }]
 "home/gallery/grid" = [{ key = "x", label = "Game" }, { key = "start", label = "Options" }, { key = "lb+rb", label = "Kind" }, { key = "b", label = "Back" }, { key = "a", label = "Play" }]
 "home/friends/tabs" = [{ key = "b", label = "Back" }, { key = "a", label = "Select" }]
 "home/gallery/tabs" = [{ key = "x", label = "Game" }, { key = "lb+rb", label = "Kind" }, { key = "b", label = "Back" }, { key = "a", label = "Select" }]

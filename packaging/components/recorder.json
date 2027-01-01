@@ -4,11 +4,12 @@
   "section": "core",
   "summary": "Records your clips and screenshots.",
   "licence": "GPL-3.0-only",
-  "version": "6.2.2-5",
+  "version": "6.2.2-6",
   "based_on": "gpu-screen-recorder",
-  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/recorder-6.2.2-5/recorder-6.2.2-5-source.tar.gz",
-  "notes": "- Records again after a system update that brought another gpu-screen-recorder (6.2.3 to 6.2.5).\n- One that hangs no longer stops the next one.",
+  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/recorder-6.2.2-6/recorder-6.2.2-6-source.tar.gz",
+  "notes": "- Works on every distribution: it brings its own video library, so a system update can no longer stop it.\n- Foyer Setup lets it record a screen without a question, also where no package of Foyer is installed.",
   "needs": {
+    "foyer": "0.4.0",
     "api": "recorder 1.0"
   },
   "system": {

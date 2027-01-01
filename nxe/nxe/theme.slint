@@ -61,15 +61,17 @@ import { Screen as CreationsPage } from "pages/creations.slint";
 import { Screen as EditorPage } from "pages/editor.slint";
 import { Screen as GroupPage } from "pages/group.slint";
 import { Screen as SpotifyPage } from "pages/spotify.slint";
-import { Screen as IntrosPage } from "pages/intros.slint";
 import { Screen as PresentmonPage } from "pages/presentmon.slint";
 import { Screen as ShadersPage } from "pages/shaders.slint";
 import { Screen as SavesPage } from "pages/saves.slint";
+import { Screen as UpdatesPage } from "pages/updates.slint";
 import { Screen as DownloadsPage } from "pages/downloads.slint";
 import { Screen as ModsPage } from "pages/mods.slint";
 import { Screen as NexusPage } from "pages/nexus.slint";
 import { Screen as GalleryPage } from "pages/gallery.slint";
 import { IntroOverlay } from "components/intro.slint";
+import { OpeningScreen } from "components/opening.slint";
+import { Opening } from "components/doors.slint";
 
 /// What the warm-up draws: one of each thing that is costly to prepare, so that the first real move has nothing to wait for.
 component Warm inherits Rectangle {
@@ -143,8 +145,8 @@ export component Theme inherits Window {
     property <int> channels: 0;
     changed channel => { if (root.channel-of == root.here) { root.channels += 1; } root.channel-of = root.here; }
     init => { root.page-hints = Input.hints; root.hints-of = root.here; root.channel-of = root.here; if (root.first-time) { begin.play(); } }
-    // ---- the app's start: the prompts come first, the page has the rest (Doors)
-    property <bool> first-time: Lco.starting && !Lco.returning && !Motion.reduced;
+    // ---- the app's start, once our ball goes: the prompts come first, the page has the rest (Doors)
+    property <bool> first-time: Lco.starting && !Lco.returning && !Motion.reduced && !Opening.holds;
     changed first-time => { if (root.first-time) { begin.play(); } }
     begin := Timeline { length: 400ms; scale: Motion.scale; }
     property <float> prompts: begin.running ? Math.clamp((begin.t / 1000ms * 60 - 6) / 16, 0, 1) : 1;
@@ -216,11 +218,11 @@ export component Theme inherits Window {
     if root.full && ((Nav.route == "home" && Nav.page == "editor") || (Nav.leaving == "home" && Nav.leaving-page == "editor")) : EditorPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "group") || (Nav.leaving == "home" && Nav.leaving-page == "group")) : GroupPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "spotify") || (Nav.leaving == "home" && Nav.leaving-page == "spotify")) : SpotifyPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
-    if root.full && ((Nav.route == "home" && Nav.page == "intros") || (Nav.leaving == "home" && Nav.leaving-page == "intros")) : IntrosPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "presentmon") || (Nav.leaving == "home" && Nav.leaving-page == "presentmon")) : PresentmonPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "shaders") || (Nav.leaving == "home" && Nav.leaving-page == "shaders")) : ShadersPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     // 1.54: the backups of the games' saves
     if root.full && ((Nav.route == "home" && Nav.page == "saves") || (Nav.leaving == "home" && Nav.leaving-page == "saves")) : SavesPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
+    if root.full && ((Nav.route == "home" && Nav.page == "updates") || (Nav.leaving == "home" && Nav.leaving-page == "updates")) : UpdatesPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "downloads") || (Nav.leaving == "home" && Nav.leaving-page == "downloads")) : DownloadsPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "mods") || (Nav.leaving == "home" && Nav.leaving-page == "mods")) : ModsPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
     if root.full && ((Nav.route == "home" && Nav.page == "nexus") || (Nav.leaving == "home" && Nav.leaving-page == "nexus")) : NexusPage { width: root.width; y: Look.oy; height: 720 * Lco.px; }
@@ -252,6 +254,7 @@ export component Theme inherits Window {
     property <int> warm: 0;
     Timer { interval: 16ms; running: root.full && root.warm < 3; triggered => { root.warm += 1; } }
     if root.full && root.warm < 3 : Warm { width: root.width; height: root.height; }
-    // the user's own intro, over everything
+    // our own start, and the user's own intro: over everything
+    if root.full : OpeningScreen { visible: self.there; width: root.width; height: root.height; }
     if root.full : IntroOverlay { visible: self.there || Intro.active; width: root.width; height: root.height; }
 }

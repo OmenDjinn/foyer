@@ -32,11 +32,11 @@ import { Screen as EditorPage } from "pages/editor.slint";
 import { Screen as GroupPage } from "pages/group.slint";
 import { Screen as CollectionsPage } from "pages/collections.slint";
 import { Screen as SpotifyPage } from "pages/spotify.slint";
-import { Screen as IntrosPage } from "pages/intros.slint";
 import { Screen as PresentmonPage } from "pages/presentmon.slint";
 import { Screen as ShadersPage } from "pages/shaders.slint";
 import { Screen as SavesPage } from "pages/saves.slint";
 import { Screen as FriendsPage } from "pages/friends.slint";
+import { Screen as UpdatesPage } from "pages/updates.slint";
 import { Screen as DownloadsPage } from "pages/downloads.slint";
 import { Screen as NexusPage } from "pages/nexus.slint";
 import { Screen as ModsPage } from "pages/mods.slint";
@@ -196,11 +196,11 @@ export component Theme inherits Window {
         if root.full && ((Nav.route == "home" && Nav.page == "group") || (Nav.leaving == "home" && Nav.leaving-page == "group")) : GroupPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "collections") || (Nav.leaving == "home" && Nav.leaving-page == "collections")) : CollectionsPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "spotify") || (Nav.leaving == "home" && Nav.leaving-page == "spotify")) : SpotifyPage { width: root.width; height: root.height; }
-        if root.full && ((Nav.route == "home" && Nav.page == "intros") || (Nav.leaving == "home" && Nav.leaving-page == "intros")) : IntrosPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "presentmon") || (Nav.leaving == "home" && Nav.leaving-page == "presentmon")) : PresentmonPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "shaders") || (Nav.leaving == "home" && Nav.leaving-page == "shaders")) : ShadersPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "saves") || (Nav.leaving == "home" && Nav.leaving-page == "saves")) : SavesPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "friends") || (Nav.leaving == "home" && Nav.leaving-page == "friends")) : FriendsPage { width: root.width; height: root.height; }
+        if root.full && ((Nav.route == "home" && Nav.page == "updates") || (Nav.leaving == "home" && Nav.leaving-page == "updates")) : UpdatesPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "downloads") || (Nav.leaving == "home" && Nav.leaving-page == "downloads")) : DownloadsPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "nexus") || (Nav.leaving == "home" && Nav.leaving-page == "nexus")) : NexusPage { width: root.width; height: root.height; }
         if root.full && ((Nav.route == "home" && Nav.page == "mods") || (Nav.leaving == "home" && Nav.leaving-page == "mods")) : ModsPage { width: root.width; height: root.height; }

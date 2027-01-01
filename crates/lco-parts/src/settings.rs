@@ -19,7 +19,7 @@ fn file(k: &Known, d: &Dirs) -> Option<PathBuf> {
     match k.id {
         LUDUSAVI => Some(d.config.join("ludusavi/config.yaml")),
         // the library. An older Lutris reads that of a newer one, so its copy is only for an accident and is never put back by itself
-        LUTRIS => Some(d.data.join("lutris/pga.db")),
+        LUTRIS => Some(d.data.join(lco_base::parts::OWN_LUTRIS).join("pga.db")),
         _ => None,
     }
 }

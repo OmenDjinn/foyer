@@ -154,7 +154,7 @@ fn data() -> PreviewData {
     }
 }
 
-/// Every row id of a tab, by walking the cursor down it (it wraps at the end).
+/// Every row id of a tab, by walking the cursor down it (it stays on the last one).
 fn walk(p: &mut Preview, tab: i32) -> Vec<String> {
     p.open_on(tab, 0);
     p.settle();

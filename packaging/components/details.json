@@ -2,13 +2,14 @@
   "id": "details",
   "name": "Game details",
   "section": "core",
-  "summary": "How Foyer reads IGDB, Steam, ProtonDB, Wikidata, the game papers, the Xbox store, YouTube and the startup intros. Your own IGDB keys stay in Foyer.",
+  "summary": "How Foyer reads IGDB, Steam, ProtonDB, Wikidata, the game papers, the Xbox store and YouTube. Your own IGDB keys stay in Foyer.",
   "licence": "GPL-3.0-only",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "based_on": "",
   "source": "https://github.com/OmenDjinn/foyer",
-  "notes": "- The first version that is updated on its own. It is the one that comes with Foyer.",
+  "notes": "- Without the store of startup intros, which is gone. Foyer plays videos of your own now.",
   "needs": {
+    "foyer": "0.4.0",
     "api": "details 1.0"
   }
 }

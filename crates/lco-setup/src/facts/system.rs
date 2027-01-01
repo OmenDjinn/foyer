@@ -40,15 +40,44 @@ pub enum Sudo {
     Unsure,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Gpu {
-    Nvidia,
-    Amd,
-    Intel,
+/// What installs packages here.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Tool {
+    /// pacman, on a system that Foyer Setup knows (`distro`).
+    Pacman,
+    Apt,
+    Dnf,
+    /// Something else, or a system whose files cannot be changed.
+    #[default]
+    Unknown,
+}
+
+impl Tool {
+    fn of(host: &dyn Host, arch: bool, like: &str) -> Tool {
+        let is = |names: [&str; 2]| like.split_whitespace().any(|l| names.contains(&l));
+        let has = |p: &str| host.which(p).is_some();
+        // such a system is put together elsewhere, and dnf only says so
+        let fixed = host.exists(Path::new("/run/ostree-booted"));
+        match () {
+            () if arch => Tool::Pacman,
+            () if is(["debian", "ubuntu"]) && has("apt-get") => Tool::Apt,
+            () if is(["fedora", "rhel"]) && has("dnf") && !fixed => Tool::Dnf,
+            () => Tool::Unknown,
+        }
+    }
+
+    /// The group whose members may use sudo.
+    pub(crate) fn group(self) -> &'static str {
+        match self {
+            Tool::Apt => "sudo",
+            _ => "wheel",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct System {
+    pub tool: Tool,
     /// One of the systems Foyer Setup installs on (`distro`), with pacman. Other relatives (SteamOS, BlackArch and the
     /// rest) do not count: nothing was looked at there.
     pub arch: bool,
@@ -70,32 +99,16 @@ pub struct System {
     pub sudo: Sudo,
     /// The login name; `$USER` for the shell to fill in where it cannot be told.
     pub user: String,
-    pub in_wheel: bool,
+    /// The user is in the group that may use sudo.
+    pub in_group: bool,
     /// The newer kernel or graphics driver is installed and not running yet.
     pub restart: bool,
     pub multilib: bool,
     /// The multilib list is there, commented out.
     pub multilib_commented: bool,
-    pub gpus: Vec<Gpu>,
-    /// Which graphics packages are missing.
-    pub graphics_missing: Vec<String>,
-    /// The NVIDIA driver itself is not installed.
-    pub no_driver: bool,
-    /// It is there since before this start of the PC and does not run: one more restart will not help.
-    pub driver_stopped: bool,
-    /// And another graphics chip has all it needs, so games can run without it.
-    pub spare_graphics: bool,
-    /// The PCI number of the NVIDIA card: it says which driver fits.
-    pub nvidia_device: Option<u32>,
-    /// The package of the running kernel: `linux`, `linux-zen`, …
-    pub kernel: Option<String>,
     pub aur: Option<&'static str>,
-    pub swap: bool,
-    /// `595-80`: the flatpak driver to match, when flatpak lacks it.
-    pub flatpak_nvidia: Option<String>,
     pub locale_utf8: bool,
     pub locale_commented: bool,
-    pub boot_id: String,
 }
 
 impl System {
@@ -238,118 +251,17 @@ fn user(host: &dyn Host) -> String {
         .unwrap_or_else(|| "$USER".into())
 }
 
-fn in_wheel(host: &dyn Host) -> bool {
+fn in_group(host: &dyn Host, group: &str) -> bool {
     host.run("id", &["-nG"], Duration::from_secs(4))
-        .is_some_and(|(_, out)| out.split_whitespace().any(|g| g == "wheel"))
+        .is_some_and(|(_, out)| out.split_whitespace().any(|g| g == group))
 }
 
-fn gpus(host: &dyn Host) -> Vec<Gpu> {
-    let drm = Path::new("/sys/class/drm");
-    let mut found = Vec::new();
-    for card in host.list(drm) {
-        if !card.starts_with("card") || card.contains('-') {
-            continue;
-        }
-        let gpu = match host
-            .read(&drm.join(&card).join("device/vendor"))
-            .as_deref()
-            .map(str::trim)
-        {
-            Some("0x10de") => Gpu::Nvidia,
-            Some("0x1002") => Gpu::Amd,
-            Some("0x8086") => Gpu::Intel,
-            _ => continue,
-        };
-        if !found.contains(&gpu) {
-            found.push(gpu);
-        }
-    }
-    if !found.contains(&Gpu::Nvidia) && !nvidia_cards(host).is_empty() {
-        found.push(Gpu::Nvidia);
-    }
-    found
-}
-
-/// The NVIDIA cards, each with its PCI number. Their driver comes apart from the kernel: a card that nothing runs is
-/// on the bus and not among the cards with a screen. One handed to a virtual machine is not this system's.
-pub(super) fn nvidia_cards(host: &dyn Host) -> Vec<Option<u32>> {
-    let (drm, bus) = (Path::new("/sys/class/drm"), Path::new("/sys/bus/pci"));
-    let shown = host.list(drm).into_iter();
-    let shown = shown
-        .filter(|c| c.starts_with("card") && !c.contains('-'))
-        .map(|c| drm.join(c).join("device"));
-    let given_away = |at: &String| {
-        ["vfio-pci", "pci-stub"]
-            .iter()
-            .any(|d| host.exists(&bus.join("drivers").join(d).join(at)))
-    };
-    let on_bus = host.list(&bus.join("devices")).into_iter();
-    let on_bus = on_bus
-        .filter(|at| !given_away(at))
-        .map(|at| bus.join("devices").join(at))
-        // the card itself, not its sound or USB part
-        .filter(|d| {
-            host.read(&d.join("class"))
-                .is_some_and(|c| c.starts_with("0x03"))
-        });
-    shown
-        .chain(on_bus)
-        .filter(|d| {
-            host.read(&d.join("vendor"))
-                .is_some_and(|v| v.trim() == "0x10de")
-        })
-        .map(|d| {
-            let number = host.read(&d.join("device"))?;
-            u32::from_str_radix(number.trim().strip_prefix("0x")?, 16).ok()
-        })
-        .collect()
-}
-
-/// The package the running kernel came in.
-fn kernel(host: &dyn Host) -> Option<String> {
-    let release = host.read(Path::new("/proc/sys/kernel/osrelease"))?;
-    let dir = Path::new("/usr/lib/modules").join(release.trim());
-    let name = host.read(&dir.join("pkgbase"))?.trim().to_owned();
-    super::bundle::plain(&name).then_some(name)
-}
-
-/// The package of the NVIDIA driver. An older branch has one of its own (`nvidia-470xx-utils`), and a 32-bit part that
-/// is called after it: the usual one would want to take the driver away.
+/// The package of the NVIDIA driver. An older branch has one of its own (`nvidia-470xx-utils`).
 fn nvidia_package(installed: &BTreeMap<String, String>) -> &str {
     installed
         .keys()
         .find(|n| n.starts_with("nvidia-") && n.split('-').any(|p| p == "utils"))
         .map_or("nvidia-utils", String::as_str)
-}
-
-/// The files that must be there for each maker, and the package that brings them.
-fn graphics(
-    host: &dyn Host,
-    gpus: &[Gpu],
-    installed: &BTreeMap<String, String>,
-) -> (Vec<String>, bool) {
-    let mut missing = Vec::new();
-    let mut no_driver = false;
-    let there = |p: &str| host.exists(Path::new(p));
-    for gpu in gpus {
-        let (lib, pkg) = match gpu {
-            Gpu::Nvidia => ("libGLX_nvidia.so.0", nvidia_package(installed)),
-            Gpu::Amd => ("libvulkan_radeon.so", "vulkan-radeon"),
-            Gpu::Intel => ("libvulkan_intel.so", "vulkan-intel"),
-        };
-        if !there(&format!("/usr/lib/{lib}")) {
-            if *gpu == Gpu::Nvidia {
-                // which NVIDIA driver is the system's choice
-                no_driver = true;
-            } else {
-                missing.push(pkg.to_owned());
-            }
-        }
-        if !there(&format!("/usr/lib32/{lib}")) {
-            missing.push(format!("lib32-{pkg}"));
-        }
-    }
-    (missing, no_driver)
 }
 
 /// `595.80.01` from the loaded NVIDIA module.
@@ -362,30 +274,7 @@ fn loaded_nvidia(host: &dyn Host) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The NVIDIA driver is installed and does not run, although nothing of it or of the kernel came after this start.
-fn driver_stopped(host: &dyn Host, installed: &BTreeMap<String, String>) -> bool {
-    let number = |text: &str, after: &str| {
-        let rest = text.split_once(after)?.1;
-        rest.split_whitespace().next()?.parse::<u64>().ok()
-    };
-    let started = host
-        .read(Path::new("/proc/stat"))
-        .and_then(|t| number(&t, "btime "));
-    let came = |name: &str| {
-        let folder = format!("{name}-{}", installed.get(name)?);
-        let desc = Path::new("/var/lib/pacman/local").join(folder).join("desc");
-        number(&host.read(&desc)?, "%INSTALLDATE%")
-    };
-    let Some((started, _)) = started.zip(came(nvidia_package(installed))) else {
-        return false;
-    };
-    super::registry::nvidia_not_loaded(host)
-        && !installed
-            .keys()
-            .filter(|n| n.contains("nvidia") || n.starts_with("linux"))
-            .any(|n| came(n).is_some_and(|t| t >= started))
-}
-
+/// Did an update bring a kernel or a graphics driver that only runs after a restart?
 fn restart_needed(host: &dyn Host, installed: &BTreeMap<String, String>) -> bool {
     // an updated kernel takes away the running one's modules (a system without that folder says nothing)
     let kernel = host
@@ -400,8 +289,7 @@ fn restart_needed(host: &dyn Host, installed: &BTreeMap<String, String>) -> bool
             .and_then(|v| v.rsplit(':').next()?.split('-').next())
             .is_some_and(|v| v != running)
     });
-    let waiting = super::registry::nvidia_not_loaded(host) && !driver_stopped(host, installed);
-    kernel || driver || waiting
+    kernel || driver
 }
 
 pub(super) fn gather(
@@ -413,11 +301,10 @@ pub(super) fn gather(
     let id = os_value(&os, "ID");
     let distro = distro::of(&id).filter(|_| host.which("pacman").is_some());
     let arch = distro.is_some();
+    let tool = Tool::of(host, arch, &format!("{id} {}", os_value(&os, "ID_LIKE")));
     let desktop = host.env("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let is = |name: &str| desktop.split(':').any(|d| d.eq_ignore_ascii_case(name));
     let conf = host.read(Path::new("/etc/pacman.conf")).unwrap_or_default();
-    let gpus = gpus(host);
-    let (graphics_missing, no_driver) = graphics(host, &gpus, installed);
     let (updates, globals, locales) = std::thread::scope(|s| {
         let updates = s.spawn(|| {
             if arch {
@@ -434,29 +321,8 @@ pub(super) fn gather(
             locales.join().ok().flatten(),
         )
     });
-    let flatpak_nvidia = (host.which("flatpak").is_some() && gpus.contains(&Gpu::Nvidia))
-        .then(|| loaded_nvidia(host))
-        .flatten()
-        .map(|v| v.replace('.', "-"))
-        .filter(|v| {
-            let name = format!("org.freedesktop.Platform.GL.nvidia-{v}");
-            ![Path::new("/var/lib"), &host.home().join(".local/share")]
-                .iter()
-                .any(|root| host.exists(&root.join("flatpak/runtime").join(&name)))
-        });
-    let complete = |part: &str| !graphics_missing.iter().any(|p| p.contains(part));
-    let driver_stopped = driver_stopped(host, installed);
-    let spare_graphics = (no_driver || driver_stopped)
-        && gpus.iter().any(|g| match g {
-            Gpu::Nvidia => false,
-            Gpu::Amd => complete("radeon"),
-            Gpu::Intel => complete("intel"),
-        });
     System {
-        driver_stopped,
-        spare_graphics,
-        nvidia_device: nvidia_cards(host).into_iter().flatten().max(),
-        kernel: kernel(host),
+        tool,
         arch,
         distro: distro.unwrap_or_default(),
         name: Some(os_value(&os, "PRETTY_NAME"))
@@ -476,20 +342,13 @@ pub(super) fn gather(
         lock: lock(host, procs),
         sudo: sudo(host),
         user: user(host),
-        in_wheel: in_wheel(host),
+        in_group: in_group(host, tool.group()),
         restart: restart_needed(host, installed),
         multilib: section_on(&conf, "multilib"),
         multilib_commented: conf.lines().any(|l| l.trim_end() == "#[multilib]"),
-        gpus,
-        graphics_missing,
-        no_driver,
         aur: ["paru", "yay"]
             .into_iter()
             .find(|p| host.which(p).is_some()),
-        swap: host
-            .read(Path::new("/proc/swaps"))
-            .is_some_and(|s| s.lines().count() > 1),
-        flatpak_nvidia,
         locale_utf8: locales.is_none_or(|(_, out)| {
             out.lines()
                 .any(|l| l.to_ascii_lowercase().replace('-', "") == "en_us.utf8")
@@ -497,28 +356,6 @@ pub(super) fn gather(
         locale_commented: host
             .read(Path::new("/etc/locale.gen"))
             .is_some_and(|t| t.lines().any(|l| l.starts_with("#en_US.UTF-8 UTF-8"))),
-        boot_id: host
-            .read(Path::new("/proc/sys/kernel/random/boot_id"))
-            .unwrap_or_default()
-            .trim()
-            .to_owned(),
         desktop,
     }
-}
-
-/// `DP-1` and so on.
-pub(super) fn screens(host: &dyn Host) -> Vec<String> {
-    let drm = Path::new("/sys/class/drm");
-    let mut found: Vec<String> = host
-        .list(drm)
-        .iter()
-        .filter(|n| {
-            host.read(&drm.join(n).join("status"))
-                .is_some_and(|s| s.trim() == "connected")
-        })
-        .filter_map(|n| Some(n.split_once('-')?.1.to_owned()))
-        .collect();
-    found.sort();
-    found.dedup();
-    found
 }

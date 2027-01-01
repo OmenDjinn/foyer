@@ -87,7 +87,7 @@ fn walk(p: &mut Preview, tab: i32) -> Vec<String> {
         p.key("down");
         p.settle();
         let id = p.cursor().1;
-        // the bar wraps round at the end
+        // the bar stays on the last row
         if ids.contains(&id) {
             break;
         }

@@ -38,7 +38,7 @@ pub struct Facts {
     pub libs: Vec<PathBuf>,
     /// the folders the system's programs lie in
     pub bins: Vec<PathBuf>,
-    /// our package of the controller service is there: the rights and rules of the system come only with it
+    /// our package of the controller service is there. Without it the rights and rules of the system come with the version
     pub service: bool,
     /// Millennium is there, which reads the add-on for Steam
     pub millennium: bool,
@@ -49,20 +49,27 @@ pub struct Facts {
 /// The protocol of the helper that our own recorder package brings (up to 6.2.2-4). What a gpu-screen-recorder of the distribution
 /// speaks changes with its version (6.2.2: 6, 6.2.4: 7, 6.2.5: 8), and its helper does not say it: then the trial decides.
 const KMS: u32 = 6;
-/// Where that helper lies, from the top of the system.
-pub const HELPER: &str = "usr/lib/lutris-console/gsr/gsr-kms-server";
+/// Where that helper lies, from the top of the system: in our package, and where Foyer puts it without one (`helper.sh`).
+const HELPERS: [&str; 2] = [
+    "usr/lib/lutris-console/gsr/gsr-kms-server",
+    "usr/local/lib/foyer-parts/recorder/bin/gsr-kms-server",
+];
+
+/// A helper of ours that has its right.
+pub fn helper(system: &Path) -> Option<PathBuf> {
+    HELPERS.iter().map(|h| system.join(h)).find(|p| p.is_file())
+}
 
 impl Facts {
     /// Of this PC. `system`: where its files are, `/`.
     pub fn gather(foyer: &str, system: &Path) -> Facts {
         // SAFETY: a text that lives as long as the program
         let glibc = unsafe { std::ffi::CStr::from_ptr(libc::gnu_get_libc_version()) };
-        let ours = system.join(HELPER);
         Facts {
             foyer: foyer.into(),
             arch: std::env::consts::ARCH.into(),
             glibc: glibc.to_string_lossy().into_owned(),
-            kms: ours.exists().then_some(KMS),
+            kms: helper(system).map(|_| KMS),
             libs: [
                 "usr/lib",
                 "usr/lib64",
@@ -76,7 +83,7 @@ impl Facts {
                 .iter()
                 .map(|d| system.join(d))
                 .collect(),
-            service: crate::outside::package(system, "foyer-inputplumber").is_some(),
+            service: crate::root::packaged(system),
             millennium: crate::steam::millennium(system),
             parts: BTreeMap::new(),
         }
@@ -171,7 +178,8 @@ pub fn blocked(b: Option<&Blocked>, f: &Facts) -> Result<(), Unfit> {
 pub fn build<'a>(r: &'a Release, k: &Known, f: &Facts) -> Result<&'a Build, Unfit> {
     blocked(r.blocked.as_ref(), f)?;
     needs(&r.needs, k, f)?;
-    if k.id == CONTROLLERS && !f.service {
+    if k.id == CONTROLLERS && !f.service && vercmp(&r.version, crate::root::ALONE) == Ordering::Less
+    {
         return Err(Unfit::System(
             "Foyer's controller service, which Foyer Setup installs,".into(),
         ));

@@ -11,7 +11,12 @@ use std::path::Path;
 /// `merge_to_system_config` does (`existing_env.update(config["env"])`): a game's `PRESENTMON_LAYER: ''`
 /// switches off a global `1`. The result may hold empty values; [`wanted`] treats them as not set.
 /// The merge itself is `lco_core::lutris_env::merged_env`.
+///
+/// Foyer's own Lutris has only its data folder.
 pub fn merged_env(lutris_data: &Path, runner: &str, configpath: &str) -> BTreeMap<String, String> {
+    if lco_base::parts::own_lutris().is_some_and(|d| d == lutris_data) {
+        return lco_core::lutris_env::merged_env(&[lutris_data], runner, configpath);
+    }
     merged_env_in(
         &super::config_home().join("lutris"),
         lutris_data,
