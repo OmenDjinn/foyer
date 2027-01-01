@@ -2,8 +2,9 @@
 
 One file that runs Foyer without installing it: `Foyer-<version>-x86_64.AppImage`. Make it executable and start it. The
 first start opens **Foyer Setup**, the wizard that puts the other parts on the PC; after that the file starts Foyer.
-The wizard installs those parts on Arch Linux and CachyOS, and on EndeavourOS, Garuda and Manjaro, which nobody has tried
-it on with a real PC yet. Elsewhere Foyer runs, without the parts that come as Arch packages. To take it all away again:
+Foyer's own parts go into the home folder ([components.md](../../docs/components.md)), on every system they run on. What needs
+rights of the system the wizard installs on Arch Linux and CachyOS, and on EndeavourOS, Garuda and Manjaro, which nobody has
+tried it on with a real PC yet: the recorder and the controller service are Arch packages. To take it all away again:
 [remove.md](../../docs/remove.md).
 
 | Start it with | What happens |
@@ -12,7 +13,7 @@ it on with a real PC yet. Elsewhere Foyer runs, without the parts that come as A
 | `--setup` | the wizard |
 | `--foyer` | Foyer, without that question |
 | `--install` | a copy in `~/Applications/Foyer.AppImage`, and "Foyer" and "Foyer Setup" in the app menu |
-| `--uninstall` | that copy, its menu entries, its login entry and what its updates kept go away again |
+| `--uninstall` | that copy, its menu entries, its login entry, what its updates kept and Foyer's own parts go away again |
 
 A wizard that opened by itself notes its page in `~/.local/share/lutris-console/setup-open`. While that file is there and
 `setup-done` is not, the next start opens the wizard on that page again, with a "Welcome back" box. It ends for good with
@@ -41,8 +42,8 @@ If you do not use the menu entries, just start the new file and delete the old o
 
 After an update, whichever way:
 
-- The packages the wizard installed are still the old ones. `--setup` offers newer ones when the new file has some.
-- The Steam add-on in Steam is still the old one, too. `--setup` offers the newer one, or run `--steam-addon` again (see below).
+- Foyer's parts are used in the newest version that is there and fits: one that came with the new file, or a newer one that was fetched before.
+- The two packages the wizard installed are still the old ones. Settings › Updates offers a newer version when there is one.
 
 ## What it needs from the system
 
@@ -50,10 +51,9 @@ After an update, whichever way:
   driver, PipeWire, ALSA, fontconfig and FreeType are the system's own. SDL 3 is in the image for Foyer, and GTK 4 and VTE
   for the wizard.
 - An x86-64 PC with **KDE Plasma 6 on Wayland** and a graphics card with Vulkan. Plasma 5 (Kubuntu 24.04) is not supported.
-- **Lutris** installed as a normal package (not the Flatpak): Foyer reads its library and starts games through it. The wizard
+- **Lutris** installed as a normal package (not the Flatpak): it brings the libraries that Foyer's own Lutris needs. The wizard
   installs it on Arch Linux, CachyOS, EndeavourOS, Garuda and Manjaro.
-- For some pages, when they are there: `bubblewrap` (extensions), `ffmpeg`, `mpv` and `yt-dlp` (trailers and clips), `aria2`
-  (downloads), and the programs the main README names (InputPlumber, Ludusavi, PresentMon, SCSKiller).
+- For some pages, when they are there: `bubblewrap` (extensions), `ffmpeg`, `mpv` and `yt-dlp` (trailers and clips).
 
 ## What is in it for the wizard
 
@@ -62,16 +62,19 @@ After an update, whichever way:
   it does not know stops the build.
 - `usr/share/foyer-setup`: the GTK settings schemas, an empty folder for GIO modules and the image loader list. The wizard
   points `GSETTINGS_SCHEMA_DIR`, `GIO_MODULE_DIR` and `GDK_PIXBUF_MODULE_FILE` there; without the last it shows no SVG.
-- With `PARTS`: the fork packages in `usr/share/foyer-setup/packages` (`foyer-lutris`, `foyer-recorder`, `foyer-aria2`,
-  `foyer-steamgrid`, `foyer-inputplumber`, `foyer-presentmon`, `foyer-ludusavi`, `foyer-steaminput`, built by
-  `../arch`) and
-  `usr/share/foyer-setup/SCSKiller-x86_64.AppImage`.
+- With `PARTS`, so that a new PC needs no network for what Foyer cannot do without:
+  - `usr/share/lutris-console/components`: Lutris with Foyer's helper, aria2, the picture chooser and the controller fix for Monster Hunter
+    Wilds, as the same files that are published for updates, and their list. The recorder as well: it takes the place of the one that an
+    older Foyer installed, and a PC without one still gets the package below;
+  - `usr/share/foyer-setup/packages`: `foyer-inputplumber` and `foyer-recorder`, built by `../arch`. These two stay packages: the service runs
+    as root, and the recorder needs a helper with rights of its own.
 - The licences of the bundled libraries in `usr/share/licenses/foyer/bundled`, with their Ubuntu package and version.
 
 ## What is not in it
 
-- **The fork packages and SCSKiller**, when it was built without `PARTS`: the wizard then has nothing to install them from.
-- **InputPlumber itself** is a system service: the image only carries its package.
+- **The official extensions** (PresentMon, SCSKiller, Save backups, the Steam add-on): the wizard and Foyer fetch them, each in its newest
+  version. Spotify's small program is in the image.
+- **What the wizard installs without a network**, when it was built without `PARTS`.
 - **The Cyberpunk mods extension**, as with the Arch packages.
 
 ## Sources and licences
@@ -84,12 +87,12 @@ in `usr/share/licenses/foyer`.
 ## The Steam add-on
 
 Steam starts games through a small program of Foyer, also when Foyer is closed, and an AppImage is at another path each time it
-runs. So the add-on is put in place once, for your user (it needs `jq` and [Millennium](https://steambrew.app)):
+runs. The wizard and Foyer's Extensions tab do that by themselves. From a terminal, with the add-on of this file and without a network
+(it needs `jq` and [Millennium](https://steambrew.app)):
 
     ./Foyer-<version>-x86_64.AppImage --steam-addon --restart     # --uninstall takes it out
 
-Run it again after an update of the AppImage, for the add-on's own files, or let `--setup` do it: its first page says when the
-add-on in Steam is not the one of this file. The small program is renewed by itself.
+The small program is renewed by itself after an update of the AppImage, and Foyer offers newer versions of the add-on.
 `--theme-tool` starts the theme checker (`lco-theme`) of the image.
 
 It uses the same settings and data folders as an installed Foyer (`~/.config/lutris-console`, `~/.local/share/lutris-console`), but its
@@ -101,17 +104,15 @@ On Ubuntu 24.04, or in a container or folder of it, with Rust 1.95 or newer:
 
     sudo packaging/appimage/build.sh --deps     # the Ubuntu packages
     packaging/appimage/build.sh OUT_DIR
-    PARTS=DIR packaging/appimage/build.sh OUT_DIR   # with the parts the wizard installs
+    PARTS=DIR packaging/appimage/build.sh OUT_DIR   # with what the wizard installs without a network
 
-`DIR` holds the `foyer-*.pkg.tar.zst` packages and, if wanted, `SCSKiller-x86_64.AppImage`. A package that is broken, is
-not what its file name says, is for another kind of PC or names somebody's home folder stops the build.
+`DIR` holds `foyer-inputplumber-*.pkg.tar.zst`, `foyer-recorder-*.pkg.tar.zst` and the folder `components`. The folder is made of the
+versions that are published, right after each was packed ([components.md](../../docs/components.md), "Publishing"):
 
-SCSKiller updates itself from its makers' releases, which would replace our build. It does not when a file
-`.scskiller-package`, its first line the name of who updates it, lies beside the program inside its AppImage (`usr/bin/`).
-The one in `DIR` must have it: the build warns when it does not.
-`packaging/appimage/scskiller-image.sh IN.AppImage OUT.AppImage` makes that image from a SCSKiller AppImage: it adds the
-marker and the note that it is a changed build.
-The build also stops when a file inside that image names somebody's home folder.
+    scripts/component.sh image DIR/components ENTRY...     # the .json files that "pack" wrote: lutris, downloads, pictures, steaminput, recorder
+
+A package that is broken, is not what its file name says, is for another kind of PC or names somebody's home folder stops the build. So does
+a file in `components` that is not the one its list names.
 
 `CHECK_WORDS="NAME ..."` names what must be in no file of the image, such as your login and the name of your PC: a
 container does not know them.

@@ -117,6 +117,23 @@ pub fn percent(there: u64, size: u64) -> u64 {
 }
 
 impl View<'_> {
+    /// What stands behind "Foyer" in the list of all that has updates of its own.
+    pub fn summary(&self) -> String {
+        match self.busy {
+            Busy::Looking => return "Checking...".into(),
+            Busy::Fetching(_) => return "Downloading".into(),
+            Busy::Checking => return "Checking the download".into(),
+            Busy::No => {}
+        }
+        if self.state.next.is_some() {
+            return "Restart to update".into();
+        }
+        match self.state.offer(self.here).filter(|_| self.kind.updates()) {
+            Some(i) => format!("{} is available", i.version),
+            None => self.here.to_string(),
+        }
+    }
+
     /// The page's buttons, from the top.
     pub fn rows(&self) -> Vec<Row> {
         let mut l = vec![self.main()];
@@ -465,6 +482,7 @@ impl View<'_> {
                 format!("Not enough room on the disk. {} are needed.", size_text(*n))
             }
             Trouble::Unfit(_) => format!("It does not run on this PC. You keep {}.", self.here),
+            Trouble::Unused(e) => format!("Nothing was changed: {e}."),
             Trouble::Stopped => String::new(),
         }
     }

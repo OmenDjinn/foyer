@@ -18,6 +18,7 @@ use lco_core::guide_sound::CAPTURE;
 use lco_core::launch::Launcher;
 use lco_core::paths::LutrisPaths;
 use lco_core::tracker::{RunningGame, SteamPhase, Tracker, TrackerConfig, TrackerEvent};
+use lco_parts::parts::LUTRIS;
 use lco_desktop::layout_apply;
 use lco_input::repeat::Repeater;
 use lco_input::{Dir, PadEvent};
@@ -65,6 +66,8 @@ mod guide_menu;
 mod halt;
 mod heap;
 mod hero;
+mod friends;
+mod friends_art;
 mod hidden_page;
 mod home_tile;
 mod hot;
@@ -91,6 +94,7 @@ mod own_memory;
 mod own_pictures;
 mod pads;
 mod page;
+mod parts;
 mod played;
 mod playing;
 mod power;
@@ -342,7 +346,7 @@ pub struct Live {
     menu_under: RefCell<Vec<Value>>,
     /// Search was asked for by the in-game overlay: closing it with B shows that overlay again (see search.rs)
     search_back: Cell<bool>,
-    launcher: Result<Launcher, String>,
+    launcher: RefCell<Result<Launcher, String>>,
     tracker: RefCell<Option<Tracker>>,
     running: RefCell<Vec<RunningGame>>,
     /// Steam games whose game process is not there yet (Steam starts, updates the game or asks):
@@ -488,9 +492,11 @@ pub struct Live {
     backups: saves_page::SavesPage,
     /// 1.54: the settings page "Hidden games", and Steam's list
     hidden_page: hidden_page::HiddenPage,
+    friends: friends::Host,
     /// what of the avatar editor has to be earned
     unlocks: unlocks::Unlocks,
     updates: updates::Updates,
+    parts: parts::Parts,
     brave: brave_swap::BraveSwap,
     /// E3-5e.3: the filter's brain; made when the filter layer opens, dropped when nothing needs it
     org: RefCell<Option<Box<org::OrgSlot>>>,
@@ -680,6 +686,8 @@ pub(crate) fn switch_choice(
 pub struct Start {
     pub home: PathBuf,
     pub files: PathBuf,
+    /// the folder of NXE itself; `None`: `nxe/` in `files`
+    pub nxe: Option<PathBuf>,
     pub themes: Vec<crate::ThemeRow>,
     /// the id of the API theme that is shown (its folder's name); `None`: NXE's own scene
     pub theme_id: Option<String>,
@@ -702,7 +710,7 @@ pub struct Start {
 }
 
 /// The kinds `Live::made` is called with, and the `Blanks` member (@lco/api.slint) that holds the empty struct of each.
-pub(crate) const BLANK_KINDS: [(&str, &str); 48] = [
+pub(crate) const BLANK_KINDS: [(&str, &str); 49] = [
     ("game", "game"),
     ("detail", "game-detail"),
     ("media", "media-set"),
@@ -751,6 +759,7 @@ pub(crate) const BLANK_KINDS: [(&str, &str); 48] = [
     ("nexus-fact", "nexus-fact"),
     ("mod-item", "mod-item"),
     ("mods-row", "mods-row"),
+    ("attract-layer", "attract-layer"),
 ];
 
 impl Live {
@@ -921,7 +930,8 @@ impl Live {
         w: f64,
         h: f64,
     ) -> Rc<Live> {
-        let (home, dir) = (at.home.as_path(), at.files.join("nxe"));
+        let (home, dir) = (at.home.as_path(), at.nxe.clone());
+        let dir = dir.unwrap_or_else(|| at.files.join("nxe"));
         let dir = dir.as_path();
         let manifest = |d: &Path| -> toml::Table {
             std::fs::read_to_string(d.join("theme.toml"))
@@ -976,7 +986,7 @@ impl Live {
             .as_ref()
             .map_or_else(LutrisPaths::discover, |w| w.paths.clone());
         let audio = Audio::start(lco_audio::AudioConfig::from_env(Some(home)));
-        let launcher = Launcher::resolve("").map_err(|e| e.to_string());
+        let launcher = RefCell::new(Launcher::resolve("").map_err(|e| e.to_string()));
         let front = front_cover::wanted(&toml);
         let own = own_pictures::Folders::of(at, square_covers(&toml), front);
         let live = Rc::new(Live {
@@ -1155,8 +1165,10 @@ impl Live {
             gallery: Default::default(),
             backups: Default::default(),
             hidden_page: Default::default(),
+            friends: Default::default(),
             unlocks: Default::default(),
             updates: updates::Updates::new(&at.version, trial),
+            parts: parts::Parts::new(&at.version, trial),
             brave: Default::default(),
             org: Default::default(),
             org_in: Default::default(),
@@ -1181,11 +1193,15 @@ impl Live {
             .map(PathBuf::from)
             .or_else(|| {
                 (!live.trial)
-                    .then(|| find_program(&std::env::var("PATH").unwrap_or_default()))
+                    .then(|| {
+                        let path = std::env::var("PATH").unwrap_or_default();
+                        crate::heroes::of_part().or_else(|| find_program(&path))
+                    })
                     .flatten()
             })
             .map(|path| Program {
                 path,
+                follow: !live.trial && std::env::var_os("LCO_HEROES").is_none(),
                 cache: Some(at.helper_cache.clone()),
                 look: None,
             });
@@ -2106,6 +2122,7 @@ impl Live {
                 running,
                 running_count: g.len(),
                 cards: self.cards_on(),
+                friends: self.friends_brief(),
                 ..Default::default()
             };
         }
@@ -2118,6 +2135,7 @@ impl Live {
             running: known.last().map(|g| RunningFacts::of(g)),
             running_count: known.len(),
             cards: self.cards_on(),
+            friends: self.friends_brief(),
             ..Default::default()
         }
     }
@@ -3276,6 +3294,7 @@ impl Live {
         self.org_route();
         self.gallery_gate();
         self.backups_gate();
+        self.friends_gate();
         self.launch_inline_off();
         self.ext_form_off();
         // a screen of the settings or the properties that comes anew (another route than the one before) stands on its list
@@ -3375,10 +3394,14 @@ impl Live {
             // the Controller layouts form from the Settings list: the global profiles, never a game's left over
             "settings" if params == "controller-layouts" => self.layout_profiles_open_global(),
             "presentmon" => self.go("home", params, "presentmon"),
-            "shaders" => self.go("home", params, "shaders"),
+            "shaders" if shaders::available() => self.go("home", params, "shaders"),
+            // the page of what is missing
+            "shaders" => self.parts_point_to(lco_parts::parts::SCSKILLER),
             "downloads" => self.go("home", params, "downloads"),
             "gallery" => self.go("home", params, "gallery"),
             "saves" => self.go("home", params, "saves"),
+            // 1.60: "go friends", "go friends messages", "go friends chat:<id>"
+            "friends" => self.friends_open(params),
             "nexus" => self.go("home", params, "nexus"),
             _ => self.go(route, params, page),
         }
@@ -3412,13 +3435,15 @@ impl Live {
                 self.layout_show()
             }
             "properties" if self.launch_ready(params) => self.launch_show(),
-            "properties" if self.ext_form_ready(params) => self.ext_form_show(),
+            "properties" if self.ext_page_ready(params) => self.ext_form_open(params),
             "home" if page == "presentmon" => self.frames_fill(params),
             "home" if page == "shaders" => self.shaders_open(),
             "home" if page == "downloads" => self.downloads_open(),
             "home" if page == "nexus" => self.nexus_open(params),
             // 1.42: the page opens when its place is on the stack (`gallery_gate`); 1.54: so does that of the save backups
             "home" if page == "gallery" || page == "saves" => {}
+            // 1.60: and that of the friends (`friends_gate`)
+            "home" if page == friends::PAGE => {}
             // 1.38: a game's mods as a list, after `modman_open` said whose
             "home" if page == "mods" && !self.modman_ready(params) => {
                 self.refuse("Open the mods from the page of their game.");
@@ -3433,7 +3458,7 @@ impl Live {
                 self.show_view();
             }
             "home" | "library" | "collection" | "search" | "theme-picker" | "splash" => {}
-            "extensions" => self.ext_show(),
+            "extensions" => self.ext_show(params),
             // 1.33: a mod manager's page, after the host fetched it (`Panels.page`)
             "panel" if self.mods_panel_ready(params) => {}
             _ => {
@@ -3504,6 +3529,7 @@ impl Live {
     }
     fn back(self: &Rc<Live>) {
         self.back_to_its_game();
+        self.back_to_a_list();
         self.change(
             |st| {
                 if st.len() > 1 {
@@ -3549,6 +3575,26 @@ impl Live {
             self.choose(&p.params);
         }
     }
+    /// B leads to the library, and the collection it showed is gone (deleted, or its last game was taken out on the page of the
+    /// collections): it shows all games, not a list without a tab.
+    fn back_to_a_list(&self) {
+        let under = {
+            let st = self.stack.borrow();
+            st.len().checked_sub(2).map(|i| st[i].route.clone())
+        };
+        let gone = match &*self.view.borrow() {
+            View::Category(c) => {
+                let id = format!("cat:{c}");
+                !self.tabs.borrow().contains(&id)
+            }
+            _ => false,
+        };
+        if gone && under.as_deref() == Some("library") {
+            *self.view.borrow_mut() = View::All;
+            self.selected.borrow_mut().clear();
+            self.show_view();
+        }
+    }
     fn back_pressed(self: &Rc<Live>) {
         if self.more_back() {
             // the game's menu stays
@@ -3579,6 +3625,11 @@ impl Live {
         match l {
             "context-menu" if p.starts_with("category:") => {
                 if !self.coll_menu(p) {
+                    return;
+                }
+            }
+            "context-menu" if p.starts_with(friends::MENU) => {
+                if !self.friends_menu(&p[friends::MENU.len()..]) {
                     return;
                 }
             }
@@ -3906,6 +3957,7 @@ impl Live {
         self.captures_gate();
         self.gallery_gate();
         self.guide_menu_gate();
+        self.friends_layer_gate();
         self.more_gate();
         self.focus();
         self.poll();
@@ -4019,6 +4071,9 @@ impl Live {
                     self.hide_welcome_ask()
                 }
             }
+            // 1.60: a friend on Home: their chat
+            ("friend", _) => self.friends_open(&format!("{}{k}", friends::CHAT)),
+            (_, "page") if k == friends::PAGE => self.friends_open(""),
             (_, "page") if k == "hidden" => {
                 self.accept();
                 self.open_collection("hidden")
@@ -4279,6 +4334,8 @@ impl Live {
                     let _ = slint::quit_event_loop();
                 }
             }
+            // 1.60: `nav.friends`, `friends.chat`, `friend.join` ...
+            id if self.friends_invoke(id, target) => {}
             id if self.power_invoke(id) => {}
             // 1.39, 1.53: A on what opens a small menu of the guide
             id if self.guide_menu_press(id) => {}
@@ -4303,6 +4360,10 @@ impl Live {
         keys.chain(running.iter().filter_map(running_key)).collect()
     }
     fn launch(self: &Rc<Live>, key: &str) {
+        self.launch_to(key, None);
+    }
+    /// `join`: into the game of this friend on Steam.
+    fn launch_to(self: &Rc<Live>, key: &str, join: Option<&str>) {
         // an app of the Apps channel ("app:<id>") is no tile of the library
         let app = lco_core::apps::by_key(key);
         let g = self.values.borrow().get(key).cloned();
@@ -4335,6 +4396,7 @@ impl Live {
         // a game that only knows Xbox controllers: everybody gets one first
         let mut pads_first = false;
         let game = self.steam_game_of(key);
+        self.friends_start_joins(key, join);
         // it was called off a moment ago, and is wanted again
         let again = match self.called_off_again(key) {
             // it was quit just now, and is still ending
@@ -4353,6 +4415,11 @@ impl Live {
             })
         };
         let asked = !steam_first && !pads_first && again != Again::Wait;
+        // (nobody was asked now: the one that was called off is still on its way, and Steam takes it to the friend)
+        let started = started.and_then(|()| match asked {
+            true => self.friends_start_join(key).unwrap_or(Ok(())),
+            false => Ok(()),
+        });
         if let Err(e) = started {
             self.refuse(&format!("{name} could not be started.\n{e}"));
             return;
@@ -4444,7 +4511,7 @@ impl Live {
         token: u64,
         game: &steam::SteamGame,
     ) -> Result<First, String> {
-        let l = self.launcher.as_ref().map_err(Clone::clone)?;
+        let l = &self.launcher.borrow().clone()?;
         // a virtual pad whose real pad is gone would be player 1 in the game
         lco_desktop::inputplumber::drop_orphans_now();
         let steam_first = match self.steam_plan(game) {
@@ -4533,9 +4600,17 @@ impl Live {
         });
     }
     fn lutris_ended(self: &Rc<Live>, key: &str, code: Option<i32>) {
-        tracing::info!("lutris ended: {code:?}");
+        self.start_ended(key, code, true);
+    }
+    /// Who was asked to start it is done with that: Lutris, or Steam alone.
+    fn start_ended(self: &Rc<Live>, key: &str, code: Option<i32>, by_lutris: bool) {
+        let who = if by_lutris { "lutris" } else { "steam" };
+        tracing::info!("{who} ended: {code:?}");
         if self.called_off_lutris(key, code) | self.quit_lutris(key) {
             return;
+        }
+        if code == Some(0) && by_lutris {
+            self.parts_worked(LUTRIS);
         }
         if let Some(t) = self.tracker.borrow().as_ref() {
             t.poke();
@@ -4565,6 +4640,12 @@ impl Live {
             None => "Lutris could not start it. Press B to go back.".to_string(),
         };
         if failed {
+            if by_lutris {
+                self.parts_failed(
+                    LUTRIS,
+                    &format!("it ended with {code:?} instead of starting a game"),
+                );
+            }
             self.pads_go_back(key);
             let sp = self.get("Session", "splash");
             self.put(
@@ -4817,7 +4898,9 @@ impl Live {
         self.downloads_start();
         self.gallery_start();
         self.hidden_tick();
+        self.friends_second();
         self.updates_tick();
+        self.parts_tick();
         self.brave_tick();
         let idle = self.attract_on()
             || !self.focused.get()
@@ -5091,6 +5174,7 @@ impl Live {
             "power" if i == CONFIRM_YES => self.power_yes(),
             updates::ASK if i == CONFIRM_YES => self.updates_yes(),
             updates::ASK_BACK if i == CONFIRM_YES => self.updates_back_yes(),
+            parts::ASK_REMOVE | parts::ASK_RESET | parts::ASK_ROOT | parts::ASK_STEAM => self.parts_answered(&id, i == CONFIRM_YES),
             brave_swap::ASK => self.brave_answered(i),
             "nexus-game" => self.nexus_game_answered(i),
             modman::ASK if i == CONFIRM_YES => self.modman_remove_yes(),
@@ -5135,10 +5219,11 @@ impl Live {
         let pad = self.pad.get();
         // the guide's Controller order page: its prompts are the keys of the row under the cursor
         let order = if layer == "main-menu" {
-            self.order_prompts()
+            self.friends_prompts(true).or_else(|| self.order_prompts())
         } else {
             None
         };
+        let message = self.writes_message();
         let order_key = order.as_ref().map_or(String::new(), |v| format!("{v:?}"));
         // a game's page of the Shaders page: what A, X and Y do there changes with the game, its tab and its queue state
         // the Mods menu is alike: its words change with the tab and the row in front
@@ -5149,11 +5234,13 @@ impl Live {
             "nexus" => self.mods_prompts(zone == "tabs"),
             "gallery" => self.gallery_prompts(zone == "tabs"),
             "saves" => self.backups_prompts(),
+            // (the list at the left of the page has the words of tabs)
+            friends::PAGE if zone != "tabs" => self.friends_prompts(false),
             _ => None,
         };
         let shaders_key = shaders.as_ref().map_or(String::new(), |v| format!("{v:?}"));
         let key =
-            format!("{route}/{page}/{layer}/{zone}/{lay}{ro}{test}{pad}{order_key}{shaders_key}");
+            format!("{route}/{page}/{layer}/{zone}/{lay}{ro}{test}{pad}{message}{order_key}{shaders_key}");
         if *self.last_hints.borrow() == key {
             return;
         }
@@ -5196,6 +5283,13 @@ impl Live {
             // a key of the keyboard still leaves at once: it is not what is tried
             let label = if pad { "Hold to go back" } else { "Back" };
             Some(vec![("b".to_string(), label.to_string())])
+        } else if message {
+            // the key that is done with it sends it
+            let send = |(k, l): (String, String)| match k.as_str() {
+                "start" => (k, lco_core::ui_words::tr("Send")),
+                _ => (k, l),
+            };
+            mine.map(|v| v.into_iter().map(send).collect())
         } else {
             mine
         };
@@ -5364,6 +5458,7 @@ fn most(owner: &str) -> usize {
         "form:saves-folder" => 240,
         // a line beside a backup
         saves_page::NOTE => 60,
+        o if o.starts_with(friends::CHAT) => lco_core::friends::MOST,
         // a Nexus Mods API key (a long base64 text)
         "form:nexus-key" => 400,
         "form:pad-name" | "form:lay-name" | "form:profile-name" => 24,
@@ -5431,7 +5526,7 @@ const MORE: [&str; 7] = [
 
 /// The settings: id, name, and the list it stands in. A page that other pages stand in holds them: A on it opens its list, B
 /// comes back. The editor's avatar is in none.
-const FORMS: [(&str, &str, &str); 47] = [
+const FORMS: [(&str, &str, &str); 60] = [
     ("profile", "Profile", ""),
     ("customization", "Customization", ""),
     // (only for a theme that has something for it: `Live::access_there`)
@@ -5442,6 +5537,7 @@ const FORMS: [(&str, &str, &str); 47] = [
     (hidden_page::PAGE, "Hidden games", ""),
     ("controllers", "Controllers", ""),
     ("overlay", "Overlay options", ""),
+    (friends::FORM, "Steam friends", ""),
     ("captures", "Captures", ""),
     ("downloads", "Downloads", ""),
     ("nexus", "Nexus Mods", ""),
@@ -5481,6 +5577,19 @@ const FORMS: [(&str, &str, &str); 47] = [
     ("pad-test", "Test device inputs", "pad-detail"),
     ("pad-calib", "Calibration", "pad-detail"),
     ("pad-zones", "Advanced settings", "pad-calib"),
+    // Foyer itself, and the parts of it that are updated on their own (parts.rs)
+    ("updates-foyer", "Foyer", "updates"),
+    ("part-recorder", "Recorder", "updates"),
+    ("part-downloads", "Downloads", "updates"),
+    ("part-lutris", "Lutris", "updates"),
+    ("part-pictures", "Game pictures", "updates"),
+    ("part-controllers", "Controllers", "updates"),
+    ("part-steaminput", "Steam Input fix", "updates"),
+    ("part-browser", "Web browser", "updates"),
+    ("part-details", "Game details", "updates"),
+    (parts::FIRST_THEME, "NXE", "updates"),
+    ("part-lumen", "Lumen", "updates"),
+    ("part-iris", "Iris", "updates"),
     ("avatar", "Avatar", "avatar"),
 ];
 fn form_at(id: &str) -> Option<usize> {
@@ -5550,6 +5659,16 @@ fn main_row_specs(facts: &lco_core::guide::GuideFacts) -> Vec<MainRow> {
             enabled: true,
             hint: String::new(),
         });
+        // 1.60: the friends and what they wrote, right after Home
+        if let Some(f) = facts.friends.filter(|_| id == "nav.home") {
+            l.extend(f.rows().into_iter().map(|(id, label, icon, hint)| MainRow {
+                id: id.into(),
+                label,
+                icon: icon.into(),
+                enabled: true,
+                hint,
+            }));
+        }
     }
     l
 }
@@ -5583,15 +5702,18 @@ fn host_exe() -> Option<PathBuf> {
 fn start_app(a: &lco_core::apps::App, key: &str, at: Option<&str>) -> Result<(), String> {
     use lco_core::apps;
     let browser = apps::browser().ok_or_else(|| apps::MISSING_TEXT.to_string())?;
+    // (all of this start is one version of its files, whatever is installed meanwhile)
+    let set = lco_web::Set::current();
     let dir =
         apps::apps_dir().ok_or_else(|| "There is no folder for the apps' data.".to_string())?;
     let profile = apps::profile_dir(&dir, a.id);
-    apps::seed_profile(&profile, apps::downloads_dir().as_deref()).map_err(|e| e.to_string())?;
+    apps::seed_profile(&set, &profile, apps::downloads_dir().as_deref())
+        .map_err(|e| e.to_string())?;
     // the web browser gets the helper: its extension, the host's manifest (Brave starts this
     // program to carry its messages) and the console's socket
     let ext = if a.helper {
         let ext = lco_core::browser::ext_dir(&dir);
-        lco_core::browser::write_extension(&ext).map_err(|e| e.to_string())?;
+        lco_core::browser::write_extension(&set, &ext).map_err(|e| e.to_string())?;
         match (lco_core::browser::host_manifest_dir(), host_exe()) {
             (Some(d), Some(exe)) => {
                 if let Err(e) = lco_core::browser::write_host_manifest(&d, &exe) {
@@ -5602,13 +5724,14 @@ fn start_app(a: &lco_core::apps::App, key: &str, at: Option<&str>) -> Result<(),
         }
         lco_core::browser::remove_old_host_manifest();
         web::ensure();
+        web::expect(&set);
         Some(ext)
     } else {
         None
     };
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
     let k = key.to_string();
-    let argv = apps::argv_at(a, &profile, ext.as_deref(), wayland, at);
+    let argv = apps::argv_at(&set, a, &profile, ext.as_deref(), wayland, at);
     lco_core::launch::launch_app(&browser, &argv, move |code| {
         post(move |h| h.app_ended(&k, code))
     })
@@ -5829,6 +5952,32 @@ mod guide_row_tests {
     fn several_games_name_the_newest_on_both_rows() {
         let l = main_row_specs(&facts(true, 2));
         assert_eq!((l[0].hint.as_str(), l[1].hint.as_str()), ("Halo", "Halo"));
+    }
+
+    #[test]
+    fn the_friends_and_their_messages_follow_home() {
+        let of = |online, waiting| GuideFacts {
+            friends: Some(guide::FriendsBrief {
+                online,
+                waiting,
+                alone: false,
+            }),
+            ..Default::default()
+        };
+        let l = main_row_specs(&of(Some(2), 1));
+        assert_eq!(ids(&l)[..3], ["nav.home", guide::FRIENDS, guide::MESSAGES]);
+        assert_eq!(ids(&l)[3..], REST[1..]);
+        assert_eq!((l[1].hint.as_str(), l[2].hint.as_str()), ("2 online", "1 new"));
+        // nobody is there, or it is not known: no number
+        let l = main_row_specs(&of(None, 0));
+        assert!(l.iter().all(|r| r.hint.is_empty()));
+        // a guide without the row of the messages
+        let mut f = of(Some(2), 1);
+        f.friends.as_mut().unwrap().alone = true;
+        let l = main_row_specs(&f);
+        assert_eq!(ids(&l)[..2], ["nav.home", guide::FRIENDS]);
+        assert_eq!(ids(&l)[2..], REST[1..]);
+        assert_eq!(l[1].hint, "1 new");
     }
 
     #[test]

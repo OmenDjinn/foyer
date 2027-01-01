@@ -343,7 +343,10 @@ pub fn error_words(code: &str, message: &str) -> String {
         Some(429 | 503) => "the server is too busy",
         _ => w,
     };
-    let w = match message.contains("establish connection") {
+    let w = match ["establish connection", "connect to "]
+        .iter()
+        .any(|w| message.contains(w))
+    {
         true => "the server could not be reached",
         false => w,
     };
@@ -354,9 +357,9 @@ pub fn error_words(code: &str, message: &str) -> String {
     if m.is_empty() { "failed".into() } else { m }
 }
 
-/// The HTTP status aria2 names in its message ("... status=403").
+/// The HTTP status aria2 names in its message ("... status=403"; aria2-next: "HTTP 403").
 fn http_status(message: &str) -> Option<u16> {
-    let digits = message.split("status=").nth(1)?;
+    let digits = (message.split("status=").nth(1)).or_else(|| message.strip_prefix("HTTP "))?;
     let end = digits
         .find(|c: char| !c.is_ascii_digit())
         .unwrap_or(digits.len());

@@ -8,13 +8,14 @@ pub mod files;
 pub mod net;
 pub mod news;
 pub mod sources;
-pub mod text;
 pub mod trailer;
 pub mod tube;
 pub mod tune;
 
+use lco_details::Set;
+pub use lco_details::text;
 use lco_ext::broker::{Transport, UreqTransport};
-use lco_ext::cache::Cache;
+use lco_ext::cache::{Cache, Lookup};
 use lco_ext::metadata::{GameMeta, Options, get_game};
 use lco_ext::registry::{FieldRegistry, GameRef, MetadataSource, SourceError};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
@@ -240,7 +241,7 @@ impl Kept {
         let meta = info.look(game, false, &AtomicBool::new(false));
         let id = meta.ids.get("steam_appid").and_then(|i| sources::appid(i));
         let mut l = id
-            .map(|i| news::news(&info.net, &info.cache, &i, false))
+            .map(|i| news::news(&info.asker, &info.cache, &i, false))
             .unwrap_or_default();
         if l.is_empty() {
             l = feeds::kept(&info.cache, &game.name);
@@ -295,11 +296,16 @@ pub fn game(key: &str, name: &str, slug: &str, runner: &str, service: &str, id: 
 }
 
 struct Info {
-    net: Arc<net::Net>,
+    asker: Arc<sources::Asker>,
     cache: Arc<Cache>,
     reg: FieldRegistry,
-    sources: Vec<Arc<dyn MetadataSource>>,
+    /// the user lets the Xbox store be asked
+    xbox: Arc<AtomicBool>,
+    /// the version of the part `details` that was used last, with its sources
+    now: Mutex<Option<Sources>>,
 }
+
+type Sources = (Arc<Set>, Vec<Arc<dyn MetadataSource>>);
 
 /// Opened by the first who needs it, off the window's thread: its cache may have to be cleaned up first.
 type Shared = Arc<LazyLock<Info, Box<dyn FnOnce() -> Info + Send>>>;
@@ -330,8 +336,39 @@ fn stand_in(
 }
 
 impl Info {
+    /// The pages of the version in use. What another version read is read again when it is looked at the next time; until then it
+    /// is shown.
+    fn sources(&self) -> Sources {
+        let set = Set::current();
+        let mut now = self.now.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(n) = now.as_ref().filter(|n| Arc::ptr_eq(&n.0, &set)) {
+            return n.clone();
+        }
+        let (at, t) = (("nxe.details", 1, "version"), sources::now());
+        let was = match self.cache.get(at.0, at.1, at.2, "", "", t) {
+            Lookup::Fresh(v) | Lookup::Stale(v) => v.as_str().map(str::to_string),
+            _ => None,
+        };
+        if was.as_deref() != Some(&set.version) {
+            if was.is_some() {
+                for s in &set.sources {
+                    self.cache.answers_are_old(&s.id);
+                }
+            }
+            let v = serde_json::json!(set.version);
+            let year = 365 * sources::DAY;
+            self.cache.put_ok(at.0, at.1, at.2, "", "", &v, year, t);
+        }
+        let all = sources::all(&set, &self.asker, &self.xbox);
+        now.insert((set, all)).clone()
+    }
+    /// Those that answer soon; of the others what they said before.
+    fn quick(&self) -> Vec<Arc<dyn MetadataSource>> {
+        let (set, all) = self.sources();
+        all.iter().map(|s| sources::unhurried(&set, s)).collect()
+    }
     fn look(&self, g: &GameRef, network: bool, stop: &AtomicBool) -> GameMeta {
-        self.look_at(&self.sources, g, network, stop)
+        self.look_at(&self.sources().1, g, network, stop)
     }
     fn look_at(
         &self,
@@ -359,8 +396,7 @@ impl Info {
                     return None;
                 }
                 // Wikidata may take its time: the others are enough
-                let quick: Vec<_> = self.sources.iter().map(sources::unhurried).collect();
-                of(self.look_at(&quick, g, true, stop))
+                of(self.look_at(&self.quick(), g, true, stop))
             })
     }
     /// How many play it and what is new. False when it was told to stop.
@@ -372,12 +408,12 @@ impl Info {
                 news,
             })
         };
-        let players = news::players(&self.net, &self.cache, id);
+        let players = news::players(&self.asker, &self.cache, id);
         if stop.load(SeqCst) {
             return false;
         }
-        tell(players, news::news(&self.net, &self.cache, id, false));
-        let news = news::news(&self.net, &self.cache, id, true);
+        tell(players, news::news(&self.asker, &self.cache, id, false));
+        let news = news::news(&self.asker, &self.cache, id, true);
         if stop.load(SeqCst) {
             return false;
         }
@@ -397,7 +433,7 @@ impl Info {
         };
         let halt = || stop.load(SeqCst);
         tell(feeds::kept(&self.cache, &g.name));
-        let l = feeds::news(&self.net, &self.cache, &g.name, &halt, &tell);
+        let l = feeds::news(&self.asker, &self.cache, &g.name, &halt, &tell);
         if halt() {
             return false;
         }
@@ -414,7 +450,7 @@ impl Info {
             meta: Box::new(first),
             done: !j.network,
         });
-        let old = |i: &str| news::news(&self.net, &self.cache, i, false);
+        let old = |i: &str| news::news(&self.asker, &self.cache, i, false);
         let mut news = id.as_deref().map(old).unwrap_or_default();
         if news.is_empty() {
             news = feeds::kept(&self.cache, &j.game.name);
@@ -428,8 +464,7 @@ impl Info {
         }
         if j.network {
             // Wikidata may take its time: what the others know is told before it
-            let quick: Vec<_> = self.sources.iter().map(sources::unhurried).collect();
-            let m = self.look_at(&quick, &j.game, true, stop);
+            let m = self.look_at(&self.quick(), &j.game, true, stop);
             if stop.load(SeqCst) {
                 return;
             }
@@ -541,10 +576,11 @@ impl Facts {
             let cache = Arc::new(cache.expect("a cache in memory"));
             let _ = cache.prune(sources::now());
             Info {
-                sources: sources::all(&n, &cache, &keys, &store),
-                net: n,
+                asker: Arc::new(sources::Asker::new(n, Some(cache.clone()), Some(keys))),
                 cache,
                 reg: FieldRegistry::new(),
+                xbox: store,
+                now: Mutex::default(),
             }
         })));
         let i = known.clone();

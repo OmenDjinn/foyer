@@ -365,7 +365,7 @@ fn how_to_open_setup_again_is_one_line_to_copy() {
     let view = walk.page(PageId::Finish);
     assert!(all_text(&view).contains("--setup"));
     let row = walk.row(PageId::Finish, "end.again");
-    let line = "/demo/home/Downloads/Foyer.AppImage --setup";
+    let line = "/demo/user/Downloads/Foyer.AppImage --setup";
     assert_eq!(row.command.as_deref(), Some(line));
     let fx = walk.w.act(Action::Copy("end.again".into()));
     assert_eq!(fx, [Effect::Copy(line.into())]);
@@ -460,4 +460,27 @@ fn notes_of_an_earlier_version_are_still_read() {
     );
     let mut walk = Walk::new(pc);
     assert!(walk.page(PageId::Recording).skipped.is_some());
+    // written in the new way, which an earlier version reads as "nothing skipped"
+    walk.w.act(Action::Unskip);
+    walk.w.act(Action::Skip);
+    let text = walk
+        .pc
+        .text(".local/share/lutris-console/setup.json")
+        .unwrap();
+    assert!(
+        text.contains("\"recording\"") && !text.contains("\"skipped\""),
+        "{text}"
+    );
+}
+
+#[test]
+fn skipped_pages_that_became_one_are_not_skipped_any_more() {
+    let pc = demo::normal();
+    pc.file(
+        ".local/share/lutris-console/setup.json",
+        "{\"skipped\":[2,4,8,9,10]}",
+    );
+    let mut walk = Walk::new(pc);
+    assert!(walk.page(PageId::Extensions).skipped.is_none());
+    assert!(walk.page(PageId::Lutris).skipped.is_some());
 }

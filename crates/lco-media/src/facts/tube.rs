@@ -20,9 +20,11 @@ fn now() -> u64 {
 pub fn refusal(said: &str) -> bool {
     let s = said.to_lowercase();
     said.contains(RESTS)
-        || ["not a bot", "http error 429", "too many requests"]
+        || lco_details::Set::current()
+            .tube
+            .refusals
             .iter()
-            .any(|w| s.contains(w))
+            .any(|w| s.contains(w.as_str()))
 }
 
 /// Until when it rests, and how many hours that pause is.

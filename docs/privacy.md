@@ -8,7 +8,8 @@ It does use the internet. Every server that is asked sees your IP address.
 | What | Who is asked | How to stop it |
 |---|---|---|
 | Looks for a newer version: shortly after start, then once a day. Nothing about you or your games is sent. | github.com | Settings › Updates › Check every day |
-| Cover pictures of the song, while the Spotify app plays | Spotify's picture servers | no switch; close Spotify |
+| Reads the list of newer versions of its parts, once a day (the same switch). Nothing about you or your games is sent. | github.com | Settings › Updates › Check every day |
+| Cover pictures of the song, while the Spotify app plays | Spotify's picture servers | remove the extension Spotify, or close Spotify |
 | Downloads you started and did not finish go on | the servers you downloaded from | cancel the download |
 | Foyer Setup looks for system updates when it opens. It changes nothing by doing that. | your distribution's mirrors | do not open Foyer Setup |
 | Foyer starts Steam, Lutris and your games. They talk to their own services, under their own rules. | their makers | their own settings |
@@ -33,13 +34,14 @@ All of these are off with fresh settings.
 - **Save backups (Ludusavi):** updating its game list downloads it. When you have set up a cloud in Ludusavi and Foyer keeps its backups where Ludusavi keeps its own, new backups go to that cloud too, unless Ludusavi is set not to send them. To keep them on this PC: Settings › Save backups › Cloud › Backups made here. Smart sync runs only when you start it in Ludusavi's window.
 - **Steam add-on:** fetches a game's licence text from Steam when Steam asks you to accept it.
 - **Extensions:** an extension reaches only the addresses that its permission screen showed. An extension that runs without the sandbox, or starts other programs, is not held to that.
-- **Foyer Setup** installs only what you choose, from your distribution, the AUR and Flathub.
+- **Foyer Setup** installs only what you choose, from your distribution, the AUR and Foyer's own project on GitHub.
+- **Installing or updating a part or an official extension:** fetches it from github.com.
 - **Opening Lutris itself:** Lutris asks lutris.net for its tools and sends your graphics card's ID. It syncs your library if you signed in there.
 - **SCSKiller:** it may download a compression library from GitHub. If you open its own window, it fetches shared shader data from api.scskiller.com, and that shows which games you have. Sharing your own data is off.
 
 ## The download engine
 
-Downloads are done by `aria2`. The engine Foyer starts listens on this PC only (127.0.0.1), on a port and with a secret that are new at every start.
+Downloads are done by `aria2-next`. The engine Foyer starts listens on this PC only (127.0.0.1), on a port and with a secret that are new at every start.
 If the download manager Varia is running, Foyer uses Varia's engine on 127.0.0.1:6801 instead. That engine is set up by Varia, not by Foyer.
 
 ## What stays on your PC

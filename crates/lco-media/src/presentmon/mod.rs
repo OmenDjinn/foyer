@@ -333,10 +333,17 @@ pub fn analyse_cached_in_for(
 
 pub use lco_core::programs::{presentmon_bin, presentmon_bin_in};
 
-/// Does one of `dirs` hold the Vulkan layer's manifest?
+/// Does one of `dirs` hold the Vulkan layer's manifest? One that names a library with its whole path counts only while that is there:
+/// the Vulkan loader takes no other.
 pub fn layer_installed_in(dirs: &[PathBuf]) -> bool {
-    dirs.iter()
-        .any(|d| d.join("VkLayer_presentmon.json").is_file())
+    dirs.iter().any(|d| {
+        let Ok(t) = std::fs::read(d.join("VkLayer_presentmon.json")) else {
+            return false;
+        };
+        let v: serde_json::Value = serde_json::from_slice(&t).unwrap_or_default();
+        let at = v["layer"]["library_path"].as_str().unwrap_or_default();
+        !at.starts_with('/') || Path::new(at).exists()
+    })
 }
 
 /// Is the layer's manifest in one of the implicit-layer folders the Vulkan loader reads?

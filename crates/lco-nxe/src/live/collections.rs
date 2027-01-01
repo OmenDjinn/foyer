@@ -327,6 +327,7 @@ impl Live {
                     name, check_failed, ..
                 }) => {
                     *h.coll.borrow_mut() = Some(name.clone());
+                    h.coll_follow(&old, &name);
                     h.reread();
                     h.coll_show();
                     let said = format!("Renamed {old} to {name}");
@@ -348,6 +349,13 @@ impl Live {
                 }
             },
         );
+    }
+    /// The list that is open behind the page (`Library`) was this collection: it is the one with the new name now.
+    pub(super) fn coll_follow(&self, old: &str, name: &str) {
+        let mut v = self.view.borrow_mut();
+        if matches!(&*v, View::Category(c) if c == old) {
+            *v = View::Category(name.into());
+        }
     }
     pub(super) fn coll_delete(self: &Rc<Live>) {
         let Some(c) = self.coll.borrow().clone() else {

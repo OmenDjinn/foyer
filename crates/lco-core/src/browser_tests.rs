@@ -20,7 +20,7 @@ fn b64(s: &str) -> Vec<u8> {
 }
 
 fn manifest() -> serde_json::Value {
-    serde_json::from_str(EXT_FILES[0].1).unwrap()
+    serde_json::from_str(&Set::built_in().addon[0].1).unwrap()
 }
 
 #[test]
@@ -47,7 +47,8 @@ fn the_helper_asks_for_no_debugger_and_talks_to_our_host() {
         .collect();
     assert!(perms.contains(&"nativeMessaging"));
     assert!(!perms.contains(&"debugger"));
-    let bg = EXT_FILES.iter().find(|(n, _)| *n == "bg.js").unwrap().1;
+    let set = Set::built_in();
+    let bg = &set.addon.iter().find(|(n, _)| *n == "bg.js").unwrap().1;
     assert!(bg.contains(&format!("\"{HOST_NAME}\"")));
     assert!(!bg.contains("chrome.debugger"));
 }
@@ -56,21 +57,22 @@ fn the_helper_asks_for_no_debugger_and_talks_to_our_host() {
 fn the_extension_is_written_once() {
     let t = tempfile::tempdir().unwrap();
     let dir = ext_dir(t.path());
-    write_extension(&dir).unwrap();
-    for (name, text) in ext_files() {
+    let set = Set::built_in();
+    write_extension(&set, &dir).unwrap();
+    for (name, text) in ext_files(&set) {
         assert_eq!(std::fs::read_to_string(dir.join(name)).unwrap(), text);
     }
-    let worker = dir.join(ext_worker());
+    let worker = dir.join(ext_worker(&set));
     let before = std::fs::metadata(&worker).unwrap().modified().unwrap();
     std::thread::sleep(Duration::from_millis(20));
-    write_extension(&dir).unwrap();
+    write_extension(&set, &dir).unwrap();
     let after = std::fs::metadata(&worker).unwrap().modified().unwrap();
     assert_eq!(before, after, "an unchanged file is left alone");
     std::fs::write(dir.join("page.js"), "old").unwrap();
-    write_extension(&dir).unwrap();
+    write_extension(&set, &dir).unwrap();
     assert_eq!(
         std::fs::read_to_string(dir.join("page.js")).unwrap(),
-        EXT_FILES[2].1
+        set.addon[2].1
     );
     let names: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -83,13 +85,14 @@ fn the_extension_is_written_once() {
 fn worker_scripts_of_other_builds_are_removed() {
     let t = tempfile::tempdir().unwrap();
     let dir = ext_dir(t.path());
+    let set = Set::built_in();
     std::fs::create_dir_all(&dir).unwrap();
     for old in ["bg.js", "bg-0badf00d.js", "bg-.js"] {
         std::fs::write(dir.join(old), "old").unwrap();
     }
     // not a worker name: kept
     std::fs::write(dir.join("bg-notes.txt"), "keep").unwrap();
-    write_extension(&dir).unwrap();
+    write_extension(&set, &dir).unwrap();
     let mut names: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -97,7 +100,7 @@ fn worker_scripts_of_other_builds_are_removed() {
     names.sort();
     let mut want = vec![
         "bg-notes.txt".to_string(),
-        ext_worker(),
+        ext_worker(&set),
         "manifest.json".into(),
         "page.js".into(),
     ];
@@ -107,7 +110,8 @@ fn worker_scripts_of_other_builds_are_removed() {
 
 #[test]
 fn the_written_manifest_names_a_worker_and_a_version_made_from_the_files() {
-    let v = ext_version();
+    let set = Set::built_in();
+    let v = ext_version(&set);
     let parts: Vec<u32> = v.split('.').map(|p| p.parse().unwrap()).collect();
     assert_eq!(parts.len(), 4, "{v}");
     assert!(
@@ -115,22 +119,21 @@ fn the_written_manifest_names_a_worker_and_a_version_made_from_the_files() {
         "Chromium takes 0..=65535: {v}"
     );
     assert_eq!(&parts[..2], &[1, 0]);
-    assert_eq!(ext_version(), v, "the same files give the same version");
-    let w = ext_worker();
+    assert_eq!(ext_version(&set), v, "the same files give the same version");
+    let w = ext_worker(&set);
     assert!(
         w.starts_with("bg-") && w.ends_with(".js") && w.len() == 14,
         "{w}"
     );
-    let mut changed: Vec<(&str, &str)> = EXT_FILES.to_vec();
-    let bg = format!("{}\n// one more line", changed[1].1);
-    changed[1].1 = &bg;
+    let mut changed = (*set).clone();
+    changed.addon[1].1 += "\n// one more line";
     assert_ne!(
-        version_of(&changed),
+        ext_version(&changed),
         v,
         "a changed script gives a new version"
     );
-    assert_ne!(worker_of(&changed), w, "and a new worker name");
-    let files = ext_files();
+    assert_ne!(ext_worker(&changed), w, "and a new worker name");
+    let files = ext_files(&set);
     let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(
         names,
@@ -147,8 +150,8 @@ fn the_written_manifest_names_a_worker_and_a_version_made_from_the_files() {
         written, template,
         "only the version and the worker's name change"
     );
-    assert_eq!(files[0].1, EXT_FILES[1].1);
-    assert_eq!(files[1].1, EXT_FILES[2].1);
+    assert_eq!(files[0].1, set.addon[1].1);
+    assert_eq!(files[1].1, set.addon[2].1);
 }
 
 #[test]

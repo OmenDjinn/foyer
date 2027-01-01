@@ -640,7 +640,7 @@
 2000 shot n101j-captures-empty
 600 B
 # ---- Foyer's own updates (docs/updates.md): Settings -> Updates with a version that can be had, and the question at Home
-1500 go settings updates
+1500 go settings updates-foyer
 800 updates offer
 2500 shot n102-settings-updates
 600 go home
@@ -651,6 +651,43 @@
 1500 brave own
 2000 shot n102c-brave-question
 600 B
+# ---- 1.62: the parts that are updated on their own (docs/components.md), as the test-only step `parts` makes them up: the list, the page of the
+# recorder with a newer version, then damaged, and the page of the downloads; the extensions with an official one that is not installed and the tab of the community, its page, its download, its removal
+1500 go settings updates
+600 parts new
+2000 shot n106-updates-parts
+1000 go settings part-recorder
+2000 shot n106b-part-recorder
+600 parts damaged
+1500 shot n106c-part-damaged
+600 parts new
+600 go settings part-downloads
+2000 shot n106d-part-downloads
+600 go home
+# A on a row of a list of pages that was opened by itself: the page of that row, and B comes back to the row
+1500 go settings updates
+1200 Down
+400 Down
+400 A
+1500 shot n106e-part-from-the-list
+500 B
+1500 shot n106f-back-on-the-row
+600 go home
+1500 go extensions
+600 parts missing
+2000 shot n107-extensions-official
+600 RB
+1000 shot n107b-extensions-community
+600 LB
+800 A
+2000 shot n107c-presentmon-missing
+600 parts fetching
+1500 shot n107d-presentmon-fetching
+600 parts 
+800 call Forms.activate part:remove
+1500 shot n107e-presentmon-remove
+600 B
+1500 go home
 # ---- 1.54: the page of the hidden games; the Power menu of Home's last tile, with Quit at its end (B closes it)
 1500 go settings hidden
 2500 shot n104-settings-hidden

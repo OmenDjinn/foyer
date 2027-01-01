@@ -1,4 +1,4 @@
-//! The Updates page on a golden theme. What downloads and exchanges files is tried in `lco-update`; here it is what the
+//! The page of Foyer itself in Settings › Updates, on a golden theme. What downloads and exchanges files is tried in `lco-update`; here it is what the
 //! theme gets, and what a press does.
 
 use super::*;
@@ -7,7 +7,7 @@ use crate::live::forms::items_of;
 
 fn rig() -> Rig {
     let r = rig_on("_golden-api134");
-    r.live.go("settings", "updates", "");
+    r.live.go("settings", "updates-foyer", "");
     r
 }
 

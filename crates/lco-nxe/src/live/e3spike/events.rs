@@ -52,6 +52,11 @@ pub(super) const ANSWERED: &[(&str, &str)] = &[
     ("Backups", "set-tab"),
     ("Backups", "select"),
     ("Backups", "act"),
+    ("Friends", "key"),
+    ("Friends", "select"),
+    ("Friends", "set-tab"),
+    ("Friends", "act"),
+    ("Friends", "chat-room"),
     ("Channels", "activate"),
     ("Channels", "front"),
     ("Channels", "leave-out"),
@@ -66,11 +71,13 @@ pub(super) const ANSWERED: &[(&str, &str)] = &[
     ("Downloads", "act"),
     ("Downloads", "refresh"),
     ("Downloads", "select"),
+    ("Extensions", "activate"),
     ("Extensions", "open-settings"),
     ("Extensions", "reload"),
     ("Extensions", "remove"),
     ("Extensions", "respond-consent"),
     ("Extensions", "set-enabled"),
+    ("Extensions", "set-tab"),
     ("Forms", "activate"),
     ("Forms", "back"),
     ("Forms", "choose"),
@@ -282,7 +289,7 @@ pub(super) fn answer(h: &Rc<Live>, ev: E) -> Value {
         E::AttractLaunch {} => h.attract_called("launch"),
         E::AttractExit {} => h.attract_called("exit"),
         // ---- the guide's Controller order page
-        E::GuidePagesKey { key } => h.order_key(&key),
+        E::GuidePagesKey { key } => h.guide_page_key(&key),
         E::GuidePagesActivate { row } => h.order_activate(ix(row), 0),
         E::GuidePagesActivateCell { row, cell } => h.order_activate(ix(row), ix(cell)),
         E::GuidePagesPointed { row, cell } => h.order_pointed(ix(row), ix(cell)),
@@ -419,6 +426,10 @@ pub(super) fn answer(h: &Rc<Live>, ev: E) -> Value {
         }
         E::ChannelsFront { at } => h.front(i64::from(at)),
         E::ChannelsActivate { id } => h.activate(&id),
+        // 1.60: a friend has a menu, too
+        E::ChannelsOptions { id } if id.starts_with(super::super::friends::MENU) => {
+            h.open_layer("context-menu", &id);
+        }
         E::ChannelsOptions { id } => {
             if let Some(i) = h.item(&id)
                 && field(&i, "has-game") == b(true)
@@ -684,6 +695,12 @@ pub(super) fn answer(h: &Rc<Live>, ev: E) -> Value {
         E::BackupsSetTab { index } => h.backups_tab(index),
         E::BackupsSelect { index } => h.backups_select(index),
         E::BackupsAct { what } => h.backups_act(&what),
+        // Steam's friends (1.60)
+        E::FriendsKey { key } => h.friends_key(&key),
+        E::FriendsSelect { index } => h.friends_select(index),
+        E::FriendsSetTab { index } => h.friends_tab(index),
+        E::FriendsAct { what } => h.friends_act(&what),
+        E::FriendsChatRoom { steps } => h.friends_room(steps),
         E::CapturesAct { what } => h.captures_act(&what),
         E::GuideMenuShareDrop { what } => h.captures_drop(&what),
         E::DialogRespond { index } => h.answered(i64::from(index)),
@@ -897,8 +914,10 @@ pub(super) fn answer(h: &Rc<Live>, ev: E) -> Value {
         // E3-5f.5: the extension host (started when the page opens); the Hub answers the consent reply and the panel
         // activation with nothing too: the question is the console's own box
         E::ExtensionsSetEnabled { id, enabled } => h.ext_set_enabled(&id, enabled),
+        E::ExtensionsActivate { id } => h.ext_activate(&id),
         E::ExtensionsOpenSettings { id } => h.ext_open_settings(&id),
         E::ExtensionsReload {} => h.ext_reload(),
+        E::ExtensionsSetTab { index } => h.ext_set_tab(index),
         E::ExtensionsRemove { id } => h.ext_remove(&id),
         E::ExtensionsRespondConsent { .. } => {}
         // ---- 1.33: the Mods slot and a mod manager's page
@@ -1107,7 +1126,7 @@ mod tests {
         let cb = all_callbacks();
         assert!(reg.is_disjoint(&cb), "{:?}", reg.intersection(&cb));
         assert!(table.is_subset(&cb));
-        assert_eq!((table.len(), reg.len()), (236, 20));
+        assert_eq!((table.len(), reg.len()), (243, 20));
         let not_yet = not_yet_variants();
         for (g, n) in cb.difference(&table) {
             let v = variant(g, n).unwrap_or_else(|| panic!("{g}.{n} does not decode"));
@@ -1132,13 +1151,13 @@ mod tests {
         assert_eq!(rest.len(), 67);
         let variants: BTreeSet<_> = rest.iter().map(|(g, n)| variant(g, n).unwrap()).collect();
         assert_eq!(variants, not_yet);
-        // 236 answered events (Dialog.tick, 1.59, the four of Backups, 1.54, GamePage.look and the two of Video, 1.49, with the two of the library's tabs, the three of the list of notices and the three that arrange a channel; the three of the captures, 1.34, GuideMenu.nudge, 1.35, the three of ModList, 1.38, and
-        // GuideMenu.menu-close, 1.39, the seven of ModsMenu, 1.40, and the seven of Gallery, 1.42, are the last), one arm each (more than one pair is never the same variant)
+        // 242 answered events (Extensions.activate, 1.62, the five of Friends, 1.60, Dialog.tick, 1.59, the four of Backups, 1.54, GamePage.look and the two of Video, 1.49, with the two of the library's tabs, the three of the list of notices and the three that arrange a channel; the three of the captures, 1.34, GuideMenu.nudge, 1.35, the three of ModList, 1.38, and
+        // GuideMenu.menu-close, 1.39, the seven of ModsMenu, 1.40, the seven of Gallery, 1.42, and Extensions.set-tab, 1.62, are the last), one arm each (more than one pair is never the same variant)
         let ans: BTreeSet<_> = ANSWERED
             .iter()
             .map(|(g, n)| variant(g, n).unwrap())
             .collect();
-        assert_eq!(ans.len(), 236);
+        assert_eq!(ans.len(), 243);
     }
 
     /// The decoded numbers are what the closures made of the same Slint numbers: the clamps and casts (`ix`, `i64::from`,

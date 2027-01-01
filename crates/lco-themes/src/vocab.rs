@@ -92,11 +92,30 @@ pub const API_MAJOR: u32 = 1;
 ///
 /// 1.59 adds, never changes: a question with several equal answers and a box to tick (`DialogSpec.choices`, `choices-short`, `tick-text`,
 /// `tick-note` and `ticked`, `Dialog.tick`), for Steam's question which way to start a game.
-pub const API_MINOR: u32 = 59;
+///
+/// 1.60 adds, never changes: the structs `Friend` and `ChatLine` and the global `Friends` (Steam's friends, chats and requests: page "friends"
+/// of the route "home", and a page of the guide), `Blanks.friend` and `chat-line`, the item `friends` of a `[[channel]]` row with the
+/// ChannelItem kind "friend", the Actions ids `nav.friends`, `nav.messages`, `friends.chat` and `friends.requests`, the toast kinds
+/// "message", "friend" and "steam", the TextEntry owner "chat:<id>", and in a theme.toml the table `[friends]`.
+///
+/// 1.61 adds, never changes: attract mode in two layers, so that one game gives way to the next without a cut (`AttractLayer`,
+/// `Attract.lower`, `upper`, their frames, `upper-shown`, `blend-ms` and `covered`), what is seen of the words and where (`name-shown`,
+/// `name-ms`, `clock-shown`, `shade-shown`, `keys-shown`, `swapped`, `light` and the `drift-`s: OLED mode), `Blanks.attract-layer`, and
+/// the console's own settings `attract-change` and `attract-oled`.
+///
+/// 1.62 adds, never changes: `ExtensionInfo.official`, `action` and `action-text`, `Extensions.tabs`, `tab`, `shown`, `set-tab()` and
+/// `activate()`: the extensions Foyer makes itself and those of the community are two tabs. The ones Foyer updates on their own are always
+/// in the list, also when they are not installed, and A opens their page (the route "properties", `ext:official:<id>`). The Settings page "updates" holds other pages now: "updates-foyer", which is what it was, and one
+/// for each part that is updated on its own ("part-recorder", "part-downloads").
+///
+/// 1.63 adds, never changes: the card with which the user asks a friend into their game (`Friends.asking`, `ask-title`, `ask-text`,
+/// `ask-rows` and `ask-cursor`, the word "way:<n>" of `Friends.act`) and `Friend.asked`; the Actions ids `friend.invite`, `friend.stream`
+/// and `friend.unstream` in the menu of a friend.
+pub const API_MINOR: u32 = 63;
 
 /// The settings of the console itself that stand on the settings pages in every theme, by key: a theme may declare a `[[param]]` of
 /// that key (its own value then), or leave one out with `[settings] without` (1.49).
-pub const CONSOLE_SETTINGS: [&str; 12] = [
+pub const CONSOLE_SETTINGS: [&str; 14] = [
     "motto",
     "fact",
     "figure",
@@ -109,6 +128,8 @@ pub const CONSOLE_SETTINGS: [&str; 12] = [
     "xbox-trailers",
     "attract-wait",
     "attract-style",
+    "attract-change",
+    "attract-oled",
 ];
 
 /// Pages (the route stack).

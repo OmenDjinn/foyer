@@ -1,0 +1,755 @@
+{
+  "format": 1,
+  "serial": 1,
+  "time": 1796000000,
+  "components": {
+    "recorder": {
+      "name": "Recorder",
+      "section": "core",
+      "summary": "Records your clips and screenshots.",
+      "licence": "GPL-3.0-or-later",
+      "releases": [
+        {
+          "version": "6.2.2-5",
+          "based_on": "gpu-screen-recorder 6.2.2",
+          "time": 1798000000,
+          "notes": "- Works with the newest gpu-screen-recorder of your system.\n- A clip that cannot be recorded says why.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-recorder-6.2.2-5-x86_64.zip",
+              "size": 4800000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 9000000
+            }
+          ]
+        },
+        {
+          "version": "6.2.2-4",
+          "based_on": "gpu-screen-recorder 6.2.2",
+          "time": 1796000000,
+          "notes": "- A game heard late leaves no hole in the sound.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-recorder-6.2.2-4-x86_64.zip",
+              "size": 4800000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 9000000
+            }
+          ]
+        }
+      ]
+    },
+    "downloads": {
+      "name": "Downloads",
+      "section": "core",
+      "summary": "Fetches the files of the Downloads page, the browser and Nexus Mods.",
+      "licence": "GPL-2.0-or-later",
+      "releases": [
+        {
+          "version": "1.37.0-4",
+          "based_on": "aria2 1.37.0",
+          "time": 1798000000,
+          "notes": "- A download that the server cuts off goes on sooner.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-downloads-1.37.0-4-x86_64.zip",
+              "size": 1300000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 3200000
+            }
+          ]
+        },
+        {
+          "version": "1.37.0-3",
+          "based_on": "aria2 1.37.0",
+          "time": 1796000000,
+          "notes": "- A steadier speed limit.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-downloads-1.37.0-3-x86_64.zip",
+              "size": 1300000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 3200000
+            }
+          ]
+        }
+      ]
+    },
+    "presentmon": {
+      "name": "PresentMon",
+      "section": "extension",
+      "summary": "Limits and measures the frame rate of a game, and shows it over the game.",
+      "licence": "MIT",
+      "releases": [
+        {
+          "version": "0.3.0",
+          "based_on": "",
+          "time": 1798000000,
+          "notes": "- The readout can be moved.\n- Frame limits hold in games with DXVK 2.7.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-presentmon-0.3.0-x86_64.zip",
+              "size": 4800000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 9000000
+            }
+          ]
+        },
+        {
+          "version": "0.2.1",
+          "based_on": "",
+          "time": 1796000000,
+          "notes": "- The first version for Foyer.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-presentmon-0.2.1-x86_64.zip",
+              "size": 4800000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 9000000
+            }
+          ]
+        }
+      ]
+    },
+    "scskiller": {
+      "name": "SCSKiller",
+      "section": "extension",
+      "summary": "Prepares a game's shaders before you play, so that it stutters less the first time.",
+      "licence": "GPL-3.0-or-later",
+      "releases": [
+        {
+          "version": "1.4.10-2",
+          "based_on": "SCSKiller 1.4.10",
+          "time": 1798000000,
+          "notes": "- The cache hit rate is shown where the driver caches whole pipelines.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-scskiller-1.4.10-2-x86_64.zip",
+              "size": 60200000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 60400000
+            }
+          ]
+        },
+        {
+          "version": "1.4.10-1",
+          "based_on": "SCSKiller 1.4.10",
+          "time": 1796000000,
+          "notes": "- The Witcher 3 is read again after its last update.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-scskiller-1.4.10-1-x86_64.zip",
+              "size": 60200000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 60400000
+            }
+          ]
+        }
+      ]
+    },
+    "ludusavi": {
+      "name": "Ludusavi",
+      "section": "extension",
+      "summary": "Backs up the saves of your games, puts them back, and keeps them the same on several computers.",
+      "licence": "MIT",
+      "releases": [
+        {
+          "version": "0.32.2-2",
+          "based_on": "Ludusavi 0.32.2",
+          "time": 1798000000,
+          "notes": "- Smart sync names the games that need your choice first.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-ludusavi-0.32.2-2-x86_64.zip",
+              "size": 14100000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 47400000
+            }
+          ]
+        },
+        {
+          "version": "0.32.2-1",
+          "based_on": "Ludusavi 0.32.2",
+          "time": 1796000000,
+          "notes": "- Whole stores can be left out.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-ludusavi-0.32.2-1-x86_64.zip",
+              "size": 14100000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 47400000
+            }
+          ]
+        }
+      ]
+    },
+    "lutris": {
+      "name": "Lutris",
+      "section": "core",
+      "summary": "Keeps your library and starts your games. Foyer's helper for the settings of a game comes with it.",
+      "licence": "GPL-3.0-only",
+      "releases": [
+        {
+          "version": "0.5.23-4",
+          "based_on": "Lutris 0.5.23",
+          "time": 1798000000,
+          "notes": "- Starts a game a little sooner.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-lutris-0.5.23-4-x86_64.zip",
+              "size": 2600000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 7600000
+            }
+          ]
+        },
+        {
+          "version": "0.5.23-3",
+          "based_on": "Lutris 0.5.23",
+          "time": 1796000000,
+          "notes": "- Takes much less memory while a game runs.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-lutris-0.5.23-3-x86_64.zip",
+              "size": 2600000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 7600000
+            }
+          ]
+        }
+      ]
+    },
+    "pictures": {
+      "name": "Game pictures",
+      "section": "core",
+      "summary": "Finds covers, wide pictures and logos for your games at SteamGridDB.",
+      "licence": "GPL-3.0-only",
+      "releases": [
+        {
+          "version": "0.3.0-7",
+          "based_on": "lutris-steamgrid 0.3.0",
+          "time": 1798000000,
+          "notes": "- Finds pictures of games with a number in their name.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-pictures-0.3.0-7-x86_64.zip",
+              "size": 63000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 280000
+            }
+          ]
+        },
+        {
+          "version": "0.3.0-6",
+          "based_on": "lutris-steamgrid 0.3.0",
+          "time": 1796000000,
+          "notes": "- Square covers and upright ones side by side.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-pictures-0.3.0-6-x86_64.zip",
+              "size": 63000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 280000
+            }
+          ]
+        }
+      ]
+    },
+    "controllers": {
+      "name": "Controllers",
+      "section": "core",
+      "summary": "The service for button layouts, action sets, gyro and calibration (InputPlumber).",
+      "licence": "GPL-3.0-or-later",
+      "releases": [
+        {
+          "version": "0.85.0-5",
+          "based_on": "InputPlumber 0.85.0",
+          "time": 1798000000,
+          "notes": "- Gyro is a little steadier when the controller lies still.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-controllers-0.85.0-5-x86_64.zip",
+              "size": 4600000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 11900000
+            }
+          ]
+        },
+        {
+          "version": "0.85.0-4",
+          "based_on": "InputPlumber 0.85.0",
+          "time": 1796000000,
+          "notes": "- Players keep their places when a controller comes back.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-controllers-0.85.0-4-x86_64.zip",
+              "size": 4600000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 11900000
+            }
+          ]
+        }
+      ]
+    },
+    "steaminput": {
+      "name": "Steam Input fix",
+      "section": "core",
+      "summary": "Gives your controller to games that take one only from Steam.",
+      "licence": "MIT",
+      "releases": [
+        {
+          "version": "0.1.2-1",
+          "based_on": "steaminput-shim 0.1.1",
+          "time": 1798000000,
+          "notes": "- Knows one more game.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-steaminput-0.1.2-1-x86_64.zip",
+              "size": 70000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 190000
+            }
+          ]
+        },
+        {
+          "version": "0.1.1-1",
+          "based_on": "steaminput-shim 0.1.1",
+          "time": 1796000000,
+          "notes": "- Leaves games with anti-cheat alone.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-steaminput-0.1.1-1-x86_64.zip",
+              "size": 70000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 190000
+            }
+          ]
+        }
+      ]
+    },
+    "steam-addon": {
+      "name": "Steam add-on",
+      "section": "extension",
+      "summary": "Lets Foyer talk with Steam: its questions, launch options for its games, your friends and messages.",
+      "licence": "GPL-3.0-only",
+      "releases": [
+        {
+          "version": "0.3.1-1",
+          "based_on": "",
+          "time": 1798000000,
+          "notes": "- Faster when a game has many ways to start.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-steam-addon-0.3.1-1-any.zip",
+              "size": 62000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 240000
+            }
+          ]
+        },
+        {
+          "version": "0.3.0-1",
+          "based_on": "",
+          "time": 1796000000,
+          "notes": "- Your Steam friends, messages and notifications in Foyer.",
+          "needs": {
+            "foyer": "0.2.5"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-steam-addon-0.3.0-1-any.zip",
+              "size": 62000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 240000
+            }
+          ]
+        }
+      ]
+    },
+    "nxe": {
+      "name": "NXE",
+      "section": "core",
+      "summary": "",
+      "licence": "GPL-3.0-only",
+      "releases": [
+        {
+          "version": "1.0.1",
+          "based_on": "",
+          "time": 1798000000,
+          "notes": "- Long names of games are not cut off any more.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "theme 1.63"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-nxe-1.0.1-any.zip",
+              "size": 6200000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 7100000
+            }
+          ]
+        },
+        {
+          "version": "1.0.0",
+          "based_on": "",
+          "time": 1796000000,
+          "notes": "- The first version.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "theme 1.63"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-nxe-1.0.0-any.zip",
+              "size": 6200000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 7100000
+            }
+          ]
+        }
+      ]
+    },
+    "lumen": {
+      "name": "Lumen",
+      "section": "core",
+      "summary": "",
+      "licence": "GPL-3.0-only",
+      "releases": [
+        {
+          "version": "1.0.1",
+          "based_on": "",
+          "time": 1798000000,
+          "notes": "- Long names of games are not cut off any more.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "theme 1.63"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-lumen-1.0.1-any.zip",
+              "size": 21000000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 21900000
+            }
+          ]
+        },
+        {
+          "version": "1.0.0",
+          "based_on": "",
+          "time": 1796000000,
+          "notes": "- The first version.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "theme 1.63"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-lumen-1.0.0-any.zip",
+              "size": 21000000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 21900000
+            }
+          ]
+        }
+      ]
+    },
+    "iris": {
+      "name": "Iris",
+      "section": "core",
+      "summary": "",
+      "licence": "GPL-3.0-only",
+      "releases": [
+        {
+          "version": "1.0.1",
+          "based_on": "",
+          "time": 1798000000,
+          "notes": "- Long names of games are not cut off any more.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "theme 1.63"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-iris-1.0.1-any.zip",
+              "size": 5800000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 6700000
+            }
+          ]
+        },
+        {
+          "version": "1.0.0",
+          "based_on": "",
+          "time": 1796000000,
+          "notes": "- The first version.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "theme 1.63"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-iris-1.0.0-any.zip",
+              "size": 5800000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 6700000
+            }
+          ]
+        }
+      ]
+    },
+    "browser": {
+      "name": "Web browser",
+      "section": "core",
+      "summary": "",
+      "licence": "GPL-3.0-only",
+      "releases": [
+        {
+          "version": "1.0.1",
+          "based_on": "",
+          "time": 1798000000,
+          "notes": "- YouTube opens again: it has another address now.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "browser 1.0"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-browser-1.0.1-any.zip",
+              "size": 12000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 36000
+            }
+          ]
+        },
+        {
+          "version": "1.0.0",
+          "based_on": "",
+          "time": 1796000000,
+          "notes": "- The first version.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "browser 1.0"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-browser-1.0.0-any.zip",
+              "size": 12000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 36000
+            }
+          ]
+        }
+      ]
+    },
+    "details": {
+      "name": "Game details",
+      "section": "core",
+      "summary": "",
+      "licence": "GPL-3.0-only",
+      "releases": [
+        {
+          "version": "1.0.1",
+          "based_on": "",
+          "time": 1798000000,
+          "notes": "- IGDB answers again: it has other fields now.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "details 1.0"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-details-1.0.1-any.zip",
+              "size": 400000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 1100000
+            }
+          ]
+        },
+        {
+          "version": "1.0.0",
+          "based_on": "",
+          "time": 1796000000,
+          "notes": "- The first version.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "details 1.0"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-details-1.0.0-any.zip",
+              "size": 400000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 1100000
+            }
+          ]
+        }
+      ]
+    },
+    "spotify": {
+      "name": "Spotify",
+      "section": "extension",
+      "summary": "",
+      "licence": "GPL-3.0-only",
+      "releases": [
+        {
+          "version": "1.0.1",
+          "based_on": "",
+          "time": 1798000000,
+          "notes": "- Playlists of other people can be opened.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "spotify 1.0"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-spotify-1.0.1-any.zip",
+              "size": 900000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 2100000
+            }
+          ]
+        },
+        {
+          "version": "1.0.0",
+          "based_on": "",
+          "time": 1796000000,
+          "notes": "- The first version.",
+          "needs": {
+            "foyer": "0.2.5",
+            "api": "spotify 1.0"
+          },
+          "builds": [
+            {
+              "arch": "x86_64",
+              "card": "0000000000000000000000000000000000000000000000000000000000000000",
+              "url": "foyer-spotify-1.0.0-any.zip",
+              "size": 900000,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "unpacked": 2100000
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

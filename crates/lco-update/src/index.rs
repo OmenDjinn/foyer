@@ -114,7 +114,8 @@ impl Index {
 }
 
 impl Package {
-    fn check(&self) -> Result<(), String> {
+    /// Is what it says possible?
+    pub fn check(&self) -> Result<(), String> {
         if !is_sha256(&self.sha256) {
             return Err("no SHA-256".into());
         }

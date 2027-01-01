@@ -5,12 +5,11 @@ use super::*;
 use lco_core::downloads as dl;
 use lco_core::guide_cards::OPEN_DOWNLOADS;
 use lco_core::notices::{self as nt, Told};
-use lco_services::downloads::{AddRequest, Cmd, EngineState, Manager, Settings, Snapshot, engine};
+use lco_parts::parts::DOWNLOADS;
+use lco_services::downloads::{
+    AddRequest, Cmd, Engine, EngineState, Manager, Settings, Snapshot, engine,
+};
 use std::collections::HashMap;
-
-/// the words when no engine can be had
-const NOT_FOUND: &str =
-    "The download engine (aria2c) was not found. Install Foyer again, or put aria2c on the PATH.";
 
 #[derive(Default)]
 pub struct Downloads {
@@ -38,6 +37,23 @@ pub struct Downloads {
 
 fn home() -> PathBuf {
     PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+}
+
+/// Did the copy of the engine that is used now do its work, or fail? `None`: neither, or it was another one: Varia's, or the
+/// one from before an update, which goes on until it has nothing to do. `one`: a download ended well.
+fn engine_did(
+    before: EngineState,
+    e: &Engine,
+    one: bool,
+    used: impl FnOnce() -> Option<PathBuf>,
+) -> Option<Result<(), String>> {
+    let did = match e.state {
+        EngineState::Ok if one => Ok(()),
+        EngineState::Failed if before != EngineState::Failed => Err(e.note.clone()),
+        _ => return None,
+    };
+    let ran = e.program.as_ref()?;
+    (used().as_ref() == Some(ran)).then_some(did)
 }
 
 /// Every download that is under way is paused (and there is one): the one key for all of them resumes.
@@ -107,6 +123,15 @@ impl Live {
         self.downloads.manager.take();
     }
 
+    /// Another version of the engine is used from now on.
+    pub(super) fn downloads_other_engine(self: &Rc<Live>) {
+        self.downloads.found.set(None);
+        if self.downloads.manager.borrow().is_some() {
+            self.downloads_send(Cmd::OtherEngine);
+        }
+        self.downloads_push();
+    }
+
     pub(super) fn downloads_send(self: &Rc<Live>, c: Cmd) {
         self.downloads_start();
         if let Some(m) = self.downloads.manager.borrow().as_ref() {
@@ -169,6 +194,20 @@ impl Live {
         // 1.33: an extension's download ended: it is told (`downloads.done`)
         let mut ended = vec![];
         let primed = self.downloads.primed.replace(true);
+        let part = {
+            let before = self.downloads.snap.borrow().engine.state;
+            let seen = self.downloads.seen.borrow();
+            let done = Some(&dl::State::Done);
+            let new = |r: &dl::Record| Some(&r.state) == done && seen.get(&r.id) != done;
+            let one = primed && snap.records.iter().any(new);
+            let used = || engine::find_binary()?.canonicalize().ok();
+            engine_did(before, &snap.engine, one, used)
+        };
+        match part {
+            Some(Ok(())) => self.parts_worked(DOWNLOADS),
+            Some(Err(why)) => self.parts_failed(DOWNLOADS, &why),
+            None => {}
+        }
         {
             let d = &self.downloads;
             let mut seen = d.seen.borrow_mut();
@@ -271,7 +310,7 @@ impl Live {
         let trouble = matches!(eng.state, EngineState::NotFound | EngineState::Failed)
             || (eng.state == EngineState::Idle && !found);
         let note = if eng.state == EngineState::Idle {
-            NOT_FOUND
+            engine::NOT_FOUND
         } else {
             eng.note.as_str()
         };
@@ -285,8 +324,8 @@ impl Live {
         let state_text = if state == "failed" { note } else { "" };
         let engine_line = match eng.state {
             EngineState::Ok => format!(
-                "aria2 {}{}",
-                eng.version,
+                "{}{}",
+                engine::name(&eng.version),
                 if eng.shared {
                     " · Varia's, which sets the limits while it runs"
                 } else {
@@ -632,17 +671,20 @@ impl Live {
             t.fact("Files go to", &dl::folder_text(&st.folder, &home()));
             match eng.state {
                 EngineState::Ok if eng.shared => {
-                    t.fact("Engine", &format!("aria2 {}, Varia's", eng.version));
+                    t.fact(
+                        "Engine",
+                        &format!("{}, Varia's", engine::name(&eng.version)),
+                    );
                     t.fact(
                         "While Varia runs",
                         "its own limits apply; these two are the console's own engine's",
                     );
                 }
-                EngineState::Ok => t.fact("Engine", &format!("aria2 {}", eng.version)),
+                EngineState::Ok => t.fact("Engine", &engine::name(&eng.version)),
                 _ if engine::find_binary().is_some() => {
                     t.fact("Engine", "aria2, started with the first download")
                 }
-                _ => t.bad("Engine", "aria2c was not found"),
+                _ => t.bad("Engine", "It is not there"),
             }
             if dl::varia_conf_path(&home()).exists() {
                 t.fact(
@@ -791,5 +833,41 @@ mod prompt_tests {
         );
         // another theme keeps its own zones
         assert_eq!(rig(true).live.downloads_prompts(), None);
+    }
+
+    #[test]
+    fn only_the_engine_that_is_used_now_did_well_or_failed() {
+        use EngineState as S;
+        let new = || Some(PathBuf::from("/parts/downloads/versions/2/tree/bin/aria2c"));
+        let old = Some(PathBuf::from("/parts/downloads/versions/1/tree/bin/aria2c"));
+        let e = |state, program: Option<PathBuf>| Engine {
+            state,
+            program,
+            note: "why".into(),
+            ..Default::default()
+        };
+        let fail = Some(Err("why".into()));
+        // it did its work when a download ended well, not when it only answers
+        assert_eq!(engine_did(S::Starting, &e(S::Ok, new()), false, new), None);
+        assert_eq!(engine_did(S::Ok, &e(S::Ok, new()), true, new), Some(Ok(())));
+        // a failure counts once
+        assert_eq!(
+            engine_did(S::Starting, &e(S::Failed, new()), false, new),
+            fail
+        );
+        assert_eq!(
+            engine_did(S::Failed, &e(S::Failed, new()), false, new),
+            None
+        );
+        // the one from before the update goes on, and says nothing about the new one
+        assert_eq!(engine_did(S::Ok, &e(S::Ok, old.clone()), true, new), None);
+        assert_eq!(engine_did(S::Ok, &e(S::Failed, old), false, new), None);
+        // Varia's, or one from an earlier run
+        assert_eq!(engine_did(S::Ok, &e(S::Ok, None), true, new), None);
+        // none there at all is not the fault of a version
+        assert_eq!(
+            engine_did(S::Idle, &e(S::NotFound, None), false, || None),
+            None
+        );
     }
 }

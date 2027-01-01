@@ -84,6 +84,15 @@ fn a_new_version_is_looked_for_unless_turned_off() {
     let c = Config::parse("update_look = false\nupdate_from = \"/a\"\n", "t").unwrap();
     assert!(!c.update_look);
     assert_eq!(c.update_from, "/a");
+    // the parts: nothing installs itself, and only the project's own list is read, until somebody says otherwise
+    assert!(!c.component_auto && !c.component_test_list);
+    assert!(c.component_from.is_empty() && c.component_key.is_empty());
+    let c = Config::parse("component_auto = true\ncomponent_from = \"/b\"\ncomponent_key = \"k\"\ncomponent_test_list = true\n", "t").unwrap();
+    assert!(c.component_auto && c.component_test_list);
+    assert_eq!(
+        (c.component_from.as_str(), c.component_key.as_str()),
+        ("/b", "k")
+    );
 }
 
 #[test]
@@ -560,4 +569,14 @@ fn a_symlinked_config_stays_a_symlink() {
             .is_symlink()
     );
     assert_eq!(Config::load_from(&real).unwrap().preset, "classic");
+}
+
+#[test]
+fn steam_friends_and_notices_are_on_until_turned_off() {
+    let c = Config::parse("", "t").unwrap();
+    assert!(c.steam_friends && c.steam_notices && c.steam_notices_off.is_empty());
+    let off = "steam_friends = false\nsteam_notices = false\nsteam_notices_off = [\"people\"]\n";
+    let c = Config::parse(off, "t").unwrap();
+    assert!(!c.steam_friends && !c.steam_notices);
+    assert_eq!(c.steam_notices_off, ["people"]);
 }

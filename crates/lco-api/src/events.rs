@@ -139,6 +139,8 @@ events! {
     "Themes"."remove" => ThemesRemove { id: String },
     "Themes"."open-user-folder" => ThemesOpenUserFolder {},
     "Extensions"."set-enabled" => ExtensionsSetEnabled { id: String, enabled: bool },
+    "Extensions"."activate" => ExtensionsActivate { id: String },
+    "Extensions"."set-tab" => ExtensionsSetTab { index: i32 },
     "Extensions"."open-settings" => ExtensionsOpenSettings { id: String },
     "Extensions"."reload" => ExtensionsReload {},
     "Extensions"."remove" => ExtensionsRemove { id: String },
@@ -285,6 +287,12 @@ events! {
     "Backups"."set-tab" => BackupsSetTab { index: i32 },
     "Backups"."select" => BackupsSelect { index: i32 },
     "Backups"."act" => BackupsAct { what: String },
+    // ---- theme API 1.60 (Steam's friends)
+    "Friends"."key" => FriendsKey { key: String },
+    "Friends"."select" => FriendsSelect { index: i32 },
+    "Friends"."set-tab" => FriendsSetTab { index: i32 },
+    "Friends"."act" => FriendsAct { what: String },
+    "Friends"."chat-room" => FriendsChatRoom { steps: i32 },
     // ---- theme API 1.30 (the download queue)
     "Downloads"."refresh" => DownloadsRefresh {},
     "Downloads"."select" => DownloadsSelect { index: i32 },

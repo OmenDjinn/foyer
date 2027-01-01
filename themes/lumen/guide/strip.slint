@@ -17,6 +17,8 @@ export struct Spot {
     tile: bool,
     /// something new waits here
     dot: bool,
+    /// so many are there: a green light and their number at the sign's foot (0: nothing)
+    there: int,
     /// drawn in place of the sign, for a row that has none
     letter: string,
 }
@@ -97,6 +99,12 @@ export component Strip inherits Rectangle {
         if one.s.dot : Rectangle {
             x: parent.width / 2 + 10 * root.u; y: parent.height / 2 - 26 * root.u; width: 14 * root.u; height: self.width;
             border-radius: self.width / 2; background: Look.accent;
+        }
+        if one.s.there > 0 : Rectangle {
+            x: parent.width / 2 + 18 * root.u; y: parent.height / 2 + 15 * root.u; width: 36 * root.u; height: 26 * root.u;
+            opacity: Math.max(one.lit ? 1 : 0, one.strength);
+            Rectangle { x: 0px; y: (parent.height - self.height) / 2; width: 12 * root.u; height: self.width; border-radius: self.width / 2; background: Look.good; }
+            T { x: 16 * root.u; width: 40 * root.u; height: parent.height; text: one.s.there; size: 20; bold: 500; overflow: clip; }
         }
         if one.lit : T {
             // a long name keeps inside the window

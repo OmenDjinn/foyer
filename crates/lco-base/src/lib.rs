@@ -23,8 +23,11 @@ pub mod fields;
 pub mod fold;
 pub mod ident;
 pub mod installed;
+pub mod parts;
+pub mod version;
 pub mod natural;
 pub mod play;
+pub mod steam;
 pub mod url;
 
 pub use clock::now;

@@ -2,138 +2,14 @@
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
+mod common;
+
+use common::{Walk, by_hand, fed, rows};
 use lco_setup::demo::{self, Fake};
 use lco_setup::facts::{Facts, KEPT};
 use lco_setup::model::*;
 use lco_setup::wizard::Wizard;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-
-struct Walk {
-    pc: Arc<Fake>,
-    w: Wizard,
-}
-
-impl Walk {
-    fn new(pc: Fake) -> Walk {
-        let pc = Arc::new(pc);
-        let w = Wizard::new(pc.clone());
-        let mut walk = Walk { pc, w };
-        walk.look();
-        walk
-    }
-    fn look(&mut self) -> Vec<Effect> {
-        let facts = Facts::gather(self.pc.as_ref());
-        self.w.facts(facts)
-    }
-    fn page(&mut self, id: PageId) -> PageView {
-        self.w.act(Action::Go(id));
-        self.w.view()
-    }
-    fn row(&mut self, page: PageId, id: &str) -> RowView {
-        rows(&self.page(page))
-            .into_iter()
-            .find(|r| r.id == id)
-            .unwrap_or_else(|| panic!("no row {id} on {page:?}"))
-    }
-    /// Does what the line would do to the PC, then lets the wizard see it.
-    fn carry_out(&mut self, line: &str, code: i32) -> Vec<Effect> {
-        if code == 0 {
-            apply(&self.pc, line);
-        }
-        assert!(self.w.ended(code).contains(&Effect::Look));
-        self.look()
-    }
-}
-
-fn rows(view: &PageView) -> Vec<RowView> {
-    fn walk(items: &[Item], out: &mut Vec<RowView>) {
-        for item in items {
-            match item {
-                Item::Row(r) => out.push(r.clone()),
-                Item::Fold(f) => walk(&f.items, out),
-                _ => {}
-            }
-        }
-    }
-    let mut out = Vec::new();
-    for b in &view.blocks {
-        walk(&b.items, &mut out);
-    }
-    out
-}
-
-fn fed(effects: &[Effect]) -> Option<String> {
-    effects.iter().find_map(|e| match e {
-        Effect::Feed(line) => Some(line.clone()),
-        _ => None,
-    })
-}
-
-/// What each kind of command leaves behind.
-fn apply(pc: &Fake, line: &str) {
-    let words: Vec<&str> = line.split_whitespace().collect();
-    if line == "sudo pacman -Syu" {
-        pc.answer("checkupdates", 2, "");
-    } else if line.starts_with("sudo sed ") {
-        pc.file("/etc/pacman.conf", "[core]\n[extra]\n[multilib]\n");
-        pc.answer("checkupdates", 2, "");
-    } else if line.starts_with("sudo pacman -U ") {
-        for path in &words[3..] {
-            let file = path.rsplit('/').next().unwrap();
-            let stem = file.strip_suffix(".pkg.tar.zst").unwrap();
-            let (stem, _arch) = stem.rsplit_once('-').unwrap();
-            let (stem, release) = stem.rsplit_once('-').unwrap();
-            let (name, version) = stem.rsplit_once('-').unwrap();
-            pc.package(&[&format!("{name} {version}-{release}")]);
-            match name {
-                "foyer-recorder" => pc.file("/usr/lib/lutris-console/gsr/gpu-screen-recorder", ""),
-                "foyer-lutris" => pc.program(&["lutris"]),
-                "foyer-presentmon" => {
-                    pc.program(&["presentmon"]);
-                    pc.file(
-                        "/usr/share/vulkan/implicit_layer.d/VkLayer_presentmon.json",
-                        "{}",
-                    );
-                }
-                "foyer-aria2" => pc.file("/usr/lib/lutris-console/aria2c", ""),
-                "foyer-ludusavi" => pc.program(&["ludusavi-smartsync"]),
-                _ => {}
-            }
-        }
-    } else if line.contains(" -S --needed ") {
-        let at = words.iter().position(|w| *w == "--needed").unwrap() + 1;
-        for name in words[at..].iter().filter(|w| !w.starts_with('-')) {
-            pc.package(&[name]);
-            let program = match *name {
-                "steam" => "steam",
-                "jq" => "jq",
-                "ffmpeg" => "ffmpeg",
-                "mpv" => "mpv",
-                "fuse3" => "fusermount3",
-                "flatpak" => "flatpak",
-                "brave-origin-bin" => "brave-origin",
-                "umu-launcher" => "umu-run",
-                "spotify-launcher" => "spotify-launcher",
-                "wine" => "wine",
-                _ => continue,
-            };
-            pc.program(&[program]);
-        }
-        if words.contains(&"lib32-nvidia-utils") {
-            pc.file("/usr/lib32/libGLX_nvidia.so.0", "");
-        }
-    } else if line.contains("--steam-addon") {
-        pc.addon(demo::PLUGINS, "0.2.0");
-        pc.file(
-            ".config/millennium/config.json",
-            "{\"plugins\":{\"enabledPlugins\":[\"lutris-console\"]}}",
-        );
-    } else if line.starts_with("install -Dm755 ") {
-        pc.file(".local/bin/SCSKiller-x86_64.AppImage", "scskiller");
-    }
-    // what remains are tests and Foyer's own steps: they are not needed for what follows
-}
 
 /// Runs everything that can be run, page after page, until nothing more can.
 fn run_everything(walk: &mut Walk) -> Vec<String> {
@@ -145,6 +21,16 @@ fn run_everything(walk: &mut Walk) -> Vec<String> {
                 .iter()
                 .map(|r| r.id.clone())
                 .collect();
+            // every extension is wanted here
+            if page == PageId::Extensions {
+                for s in common::switches(&walk.w.view()) {
+                    walk.w.act(Action::Switch(s.id, true));
+                }
+            }
+            let ids = match page {
+                PageId::Extensions => rows(&walk.w.view()).iter().map(|r| r.id.clone()).collect(),
+                _ => ids,
+            };
             for id in ids {
                 let fx = walk.w.act(Action::Run(id));
                 let Some(line) = fed(&fx) else { continue };
@@ -161,20 +47,6 @@ fn run_everything(walk: &mut Walk) -> Vec<String> {
             return ran;
         }
     }
-}
-
-/// What only the user can do.
-fn by_hand(pc: &Fake) {
-    pc.file(
-        ".local/share/Steam/steamapps/appmanifest_1.acf",
-        "\"StateFlags\"  \"4\"\n",
-    );
-    pc.file(
-        ".local/share/Steam/config/loginusers.vdf",
-        "\"AccountName\"  \"player\"\n",
-    );
-    pc.file(".config/millennium/config.json", "{}");
-    pc.file(".local/share/lutris/pga.db", "library");
 }
 
 #[test]
@@ -195,9 +67,17 @@ fn everything_comes_in_order_and_nothing_waits_for_itself() {
             (PageId::Lutris, "lutris.umu"),
             (PageId::Lutris, "lutris.uses"),
             (PageId::Steam, "steam.steam"),
-            (PageId::SteamAddon, "addon.millennium"),
+            (PageId::Lutris, "lutris.system"),
+            (PageId::Lutris, "lutris.open"),
+            (PageId::Lutris, "lutris.downloads"),
+            (PageId::Lutris, "lutris.pictures"),
+            (PageId::Lutris, "pads.inputplumber"),
             (PageId::Recording, "record.ours"),
-            (PageId::PresentMon, "pm.ours"),
+            (PageId::Extensions, "presentmon"),
+            (PageId::Extensions, "scskiller"),
+            (PageId::Extensions, "ludusavi"),
+            (PageId::Extensions, "spotify"),
+            (PageId::Extensions, "steam-addon"),
         ] {
             assert_eq!(walk.row(page, id).state, State::Ready, "{name} {id}");
         }
@@ -277,10 +157,8 @@ fn a_build_without_packages_says_so() {
     pc.strip_image();
     let mut walk = Walk::new(pc);
     for (page, id) in [
-        (PageId::Lutris, "lutris.ours"),
+        (PageId::Lutris, "pads.inputplumber"),
         (PageId::Recording, "record.ours"),
-        (PageId::PresentMon, "pm.ours"),
-        (PageId::ScsKiller, "scsk.ours"),
     ] {
         let row = walk.row(page, id);
         assert_eq!(row.state, State::Unavailable, "{id}");
@@ -290,11 +168,9 @@ fn a_build_without_packages_says_so() {
 }
 
 #[test]
-fn one_command_for_all_then_ours_and_a_failure_stops() {
+fn the_updates_go_first_and_a_failure_of_what_is_needed_stops() {
     let mut walk = Walk::new(demo::fresh());
-    // the updates go first
-    walk.page(PageId::YourPc);
-    let line = fed(&walk.w.act(Action::RunAll)).unwrap();
+    let line = walk.all(PageId::YourPc).unwrap();
     assert_eq!(line, "sudo pacman -Syu");
     assert!(walk.w.closing().is_some());
     walk.w.asking(true);
@@ -304,29 +180,22 @@ fn one_command_for_all_then_ours_and_a_failure_stops() {
     assert!(next.starts_with("sudo pacman -S --needed "), "{next}");
     assert!(fed(&walk.carry_out(&next, 0)).is_none());
 
-    walk.page(PageId::Lutris);
-    let repo = fed(&walk.w.act(Action::RunAll)).unwrap();
+    let repo = walk.all(PageId::Lutris).unwrap();
     assert!(
-        repo.starts_with("sudo pacman -S --needed umu-launcher "),
+        repo.starts_with("sudo pacman -S --needed lutris umu-launcher "),
         "{repo}"
     );
-    let ours = fed(&walk.carry_out(&repo, 0)).expect("then ours");
-    assert_eq!(
-        ours,
-        "sudo pacman -U ~/.cache/foyer-setup/foyer-lutris-0.5.23-3-any.pkg.tar.zst"
-    );
-    // copied out of the image before the line was fed
-    let copy = walk
-        .pc
-        .text(".cache/foyer-setup/foyer-lutris-0.5.23-3-any.pkg.tar.zst");
-    assert_eq!(copy.as_deref(), Some("foyer-lutris-0.5.23-3-any"));
-
     // a transaction is never cut off
     assert!(!walk.w.act(Action::Stop).contains(&Effect::Interrupt));
-    assert!(fed(&walk.carry_out(&ours, 1)).is_none());
-    let row = walk.row(PageId::Lutris, "lutris.ours");
+    walk.w.act(Action::Go(PageId::Lutris));
+    assert!(fed(&walk.carry_out(&repo, 1)).is_none());
+    let row = walk.row(PageId::Lutris, "lutris.umu");
     assert_eq!(row.word, "Did not work");
     assert!(row.command.is_some(), "it can be tried again");
+    assert_eq!(
+        walk.page(PageId::Lutris).footer.primary.action,
+        Action::RunAll
+    );
 }
 
 #[test]
@@ -400,7 +269,7 @@ fn a_long_time_user_loses_nothing_by_walking_through() {
     }
     // the copy the menu starts, not the download
     let fx = walk.w.act(Action::OpenFoyer);
-    let start = |file: &str| Effect::Start(vec![format!("/demo/home/{file}"), "--foyer".into()]);
+    let start = |file: &str| Effect::Start(vec![format!("/demo/user/{file}"), "--foyer".into()]);
     assert_eq!(fx, [start(KEPT), Effect::Quit]);
     let mut walk = Walk::new(demo::done());
     walk.pc.file(KEPT, "an older one that was kept");
@@ -522,13 +391,9 @@ fn an_odd_image_path_never_reaches_the_shell_raw() {
         pc.image = Some(PathBuf::from(folder));
         // "Keep Foyer" names the file, which may sit in an odd folder too
         pc.appimage = Some(PathBuf::from(format!("{folder}/Foyer.AppImage")));
-        pc.file(
-            &format!("{folder}/usr/share/foyer-setup/SCSKiller-x86_64.AppImage"),
-            "scskiller",
-        );
         let mut walk = Walk::new(pc);
         for (page, id) in [
-            (PageId::ScsKiller, "scsk.ours"),
+            (PageId::Lutris, "lutris.downloads"),
             (PageId::Finish, "end.keep"),
         ] {
             walk.page(page);
@@ -537,9 +402,8 @@ fn an_odd_image_path_never_reaches_the_shell_raw() {
             if let Some(line) = line {
                 check_line(&line);
                 // the shell reads the path back as one word, running nothing inside it
-                let first = line.strip_prefix("install -Dm755 ").unwrap_or(&line);
                 let out = std::process::Command::new("bash")
-                    .args(["-c", &format!("set -- {first}; printf %s \"$1\"")])
+                    .args(["-c", &format!("set -- {line}; printf %s \"$1\"")])
                     .current_dir("/")
                     .output()
                     .unwrap();
@@ -571,7 +435,7 @@ fn controller_tests_say_what_was_heard() {
 /// The copy in ~/Applications updates itself, and then the old download is started again.
 #[test]
 fn a_copy_that_is_newer_than_this_file_is_kept() {
-    let copy = Path::new("/demo/home").join(KEPT);
+    let copy = Path::new("/demo/user").join(KEPT);
     let size = demo::done().text("Downloads/Foyer.AppImage").unwrap().len();
     let kept_when = |answers: &[(String, i32, &str)]| {
         let pc = demo::done();

@@ -83,11 +83,16 @@ impl Live {
     }
 
     pub(super) fn ask_lutris(&self, launcher: &Launcher, key: &str) -> Result<(), String> {
-        let id = key.parse().unwrap_or(0);
-        let ended = key.to_owned();
-        let asked =
-            launcher.launch_notify(id, move |code| post(move |h| h.lutris_ended(&ended, code)));
-        asked.map_err(|e| e.to_string())?;
+        // into the game of a friend: that is Steam's to start, and its answer ends this as Lutris' end does
+        if let Some(asked) = self.friends_start_join(key) {
+            asked?;
+        } else {
+            let id = key.parse().unwrap_or(0);
+            let ended = key.to_owned();
+            let asked =
+                launcher.launch_notify(id, move |code| post(move |h| h.lutris_ended(&ended, code)));
+            asked.map_err(|e| e.to_string())?;
+        }
         self.lutris_at_work(key);
         let mut coming = self.coming.borrow_mut();
         for game in coming.iter_mut().filter(|game| game.key == key) {

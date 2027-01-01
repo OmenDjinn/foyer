@@ -98,7 +98,7 @@ component Plate inherits Rectangle {
         : root.kind == "error" ? Look.glow-danger : Look.snow;
     property <string> sign: root.low ? "battery-" + Math.clamp(root.item.battery-bars, 0, 3) : root.kind == "ok" ? "check" : root.kind == "warn" ? "warning"
         : root.kind == "error" ? "error" : root.kind == "pad" ? "gamepad" : root.kind == "music" ? "music"
-        : root.kind == "download" ? "download" : root.kind == "capture" ? "camera" : "info";
+        : root.kind == "download" ? "download" : root.kind == "capture" ? "camera" : root.kind == "message" ? "message" : root.kind == "friend" ? "users" : root.kind == "steam" ? "bell" : "info";
     // a controller that says how full it is: its sign with a battery under it
     property <bool> charge: root.kind == "pad" && root.power;
     // (over a game a picture is made at 64 and drawn as it is made)

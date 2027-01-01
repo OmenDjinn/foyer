@@ -37,11 +37,13 @@ fn snap() -> GuideSnapshot {
             id: "nav.library".into(),
             label: "Game library".into(),
             enabled: true,
+            hint: String::new(),
         }],
         settings_rows: vec![SnapRow {
             id: "nav.settings".into(),
             label: "Settings".into(),
             enabled: true,
+            hint: String::new(),
         }],
         favourites: vec![],
         recent: vec![],

@@ -92,9 +92,9 @@ pub fn address(text: &str) -> Option<String> {
     Some(search_url(t))
 }
 
-/// The search page for `q`, on the web browser's home ([`crate::apps::BROWSER_HOME`]).
+/// The search page for `q`, on the web browser's home ([`lco_web::Set::home`]).
 pub fn search_url(q: &str) -> String {
-    let mut out = format!("{}search?q=", crate::apps::BROWSER_HOME);
+    let mut out = lco_web::Set::current().sheet.search.clone();
     for b in q.bytes() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {

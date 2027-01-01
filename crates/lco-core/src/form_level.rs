@@ -57,7 +57,7 @@ pub struct Row<'a> {
     pub id: &'a str,
     /// `FormRow.kind`
     pub kind: &'a str,
-    /// `FormRow.opens` ("choices" when A opens its choices)
+    /// `FormRow.opens` ("choices" when A opens its choices, "page" when the row stands for a page)
     pub opens: &'a str,
     /// `FormRow.placeholder`
     pub placeholder: &'a str,
@@ -342,7 +342,7 @@ pub fn press(s: &Shape, st: &mut State, i: usize) -> Outcome {
                     id: r.id.to_string(),
                     d: 1,
                 })
-            } else if !matches!(r.kind, "info" | "readonly" | "section") {
+            } else if r.opens == "page" || !matches!(r.kind, "info" | "readonly" | "section") {
                 Outcome::act(Act::Activate(r.id.to_string()))
             } else {
                 Outcome::none()

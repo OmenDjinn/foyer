@@ -1,0 +1,35 @@
+{
+  "version": "1.0.0",
+  "interface": "1.0",
+  "programs": ["brave-origin", "brave-origin-stable"],
+  "places": ["/opt/brave-origin-bin/brave-origin", "/opt/brave.com/brave-origin/brave-origin"],
+  "args": ["--kiosk", "--no-first-run", "--no-default-browser-check", "--password-store=basic"],
+  "args_wayland": ["--ozone-platform=wayland"],
+  "search": "https://search.brave.com/search?q=",
+  "pages": {
+    "browser": { "url": "https://search.brave.com/" },
+    "youtube": {
+      "url": "https://www.youtube.com/tv",
+      "user_agent": "Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)"
+    }
+  },
+  "preferences": {
+    "profile": {
+      "exit_type": "Normal",
+      "exited_cleanly": true,
+      "default_content_setting_values": { "notifications": 2 }
+    },
+    "credentials_enable_service": false,
+    "credentials_enable_autosignin": false,
+    "translate": { "enabled": false },
+    "browser": { "check_default_browser": false },
+    "extensions": { "external_uninstalls": ["cimiefiiaegbelhefglklhhakcgmhkai"] },
+    "download": { "prompt_for_download": false }
+  },
+  "local_state": {
+    "brave": {
+      "p3a": { "enabled": false, "notice_acknowledged": true },
+      "origin": { "free_tier_accepted": true }
+    }
+  }
+}

@@ -51,6 +51,38 @@ pub(super) fn ensure() {
     }
 }
 
+/// How long the helper of a browser that has a window may take to say its first word.
+const HELPER_COMES: std::time::Duration = std::time::Duration::from_secs(45);
+
+/// The version of the helper that the browser was started with (the version of its files, [`browser::ext_version`]).
+static EXPECTED: Mutex<Option<String>> = Mutex::new(None);
+
+/// The browser was asked to start with these files. When it runs and their helper says nothing, they did not do their work
+/// (docs/components.md).
+pub(super) fn expect(set: &lco_web::Set) {
+    let v = browser::ext_version(set);
+    *EXPECTED.lock().unwrap_or_else(|e| e.into_inner()) = Some(v.clone());
+    slint::Timer::single_shot(HELPER_COMES, move || {
+        let waits = EXPECTED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_deref()
+            == Some(&*v);
+        if waits {
+            post(|h| h.browser_helper_missing());
+        }
+    });
+}
+
+/// The helper of these files is there.
+fn came(v: &str) {
+    let mut g = EXPECTED.lock().unwrap_or_else(|e| e.into_inner());
+    if g.as_deref() == Some(v) {
+        *g = None;
+        post(|h| h.parts_worked(lco_parts::parts::BROWSER));
+    }
+}
+
 /// What the helper said: in the log, and the state in a file for the overlay's browser bar (the
 /// theme gets it with theme API 1.16).
 fn told(ev: &link::Event, st: &link::State) {
@@ -86,7 +118,10 @@ fn told(ev: &link::Event, st: &link::State) {
             tracing::info!("browser helper: gone");
             post(|h| h.browser_strip_off());
         }
-        link::Event::Hello(v) => tracing::info!("browser helper: version {v}"),
+        link::Event::Hello(v) => {
+            tracing::info!("browser helper: version {v}");
+            came(v);
+        }
         link::Event::State(_) => {
             let title = st.active_tab().map(|t| t.title.as_str()).unwrap_or("");
             tracing::debug!("browser helper: {} tabs, front: {title:?}", st.tabs.len());
@@ -199,6 +234,16 @@ pub(super) fn browser_key() -> String {
 }
 
 impl Live {
+    /// The browser is there for a while and its helper is not: tabs, the keyboard and scrolling do not work.
+    fn browser_helper_missing(self: &Rc<Live>) {
+        *EXPECTED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        if self.running_keys().contains(&browser_key()) {
+            tracing::warn!("browser helper: it did not come");
+            let why = "its helper did not answer from inside the browser";
+            self.parts_failed(lco_parts::parts::BROWSER, why);
+        }
+    }
+
     /// A notice over the browser, when it is in front.
     pub(super) fn browser_notice(&self, text: String, icon: &str) {
         if self.browser_in_front() {

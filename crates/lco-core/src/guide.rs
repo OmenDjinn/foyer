@@ -32,6 +32,10 @@ pub const QUIT_GAME: &str = "nav.quit-game";
 /// Id of the Controllers row (Theme API 1.27): one row on the tab of the player, after the profile, in the console and in game.
 /// It opens the Controller order page, whose Start key opens Controller settings.
 pub const CONTROLLERS: &str = "nav.controllers";
+/// Id of the row "Friends" (Theme API 1.60): the user's friends on Steam, in the guide.
+pub const FRIENDS: &str = "nav.friends";
+/// Id of the row "Messages" (1.60): the same, on the conversations.
+pub const MESSAGES: &str = "nav.messages";
 /// Id of the Controller order row (the first row of the Controllers tab before 1.27; no longer offered, the id still works).
 pub const CONTROLLER_ORDER: &str = "nav.controller-order";
 /// Id of the Controller settings row (the second row of the Controllers tab before 1.27, no longer offered, the id still
@@ -141,6 +145,56 @@ pub struct GuideFacts {
     pub controllers: ControllerFact,
     /// The theme's guide has cards (1.49): an app that runs is called one in the session rows. The other guides call it a game.
     pub cards: bool,
+    /// The user's friends on Steam, where the guide has them (1.60).
+    pub friends: Option<FriendsBrief>,
+}
+
+/// What the guide's rows say of the user's friends.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FriendsBrief {
+    /// So many are there; `None` while that is not known.
+    pub online: Option<usize>,
+    /// So many messages were not read, or people ask to be friends.
+    pub waiting: usize,
+    /// The theme's guide has no row for the messages (1.63, `[friends] messages = false`): that of the friends says what waits.
+    pub alone: bool,
+}
+
+impl FriendsBrief {
+    /// What [`FriendsBrief::rows`] says, read from the hints of the rows (the overlay has only those). `messages`: `None` without that row.
+    pub fn read(friends: &str, messages: Option<&str>) -> FriendsBrief {
+        let of = |hint: &str| hint.split(' ').next().and_then(|n| n.parse().ok());
+        let alone = messages.is_none();
+        // (alone it says one of the two: what waits comes first)
+        let waits = alone && friends.ends_with(&format!(" {}", crate::ui_words::tr("new")));
+        FriendsBrief {
+            online: of(friends).filter(|_| !waits),
+            waiting: messages
+                .or(waits.then_some(friends))
+                .and_then(of)
+                .unwrap_or(0),
+            alone,
+        }
+    }
+
+    /// The rows of the player's tab, after Home: id, label, icon and hint.
+    pub fn rows(&self) -> Vec<(&'static str, String, &'static str, String)> {
+        use crate::ui_words::tr;
+        let of = |n: usize, word: &str| match n {
+            0 => String::new(),
+            n => format!("{n} {}", tr(word)),
+        };
+        let there = of(self.online.unwrap_or(0), "online");
+        let waits = of(self.waiting, "new");
+        if self.alone {
+            let says = if self.waiting > 0 { waits } else { there };
+            return vec![(FRIENDS, tr("Friends"), "friends", says)];
+        }
+        vec![
+            (FRIENDS, tr("Friends"), "friends", there),
+            (MESSAGES, tr("Messages"), "message", waits),
+        ]
+    }
 }
 
 /// A row of the user tab that belongs to the running game.
@@ -447,6 +501,9 @@ pub struct SnapRow {
     pub label: String,
     /// Enabled flag.
     pub enabled: bool,
+    /// A word at its end (1.60): how many friends are there, how many messages wait.
+    #[serde(default)]
+    pub hint: String,
 }
 
 /// A game of the Favourites or Games tab.
@@ -606,6 +663,11 @@ pub enum GuideRequest {
         /// The player slot the page was opened for (0 is Player 1), so the editor can say whose it is.
         slot: u32,
     },
+    /// Into the game of this friend (1.63). The console does it: it starts the game like any other, or Steam joins with the one that runs.
+    JoinFriend {
+        /// The friend's Steam id.
+        who: String,
+    },
     /// Raise the console and open the folder of a capture in the file manager ("Open folder" of the Share tab).
     /// The console opens nothing but a folder of the captures ([`crate::captures::folder`]).
     OpenFolder {
@@ -730,6 +792,12 @@ pub struct Notice {
     /// `ToastItem.battery-bars` and `charging` (1.49).
     #[serde(default)]
     pub charge: Option<crate::notices::Charge>,
+    /// What it is about (1.60): the guide button opens this (`Actions.invoke(action, key)`) while it stands, "" for nothing.
+    #[serde(default)]
+    pub action: String,
+    /// See [`Notice::action`].
+    #[serde(default)]
+    pub key: String,
 }
 
 /// Now in ms since 1970 (0 if the clock is before it).
@@ -753,6 +821,8 @@ impl Notice {
             head: String::new(),
             picture: None,
             charge: None,
+            action: String::new(),
+            key: String::new(),
         }
     }
     /// It still stands at `now` (ms since 1970): made `ms` or less ago. A notice without a time

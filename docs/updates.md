@@ -9,8 +9,8 @@ index file and a package on GitHub Releases, a question once per version, and a 
 - `crates/lco-nxe/src/live/updates.rs`: the page and the question.
 - `scripts/release.sh`: makes a release.
 
-The page is `Forms` page `updates`, the question is `Dialog` id `update`: Theme API 1.48, which adds the page's id and
-no member.
+The page is `Forms` page `updates-foyer`, the question is `Dialog` id `update`. Since Theme API 1.62 `updates` is the page before it:
+Foyer itself in the first row, below it the parts that have versions of their own (`docs/components.md`).
 
 ## What can be updated
 
@@ -23,8 +23,9 @@ no member.
 
 Only the first two ask or change anything, and only when they hold the app lock and are not a test run.
 
-Not part of an update: the Steam add-on (`steam-plugin/`) and the Arch packages of the setup wizard (InputPlumber, Lutris,
-PresentMon and the others), which Foyer Setup offers in their newer versions on its first page; the browser (a PC that still has the
+Not part of an update: a part that was updated on its own and is newer than the copy in this version (`docs/components.md`);
+the official extensions, which have versions of their own as well; the two Arch packages of the setup wizard (the recorder and
+InputPlumber), whose newer versions Foyer fetches as parts; the browser (a PC that still has the
 regular Brave is asked at Home, and a terminal window puts Brave Origin in its place: `crates/lco-core/src/apps/swap.rs`),
 and the two links `amethyst` and
 `msvc-runtime`. Never touched: anything of the user's (`state.db`, `backups/`, `nxe/`,

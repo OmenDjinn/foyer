@@ -363,6 +363,12 @@ pub fn monitor_missing(log_tail: &str) -> bool {
     log_tail.contains("not found, expected one of:")
 }
 
+/// The recorder's log says the system's `gsr-kms-server`, which reads the screen for it, is of a version it can't talk to.
+/// That one comes from the system's own gpu-screen-recorder, so a system update can bring it: another start fails the same way.
+pub fn helper_unknown(log_tail: &str) -> bool {
+    log_tail.contains("gsr-kms-server speaks no protocol version")
+}
+
 /// Move `from` into `dir` under `name` (with " (2)", " (3)" ... before the extension while taken). True: moved.
 fn recover(from: &Path, dir: &Path, name: &str) -> bool {
     let (stem, ext) = match name.rsplit_once('.') {
@@ -594,6 +600,28 @@ pub fn parse_status(text: &str) -> Option<Status> {
     })
 }
 
+/// A connection to the recorder's socket, waited for at most `timeout`. A recorder that hangs takes no calls: once a few
+/// wait, the plain `UnixStream::connect` waits for ever, and the thread that was to end the recorder with it.
+fn connect(socket: &Path, timeout: Duration) -> std::io::Result<UnixStream> {
+    use nix::sys::socket as s;
+    let fd = s::socket(
+        s::AddressFamily::Unix,
+        s::SockType::Stream,
+        s::SockFlag::SOCK_CLOEXEC,
+        None,
+    )?;
+    let wait = nix::sys::time::TimeVal::new(
+        timeout.as_secs() as _,
+        i64::from(timeout.subsec_micros().max(1)) as _,
+    );
+    s::setsockopt(&fd, s::sockopt::SendTimeout, &wait)?;
+    s::connect(
+        std::os::fd::AsRawFd::as_raw_fd(&fd),
+        &s::UnixAddr::new(socket)?,
+    )?;
+    Ok(UnixStream::from(fd))
+}
+
 /// One request to the recorder's socket and its reply: `Ok(data)` or `Err(message)`. Both the connection and
 /// the answer wait at most `timeout`.
 pub fn call(
@@ -602,7 +630,7 @@ pub fn call(
     data: Option<serde_json::Value>,
     timeout: Duration,
 ) -> Result<String, String> {
-    let mut s = UnixStream::connect(socket).map_err(|e| format!("connect: {e}"))?;
+    let mut s = connect(socket, timeout).map_err(|e| format!("connect: {e}"))?;
     s.set_read_timeout(Some(timeout)).ok();
     s.set_write_timeout(Some(timeout)).ok();
     let mut req = serde_json::json!({"id": 1, "name": name});
@@ -927,6 +955,9 @@ pub const TOAST_NO_MONITOR: &str = "The monitor to record is not connected: noth
 pub const TOAST_CLIP_FAILED: &str = "The clip could not be saved.";
 /// The toast when a manual recording began.
 pub const TOAST_REC_STARTED: &str = "Recording started";
+/// The toast when the system's part of the recorder is of a version ours can't talk to ([`helper_unknown`]).
+pub const TOAST_HELPER: &str =
+    "A system update does not fit Foyer's recorder: nothing is recorded.";
 /// The toast when the recorder would not start.
 pub const TOAST_FAILED: &str = "Recording could not start.";
 /// The toast when the recorder ended in the middle of a game and could not be started again.

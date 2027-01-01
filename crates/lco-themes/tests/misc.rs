@@ -12,7 +12,7 @@ fn schema() -> ApiSchema {
 #[test]
 fn the_shipped_api_reads_as_data() {
     let s = schema();
-    assert_eq!(s.globals.len(), 61, "{:?}", s.global_names());
+    assert_eq!(s.globals.len(), 62, "{:?}", s.global_names());
     for g in [
         "Lco",
         "Motion",
@@ -75,6 +75,7 @@ fn the_shipped_api_reads_as_data() {
         "ModList",
         "ModsMenu",
         "Backups",
+        "Friends",
     ] {
         assert!(s.global(g).is_some(), "global {g}");
     }
@@ -365,7 +366,6 @@ const STRUCT_ALLOW: &[&str] = &[
     "ExtensionInfo.bundled",
     "ExtensionInfo.error",
     "ExtensionInfo.permissions",
-    "ExtensionInfo.has-settings",
     "ExtensionInfo.attention",
     "Field.color",
     "Field.has-color",

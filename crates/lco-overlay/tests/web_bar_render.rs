@@ -2,7 +2,6 @@
 //! the tabs, with its keyboard up and with no browser answering. PNGs to `$LCO_OVERLAY_PNG_DIR` (default
 //! the temp folder's `lco-overlay-png/web-bar`). One test function (Slint's platform is one per thread).
 
-use lco_core::apps::BROWSER_HOME;
 use lco_core::browser::bar;
 use lco_core::browser::link::{Cmd, Edit, Field, State, Tab};
 use lco_core::guide::{GuideContext, GuideSnapshot, RunningFacts};
@@ -178,7 +177,7 @@ fn the_web_bar_draws_its_states() {
             Cmd::TabSelect { tab: 13 },
             Cmd::TabClose {
                 tab: Some(13),
-                home: Some(BROWSER_HOME.into())
+                home: Some(lco_web::Set::built_in().home().into())
             }
         ]
     );

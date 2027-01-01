@@ -38,7 +38,7 @@ fn rig() -> Rig {
         roots: l.disk_roots(),
         ludu: None,
     };
-    assert!(l.saves.cfg.set(cfg).is_ok());
+    l.saves.cfg.set(cfg);
     let shelf = l.saves_dir(&l.saves_settings()).unwrap();
     for (title, at) in [("Alpha (2020)", now - 2 * D), (SECRET, now - 30)] {
         backup(&shelf, title, at);

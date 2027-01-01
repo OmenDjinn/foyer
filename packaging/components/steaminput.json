@@ -1,0 +1,19 @@
+{
+  "id": "steaminput",
+  "name": "Steam Input fix",
+  "section": "core",
+  "summary": "Gives your controller to games that take one only from Steam, such as Monster Hunter Wilds. Foyer Setup switches it on, under Controllers.",
+  "licence": "MIT",
+  "version": "0.1.1-1",
+  "based_on": "steaminput-shim",
+  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/steaminput-0.1.1-1/steaminput-0.1.1-1-source.tar.gz",
+  "notes": "- Leaves games with anti-cheat alone.",
+  "needs": {
+    "api": "steaminput 1.0"
+  },
+  "system": {
+    "programs": [
+      "python3"
+    ]
+  }
+}

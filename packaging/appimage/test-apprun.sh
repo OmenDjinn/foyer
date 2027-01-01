@@ -112,6 +112,20 @@ run APPIMAGE="$C" APPDIR="$I" -- --install; ok "from the copy: only the entries"
 K=$H/.local/share/lutris-console; mkdir -p "$K/updates-appimage/0123456789abcdef/sets/x/tree" "$K/updates/sets"; : >"$K/updates-appimage/0123456789abcdef/sets/x/tree/f"; : >"$K/state.db"
 run -- --uninstall; ok "--uninstall removes all of it" '[[ $rc == 0 && ! -e $C ]] && for f in "${all[@]}"; do [[ ! -e $f ]] || exit 1; done'
 ok "and what its updates kept, but no data and nothing of a home copy" '[[ ! -e $K/updates-appimage && -e $K/state.db && -d $K/updates/sets ]]'
+# the parts that were updated on their own: gone with the last Foyer, and what was the user's own comes back
+P=$K/components/presentmon; V=$H/.local/share/vulkan/implicit_layer.d; L2=$V/VkLayer_presentmon.json
+parts() { mkdir -p "$P/versions/1/tree" "$V"; : >"$P/versions/1/tree/f"; echo mine >"$P/kept-VkLayer_presentmon.json"; echo "{ \"library_path\": \"$P/current/tree/lib/x.so\" }" >"$L2"; echo other >"$V/other.json"; }
+parts; run LCO_SYSTEM_BIN="$T/none" -- --uninstall; ok "--uninstall removes the parts and gives the user's file back" '[[ $rc == 0 && ! -e $K/components && $(cat "$L2") == mine && $(cat "$V/other.json") == other && -e $K/state.db ]]'
+parts; mkdir -p "$T/sys"; : >"$T/sys/lutris-console"; run LCO_SYSTEM_BIN="$T/sys" -- --uninstall; ok "not while another Foyer uses them" '[[ $rc == 0 && -e $P/versions/1/tree/f && $(cat "$L2") != mine ]]'
+# Foyer takes them out itself where it can; a part that has to stay keeps Foyer too
+cp "$I/usr/bin/lutris-console" "$T/was"
+prog() { printf '#!/bin/sh\n[ "$*" = "--components leave" ] || exit 9\n%s\n' "$1" >"$I/usr/bin/lutris-console"; }
+: >"$C"; prog 'echo "SCSKiller: close your games."; exit 3'
+run LCO_SYSTEM_BIN="$T/none" -- --uninstall; ok "a part that must stay keeps Foyer" '[[ $rc == 1 && -e $P/versions/1/tree/f && -e $C && $out == *"close your games"* && $out == *"run this again"* ]]'
+prog "rm -r '${K//\'/}/components'"
+run LCO_SYSTEM_BIN="$T/none" -- --uninstall; ok "and else they go" '[[ $rc == 0 && ! -e $K/components && ! -e $C && $(cat "$L2") != mine ]]'
+cp "$T/was" "$I/usr/bin/lutris-console"
+rm -r "$V"
 mkdir "$H/theirs"; : >"$H/theirs/f"; ln -s "$H/theirs" "$K/updates-appimage"
 run -- --uninstall; ok "a link there is left alone" '[[ -L $K/updates-appimage && -e $H/theirs/f ]]'
 

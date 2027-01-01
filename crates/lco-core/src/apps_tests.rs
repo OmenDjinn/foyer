@@ -65,7 +65,7 @@ fn a_rewritten_process_title_is_read_too() {
 #[test]
 fn argv_carries_kiosk_class_agent_profile_and_url() {
     let yt = find("youtube").unwrap();
-    let a: Vec<String> = argv(yt, Path::new("/p/prof"), None, true)
+    let a: Vec<String> = argv(&Set::built_in(), yt, Path::new("/p/prof"), None, true)
         .into_iter()
         .map(|o| o.into_string().unwrap())
         .collect();
@@ -94,7 +94,7 @@ fn argv_carries_kiosk_class_agent_profile_and_url() {
         !a.iter()
             .any(|x| x.contains("AutomationControlled") || x.contains("remote-debugging"))
     );
-    let x11: Vec<OsString> = argv(yt, Path::new("/p"), None, false);
+    let x11: Vec<OsString> = argv(&Set::built_in(), yt, Path::new("/p"), None, false);
     assert!(!x11.iter().any(|x| x == "--ozone-platform=wayland"));
     // YouTube has no helper: nothing is loaded into it
     assert!(!yt.helper);
@@ -106,14 +106,23 @@ fn the_web_browser_loads_the_helper_and_keeps_its_own_agent() {
     let web = find("browser").unwrap();
     assert!(web.helper);
     assert_eq!(by_key("app:browser"), Some(web));
-    let a: Vec<String> = argv(web, Path::new("/p/prof"), Some(Path::new("/p/ext")), true)
-        .into_iter()
-        .map(|o| o.into_string().unwrap())
-        .collect();
+    let a: Vec<String> = argv(
+        &Set::built_in(),
+        web,
+        Path::new("/p/prof"),
+        Some(Path::new("/p/ext")),
+        true,
+    )
+    .into_iter()
+    .map(|o| o.into_string().unwrap())
+    .collect();
     assert!(a.iter().any(|x| x == "--load-extension=/p/ext"), "{a:?}");
     assert!(a.iter().any(|x| x == "--kiosk"));
     assert!(!a.iter().any(|x| x.starts_with("--user-agent=")));
-    assert_eq!(a.last().map(String::as_str), Some(BROWSER_HOME));
+    assert_eq!(
+        a.last().map(String::as_str),
+        Some("https://search.brave.com/")
+    );
     assert_eq!(main_of(&a), Some("browser"));
     // the extension uses no debugger bar and the browser no automation switches
     assert!(
@@ -123,6 +132,9 @@ fn the_web_browser_loads_the_helper_and_keeps_its_own_agent() {
     // its id is the one the native host trusts its callers by
     assert_eq!(web.id, crate::browser::link::APP_ID);
 }
+
+/// KDE's Plasma Browser Integration.
+const PLASMA_INTEGRATION_ID: &str = "cimiefiiaegbelhefglklhhakcgmhkai";
 
 fn exe(dir: &Path, name: &str) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();
@@ -138,25 +150,28 @@ fn the_browser_is_found_on_path_then_in_opt() {
     let bin = t.path().join("bin");
     let opt = t.path().join("opt");
     let fallback = opt.join("brave-origin").to_string_lossy().into_owned();
-    assert_eq!(browser_with(bin.as_os_str(), &[&fallback]), None);
+    let mut sheet = Set::built_in().sheet.clone();
+    sheet.places = vec![fallback.clone()];
+    assert_eq!(browser_with(&sheet, bin.as_os_str()), None);
     exe(&opt, "brave-origin");
     assert_eq!(
-        browser_with(bin.as_os_str(), &[&fallback]),
+        browser_with(&sheet, bin.as_os_str()),
         Some(PathBuf::from(&fallback))
     );
     let on_path = exe(&bin, "brave-origin-stable");
-    assert_eq!(browser_with(bin.as_os_str(), &[&fallback]), Some(on_path));
+    assert_eq!(browser_with(&sheet, bin.as_os_str()), Some(on_path));
     // a file that cannot run does not count
     std::fs::write(bin.join("brave-origin"), "").unwrap();
     assert_eq!(
-        browser_with(bin.as_os_str(), &[&fallback]),
+        browser_with(&sheet, bin.as_os_str()),
         Some(bin.join("brave-origin-stable"))
     );
     // the regular Brave is no browser for the apps
     let old = t.path().join("old");
     exe(&old, "brave");
     exe(&old, "brave-browser");
-    assert_eq!(browser_with(old.as_os_str(), &[]), None);
+    sheet.places.clear();
+    assert_eq!(browser_with(&sheet, old.as_os_str()), None);
 }
 
 fn read(p: &Path) -> serde_json::Value {
@@ -167,7 +182,12 @@ fn read(p: &Path) -> serde_json::Value {
 fn seeding_a_new_profile() {
     let t = tempfile::tempdir().unwrap();
     let prof = t.path().join("apps/youtube/profile");
-    seed_profile(&prof, Some(Path::new("/home/u/Downloads"))).unwrap();
+    seed_profile(
+        &Set::built_in(),
+        &prof,
+        Some(Path::new("/home/u/Downloads")),
+    )
+    .unwrap();
     let p = read(&prof.join("Default/Preferences"));
     assert_eq!(p["credentials_enable_service"], false);
     assert_eq!(p["translate"]["enabled"], false);
@@ -203,7 +223,7 @@ fn seeding_keeps_what_the_browser_wrote() {
     )
     .unwrap();
     std::fs::write(prof.join("Local State"), "not json").unwrap();
-    seed_profile(&prof, None).unwrap();
+    seed_profile(&Set::built_in(), &prof, None).unwrap();
     let p = read(&prof.join("Default/Preferences"));
     assert_eq!(p["profile"]["exit_type"], "Normal", "a stop is not a crash");
     assert_eq!(p["profile"]["name"], "Person 1");
@@ -227,7 +247,7 @@ fn seeding_keeps_what_the_browser_wrote() {
     );
     // a second seed changes nothing
     let before = std::fs::read(prof.join("Default/Preferences")).unwrap();
-    seed_profile(&prof, None).unwrap();
+    seed_profile(&Set::built_in(), &prof, None).unwrap();
     assert_eq!(
         std::fs::read(prof.join("Default/Preferences")).unwrap(),
         before

@@ -1,0 +1,46 @@
+// The friends in the panel of the guide: the three parts as words above, the list under them, or the chat that is open. The host has the keys
+// (guide-view.slint draws it in place of the host's own pages while `sub` is "friends").
+import { Friends } from "@lco/api.slint";
+import { Look, Dusk } from "../components/look.slint";
+import { T } from "../components/type.slint";
+import { PadKey } from "../components/icon.slint";
+import { Chat, NoList, People, Together } from "../components/friend.slint";
+import { Press } from "bits.slint";
+
+export component FriendsPane inherits Rectangle {
+    in property <bool> on;
+    /// the pad's keys are said here
+    in property <bool> signs: true;
+    property <length> u: Look.u;
+    property <bool> listed: Friends.state == "ready" && !Friends.chat-open && !Friends.asking;
+    if root.listed : Rectangle {
+        y: 0px; height: 70 * root.u;
+        if root.signs : PadKey { x: 0px; y: 14 * root.u; glyph: "lb"; size: 28; plate: Dusk.ink-2; ink: Dusk.dark; }
+        HorizontalLayout {
+            x: 66 * root.u; y: 0px; width: parent.width - 132 * root.u; height: 58 * root.u; spacing: 12 * root.u; alignment: space-between;
+            for word[i] in Friends.tabs : Rectangle {
+                property <bool> open: i == Friends.tab;
+                width: wide.preferred-width + 8 * root.u;
+                accessible-role: tab; accessible-label: word; accessible-item-selected: self.open;
+                // (how many are there stands over the list)
+                wide := T { visible: false; text: said.text; size: 27; bold: 500; }
+                said := T {
+                    width: parent.width; height: parent.height; size: 27; bold: parent.open ? 500 : 400; horizontal-alignment: center; overflow: clip; color: parent.open ? Dusk.accent : Dusk.ink;
+                    text: word + (Friends.tab-kinds[i] != "friends" && Friends.tab-notes[i] != "" ? " " + Friends.tab-notes[i] : "");
+                }
+                Rectangle { x: -6 * root.u; y: parent.height - self.height; width: parent.width + 12 * root.u; height: 5 * root.u; border-radius: self.height / 2; background: parent.open ? Dusk.accent : transparent; }
+                Press { clicked => { Friends.set-tab(i); } }
+            }
+        }
+        if root.signs : PadKey { x: parent.width - self.width; y: 14 * root.u; glyph: "rb"; size: 28; plate: Dusk.ink-2; ink: Dusk.dark; }
+    }
+    if root.listed : People {
+        x: -8 * root.u; y: 76 * root.u; width: parent.width + 16 * root.u; height: parent.height - self.y;
+        dusk: true; on: root.on; corner: 9.5; inset: 34;
+        pressed => { Friends.act("open"); }
+        options => { Friends.key("start"); }
+    }
+    if Friends.state == "ready" && Friends.asking : Together { x: -8 * root.u; y: 8 * root.u; width: parent.width + 16 * root.u; height: parent.height - self.y; dusk: true; on: root.on; }
+    if Friends.state == "ready" && Friends.chat-open && !Friends.asking : Chat { x: -6 * root.u; y: 0px; width: parent.width + 12 * root.u; height: parent.height; dusk: true; on: root.on; }
+    if Friends.state != "ready" : NoList { y: 150 * root.u; dusk: true; on: root.on; }
+}

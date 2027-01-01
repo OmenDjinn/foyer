@@ -1,0 +1,14 @@
+id = "golden-api160"
+name = "Golden (API 1.60)"
+version = "1.0.0"
+api = "1.60"
+entry = "theme.slint"
+summary = "Reads the members theme API 1.60 added; a contract check, not a design."
+authors = ["Lutris Console"]
+license = "GPL-3.0-only"
+
+[screens]
+implemented = []
+
+[friends]
+columns = 2

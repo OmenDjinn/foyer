@@ -23,6 +23,9 @@ required-features = ["gui"]
 lco-base.workspace = true
 # Foyer's own settings: one format, saved the same safe way
 lco-core.workspace = true
+lco-web.workspace = true
+# whether a part of Foyer is there and is the right one: one check for Foyer and its setup
+lco-parts.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 semver.workspace = true

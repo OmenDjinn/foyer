@@ -149,6 +149,8 @@ component Tab inherits Rectangle {
 
 export component Tabs inherits Rectangle {
     in property <[image]> word-images;
+    /// where the pictures of these labels begin in `word-images`
+    in property <int> first-word: 0;
     property <image> no-word;
     in property <[string]> labels;
     in property <int> current;
@@ -188,7 +190,7 @@ export component Tabs inherits Rectangle {
     Rectangle {
         for l[i] in root.labels : Tab {
             visible: root.at - i > 0.001 && root.out-part > 0;
-            left: true; label: l; word-image: root.word-images.length > i ? root.word-images[i] : root.no-word; said: root.said; mid: root.left-mid(Math.max(1, root.at - i));
+            left: true; label: l; word-image: root.word-images.length > root.first-word + i ? root.word-images[root.first-word + i] : root.no-word; said: root.said; mid: root.left-mid(Math.max(1, root.at - i));
             sz: Lco.overlay ? root.size(Math.max(0, root.at - i)) : 1;
             x: root.left-x(Math.max(0, root.at - i)) * Lco.px - 18 * Lco.px + 18 * Lco.px * (1 - self.sz);
             y: 208.45 * Lco.px + 151.55 * Lco.px * (1 - self.sz);
@@ -201,7 +203,7 @@ export component Tabs inherits Rectangle {
         for l[i] in root.labels : Tab {
             z: -i;
             visible: i - root.at > 0.001 && root.out-part > 0;
-            label: l; word-image: root.word-images.length > i ? root.word-images[i] : root.no-word; said: root.said; mid: root.right-mid(Math.max(1, i - root.at));
+            label: l; word-image: root.word-images.length > root.first-word + i ? root.word-images[root.first-word + i] : root.no-word; said: root.said; mid: root.right-mid(Math.max(1, i - root.at));
             sz: Lco.overlay ? root.size(Math.max(0, i - root.at)) : 1;
             x: root.right-x(Math.max(0, i - root.at)) * Lco.px - 66 * Lco.px + 66 * Lco.px * (1 - self.sz);
             y: 208.45 * Lco.px + 151.55 * Lco.px * (1 - self.sz);

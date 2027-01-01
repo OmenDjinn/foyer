@@ -1,0 +1,14 @@
+{
+  "id": "browser",
+  "name": "Web browser",
+  "section": "core",
+  "summary": "The add-on, the addresses and the start options of Foyer's web browser and of YouTube. Brave Origin itself is updated by your system.",
+  "licence": "GPL-3.0-only",
+  "version": "1.0.0",
+  "based_on": "",
+  "source": "https://github.com/OmenDjinn/foyer",
+  "notes": "- The first version that is updated on its own. It is the one that comes with Foyer.",
+  "needs": {
+    "api": "browser 1.0"
+  }
+}

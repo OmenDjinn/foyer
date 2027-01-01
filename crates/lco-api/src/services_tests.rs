@@ -116,7 +116,7 @@ fn every_member_of_the_four_groups_is_set_by_the_mock() {
     assert_eq!(FRAMES_MEMBERS.len(), 52);
     assert_eq!(
         sink.set_count(),
-        total + 52 + 57 + 45 + 20 + 25 + 39 + 16 + 29 + 35 + 45, // 45 = Backups (1.54), 35 = Gallery (1.42, 1.46, 1.49), 16 = ModList (1.38), 29 = ModsMenu (1.40), 57 = the members of Shaders (1.23), 45 = its game page (1.28), 20 = Downloads (1.30), 25 = Captures (1.34, 1.46, 1.49), 39 = Nexus (1.31, 1.32), set by the mock too
+        total + 52 + 57 + 45 + 20 + 25 + 39 + 16 + 29 + 35 + 45 + 35, // 35 = Friends (1.60, 1.63), 45 = Backups (1.54), 35 = Gallery (1.42, 1.46, 1.49), 16 = ModList (1.38), 29 = ModsMenu (1.40), 57 = the members of Shaders (1.23), 45 = its game page (1.28), 20 = Downloads (1.30), 25 = Captures (1.34, 1.46, 1.49), 39 = Nexus (1.31, 1.32), set by the mock too
         "no member is set twice or extra"
     );
 }
@@ -606,7 +606,30 @@ fn the_same_state_again_writes_nothing() {
 
 // ---- E3-5a: Attract, Music, Online, Saves, Profile, Creations ----
 
-const ATTRACT_MEMBERS: &[&str] = &["active", "mode", "item", "clock-text", "elapsed-s"];
+const ATTRACT_MEMBERS: &[&str] = &[
+    "active",
+    "mode",
+    "item",
+    "clock-text",
+    "elapsed-s",
+    "lower",
+    "upper",
+    "lower-frame",
+    "upper-frame",
+    "upper-shown",
+    "blend-ms",
+    "covered",
+    "name-shown",
+    "name-ms",
+    "clock-shown",
+    "shade-shown",
+    "keys-shown",
+    "swapped",
+    "light",
+    "drift-x",
+    "drift-y",
+    "drift-ms",
+];
 const ONLINE_MEMBERS: &[&str] = &[
     "available",
     "allowed",
@@ -680,6 +703,16 @@ fn an_attract_part_is_one_member() {
     st.apply(&AttractPart::ElapsedS(4));
     st.apply(&AttractPart::Mode("m".into()));
     assert_eq!((st.elapsed_s, st.mode.as_str()), (4, "m"));
+    // 1.61: a picture of a trailer goes alone, 60 times a second
+    push_attract_part(&mut h, &AttractPart::UpperFrame(Image::default()));
+    assert_eq!(s.set_count(), 2);
+    st.apply(&AttractPart::Upper(Box::new(AttractLayer {
+        key: "g2".into(),
+        film: true,
+        ..Default::default()
+    })));
+    st.apply(&AttractPart::UpperShown(true));
+    assert!(st.upper.film && st.upper_shown && st.lower.key.is_empty());
 }
 
 #[test]

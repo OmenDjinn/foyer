@@ -20,6 +20,19 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 const PROGRAM: &str = "lutris-steamgrid-heroes";
+/// Its name among the parts of Foyer, and where it lies in a version of it.
+const PART: &str = "pictures";
+const PART_PROGRAM: &str = "bin/lutris-steamgrid-heroes";
+/// How it went since somebody last asked: the program answered, or it ended without a word (`told`).
+static TOLD: Mutex<Option<Result<(), String>>> = Mutex::new(None);
+
+/// Did the picture program do its work? `None`: nothing new.
+pub fn told() -> Option<Result<(), String>> {
+    TOLD.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+fn tell(r: Result<(), String>) {
+    *TOLD.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+}
 /// no picture is wider: it is shown as wide as the window, and what is unpacked has to fit into a frame
 pub const WIDTH: u32 = 2560;
 /// "there is none" is asked again after this
@@ -142,6 +155,11 @@ fn runnable(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
+/// The one of the part, when that is in use.
+pub fn of_part() -> Option<PathBuf> {
+    lco_base::parts::file(PART, PART_PROGRAM)
+}
+
 /// The program, if there is one: in a folder of PATH, or where the mod's own `lutris` (a small script it puts into a
 /// folder of PATH) says that the mod lies.
 pub fn find_program(path: &str) -> Option<PathBuf> {
@@ -155,22 +173,15 @@ pub fn find_program(path: &str) -> Option<PathBuf> {
         .iter()
         .map(|d| d.join("lutris"))
         .find(|p| runnable(p))?;
-    let mut head = vec![];
-    use std::io::Read;
-    let f = std::fs::File::open(lutris).ok()?;
-    f.take(4096).read_to_end(&mut head).ok()?;
-    let head = String::from_utf8_lossy(&head);
-    let mod_launcher = head
-        .lines()
-        .find_map(|l| l.strip_prefix("MOD_LAUNCHER='")?.strip_suffix('\''))?;
-    let p = Path::new(mod_launcher).parent()?.join(PROGRAM);
-    (p.is_absolute() && runnable(&p)).then_some(p)
+    lco_base::parts::pictures_of(&lutris).filter(|p| runnable(p))
 }
 
 /// The program as it is started: what Lutris' Python writes beside (a log) goes into the console's own folder.
 #[derive(Clone)]
 pub struct Program {
     pub path: PathBuf,
+    /// it is not one of a test: another version of the part takes its place
+    pub follow: bool,
     pub cache: Option<PathBuf>,
     /// What is chosen is chosen for this name only, and what is chosen without one does not count. An older mod does not know
     /// that: it has the same pictures for all.
@@ -179,7 +190,12 @@ pub struct Program {
 
 impl Program {
     pub(crate) fn command(&self) -> Command {
-        let mut c = Command::new(&self.path);
+        // the part, when it was installed or changed since (docs/components.md)
+        let part = of_part().filter(|_| self.follow);
+        let mut c = Command::new(part.as_ref().unwrap_or(&self.path));
+        if let Some(d) = lco_base::parts::lutris_modules().filter(|_| self.follow) {
+            c.env("PYTHONPATH", d);
+        }
         if let Some(d) = &self.cache {
             c.env("XDG_CACHE_HOME", d);
         }
@@ -308,6 +324,15 @@ impl Heroes {
     /// How high the theme draws the covers of [`Kind::Upright`], in pixels of its window. No cover is made larger than it is.
     pub fn set_high(&self, px: u32) {
         self.shared.high.store(px, Ordering::Relaxed);
+    }
+    /// Another version of the program is in use: the next question goes to that one. The old one answers what it was asked, and ends.
+    pub fn again(&self) {
+        let mut s = self.shared.lock();
+        s.not_before = None;
+        if let Some((mut c, stdin)) = s.child.take() {
+            drop(stdin);
+            std::thread::spawn(move || c.wait());
+        }
     }
     /// SteamGridDB has just answered somebody else: it can be asked again, whatever there was before.
     pub fn reached(&self) {
@@ -503,7 +528,10 @@ impl Shared {
         }
         let mut child = c
             .spawn()
-            .map_err(|e| tracing::warn!("{}: {e}", p.path.display()))
+            .map_err(|e| {
+                tracing::warn!("{}: {e}", p.path.display());
+                tell(Err(e.to_string()));
+            })
             .ok()?;
         let (i, o) = (child.stdin.take()?, child.stdout.take()?);
         tracing::info!("{} come from {}", self.what(), p.path.display());
@@ -526,6 +554,7 @@ impl Shared {
         let Some(id) = v["id"].as_str().and_then(|t| t.parse::<i64>().ok()) else {
             return;
         };
+        tell(Ok(()));
         let mut s = self.lock();
         let Some(job) = s.asked.remove(&id) else {
             return;
@@ -583,6 +612,9 @@ impl Shared {
             s.not_before = Some(Instant::now() + REST);
         }
         let left: Vec<Job> = s.asked.drain().map(|(_, job)| job).collect();
+        if !s.ended && !left.is_empty() {
+            tell(Err("it ended without an answer".into()));
+        }
         drop(s);
         self.wake.notify_one();
         for job in left {

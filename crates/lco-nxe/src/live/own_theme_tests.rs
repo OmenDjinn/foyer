@@ -55,6 +55,7 @@ fn rig_of(theme: bool, more: &str, themes: Vec<crate::ThemeRow>) -> Rig {
             home: d("lutris-console/nxe"),
             files: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nxe"),
             themes,
+            nxe: None,
             theme_id: theme.then(|| "theme".into()),
             theme_dir: theme.then(|| d("theme")),
             version: "0".into(),
@@ -904,7 +905,8 @@ fn what_is_switched_off_in_the_theme_file_is_nowhere() {
     );
     let all = r.live.toml["channel"].as_array().unwrap().iter();
     let off: Vec<&str> = all
-        .filter(|t| !shown.contains(&t["id"].as_str().unwrap().to_string()))
+        // (the friends on Steam are not switched off: a test has no Steam)
+        .filter(|t| t.get("enabled").and_then(|v| v.as_bool()) == Some(false))
         .flat_map(|t| t["items"].as_array().unwrap())
         .filter_map(|i| i.as_str())
         .collect();
@@ -1130,6 +1132,41 @@ fn back_in_the_list_of_collections_leads_to_the_menu_of_the_game() {
     }
 }
 
+/// The library was left on a collection for the page of the collections (Lumen's round button): with its new name it is still the one
+/// that is open, and when it is gone the library shows all games.
+#[test]
+fn the_library_never_comes_back_to_a_collection_that_is_gone() {
+    let r = rig(true);
+    let l = &r.live;
+    let put = |c: &str| {
+        let mut g = games();
+        for row in &mut g[..2] {
+            row.categories = if c.is_empty() { vec![] } else { vec![c.into()] };
+        }
+        *l.rows.borrow_mut() = g;
+        l.remake();
+    };
+    let seen = || {
+        let at = |m: &str| text(&r.get("Library", m));
+        (at("view-id"), num(&r.get("Library", "active-tab")) as i64)
+    };
+    put("Bench");
+    l.go("library", "", "");
+    l.show_tab("cat:Bench");
+    assert_eq!(seen(), ("cat:Bench".into(), 3));
+    l.coll_open();
+    l.coll_follow("Another", "No");
+    l.coll_follow("Bench", "Couch");
+    put("Couch");
+    l.back();
+    assert_eq!(seen(), ("cat:Couch".into(), 3));
+    l.coll_open();
+    put("");
+    l.back();
+    assert_eq!(l.top().route, "library");
+    assert_eq!(seen(), ("all".into(), 0));
+}
+
 /// Each theme has its own pictures: it begins with those that NXE has, and then neither gets what the other one does.
 #[test]
 fn every_theme_has_pictures_of_its_own() {
@@ -1140,6 +1177,7 @@ fn every_theme_has_pictures_of_its_own() {
         home: d("home"),
         files: d("files"),
         themes: vec![],
+        nxe: None,
         theme_id: id.map(Into::into),
         theme_dir: None,
         version: "0".into(),

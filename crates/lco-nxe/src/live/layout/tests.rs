@@ -790,7 +790,9 @@ fn the_more_options_hold_seven_rows_and_settings_has_the_controller_pages() {
             "game.hide"
         ]
     );
-    assert_eq!(FORMS.len(), 47);
+    // (one for each part of Foyer that is updated on its own stands among them)
+    let parts = FORMS.iter().filter(|f| f.0.starts_with("part-")).count();
+    assert_eq!(FORMS.len(), 49 + parts);
     let at = |id: &str| FORMS.iter().position(|f| f.0 == id).unwrap();
     assert_eq!(FORMS[at("overlay")], ("overlay", "Overlay options", ""));
     assert_eq!(FORMS[at("launch") + 1], ("hidden", "Hidden games", ""));
@@ -2442,6 +2444,7 @@ fn live_on_golden() -> (
             home: d("home"),
             files: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nxe"),
             themes: vec![],
+            nxe: None,
             theme_id: Some("_golden-api125".into()),
             theme_dir: Some(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

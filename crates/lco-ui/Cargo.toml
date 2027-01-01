@@ -39,6 +39,7 @@ lco-state.workspace = true
 lco-ext.workspace = true
 lco-rules.workspace = true
 lco-org.workspace = true
+lco-parts.workspace = true
 lco-update.workspace = true
 toml.workspace = true
 anyhow.workspace = true

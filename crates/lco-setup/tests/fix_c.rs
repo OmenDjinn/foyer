@@ -2,6 +2,7 @@
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
+use lco_parts::parts::{DOWNLOADS, LUDUSAVI, PRESENTMON, RECORDER};
 use lco_setup::demo::{self, Fake};
 use lco_setup::facts::Facts;
 use lco_setup::model::*;
@@ -10,7 +11,6 @@ use std::sync::Arc;
 
 const VENDOR: &str = "/sys/class/drm/card1/device/vendor";
 const NVIDIA_PROC: &str = "/proc/driver/nvidia/version";
-const RECORDER: &str = "/usr/lib/lutris-console/gsr/gpu-screen-recorder";
 const TEST_CLIP: &str = ".cache/foyer-setup/test.mp4";
 
 struct Walk {
@@ -82,23 +82,23 @@ fn fold(view: &PageView, id: &str) -> String {
 
 #[test]
 fn a_program_that_does_not_start_is_not_ready() {
-    let pc = demo::done();
     // updates still to install: they may be the cure
+    let pc = demo::done();
     pc.answer("checkupdates", 0, "mesa 1 -> 2\n");
-    pc.answer(&format!("{RECORDER} --version"), 127, "");
-    pc.answer("aria2c --version", 127, "");
-    pc.answer("presentmon --version", 1, "");
-    pc.answer("ludusavi-smartsync --version", 127, "");
+    for id in [RECORDER, DOWNLOADS, PRESENTMON, LUDUSAVI] {
+        pc.broken(id, "libssl.so.4 is missing");
+    }
     let mut walk = Walk::new(pc);
     for (page, id) in [
         (PageId::Recording, "record.ours"),
-        (PageId::Extras, "x.aria2"),
-        (PageId::PresentMon, "pm.ours"),
-        (PageId::Saves, "saves.ludusavi"),
+        (PageId::Lutris, "lutris.downloads"),
+        (PageId::Extensions, "presentmon"),
+        (PageId::Extensions, "ludusavi"),
     ] {
         let row = walk.row(page, id);
         assert_eq!(row.word, "Does not start", "{row:?}");
-        assert_eq!(row.why, "Install System updates, then check again.");
+        assert!(row.why.contains("libssl.so.4 is missing"), "{}", row.why);
+        assert!(row.why.contains("Install System updates"), "{}", row.why);
         assert_eq!(row.command, None, "{row:?}");
     }
 }
@@ -108,22 +108,12 @@ fn programs_that_start_are_ready() {
     let mut walk = Walk::new(demo::done());
     for (page, id) in [
         (PageId::Recording, "record.ours"),
-        (PageId::Extras, "x.aria2"),
-        (PageId::PresentMon, "pm.ours"),
-        (PageId::Saves, "saves.ludusavi"),
+        (PageId::Lutris, "lutris.downloads"),
+        (PageId::Extensions, "presentmon"),
+        (PageId::Extensions, "ludusavi"),
     ] {
         assert_eq!(walk.row(page, id).state, State::Ready, "{id}");
     }
-}
-
-#[test]
-fn scskiller_is_offered_on_intel() {
-    // its Linux build compiles on Intel with Mesa, so nothing is taken away
-    let pc = demo::fresh();
-    pc.file(VENDOR, "0x8086\n");
-    let mut walk = Walk::new(pc);
-    let row = walk.row(PageId::ScsKiller, "scsk.ours");
-    assert_ne!(row.state, State::Unavailable, "{row:?}");
 }
 
 #[test]
@@ -150,21 +140,11 @@ fn intel_graphics_get_a_video_driver_row() {
     assert!(none.is_none(), "no Intel chip, no row: {none:?}");
 }
 
-/// The test row's command on a made-up PC whose recorder is the copy in the home folder.
+/// The test row's command on a made-up PC whose recorder is the one Foyer fetched.
 fn record_line(config: &str) -> String {
     let pc = demo::done();
     pc.delete(TEST_CLIP);
-    pc.delete(RECORDER);
-    pc.file(".local/lib/lutris-console/gsr/gpu-screen-recorder", "");
-    let home = lco_setup::host::Host::home(&pc);
-    pc.answer(
-        &format!(
-            "{}/.local/lib/lutris-console/gsr/gpu-screen-recorder --version",
-            home.display()
-        ),
-        0,
-        "6.2.2",
-    );
+    pc.fetched(RECORDER);
     if !config.is_empty() {
         pc.file(".config/lutris-console/config.toml", config);
     }
@@ -185,15 +165,16 @@ fn run_line(line: &str, codecs: &str) -> (bool, String, bool) {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     };
     program(
-        ".local/lib/lutris-console/gsr/gpu-screen-recorder",
+        ".local/share/lutris-console/components/recorder/current/tree/bin/gpu-screen-recorder",
         &format!(
             "echo \"$*\" >> \"$HOME/asked\"\nout=; k=\nwhile [ $# -gt 0 ]; do case $1 in -o) out=$2;; -k) k=$2;; esac; shift; done\ncase ' {codecs} ' in *\" $k \"*) echo clip > \"$out\";; *) exit 54;; esac"
         ),
     );
     program("bin/mpv", "touch \"$HOME/played\"");
     let path = format!("{}:/usr/bin:/bin", home.join("bin").display());
+    let line = line.replace("/demo/user", home.to_str().unwrap());
     let status = std::process::Command::new("sh")
-        .args(["-c", line])
+        .args(["-c", &line])
         .env_clear()
         .env("HOME", home)
         .env("PATH", path)

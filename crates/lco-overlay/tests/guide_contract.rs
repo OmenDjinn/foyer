@@ -105,6 +105,7 @@ fn data() -> PreviewData {
         id: i.into(),
         label: l.into(),
         enabled: true,
+        hint: String::new(),
     };
     PreviewData {
         game: Some(("Halo Infinite".to_string(), true)),

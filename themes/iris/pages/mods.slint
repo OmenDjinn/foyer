@@ -171,7 +171,7 @@ export component Screen inherits Sheet {
                 text: r.m.version; size: 24; color: Look.ink-3; horizontal-alignment: right;
             }
             Switch {
-                x: 860 * Look.u; y: (parent.height - self.height) / 2; on: r.m.on;
+                owner: r.m.id; x: 860 * Look.u; y: (parent.height - self.height) / 2; on: r.m.on;
             }
             Touch {
                 came => { if (!ModList.moving && r.i != root.current) { root.to(r.i); } }

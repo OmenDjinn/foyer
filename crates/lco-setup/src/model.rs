@@ -7,29 +7,23 @@ pub enum PageId {
     YourPc,
     Lutris,
     Steam,
-    SteamAddon,
     Overlay,
     Controllers,
     Recording,
-    PresentMon,
-    ScsKiller,
-    Saves,
+    Extensions,
     Extras,
     Behave,
     Finish,
 }
 
-pub const PAGES: [PageId; 13] = [
+pub const PAGES: [PageId; 10] = [
     PageId::YourPc,
     PageId::Lutris,
     PageId::Steam,
-    PageId::SteamAddon,
     PageId::Overlay,
     PageId::Controllers,
     PageId::Recording,
-    PageId::PresentMon,
-    PageId::ScsKiller,
-    PageId::Saves,
+    PageId::Extensions,
     PageId::Extras,
     PageId::Behave,
     PageId::Finish,
@@ -42,21 +36,57 @@ impl PageId {
             PageId::YourPc => "Your PC",
             PageId::Lutris => "Lutris",
             PageId::Steam => "Steam",
-            PageId::SteamAddon => "Steam add-on",
             PageId::Overlay => "In-game overlay",
             PageId::Controllers => "Controllers",
             PageId::Recording => "Recording",
-            PageId::PresentMon => "PresentMon",
-            PageId::ScsKiller => "SCSKiller",
-            PageId::Saves => "Save backups",
+            PageId::Extensions => "Extensions",
             PageId::Extras => "Extras",
             PageId::Behave => "How Foyer behaves",
             PageId::Finish => "Finish",
         }
     }
-    /// 1 to 13.
+    /// 1 to 10.
     pub fn number(self) -> usize {
         PAGES.iter().position(|p| *p == self).unwrap_or(0) + 1
+    }
+    /// Its name in the wizard's own notes, which outlive a change of the pages.
+    pub fn key(self) -> &'static str {
+        match self {
+            PageId::YourPc => "your-pc",
+            PageId::Lutris => "lutris",
+            PageId::Steam => "steam",
+            PageId::Overlay => "overlay",
+            PageId::Controllers => "controllers",
+            PageId::Recording => "recording",
+            PageId::Extensions => "extensions",
+            PageId::Extras => "extras",
+            PageId::Behave => "behave",
+            PageId::Finish => "finish",
+        }
+    }
+    /// The page a note names: by its key, or by its number among the thirteen pages there were until Foyer 0.2.4.
+    pub fn noted(note: &str) -> Option<PageId> {
+        const THEN: [PageId; 13] = [
+            PageId::YourPc,
+            PageId::Lutris,
+            PageId::Steam,
+            // the Steam add-on
+            PageId::Extensions,
+            PageId::Overlay,
+            PageId::Controllers,
+            PageId::Recording,
+            // PresentMon, SCSKiller and the save backups
+            PageId::Extensions,
+            PageId::Extensions,
+            PageId::Extensions,
+            PageId::Extras,
+            PageId::Behave,
+            PageId::Finish,
+        ];
+        match note.parse::<usize>() {
+            Ok(n) => THEN.get(n.checked_sub(1)?).copied(),
+            Err(_) => PAGES.into_iter().find(|p| p.key() == note),
+        }
     }
 }
 
@@ -103,7 +133,7 @@ pub struct PageView {
     /// The box above the page of a wizard that came back.
     pub welcome: Option<Welcome>,
     pub id: PageId,
-    /// "Page 2 of 13, required"
+    /// "Page 2 of 10, required"
     pub kicker: String,
     pub title: String,
     pub lead: String,

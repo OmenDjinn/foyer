@@ -2,34 +2,11 @@
 //!
 //! SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Cmd, Ctx, Entry, NOT_BY_FOYER, Page, Step, page, quote, rest};
+use super::{Cmd, Ctx, Entry, Page, Step, extensions, page, quote, rest};
 use crate::facts::Updates;
 use crate::model::*;
-
-/// The optional parts and what is lost without each (`finish` says it for the save backups).
-const PARTS: [(PageId, &str, &str); 5] = [
-    (
-        PageId::ScsKiller,
-        "end.scsk",
-        "First runs of a game may stutter more.",
-    ),
-    (
-        PageId::Recording,
-        "end.record",
-        "No clips or Share tab in Foyer.",
-    ),
-    (
-        PageId::PresentMon,
-        "end.pm",
-        "Frame times and limits are hidden.",
-    ),
-    (
-        PageId::SteamAddon,
-        "end.addon",
-        "Steam windows need a mouse. PresentMon will not work for Steam games.",
-    ),
-    (PageId::Saves, "end.saves", ""),
-];
+use lco_parts::check::Word;
+use lco_parts::parts::KNOWN;
 
 /// Everything the page cannot do without is there.
 fn complete(ctx: &Ctx, id: PageId) -> bool {
@@ -37,8 +14,8 @@ fn complete(ctx: &Ctx, id: PageId) -> bool {
     let steps = page.steps();
     let needed: Vec<_> = steps.iter().filter(|s| s.required).collect();
     if needed.is_empty() && !NEEDED.contains(&id) {
-        // an optional part counts when all of its installing is done, tests aside; one with an update is there, too
-        steps.iter().filter(|s| s.all).all(|s| s.ready || s.older)
+        // an optional part counts when all of its installing is done, tests aside
+        steps.iter().filter(|s| s.all).all(|s| s.ready)
     } else {
         needed.iter().all(|s| s.ready)
     }
@@ -190,17 +167,13 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
             .into(),
         );
     }
-    let updates = ctx.updates();
-    if !updates.is_empty() {
-        let names: Vec<&str> = updates.iter().map(|s| s.name.as_str()).collect();
-        let s = Step::new("end.parts", &names.join(", "), NOT_BY_FOYER, false);
-        needs.push(
-            s.hand()
-                .word("Update")
-                .not_in_all()
-                .button("Show", Action::Go(PageId::YourPc))
-                .into(),
-        );
+    // whatever page it is on, and also where it is on none: it is there and not right
+    for k in KNOWN {
+        let word = f.parts.view(k.id).map(|v| &v.report.word);
+        if matches!(word, Some(Word::Damaged(_) | Word::Broken(_))) {
+            let s = Step::new(k.id, k.name, k.summary, false).not_in_all();
+            needs.push(ctx.part(s, k.id).into());
+        }
     }
     let unread = !f.pads.names.is_empty() && !f.pads.readable;
     if unread {
@@ -261,19 +234,18 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
     }
     // the first of the two cards is "on"
     let overlay = ctx.choice("overlay", usize::from(!ctx.config.in_game_overlay)) == 0;
-    for (id, row, cost) in PARTS {
-        let skipped = ctx.notes.skips(id);
-        if !skipped && complete(ctx, id) {
-            ready.push(id.name().into());
-            continue;
-        }
-        let cost = match id {
-            PageId::Saves => rest::without_ours(&f.programs),
-            _ => cost,
-        };
-        let mut s = Step::new(row, id.name(), cost, false);
+    let skipped = ctx.notes.skips(PageId::Recording);
+    if !skipped && complete(ctx, PageId::Recording) {
+        ready.push(PageId::Recording.name().into());
+    } else {
+        let mut s = Step::new(
+            "end.record",
+            PageId::Recording.name(),
+            "No clips or Share tab in Foyer.",
+            false,
+        );
         s.skipped = Some(if skipped { "Skipped" } else { "Not set up" }.into());
-        off.push(set_up(ctx, s, id).into());
+        off.push(set_up(ctx, s, PageId::Recording).into());
     }
     if f.system.layer_shell == Some(false) {
         let mut s = Step::new(
@@ -300,6 +272,26 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
         ready.push(PageId::Controllers.name().into());
     }
     ready.sort_by_key(|n| PAGES.iter().position(|p| p.name() == n));
+    let (here, away): (Vec<_>, Vec<_>) = extensions::all()
+        .filter(|k| f.parts.view(k.id).is_some())
+        .partition(|k| f.parts.usable(k.id));
+    ready.extend(here.iter().map(|k| k.name.to_owned()));
+    if !away.is_empty() {
+        let names: Vec<&str> = away.iter().map(|k| k.name).collect();
+        let mut s = Step::new(
+            "end.extensions",
+            PageId::Extensions.name(),
+            &format!(
+                "Not added: {}. You can add each one any time, here or in Foyer: Settings, Extensions.",
+                names.join(", ")
+            ),
+            false,
+        );
+        // one that was asked for and is not there is something else than one nobody wants
+        let asked = extensions::chosen(ctx);
+        s.skipped = Some(if asked { "Not installed" } else { "Optional" }.into());
+        off.push(set_up(ctx, s, PageId::Extensions).into());
+    }
 
     let mut keep: Vec<Entry> = Vec::new();
     if f.image.is_some()
@@ -386,7 +378,7 @@ pub(super) fn finish(ctx: &Ctx) -> Page {
     let again = match (&f.appimage, f.kept) {
         (Some(_), false) => "To open this again, start the Foyer file with --setup after it.",
         (Some(_), true) => {
-            "To open this again, use Foyer Setup in the menu. Removing Foyer leaves Lutris, the Steam add-on and the other packages in place.\nTo remove it, run: ~/Applications/Foyer.AppImage --uninstall"
+            "To open this again, use Foyer Setup in the menu. Removing Foyer takes its own parts and extensions along. Lutris, Steam and the packages of your system stay.\nTo remove it, run: ~/Applications/Foyer.AppImage --uninstall"
         }
         (None, _) => "To open this again, use Foyer Setup in the menu.",
     };

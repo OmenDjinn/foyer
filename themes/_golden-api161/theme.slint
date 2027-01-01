@@ -1,0 +1,48 @@
+// Golden theme for the members theme API 1.61 added (the two layers of `Attract` with `AttractLayer`, and OLED mode). Like _golden-api160 it
+// is not a design: the part below the marker is generated and reads every member added after 1.60.
+
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { MediaSet as T_MediaSet, AttractLayer as T_AttractLayer, Attract as G_Attract, Blanks as G_Blanks } from "@lco/api.slint";
+component GoldenMembers161 inherits Rectangle {
+    property <T_AttractLayer> s-AttractLayer;
+    property <string> f0: s-AttractLayer.key;
+    property <bool> f1: s-AttractLayer.film;
+    property <T_MediaSet> f2: s-AttractLayer.media;
+    property <T_AttractLayer> p3: G_Attract.lower;
+    property <T_AttractLayer> p4: G_Attract.upper;
+    property <image> p5: G_Attract.lower-frame;
+    property <image> p6: G_Attract.upper-frame;
+    property <bool> p7: G_Attract.upper-shown;
+    property <int> p8: G_Attract.blend-ms;
+    property <bool> p9: G_Attract.covered;
+    property <bool> p10: G_Attract.name-shown;
+    property <int> p11: G_Attract.name-ms;
+    property <bool> p12: G_Attract.clock-shown;
+    property <bool> p13: G_Attract.shade-shown;
+    property <bool> p14: G_Attract.keys-shown;
+    property <bool> p15: G_Attract.swapped;
+    property <float> p16: G_Attract.light;
+    property <float> p17: G_Attract.drift-x;
+    property <float> p18: G_Attract.drift-y;
+    property <int> p19: G_Attract.drift-ms;
+    property <T_AttractLayer> p20: G_Blanks.attract-layer;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api161";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers161 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

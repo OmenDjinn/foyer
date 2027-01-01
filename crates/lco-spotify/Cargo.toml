@@ -1,0 +1,28 @@
+[package]
+name = "lco-spotify"
+description = "The official extension Spotify (docs/components.md): the small program foyer-spotify, which hears the music player on this computer over MPRIS and tells it things, and Foyer's side of it. No UI code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "foyer-spotify"
+path = "src/bin/foyer-spotify/main.rs"
+
+[dependencies]
+lco-link.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+# the program only
+zbus.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+libc.workspace = true

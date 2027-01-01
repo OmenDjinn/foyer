@@ -3,6 +3,7 @@
 use super::shared::WELCOME;
 use super::*;
 use lco_core::arrange::Arranged;
+use lco_core::ui_words::tr;
 
 /// The channel of text cards that its last card hides (`[[channel]] id` in theme.toml).
 pub(super) const WELCOME_CHANNEL: &str = "welcome";
@@ -148,9 +149,19 @@ impl Live {
     }
     /// the rows of the dashboard, from theme.toml
     pub(super) fn channels(&self) {
-        let old: BTreeMap<String, f64> = if let Value::Model(m) = self.get("Channels", "list") {
+        // where each stood: the place, and the id of the item there
+        let old: BTreeMap<String, (f64, String)> = if let Value::Model(m) =
+            self.get("Channels", "list")
+        {
             m.iter()
-                .map(|c| (text(&field(&c, "id")), num(&field(&c, "at"))))
+                .map(|c| {
+                    let at = num(&field(&c, "at"));
+                    let front = match field(&c, "items") {
+                        Value::Model(l) => l.row_data(at as usize).map(|i| text(&field(&i, "id"))),
+                        _ => None,
+                    };
+                    (text(&field(&c, "id")), (at, front.unwrap_or_default()))
+                })
                 .collect()
         } else {
             Default::default()
@@ -169,6 +180,8 @@ impl Live {
             let mut items: Vec<Value> = vec![];
             let mut kinds: BTreeSet<&str> = BTreeSet::new();
             let mut empty = "";
+            // 1.60: a row of friends, and there are none to be had here
+            let mut nobody = false;
             let limit = t.get("limit").and_then(|v| v.as_integer()).unwrap_or(500) as usize;
             for x in t
                 .get("items")
@@ -249,6 +262,18 @@ impl Live {
                             "Downloads",
                             &[("detail", s(&self.downloads_blade()))],
                         ));
+                    }
+                    // the friends on Steam (1.60), where they are shown: the rest of what a tile says of them is in `Friends`
+                    ("page", "friends") => {
+                        if self.friends_there() {
+                            kinds.insert("mixed");
+                            items.push(self.panel(
+                                "page:friends",
+                                "page",
+                                "Friends",
+                                &[("detail", s(&tr("Your friends on Steam")))],
+                            ));
+                        }
                     }
                     // Nexus Mods (1.31), when a theme lists it (NXE does not: the way in is Mods on a game's page): its line says who is
                     // signed in or whose mods were looked at last
@@ -351,7 +376,8 @@ impl Live {
                             )],
                         ));
                     }
-                    ("spotify", _) => {
+                    // only with the extension
+                    ("spotify", _) if self.spotify_there() => {
                         kinds.insert("mixed");
                         items.push(self.spotify_panel());
                     }
@@ -507,6 +533,16 @@ impl Live {
                             }
                         }
                     }
+                    // 1.60: who of the user's friends is there, those who play first
+                    ("friends", _) => {
+                        let l = self.friends_items();
+                        kinds.insert(match l.first().map(|i| text(&field(i, "kind"))) {
+                            Some(k) if k == "friend" => "friends",
+                            _ => "mixed",
+                        });
+                        nobody = l.is_empty();
+                        items.extend(l);
+                    }
                     ("tip", k) => {
                         kinds.insert("tips");
                         if let Some(tip) = self.list("tip").iter().find(|t| str_of(t, "id") == k) {
@@ -530,6 +566,9 @@ impl Live {
                     _ => {}
                 }
             }
+            if nobody && items.is_empty() {
+                continue;
+            }
             if t.get("start").and_then(|v| v.as_bool()) == Some(true) {
                 start = list.len();
             }
@@ -550,10 +589,13 @@ impl Live {
             }
             let count = items.len();
             let words = empty_words(count == 0, empty);
-            let at = old
-                .get(&id)
-                .copied()
-                .unwrap_or(0.0)
+            let (was_at, front) = old.get(&id).cloned().unwrap_or_default();
+            // (friends come and go: the same one stays in front)
+            let same = (kind == "friends")
+                .then(|| items.iter().position(|i| text(&field(i, "id")) == front))
+                .flatten();
+            let at = same
+                .map_or(was_at, |i| i as f64)
                 .min(count.saturating_sub(1) as f64);
             list.push(self.made(
                 "channel",
@@ -840,10 +882,11 @@ pub(super) fn finish_item(v: &Value) -> Value {
             ),
             (
                 "figure-id",
-                s(&if kind == "figure" {
-                    w::figure_id(&id)
-                } else {
-                    String::new()
+                s(&match &*kind {
+                    "figure" => w::figure_id(&id),
+                    // (1.60: a friend has one from the start)
+                    "friend" => text(&field(v, "figure-id")),
+                    _ => String::new(),
                 }),
             ),
         ],

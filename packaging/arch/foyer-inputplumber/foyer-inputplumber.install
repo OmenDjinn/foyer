@@ -5,12 +5,28 @@ renew() {
   systemctl try-restart inputplumber.service
 }
 
+# Foyer's Updates can put a newer version in front of this package (crates/lco-parts/src/root.sh). It goes when this one is as new
+part_goes() { # VERSION; "": in any case
+  drop=/etc/systemd/system/inputplumber.service.d/zz-foyer-part.conf
+  v=$(sed -n 's#^ExecStart=/usr/local/lib/foyer-parts/controllers/\([^/]*\)/.*#\1#p' "$drop" 2>/dev/null)
+  [ -n "$v" ] || return 0
+  if [ -n "$1" ] && [ "$(vercmp "$1" "$v")" -lt 0 ]; then return 0; fi
+  rm -f "$drop" /etc/systemd/system/foyer-controllers-back.service
+  rm -rf /usr/local/lib/foyer-parts/controllers
+}
+
 post_install() {
+  part_goes "$1"
   renew
   systemctl is-active --quiet inputplumber.service 2>/dev/null ||
     echo 'foyer-inputplumber: turn it on with: sudo systemctl enable --now inputplumber'
 }
 
 post_upgrade() {
+  part_goes "$1"
   renew
+}
+
+post_remove() {
+  part_goes ""
 }

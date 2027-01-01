@@ -3,39 +3,15 @@ use lco_ext::broker::{Transport, WireReq, WireResp};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
+const LIST: &str = "https://steamdeckrepo.com/api/posts/all";
+const VIDEOS: &str = "https://cdn.steamdeckrepo.com/videos/";
+const PICTURES: &str = "https://cdn.steamdeckrepo.com/thumbnails/";
+
 fn post(id: &str, kind: &str) -> Value {
     json!({"id": id, "slug": format!("{id}-a-title"), "title": format!("Intro {id}"), "type": kind,
         "user": {"steam_name": "Maker"}, "video": format!("{VIDEOS}abc{id}.webm"),
         "thumbnail": format!("{PICTURES}p{id}.png"), "video_duration": 9, "likes": 3, "downloads": 40,
         "created_at": "2022-10-08T09:51:04.000000Z"})
-}
-
-#[test]
-fn only_startup_intros_of_its_own_server() {
-    let mut bad_video = post("B1", "boot_video");
-    bad_video["video"] = json!("https://evil.example/x.webm");
-    let mut up = post("B2", "boot_video");
-    up["video"] = json!(format!("{VIDEOS}../../x.webm"));
-    let mut odd_id = post("x", "boot_video");
-    odd_id["id"] = json!("../etc");
-    let mut no_pic = post("B3", "boot_video");
-    no_pic["thumbnail"] = json!("http://cdn.steamdeckrepo.com/thumbnails/a.png");
-    let mut loud = post("B4", "boot_video");
-    loud["title"] = json!("  A\u{202e}gnol \n\t title\u{0007} ");
-    let list = json!({"posts": [post("A1", "boot_video"), post("S1", "suspend_video"), bad_video, up, odd_id, no_pic, loud,
-        post("A1", "boot_video"), {"id": 5}], "last_cached_at": "x"});
-    let l = parse(list.to_string().as_bytes()).expect("a list");
-    let ids: Vec<&str> = l.iter().map(|p| p.id.as_str()).collect();
-    assert_eq!(ids, ["A1", "B3", "B4"]);
-    assert_eq!(l[0].page, format!("{PAGES}A1-a-title"));
-    assert_eq!(
-        (l[0].secs, l[0].downloads, l[0].made.as_str()),
-        (9, 40, "2022-10-08")
-    );
-    assert_eq!(l[1].picture, "");
-    assert_eq!(l[2].title, "Agnol title");
-    assert!(parse(b"[1, 2]").is_err());
-    assert!(parse(b"not json").is_err());
 }
 
 #[test]
@@ -150,10 +126,10 @@ fn taken_in_kept_and_removed() {
     image::DynamicImage::new_rgb8(8, 5)
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .expect("a png");
-    let p = post_of(&post("Z9", "boot_video")).expect("a post");
-    let list = json!({"posts": [post("Z9", "boot_video")]})
-        .to_string()
-        .into_bytes();
+    let list = json!({"posts": [post("Z9", "boot_video")]}).to_string();
+    let at = &Set::built_in().intros;
+    let p = lco_details::intros::parse(list.as_bytes(), at).expect("a list")[0].clone();
+    let list = list.into_bytes();
     let stub = Arc::new(Stub(
         vec![
             (LIST.into(), list),
@@ -162,15 +138,16 @@ fn taken_in_kept_and_removed() {
         ],
         Mutex::default(),
     ));
-    let net = Net::new(stub.clone());
+    let net = Arc::new(Net::new(stub.clone()));
+    let asker = Asker::new(net.clone(), None, None);
     // the list: fetched once, then kept
     let cache = tmp.join("cache");
     assert_eq!(
-        catalogue(&cache, Some(&net)).expect("the list"),
+        catalogue(&cache, Some(&asker)).expect("the list"),
         vec![p.clone()]
     );
     assert_eq!(
-        catalogue(&cache, Some(&net)).expect("kept"),
+        catalogue(&cache, Some(&asker)).expect("kept"),
         vec![p.clone()]
     );
     assert_eq!(catalogue(&cache, None).expect("kept"), vec![p.clone()]);

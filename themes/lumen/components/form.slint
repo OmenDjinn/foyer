@@ -15,7 +15,8 @@ component Facts inherits Rectangle {
     in property <[FormFact]> facts: Forms.facts;
     VerticalLayout {
         alignment: start;
-        spacing: 22 * Look.u;
+        // (many facts move closer together, so that the words under them still have room)
+        spacing: (root.facts.length > 5 ? 10 : 22) * Look.u;
         T { text: Forms.facts-title; size: 30; bold: 500; visible: self.text != ""; height: self.text != "" ? 44 * Look.u : 0px; }
         for f in root.facts : VerticalLayout {
             spacing: 2 * Look.u;
@@ -80,12 +81,12 @@ export component FormPage inherits Sheet {
     title: root.page-named != "" ? root.page-named : root.named;
     line: Forms.current.subtitle != "" ? Forms.current.subtitle : root.page-named != "" && root.page-named != root.named ? root.named : "";
     // the prompts say what A, X and Left and Right do on the row in front
-    property <bool> still: root.rows.length == 0 || !root.now.enabled || root.now.kind == "info" || root.now.kind == "readonly" || root.now.kind == "section";
+    property <bool> still: root.rows.length == 0 || !root.now.enabled || (root.now.kind == "info" && root.now.opens != "page") || root.now.kind == "readonly" || root.now.kind == "section";
     // one page, and all its rows are in sight: LB and RB have nothing to turn
     property <bool> single: root.pages < 2 && root.rows.length <= right.fit;
     property <string> tail: root.props && root.now.can-reset ? "-reset" : root.single ? "-one" : "";
     zone: root.calib ? "calib" : root.on-drop ? "choices" : root.on-pages || root.at-side ? "pages" : root.still ? (root.single ? "still-one" : "still")
-        : (root.now.kind == "button" || root.now.kind == "link" ? "acts" : root.now.kind == "slider" ? "bar" : "rows") + root.tail;
+        : (root.now.kind == "button" || root.now.kind == "link" || root.now.opens == "page" ? "acts" : root.now.kind == "slider" ? "bar" : "rows") + root.tail;
     own-shoulder: true;
     own-search: true;
     own-back: Forms.current.own-back || root.calib;

@@ -154,7 +154,7 @@ export component Screen inherits Sheet {
                     text: r.d.name; size: 30;
                 }
                 if r.running : Bar {
-                    x: 120 * Look.u; y: 78 * Look.u; width: 520 * Look.u;
+                    owner: r.d.id; x: 120 * Look.u; y: 78 * Look.u; width: 520 * Look.u;
                     value: r.d.progress; ink: r.d.state == "paused" ? Look.ink-3 : Look.ink;
                 }
                 if r.running : T {

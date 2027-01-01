@@ -89,15 +89,15 @@ impl Wizard {
         let mark = paths.unfinished();
         if !self.host.exists(&mark) {
             // unwritable: the next start is Foyer, as it was before there was a mark
-            let _ = self.host.write(&mark, b"1", 0o644);
+            let page = PageId::YourPc.key().as_bytes();
+            let _ = self.host.write(&mark, page, 0o644);
             return;
         }
         // a mark that cannot be read, or says something odd, starts on page 1
         self.page = self
             .host
             .read(&mark)
-            .and_then(|t| t.trim().parse::<usize>().ok())
-            .and_then(|n| PAGES.get(n.checked_sub(1)?).copied())
+            .and_then(|t| PageId::noted(t.trim()))
             .unwrap_or(PageId::YourPc);
         self.welcome = true;
     }
@@ -106,8 +106,7 @@ impl Wizard {
     fn remember_page(&self) {
         let mark = Paths::of(self.host.as_ref()).unfinished();
         if self.host.exists(&mark) {
-            let page = self.page.number().to_string();
-            let _ = self.host.write(&mark, page.as_bytes(), 0o644);
+            let _ = self.host.write(&mark, self.page.key().as_bytes(), 0o644);
         }
     }
 
@@ -401,10 +400,8 @@ impl Wizard {
             {
                 return Vec::new();
             }
-            self.notes.skipped.insert(self.page.number());
-        } else {
-            self.notes.skipped.remove(&(self.page.number()));
         }
+        self.notes.skip(self.page, skip);
         if let Err(e) = self.notes.save(self.host.as_ref()) {
             return vec![Effect::Toast(format!("Could not remember this: {e}"))];
         }
@@ -545,13 +542,17 @@ impl Wizard {
                 vec![Effect::OpenUrl(url)]
             }
             Action::Start(id) => {
-                let program = if id.starts_with("lutris.") {
-                    "lutris"
-                } else {
-                    "steam"
+                // ours lies where no name finds it
+                let ours = (self.facts.as_ref())
+                    .filter(|f| f.parts.fetched(lco_parts::parts::LUTRIS).is_some())
+                    .and_then(|f| f.lutris.program.as_ref()?.to_str());
+                let program = match id.starts_with("lutris.") {
+                    true => ours.unwrap_or("lutris"),
+                    false => "steam",
                 };
+                let program = program.to_owned();
                 self.went_out();
-                vec![Effect::Start(vec![program.into()])]
+                vec![Effect::Start(vec![program])]
             }
             Action::Switch(id, on) => {
                 self.drafts.insert(id, usize::from(on));

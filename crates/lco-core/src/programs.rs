@@ -10,8 +10,11 @@ pub fn is_executable_file(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// `~/.local/bin/presentmon`, else the first `presentmon` on PATH.
+/// The one that is updated on its own (docs/components.md), else `~/.local/bin/presentmon`, else the first `presentmon` on PATH.
 pub fn presentmon_bin() -> Option<PathBuf> {
+    if let Some(p) = lco_base::parts::file("presentmon", "bin/presentmon") {
+        return Some(p);
+    }
     let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
     presentmon_bin_in(
         &home.join(".local/bin"),

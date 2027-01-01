@@ -1,0 +1,260 @@
+// The user's friends on Steam: a person with their square picture, the list of them, and a chat with one. The panel of the guide (also over a
+// running game, `dusk`) and the page of the friends share it. The app keeps the part, the cursor and the chat (the global `Friends`).
+import { ChatLine, Choice, Friend, Friends, Lco, Motion } from "@lco/api.slint";
+import { Look, Dusk } from "look.slint";
+import { T, Lines } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Beam } from "list.slint";
+import { Pill, Touch } from "parts.slint";
+
+/// Their picture, or the first letter of the name on a square.
+export component Person inherits Rectangle {
+    in property <Friend> who;
+    in property <float> size: 64;
+    in property <bool> dusk: false;
+    // (whole pixels: the overlay has no filter, and its host makes the picture exactly so large)
+    width: Math.round(root.size * Look.u / 1phx) * 1phx;
+    height: self.width;
+    border-radius: 6 * Look.u;
+    clip: true;
+    opacity: root.who.state == "offline" ? 0.5 : 1;
+    background: root.who.has-picture ? (root.dusk ? Dusk.card : Look.panel-flat) : root.dusk ? #48505e : Look.pale ? #7a8598 : #48505e;
+    if root.who.has-picture : Image { width: 100%; height: 100%; source: root.who.picture; image-fit: cover; }
+    if !root.who.has-picture : T { width: 100%; height: 100%; text: root.who.initial; bold: 500; color: Look.snow; horizontal-alignment: center; font-size: Math.max(Lco.min-text(), 0.46 * root.width); overflow: clip; }
+}
+
+/// So many messages were not read.
+component Unread inherits Rectangle {
+    in property <int> number;
+    in property <bool> dusk;
+    width: Math.max(self.height, word.preferred-width + 18 * Look.u);
+    height: 34 * Look.u;
+    border-radius: self.height / 2;
+    background: root.dusk ? Dusk.accent : Look.accent;
+    word := T { width: parent.width; height: parent.height; text: root.number > 99 ? "99" : root.number; size: 22; bold: 700; horizontal-alignment: center; color: root.dusk ? Dusk.on-accent : Look.on-accent; overflow: clip; }
+}
+
+component Row inherits Rectangle {
+    in property <Friend> it;
+    in property <bool> on;
+    in property <bool> dusk;
+    in property <float> picture;
+    in property <float> inset;
+    property <length> u: Look.u;
+    property <bool> gone: root.it.state == "offline";
+    property <float> from: root.inset + root.picture + 24;
+    property <color> ink-3: root.dusk ? Dusk.ink-3 : Look.ink-3;
+    accessible-role: list-item;
+    accessible-label: root.it.name + ". " + root.it.line + (root.it.unread > 0 ? ". " + root.it.unread : "");
+    accessible-item-selected: root.on;
+    accessible-action-default => { Friends.act("open"); }
+    Person { x: root.inset * root.u; y: (parent.height - self.height) / 2; who: root.it; size: root.picture; dusk: root.dusk; }
+    side := HorizontalLayout {
+        x: parent.width - self.width - root.inset * root.u; y: 0px; width: self.preferred-width; height: parent.height; spacing: 18 * root.u;
+        // (their game can be joined, or they ask the user into it: then it is lit)
+        if root.it.joins || root.it.invites : VerticalLayout { alignment: center; Icon { name: "gamepad"; size: 38; ink: root.it.invites ? (root.dusk ? Dusk.accent : Look.accent) : root.ink-3; } }
+        if root.it.asked != "" : T { text: root.it.asked; size: 24; color: root.dusk ? Dusk.accent : Look.accent; height: parent.height; }
+        if root.it.when-text != "" : T { text: root.it.when-text; size: 24; color: root.ink-3; height: parent.height; }
+        if root.it.unread > 0 : VerticalLayout { alignment: center; Unread { number: root.it.unread; dusk: root.dusk; } }
+    }
+    name := T { x: root.from * root.u; y: parent.height / 2 - self.height + 4 * Look.fs * root.u; width: Math.max(0px, Math.min(self.preferred-width, side.x - self.x - (root.it.favourite ? 44 : 16) * root.u)); height: 44 * Look.fs * root.u; text: root.it.name; size: 32; color: root.dusk ? Dusk.ink : Look.ink; }
+    if root.it.favourite : Icon { x: name.x + name.width + 12 * root.u; y: name.y + (name.height - self.height) / 2; name: "star"; size: 22; ink: root.dusk ? Dusk.warn : Look.sun; }
+    // (who is there has the line under the name in the colour of the look)
+    T {
+        x: root.from * root.u; y: parent.height / 2 + 4 * Look.fs * root.u; width: Math.max(0px, side.x - self.x - 16 * root.u); height: 34 * Look.fs * root.u; size: 24;
+        color: root.gone || root.it.when-text != "" ? root.ink-3 : root.it.state == "away" || root.it.state == "busy" ? (root.dusk ? Dusk.warn : Look.warn) : root.dusk ? Dusk.accent : Look.accent;
+        text: root.it.typing ? Lco.tr("Typing...") : root.it.line + (root.it.detail != "" ? " \u{b7} " + root.it.detail : "");
+    }
+}
+
+/// The list of the part in front, with the words over its two halves: who is there, and who is not. Only the rows that can be seen exist.
+export component People inherits Rectangle {
+    in property <bool> on: true;
+    /// the keys are elsewhere on the page
+    in property <bool> rest: false;
+    in property <bool> dusk: false;
+    in property <float> pitch: 104.5;
+    in property <float> picture: 64;
+    in property <float> inset: 26;
+    in property <float> corner: Look.corner;
+    callback pressed();
+    callback options();
+    /// where the row in front stands, in design pixels from the list's top: a small menu opens beside it
+    out property <float> at: root.row-y(Math.max(0, Friends.cursor)) - root.top;
+    property <length> u: Look.u;
+    property <float> word: 62;
+    property <int> n: Friends.items.length;
+    property <float> room: root.height / Look.u;
+    property <bool> first: root.n > 0 && Friends.items[0].heading != "";
+    property <int> second-at: Friends.online > 0 && Friends.online < root.n && Friends.items[Friends.online].heading != "" ? Friends.online : 99999;
+    pure function headed(i: int) -> float { return (i == 0 && root.first) || i == root.second-at ? root.word : 0; }
+    /// where row `i` stands in the whole list, under its word
+    pure function row-y(i: int) -> float { return i * root.pitch + (root.first ? root.word : 0) + (i >= root.second-at ? root.word : 0); }
+    property <float> whole: root.n == 0 ? 0 : root.row-y(root.n - 1) + root.pitch;
+    property <float> top: 0;
+    property <duration> glide: 0ms;
+    property <float> scroll: root.top;
+    animate scroll { duration: root.glide; easing: ease-out-quad; }
+    // the row in front is seen whole, and one stays ahead of it
+    function settle(d: duration) {
+        let c = Math.max(0, Friends.cursor);
+        let p = Math.max(0, c - 1);
+        let above = root.row-y(p) - root.headed(p);
+        let below = root.row-y(Math.min(root.n - 1, c + 1)) + root.pitch;
+        root.glide = d;
+        root.top = Math.clamp(above < root.top ? above : below > root.top + root.room ? below - root.room : root.top, 0, Math.max(0, root.whole - root.room));
+    }
+    property <int> cursor: Friends.cursor;
+    property <int> part: Friends.tab;
+    changed cursor => { root.settle(Motion.dur(117)); }
+    changed n => { root.settle(0ms); }
+    changed part => { root.top = 0; root.settle(0ms); }
+    init => { root.settle(0ms); }
+    property <int> slots: Math.min(root.n, Math.ceil(root.room / root.pitch) + 1);
+    property <int> base: Math.clamp(Math.floor((root.scroll - 2 * root.word) / root.pitch), 0, Math.max(0, root.n - root.slots));
+    clip: true;
+    for k in root.slots : Rectangle {
+        property <int> i: root.base + k;
+        property <float> over: root.headed(self.i);
+        property <float> down: root.row-y(self.i) - root.scroll;
+        x: 0px; y: (self.down - self.over) * root.u; width: parent.width; height: (root.pitch + self.over) * root.u;
+        // cut softly at both ends
+        opacity: Math.clamp(Math.min(self.down / root.pitch + 1, (root.room - self.down) / root.pitch), 0, 1);
+        if self.over > 0 : T { x: root.inset * root.u; y: parent.over * root.u - self.height - 6 * root.u; width: parent.width - 2 * root.inset * root.u; height: 40 * root.u; text: Friends.items[parent.i].heading; size: 24; color: root.dusk ? Dusk.ink-3 : Look.ink-3; }
+        // (its colour goes, not the line itself: the renderer of the overlay does not paint one that is made anew)
+        Rectangle { x: root.inset * root.u; y: parent.over * root.u; width: parent.width - 2 * root.inset * root.u; height: Look.hair; background: parent.i == 0 || parent.over > 0 || (root.on && (parent.i == Friends.cursor || parent.i - 1 == Friends.cursor)) ? transparent : root.dusk ? Dusk.line : Look.line; }
+        Beam { y: parent.over * root.u; height: root.pitch * root.u; on: root.on && parent.i == Friends.cursor; dusk: root.dusk; corner: root.corner; still: true; }
+        Row {
+            y: parent.over * root.u; height: root.pitch * root.u;
+            it: Friends.items[parent.i]; on: root.on && parent.i == Friends.cursor; dusk: root.dusk; picture: root.picture; inset: root.inset;
+        }
+        Touch {
+            y: parent.over * root.u; height: root.pitch * root.u;
+            came => { if (root.on) { Friends.select(parent.i); } }
+            clicked => { Friends.select(parent.i); root.pressed(); }
+            pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { Friends.select(parent.i); root.options(); } }
+        }
+    }
+    if root.n == 0 : Lines { x: root.inset * root.u; y: 0.34 * parent.height; width: parent.width - 2 * root.inset * root.u; text: Friends.empty-text; size: 28; color: root.dusk ? Dusk.ink-2 : Look.ink-2; horizontal-alignment: center; }
+}
+
+/// One message: the user's own at the right, the friend's at the left; over the first one after a pause the time.
+component Message inherits Rectangle {
+    in property <ChatLine> it;
+    in property <bool> dusk;
+    /// how wide it may be
+    in property <length> most;
+    /// room at the right for the signs of a chat that goes on
+    in property <length> edge;
+    property <length> gap: (root.it.first ? 16 : 6) * Look.u;
+    property <length> head: root.it.when-text == "" ? 0px : 56 * Look.u;
+    property <length> foot: root.it.state == "failed" ? 34 * Look.u : 0px;
+    height: root.head + root.gap + plate.height + root.foot;
+    accessible-role: text;
+    accessible-label: root.it.text;
+    if root.head > 0px : T { y: 14 * Look.u; height: 36 * Look.u; text: root.it.when-text; size: 23; color: root.dusk ? Dusk.ink-3 : Look.ink-3; horizontal-alignment: center; }
+    whole := T { visible: false; width: self.preferred-width; text: root.it.text; size: 28; }
+    plate := Rectangle {
+        x: root.it.mine ? parent.width - self.width - root.edge : 0px;
+        y: root.head + root.gap;
+        width: words.width + 44 * Look.u;
+        height: words.height + 24 * Look.u;
+        border-radius: 12 * Look.u;
+        background: root.it.mine ? (root.dusk ? Dusk.accent : Look.accent) : root.dusk ? Dusk.glass : Look.glass;
+        opacity: root.it.state == "sending" ? 0.6 : 1;
+        words := Lines { x: 22 * Look.u; y: 12 * Look.u; width: Math.min(whole.preferred-width + 1px, root.most); height: self.preferred-height; text: root.it.text; size: 28; color: root.it.mine ? (root.dusk ? Dusk.on-accent : Look.on-accent) : root.dusk ? Dusk.ink : Look.ink; }
+    }
+    if root.foot > 0px : T { width: parent.width - root.edge; y: root.height - 34 * Look.u; height: 34 * Look.u; text: Lco.tr("Not sent"); size: 23; color: root.dusk ? Dusk.danger : Look.danger; horizontal-alignment: right; }
+}
+
+/// There is more that way: a small sign on a disc, at the right edge beside the messages.
+component More inherits Rectangle {
+    in property <string> name;
+    in property <bool> dusk;
+    width: 42 * Look.u; height: self.width; border-radius: self.width / 2;
+    background: root.dusk ? #000000e0 : Look.panel-flat;
+    Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.name; size: 26; ink: root.dusk ? Dusk.ink : Look.ink; }
+}
+
+/// The messages of the open chat, the newest at the bottom, and the field A writes in.
+export component Chat inherits Rectangle {
+    /// it has the keys: the ring lies round the field
+    in property <bool> on: true;
+    in property <bool> dusk: false;
+    property <length> step: 80 * Look.u;
+    property <length> rest: Math.max(0px, col.preferred-height - view.height);
+    // how many steps it can go up; the app moves it (`chat-scroll`)
+    property <int> steps: Math.ceil(root.rest / root.step);
+    changed steps => { Friends.chat-room(root.steps); }
+    init => { Friends.chat-room(root.steps); }
+    property <bool> noted: Friends.chat-note != "";
+    view := Rectangle {
+        y: 0px;
+        height: parent.height - (root.noted ? 144 : 100) * Look.u;
+        clip: true;
+        col := VerticalLayout {
+            property <length> up: Math.min(root.rest, Friends.chat-scroll * root.step);
+            animate up { duration: Motion.dur(117); easing: ease-out-quad; }
+            y: parent.height - self.height + self.up;
+            height: self.preferred-height;
+            alignment: end;
+            for l in Friends.lines : Message { it: l; dusk: root.dusk; most: 0.7 * root.width; edge: root.rest > 0px ? 50 * Look.u : 0px; }
+        }
+        if Friends.lines.length == 0 : Lines { x: 0.08 * parent.width; y: 0.4 * parent.height; width: 0.84 * parent.width; text: Friends.chat-empty; size: 28; color: root.dusk ? Dusk.ink-2 : Look.ink-2; horizontal-alignment: center; }
+        if root.rest > 0px && Friends.chat-scroll < root.steps : More { x: parent.width - self.width; y: 8 * Look.u; name: "chevron-up"; dusk: root.dusk; }
+        if Friends.chat-scroll > 0 : More { x: parent.width - self.width; y: parent.height - self.height - 8 * Look.u; name: "chevron-down"; dusk: root.dusk; }
+    }
+    if root.noted : T { x: 6 * Look.u; y: parent.height - 136 * Look.u; width: parent.width - 12 * Look.u; height: 40 * Look.u; text: Friends.chat-note; size: 25; color: root.dusk ? Dusk.accent : Look.accent; }
+    Rectangle {
+        x: 6 * Look.u;
+        y: parent.height - self.height - 6 * Look.u;
+        width: parent.width - 12 * Look.u;
+        height: 76 * Look.u;
+        border-radius: Look.corner * Look.u;
+        background: root.dusk ? (root.on ? Dusk.lit : Dusk.glass) : root.on ? Look.lit : Look.glass;
+        Icon { x: 24 * Look.u; y: (parent.height - self.height) / 2; name: "edit"; size: 32; ink: root.dusk ? Dusk.ink-2 : Look.ink-2; }
+        T { x: 74 * Look.u; width: parent.width - 98 * Look.u; height: parent.height; text: Friends.draft != "" ? Friends.draft : Friends.write-text; size: 28; color: Friends.draft != "" ? (root.dusk ? Dusk.ink : Look.ink) : root.dusk ? Dusk.ink-2 : Look.ink-2; }
+        Ring { on: root.on; dusk: root.dusk; }
+        Touch { clicked => { Friends.act("open"); } }
+    }
+}
+
+/// The card about playing with one friend (1.63): who it is, the game the user is in, and under it the ways into it as large rows.
+export component Together inherits Rectangle {
+    in property <bool> on: true;
+    in property <bool> dusk: false;
+    in property <float> inset: 26;
+    property <float> room: Math.max(1, Look.fs);
+    property <float> pitch: 156 * root.room;
+    Person { x: root.inset * Look.u; y: 4 * Look.u; size: 72; who: Friends.chat-open ? Friends.chat : Friends.items[Math.max(0, Friends.cursor)]; dusk: root.dusk; }
+    T { x: (root.inset + 96) * Look.u; y: 0px; width: parent.width - self.x - root.inset * Look.u; height: 44 * Look.u; text: Friends.ask-title; size: 32; color: root.dusk ? Dusk.ink : Look.ink; }
+    T { x: (root.inset + 96) * Look.u; y: 44 * Look.u; width: parent.width - self.x - root.inset * Look.u; height: 34 * Look.u; text: Friends.ask-text; size: 24; color: root.dusk ? Dusk.accent : Look.accent; }
+    Rectangle { x: root.inset * Look.u; y: 96 * Look.u; width: parent.width - 2 * root.inset * Look.u; height: Look.hair; background: root.dusk ? Dusk.line : Look.line; }
+    for w[i] in Friends.ask-rows : Rectangle {
+        property <bool> front: root.on && i == Friends.ask-cursor;
+        property <length> block: 46 * root.room * Look.u + Math.min(detail.height, detail.preferred-height);
+        y: (110 + root.pitch * i) * Look.u; height: (root.pitch - 8) * Look.u;
+        accessible-role: button;
+        accessible-label: w.label + ". " + w.detail;
+        Beam { on: parent.front; dusk: root.dusk; still: true; }
+        Icon { x: (root.inset + 8) * Look.u; y: (parent.height - self.height) / 2; name: w.icon; size: 52; ink: parent.front ? (root.dusk ? Dusk.accent : Look.accent) : root.dusk ? Dusk.ink-2 : Look.ink-2; }
+        T { x: (root.inset + 96) * Look.u; y: (parent.height - parent.block) / 2; width: parent.width - self.x - root.inset * Look.u; height: 44 * root.room * Look.u; text: w.label; size: 30; color: root.dusk ? Dusk.ink : Look.ink; }
+        detail := Lines { x: (root.inset + 96) * Look.u; y: (parent.height - parent.block) / 2 + 46 * root.room * Look.u; width: parent.width - self.x - root.inset * Look.u; height: 72 * root.room * Look.u; text: w.detail; size: 24; color: root.dusk ? Dusk.ink-2 : Look.ink-2; }
+        Touch { clicked => { Friends.act("way:" + i); } }
+    }
+}
+
+/// There is no list: why, and what A does about it.
+export component NoList inherits Rectangle {
+    in property <bool> on: true;
+    in property <bool> dusk: false;
+    height: 330 * Look.u;
+    Icon { x: (parent.width - self.width) / 2; y: 0px; name: "users"; size: 88; ink: root.dusk ? Dusk.ink-3 : Look.ink-3; }
+    Lines { x: 26 * Look.u; y: 112 * Look.u; width: parent.width - 52 * Look.u; text: Friends.state-text; size: 28; color: root.dusk ? Dusk.ink-2 : Look.ink-2; horizontal-alignment: center; }
+    if Friends.state-action != "" : Pill {
+        x: (parent.width - self.width) / 2; y: parent.height - self.height - 8 * Look.u;
+        text: Friends.state-action; on: root.on; dusk: root.dusk;
+        pressed => { Friends.act("open"); }
+    }
+}

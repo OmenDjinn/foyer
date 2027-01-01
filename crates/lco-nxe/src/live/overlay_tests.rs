@@ -756,7 +756,8 @@ fn the_switches_stand_under_the_other_settings() {
         ("sound-console", &["sounds"]),
         ("sound-music", &["music"]),
         ("nexus", &["nexus-adult"]),
-        ("updates", &["updates-auto"]),
+        ("updates", &["parts-auto"]),
+        ("updates-foyer", &["updates-auto"]),
         ("game-page", &["online-info", "xbox-trailers"]),
         ("dashboard", &["welcome"]),
     ] {

@@ -14,6 +14,9 @@ component Badge inherits Rectangle {
     in property <bool> second;
     in property <float> lit;
     in property <bool> on;
+    /// a picture of what it is about (a friend, something earned): it changes places with the ball in place of the user's
+    in property <image> picture;
+    in property <bool> pictured;
     /// while it comes: the ball's size and strength, its green light, the strength of the disc and the ring around it (hidden behind the ball until it shrinks)
     in property <float> size: 1;
     in property <float> ball: 1;
@@ -57,7 +60,12 @@ component Badge inherits Rectangle {
             commands: "M30 10 L90 0 L90 72 A17 14 0 1 1 78 59 L78 24 L42 30 L42 86 A17 14 0 1 1 30 73 Z";
         }
     }
-    if root.second && root.kind != "busy" && root.kind != "error" && root.kind != "warn" && root.kind != "ok" && root.kind != "music" && root.kind != "pad" : Rectangle {
+    property <bool> tells: root.second && root.pictured && (root.kind == "message" || root.kind == "friend" || root.kind == "steam" || root.kind == "award");
+    if root.tells : Rectangle {
+        x: 12.5 * Lco.px; y: 12.5 * Lco.px; width: 39 * Lco.px; height: 39 * Lco.px; border-radius: self.width / 2; clip: true; background: #2b3642;
+        Image { width: 100%; height: 100%; image-fit: cover; source: root.picture; }
+    }
+    if root.second && !root.tells && root.kind != "busy" && root.kind != "error" && root.kind != "warn" && root.kind != "ok" && root.kind != "music" && root.kind != "pad" : Rectangle {
         x: 12.5 * Lco.px; y: 12.5 * Lco.px; width: 39 * Lco.px; height: 39 * Lco.px; border-radius: self.width / 2; clip: true; background: #2b3642;
         if Profile.has-picture : Image { width: 100%; height: 100%; image-fit: cover; source: Profile.picture; }
         if !Profile.has-picture : TextGuide { x: (parent.width - self.width) / 2; baseline: 27 * Lco.px; cap: 15 * Lco.px; text: Profile.initial; }
@@ -144,7 +152,7 @@ export component Toast inherits Rectangle {
         Rectangle {
             opacity: root.solid; border-radius: self.height / 2; background: #2d2d2de0; border-width: 1.5 * Lco.px; border-color: #00000030;
         }
-        Badge { x: 34 * Lco.px - 32 * Lco.px; y: 33 * Lco.px - 32 * Lco.px; opacity: root.sign; kind: root.item.kind; lit: root.lit; size: root.size; ball: root.ball; glow: root.glow; disc: root.disc; on: root.up; second: root.f > 38 && (root.item.kind == "busy" || Math.mod(root.seconds, 2) == 0); }
+        Badge { x: 34 * Lco.px - 32 * Lco.px; y: 33 * Lco.px - 32 * Lco.px; opacity: root.sign; kind: root.item.kind; picture: root.item.picture; pictured: root.item.has-picture; lit: root.lit; size: root.size; ball: root.ball; glow: root.glow; disc: root.disc; on: root.up; second: root.f > 38 && (root.item.kind == "busy" || Math.mod(root.seconds, 2) == 0); }
         // (a long text is a little ahead of the capsule in its first frame)
         Rectangle {
             clip: root.f < 17;

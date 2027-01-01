@@ -159,6 +159,7 @@ impl Live {
         let started = match again {
             Some(s) => s,
             None => {
+                self.addon_before_steam();
                 let state = lco_desktop::pad_power::state_dir();
                 let lean = self.shared.steam_lean();
                 match lco_core::steam_start::start_clean(&l.scope, lean, state.as_deref()) {
@@ -201,6 +202,12 @@ impl Live {
 
     /// The row "Lighter Steam" of the Overlay options page: does a Steam the console starts start lean?
     pub(super) fn lean_row(&self) -> Value {
+        if !self.has_addon() {
+            return self.needs_addon_row(
+                "Lighter Steam",
+                "Steam keeps less memory for itself. It needs the Steam add-on, an official extension that is not installed.",
+            );
+        }
         let can = Live::lean_possible();
         let help = if can {
             "When the console starts Steam, Steam keeps up to 350 MB less memory for itself. While you play the \
@@ -262,17 +269,49 @@ impl Live {
         token: u64,
         ready: lco_core::steam_start::Ready,
     ) {
-        let step = ready_step(self.is_launching(key, token), ready, self.launcher.is_ok());
+        let step = ready_step(
+            self.is_launching(key, token),
+            ready,
+            self.launcher.borrow().is_ok(),
+        );
         if step == ReadyStep::Ignore {
             tracing::info!("steam: started clean, but the launch of {key} was given up meanwhile");
             return;
         }
         tracing::info!("steam: started clean for {key}: {ready:?}");
+        self.addon_did(ready);
         if step == ReadyStep::Fail {
             self.launch_fails(key, STEAM_DID_NOT_START);
         } else {
             self.ask_in_time(key, token);
         }
+    }
+
+    /// Whether the add-on answered from inside the Steam that Foyer started. A new version that does not goes back.
+    fn addon_did(self: &Rc<Live>, ready: lco_core::steam_start::Ready) {
+        use lco_core::steam_start::Ready;
+        let id = lco_parts::parts::STEAM_ADDON;
+        match ready {
+            Ready::Plugin => self.parts_worked(id),
+            Ready::SteamOnly if self.has_addon() => {
+                self.parts_failed(id, "it did not answer from inside Steam");
+            }
+            _ => {}
+        }
+    }
+
+    /// Start Steam as before a game, in a place of its own.
+    pub(super) fn steam_again(&self) -> Result<(), String> {
+        if self.trial {
+            return Err("a trial starts nothing".into());
+        }
+        self.addon_before_steam();
+        let l = self.launcher.borrow().clone()?;
+        let state = lco_desktop::pad_power::state_dir();
+        let lean = self.shared.steam_lean();
+        lco_core::steam_start::start_clean(&l.scope, lean, state.as_deref())
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 
     fn is_launching(&self, key: &str, token: u64) -> bool {
@@ -287,10 +326,8 @@ impl Live {
             tracing::info!("the launch of {key} was given up before Lutris was asked");
             return;
         }
-        let asked = match &self.launcher {
-            Ok(l) => self.ask_lutris(l, key),
-            Err(e) => Err(e.clone()),
-        };
+        let launcher = self.launcher.borrow().clone();
+        let asked = launcher.and_then(|l| self.ask_lutris(&l, key));
         if let Err(e) = asked {
             return self.launch_fails(key, &e);
         }
@@ -308,9 +345,14 @@ impl Live {
 
     /// The splash says why Lutris was not asked for the game.
     pub(super) fn launch_fails(self: &Rc<Live>, key: &str, why: &str) {
+        self.start_fails(key, why, true);
+    }
+
+    /// The same; `by_lutris`: it was Lutris' to start.
+    pub(super) fn start_fails(self: &Rc<Live>, key: &str, why: &str, by_lutris: bool) {
         tracing::warn!("the launch of {key} stops: {why}");
         // the failed launch's usual end (the pads go back), then what went wrong
-        self.lutris_ended(key, Some(1));
+        self.start_ended(key, Some(1), by_lutris);
         let sp = self.get("Session", "splash");
         if field(&sp, "active") == b(true) {
             let message = format!("{why} Press B to go back.");

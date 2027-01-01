@@ -463,6 +463,11 @@ fn what_presentmon_says_of_its_overlay() {
             "a, b [x]: y.exe[9]: overlay hidden, bottom-right, scale 1.50, available\n",
             Hud::Shown(false),
         ),
+        // 0.3.0 says what the overlay shows as well
+        (
+            "vkcube[2802353]: overlay visible, top-left, scale auto, panels default, available\n",
+            Hud::Shown(true),
+        ),
         (
             "vkcube[969171]: overlay hidden, top-left, scale auto, not available (PRESENTMON_OVERLAY=off or not loaded)\n",
             Hud::Absent,

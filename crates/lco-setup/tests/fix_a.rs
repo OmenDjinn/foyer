@@ -8,10 +8,6 @@ use lco_setup::model::*;
 use lco_setup::wizard::Wizard;
 use std::sync::Arc;
 
-const APP_LOCK: &str = ".local/share/lutris-console/app.lock";
-const CONFIG: &str = ".config/lutris-console/config.toml";
-const DONE_MARK: &str = ".local/share/lutris-console/setup-done";
-
 struct Walk {
     pc: Arc<Fake>,
     w: Wizard,
@@ -118,10 +114,18 @@ fn off_arch_lutris_page_says_what_to_install_without_commands() {
     );
     let page = w.page(PageId::Lutris);
     let said = words(&page);
-    for bad in ["Our ", "Why ours", "pacman", "umu", "sudo", "Only on Arch"] {
+    for bad in ["pacman", "umu", "sudo", "Only on Arch"] {
         assert!(!said.contains(bad), "{bad}: {said}");
     }
-    assert!(rows(&page).iter().all(|r| r.command.is_none()));
+    // Foyer's own parts go into the home folder, on every system
+    let foyer = |c: &String| c.contains("--components install ");
+    assert!(rows(&page).iter().flat_map(|r| &r.command).all(foyer));
+    assert_eq!(
+        w.row(PageId::Lutris, "lutris.ours").word,
+        "Waiting for Lutris"
+    );
+    let row = w.row(PageId::Lutris, "pads.inputplumber");
+    assert_eq!(row.word, "Not on this system yet");
     let uses = w.row(PageId::Lutris, "lutris.uses");
     for name in ["ffmpeg", "mpv", "yt-dlp", "bubblewrap"] {
         assert!(uses.why.contains(name), "{}", uses.why);
@@ -311,23 +315,17 @@ fn steam_is_optional_and_can_be_skipped() {
     );
 }
 
-// 7
 #[test]
-fn no_word_of_replacing_a_lutris_that_is_not_there() {
-    let mut w = Walk::new(demo::fresh());
-    let page = w.page(PageId::Lutris);
-    assert!(!note(&page, "What changes").contains("replaces"));
-    assert!(note(&page, "What changes").contains("Lutris keeps your games."));
-    assert!(note(&page, "To undo").is_empty());
-    let text = format!("{page:?}");
-    assert!(!text.contains("So it can be replaced"), "{text}");
+fn no_lutris_is_replaced_and_the_library_is_copied_where_there_is_one() {
+    let page = Walk::new(demo::fresh()).page(PageId::Lutris);
+    let changes = note(&page, "What changes");
+    assert!(changes.starts_with("No Lutris is replaced."), "{changes}");
+    assert!(!changes.contains("copy"), "{changes}");
 
-    let pc = demo::fresh();
-    pc.file(".local/share/lutris/pga.db", "x");
-    let page = Walk::new(pc).page(PageId::Lutris);
+    let page = Walk::new(demo::half()).page(PageId::Lutris);
     let changes = note(&page, "What changes");
     assert!(
-        changes.contains("copy of the library") && !changes.contains("replaces"),
+        changes.contains("A copy of your library is saved first."),
         "{changes}"
     );
 }
@@ -338,16 +336,26 @@ fn lutris_git_is_treated_like_lutris() {
     pc.up_to_date();
     pc.package(&["lutris-git 0.5.19.r1-1"]);
     let mut w = Walk::new(pc);
+    assert_eq!(w.row(PageId::Lutris, "lutris.system").state, State::Ready);
+    assert!(w.row(PageId::Lutris, "lutris.ours").command.is_some());
+}
+
+/// The normal service is the one thing that ours takes the place of.
+#[test]
+fn a_normal_inputplumber_is_replaced_and_that_is_said_before() {
+    let mut w = Walk::new(demo::normal());
     let page = w.page(PageId::Lutris);
-    let changes = note(&page, "What changes");
-    assert!(
-        changes.contains("replaces") && changes.contains("remove lutris-git"),
-        "{changes}"
-    );
-    assert!(!note(&page, "To undo").is_empty());
-    w.w.act(Action::Run("lutris.ours".into()));
+    assert!(note(&page, "Your InputPlumber").contains("answer y"));
+    w.w.act(Action::Run("pads.inputplumber".into()));
     let asked = format!("{:?}", w.w.terminal());
-    assert!(asked.contains("remove lutris-git"), "{asked}");
+    assert!(asked.contains("remove inputplumber"), "{asked}");
+    // not where it is left out
+    let mut w = Walk::new(demo::normal());
+    w.page(PageId::Lutris);
+    w.w.act(Action::Switch("ip".into(), false));
+    let page = w.page(PageId::Lutris);
+    assert!(note(&page, "Your InputPlumber").is_empty());
+    assert!(w.find(PageId::Lutris, "pads.inputplumber").is_none());
 }
 
 // 8
@@ -412,7 +420,7 @@ fn ours_is_offered_beside_a_newer_inputplumber_too_and_says_what_it_lacks() {
         let pc = demo::fresh();
         pc.up_to_date();
         pc.package(&[theirs]);
-        Walk::new(pc).row(PageId::Controllers, "pads.inputplumber")
+        Walk::new(pc).row(PageId::Lutris, "pads.inputplumber")
     };
     // Arch's, and CachyOS's with a release number of two parts
     for (package, version) in [
@@ -428,7 +436,6 @@ fn ours_is_offered_beside_a_newer_inputplumber_too_and_says_what_it_lacks() {
         assert!(line.contains("foyer-inputplumber-0.85.0"), "{line}");
         let said = format!("Yours ({version}) is newer than the one ours is made from (0.85.0)");
         assert!(row.why.contains(&said), "{}", row.why);
-        assert!(row.why.ends_with("answer y."), "{}", row.why);
     }
     // one that is as old as ours lacks nothing
     let same = row("inputplumber 0.85.0-9");

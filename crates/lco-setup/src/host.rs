@@ -53,6 +53,8 @@ pub trait Host: Send + Sync {
     fn remove(&self, path: &Path) -> io::Result<()>;
     /// How many games are installed in Lutris's library; `None`: it is not there or cannot be read.
     fn games(&self) -> Option<usize>;
+    /// Each part of Foyer: is it there, is it the right one, and what is there to install (`lco_parts::page`)?
+    fn parts(&self) -> std::collections::BTreeMap<&'static str, lco_parts::page::View>;
     /// Seconds since 1970.
     fn now(&self) -> u64 {
         std::time::SystemTime::now()
@@ -341,5 +343,31 @@ impl Host for Pc {
     }
     fn remove(&self, path: &Path) -> io::Result<()> {
         std::fs::remove_file(path)
+    }
+
+    fn parts(&self) -> std::collections::BTreeMap<&'static str, lco_parts::page::View> {
+        use lco_parts::page::View;
+        use lco_parts::store::{Dirs, Store};
+        let Some(dirs) = Dirs::from(|k| self.var(k).cloned()) else {
+            return Default::default();
+        };
+        // the list that Foyer reads, also when somebody tries another one
+        let config = crate::settings::Paths::of(self).config_toml();
+        let c = lco_core::config::Config::load_read_only(&config).config;
+        let from =
+            lco_parts::job::From::new(&c.component_from, &c.component_key, c.component_test_list);
+        let keys = from.map_or_else(|_| lco_parts::list::KEYS.to_vec(), |f| f.keys);
+        let facts = lco_parts::fits::Facts::gather(env!("CARGO_PKG_VERSION"), &dirs.system);
+        let store = Store::open(dirs, &keys);
+        // side by side: some of them are started for it
+        std::thread::scope(|s| {
+            let all: Vec<_> = lco_parts::parts::KNOWN
+                .iter()
+                .map(|k| (k.id, s.spawn(|| View::of(&store, k, &facts))))
+                .collect();
+            all.into_iter()
+                .filter_map(|(id, t)| Some((id, t.join().ok()?)))
+                .collect()
+        })
     }
 }

@@ -43,7 +43,7 @@ export global Signs {
     /// the sign of a notice by its kind, for one without a picture
     public pure function told(kind: string) -> string {
         return kind == "ok" ? "ok" : kind == "warn" ? "warning" : kind == "error" ? "error" : kind == "busy" ? "busy" : kind == "pad" ? "gamepad" : kind == "music" ? "music"
-            : kind == "download" ? "download" : kind == "capture" ? "screenshot" : kind == "award" ? "medal" : "info";
+            : kind == "download" ? "download" : kind == "capture" ? "screenshot" : kind == "award" ? "medal" : kind == "message" ? "message" : kind == "friend" ? "users" : "info";
     }
     /// the first letter of a name, for a row without a sign ("" when it begins with none of these)
     public pure function letter(name: string) -> string {

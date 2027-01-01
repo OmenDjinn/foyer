@@ -377,6 +377,12 @@ impl Cache {
         let _ = c.execute("DELETE FROM ext_cache WHERE ext_id=?1", [ext]);
     }
 
+    /// The answers of a source are shown on, but asked for again at the next look: another version of it reads them now.
+    pub fn answers_are_old(&self, ext: &str) {
+        let c = self.conn.lock().unwrap();
+        let _ = c.execute("UPDATE ext_cache SET expires_at=0 WHERE ext_id=?1", [ext]);
+    }
+
     /// Record where the extension with this id comes from (`bundled`, `user`, `dev`). When it
     /// differs from the last recorded origin, everything saved for the id (answers, brokered
     /// HTTP, private cache, media references) is dropped: a user folder that takes over a

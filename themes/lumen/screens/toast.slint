@@ -97,7 +97,9 @@ component Plate inherits Rectangle {
         : root.kind == "error" ? Look.danger : Look.ink;
     property <string> sign: root.low ? "battery-" + Math.clamp(root.item.battery-bars, 0, 3) : root.kind == "ok" ? "check" : root.kind == "warn" ? "warning"
         : root.kind == "error" ? "error" : root.kind == "pad" ? "gamepad" : root.kind == "music" ? "music"
-        : root.kind == "download" ? "download" : root.kind == "capture" ? "camera" : "info";
+        : root.kind == "download" ? "download" : root.kind == "capture" ? "camera" : root.kind == "message" ? "message" : root.kind == "friend" ? "friends" : root.kind == "steam" ? "bell" : "info";
+    /// about a person: their picture is a circle
+    property <bool> person: root.kind == "message" || root.kind == "friend";
     // a controller that says how full it is: its sign with a battery under it
     property <bool> charge: root.kind == "pad" && root.power;
     // (over a game a picture is made at 64 and drawn as it is made)
@@ -132,7 +134,7 @@ component Plate inherits Rectangle {
             if root.charge : Icon { x: (parent.width - self.width) / 2; y: 36 * root.u; name: root.item.charging ? "bolt" : "battery-" + Math.clamp(root.item.battery-bars, 0, 3); size: 22; }
         }
         if root.item.has-picture : Rectangle {
-            border-radius: 8 * root.u;
+            border-radius: root.person ? self.width / 2 : 8 * root.u;
             clip: true;
             Image { width: parent.width; height: parent.height; source: root.item.picture; image-fit: cover; }
         }

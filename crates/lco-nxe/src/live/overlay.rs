@@ -187,7 +187,7 @@ fn pick_running<'a>(running: &'a [RunningGame], key: Option<&str>) -> Option<&'a
 /// Leave a notice for the overlay `pid` and wake it. False: it has not got it.
 fn notice_to(pid: Option<u32>, n: &lco_core::guide::Notice) -> bool {
     let Some(pid) = pid else {
-        tracing::debug!("notice {:?}: no overlay", n.text);
+        tracing::debug!("notice ({}): no overlay", n.kind);
         return false;
     };
     if let Err(e) = n.write(&lco_core::guide::notice_path()) {
@@ -196,7 +196,7 @@ fn notice_to(pid: Option<u32>, n: &lco_core::guide::Notice) -> bool {
     }
     let sent = send(pid, libc::SIGUSR2);
     if !sent {
-        tracing::debug!("notice {:?}: the overlay is gone", n.text);
+        tracing::debug!("notice ({}): the overlay is gone", n.kind);
     }
     sent
 }
@@ -428,6 +428,8 @@ pub(super) enum Do {
     },
     /// open the folder of a capture in the file manager
     Folder(String),
+    /// into the game of this friend on Steam
+    Join(String),
 }
 
 /// The overlay's end, read: raise the console, and do something.
@@ -500,6 +502,7 @@ pub(super) fn dispatch(code: Option<i32>, request: Option<GuideRequest>) -> Outc
             }
         },
         GuideRequest::OpenFolder { path } => Some(Do::Folder(path)),
+        GuideRequest::JoinFriend { who } => Some(Do::Join(who)),
     });
     // the game goes, so the console comes
     let raise = raise || matches!(act, Some(Do::QuitGame(_)));
@@ -560,6 +563,7 @@ fn snap_rows(l: &[MainRow]) -> (Vec<SnapRow>, Vec<SnapRow>) {
         id: r.id.clone(),
         label: r.label.clone(),
         enabled: r.enabled,
+        hint: r.hint.clone(),
     };
     let user = l
         .iter()
@@ -936,6 +940,11 @@ impl Live {
             self.over_sound(&n.kind);
         }
         sent
+    }
+
+    /// An overlay is there that can show a notice over the game.
+    pub(super) fn overlay_tells(&self) -> bool {
+        self.overlay.life.borrow().standing().is_some()
     }
 
     /// The combo is held, and no partner of a chord came so far.
@@ -1541,6 +1550,7 @@ impl Live {
                     }
                 }
             }
+            Do::Join(who) => self.friends_join_who(&who),
             Do::Power(a) => {
                 use guide::PowerAction as P;
                 match a {
@@ -2109,7 +2119,9 @@ impl Live {
             ));
         }
         l.push(self.reclaim_row());
-        l.push(self.lean_row());
+        if self.trial || self.steam_here() {
+            l.push(self.lean_row());
+        }
         l
     }
 

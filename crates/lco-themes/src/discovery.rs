@@ -54,7 +54,7 @@ impl ThemeRoots {
     /// from a source checkout, else the system package's `share/lutris-console/themes`; the user folder under
     /// `$XDG_DATA_HOME`; `$LCO_THEMES_DIR` as extra folders.
     pub fn from_env() -> Self {
-        let mut builtin = vec![];
+        let mut builtin: Vec<PathBuf> = vec![];
         if let Some(p) = std::env::var_os("LCO_BUILTIN_THEMES") {
             builtin.push(PathBuf::from(p));
         } else {
@@ -65,6 +65,13 @@ impl ThemeRoots {
                 if repo.join("lco/api.slint").exists() {
                     builtin.push(repo.canonicalize().unwrap_or(repo));
                 }
+            }
+            // a newer version of one that comes with Foyer, updated on its own (docs/components.md)
+            if builtin.is_empty() {
+                builtin.extend(["lumen", "iris"].into_iter().filter_map(|id| {
+                    let dir = lco_base::parts::folder(id, id)?;
+                    Some(dir.parent()?.to_path_buf())
+                }));
             }
             // the package this program came with (none for a user install, which has its own library)
             builtin.extend(lco_base::installed::share("themes"));
@@ -204,6 +211,10 @@ impl ThemeRoots {
                     continue;
                 }
                 if let Some(w) = seen.iter().find(|l| l.id == name) {
+                    // (its newer version, or the package and the home folder both have it: that is no mistake of the user's)
+                    if w.origin == Origin::Builtin && origin == Origin::Builtin {
+                        continue;
+                    }
                     diags.push(Diagnostic::warning(
                         code::ID_DUPLICATE,
                         &name,

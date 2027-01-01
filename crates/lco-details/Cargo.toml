@@ -1,0 +1,27 @@
+[package]
+name = "lco-details"
+description = "What Foyer knows of the pages the details of games come from (IGDB, Steam, ProtonDB, Wikidata, the papers, the Xbox store, YouTube, the startup intros): which they are, what is asked, and how their answers are read. Built in, and replaced by a newer version of the part `details`, which is a small program of its own (docs/components.md). It opens no connection and sees no key. No UI code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "foyer-details"
+path = "src/bin/foyer-details.rs"
+
+[dependencies]
+# where a newer version lies, and the calendar
+lco-base.workspace = true
+lco-link.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+# Foyer's side of it, for a test of both ends (tests/foyer.rs)
+lco-media.workspace = true
+lco-ext.workspace = true

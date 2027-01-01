@@ -71,70 +71,7 @@ pub fn installed(host: &dyn Host) -> BTreeMap<String, String> {
 }
 
 /// pacman's way of comparing versions.
-pub fn vercmp(a: &str, b: &str) -> Ordering {
-    fn epoch(v: &str) -> (u64, &str) {
-        match v.split_once(':') {
-            Some((e, rest)) => (e.parse().unwrap_or(0), rest),
-            None => (0, v),
-        }
-    }
-    fn runs(v: &str) -> Vec<&str> {
-        let mut out = Vec::new();
-        let mut rest = v;
-        while let Some(start) = rest.find(|c: char| c.is_ascii_alphanumeric()) {
-            rest = &rest[start..];
-            let digits = rest.starts_with(|c: char| c.is_ascii_digit());
-            let end = rest
-                .find(|c: char| !c.is_ascii_alphanumeric() || c.is_ascii_digit() != digits)
-                .unwrap_or(rest.len());
-            out.push(&rest[..end]);
-            rest = &rest[end..];
-        }
-        out
-    }
-    fn part(a: &str, b: &str) -> Ordering {
-        let (a, b) = (runs(a), runs(b));
-        for (x, y) in a.iter().zip(&b) {
-            let number = |s: &str| s.starts_with(|c: char| c.is_ascii_digit());
-            let order = match (number(x), number(y)) {
-                (true, true) => {
-                    let (x, y) = (x.trim_start_matches('0'), y.trim_start_matches('0'));
-                    x.len().cmp(&y.len()).then_with(|| x.cmp(y))
-                }
-                (false, false) => x.cmp(y),
-                (true, false) => Ordering::Greater,
-                (false, true) => Ordering::Less,
-            };
-            if order != Ordering::Equal {
-                return order;
-            }
-        }
-        // 1.0 is older than 1.0.1, and newer than 1.0rc
-        let letters = |v: &[&str], from: usize| {
-            v.get(from)
-                .is_some_and(|s| s.starts_with(|c: char| c.is_ascii_alphabetic()))
-        };
-        match a.len().cmp(&b.len()) {
-            Ordering::Greater if letters(&a, b.len()) => Ordering::Less,
-            Ordering::Less if letters(&b, a.len()) => Ordering::Greater,
-            order => order,
-        }
-    }
-    let ((ea, a), (eb, b)) = (epoch(a), epoch(b));
-    let split = |v: &'_ str| -> (String, Option<String>) {
-        match v.rsplit_once('-') {
-            Some((v, r)) => (v.to_owned(), Some(r.to_owned())),
-            None => (v.to_owned(), None),
-        }
-    };
-    let ((va, ra), (vb, rb)) = (split(a), split(b));
-    ea.cmp(&eb)
-        .then_with(|| part(&va, &vb))
-        .then_with(|| match (ra, rb) {
-            (Some(x), Some(y)) => part(&x, &y),
-            _ => Ordering::Equal,
-        })
-}
+pub use lco_base::version::vercmp;
 
 #[cfg(test)]
 mod tests {

@@ -83,6 +83,7 @@ impl Live {
                     Ok(s) => s,
                     Err(e) => {
                         tracing::warn!("the global launch options were not read ahead: {e}");
+                        h.helper_failed(&e);
                         return;
                     }
                 };
@@ -109,6 +110,12 @@ impl Live {
                 }
             });
         });
+    }
+    /// The helper comes with Lutris (docs/components.md): a new version whose helper fails goes back.
+    fn helper_failed(self: &Rc<Live>, e: &HelperError) {
+        if e.is_fault() {
+            self.parts_failed(lco_parts::parts::LUTRIS, &e.cause());
+        }
     }
     /// the global options as last read
     fn launch_kept_global(&self) -> Option<Open> {
@@ -148,6 +155,9 @@ impl Live {
                     return;
                 }
                 h.launching_with.reading.set(false);
+                if let Err(e) = &r {
+                    h.helper_failed(e);
+                }
                 if let (true, Ok(s)) = (global, &r) {
                     *h.launching_with.global.borrow_mut() = Some((id, game.clone(), s.clone()));
                 }
@@ -342,6 +352,19 @@ impl Live {
                     .into_iter()
                     .map(|x| self.launch_row(o, x))
                     .collect(),
+            };
+            // Lutris hands such a game to Steam, and only the add-on gives it these there
+            let rows_now = match self.launch_needs_addon(&o.key) {
+                false => rows_now,
+                true => {
+                    let off = rows_now.iter().map(|r| with(r, &[("enabled", b(false))]));
+                    std::iter::once(self.needs_addon_row(
+                        "Needs the Steam add-on",
+                        "Steam starts this game, and only its add-on can hand these options on. It is an official extension that is not installed. What is set here is kept.",
+                    ))
+                    .chain(off)
+                    .collect()
+                }
             };
             let marks = pages.iter().map(|p| {
                 let d = match p.0.as_str() {
@@ -557,11 +580,19 @@ impl Live {
             Some(o) if !o.global() => o.key.clone(),
             _ => return false,
         };
+        if self.launch_needs_addon(&key) {
+            self.refuse("It needs the Steam add-on.");
+            return true;
+        }
         let running = self.running_keys().contains(&key);
         if running {
             self.refuse("Close the game to change its launch options.");
         }
         running
+    }
+    /// The options of this game never reach it: Steam starts it, and its add-on is not there.
+    pub(super) fn launch_needs_addon(&self, key: &str) -> bool {
+        key != GLOBAL && self.steam_game_of(key).through_steam && !self.has_addon()
     }
     /// The options were edited: they are written once the edits pause. Each edit starts the wait anew.
     fn launch_autosave(self: &Rc<Live>) {
@@ -707,6 +738,10 @@ impl Live {
         });
     }
     pub(super) fn launch_press(self: &Rc<Live>, id: &str) {
+        if id == super::parts::NEEDS_ADDON {
+            self.parts_point_to(lco_parts::parts::STEAM_ADDON);
+            return;
+        }
         if self.launch_locked() {
             return;
         }

@@ -193,7 +193,13 @@ impl Live {
         c
     }
 
-    // ---- Settings -> Updates
+    /// What stands behind "Foyer" in the list.
+    pub(super) fn updates_summary(&self) -> String {
+        self.updates_config();
+        self.updates_view(|v| v.summary())
+    }
+
+    // ---- Settings -> Updates -> Foyer
     pub(super) fn updates_page(&self) -> Vec<Value> {
         let c = self.updates_config();
         let (buttons, facts, foot) = self.updates_view(|v| (v.rows(), v.facts(), v.foot()));
@@ -237,7 +243,7 @@ impl Live {
     /// The page follows what happens while it is open.
     fn updates_show(&self) {
         if self.top().route == "settings"
-            && self.form_now().0 == "updates"
+            && matches!(self.form_now().0, "updates-foyer" | super::parts::LIST)
             && !self.on_layout()
             && !self.on_launch()
             && !self.on_ext()
@@ -742,6 +748,32 @@ impl Live {
                 l.updates.restarts.set(false);
                 l.cover_off();
                 l.updates_stays("Close the game first.");
+            }
+        });
+    }
+
+    /// Close the window and start the program again as it is: what is read at the start is another one now.
+    pub(super) fn start_anew(self: &Rc<Live>) {
+        let u = &self.updates;
+        if self.leaving.get() || u.restarts.get() {
+            return;
+        }
+        if self.trial {
+            self.toast("A test run does not restart.");
+            return;
+        }
+        if !self.safe_ok() {
+            return self.refuse("Close the game first.");
+        }
+        u.restarts.set(true);
+        self.cover_then(None, |l| {
+            if l.safe_ok() {
+                l.leaving.set(true);
+                let _ = slint::quit_event_loop();
+            } else {
+                l.updates.restarts.set(false);
+                l.cover_off();
+                l.refuse("Close the game first.");
             }
         });
     }

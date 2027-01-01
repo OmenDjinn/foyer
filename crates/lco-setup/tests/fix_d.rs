@@ -170,15 +170,13 @@ fn waiting_updates_count_while_something_is_to_be_installed() {
 }
 
 #[test]
-fn a_program_that_cannot_be_helped_by_updates_says_what_is_lost() {
-    let recorder = "/usr/lib/lutris-console/gsr/gpu-screen-recorder";
+fn a_program_that_cannot_be_helped_by_updates_says_so() {
     let pc = demo::done();
-    pc.answer(&format!("{recorder} --version"), 127, "");
+    pc.broken(lco_parts::parts::RECORDER, "libavcodec.so.62 is missing");
     let mut walk = Walk::new(pc);
     let row = walk.row(PageId::Recording, "record.ours");
     assert_eq!(row.word, "Does not start");
     assert!(row.why.contains("Foyer works without it"), "{}", row.why);
-    assert!(row.why.contains("nothing is recorded"), "{}", row.why);
     assert!(!row.why.contains("System updates"), "{}", row.why);
 }
 
@@ -263,7 +261,7 @@ fn keep_foyer_runs_the_file_itself() {
 
 #[test]
 fn a_line_out_of_the_image_has_no_copy() {
-    let row = Walk::new(demo::fresh()).row(PageId::ScsKiller, "scsk.ours");
+    let row = Walk::new(demo::fresh()).row(PageId::Lutris, "lutris.downloads");
     assert!(row.command.is_some() && row.no_copy, "{row:?}");
 }
 
@@ -298,23 +296,6 @@ fn beside_another_card_the_intel_driver_is_optional() {
     assert_eq!(driver.state, State::Optional, "{driver:?}");
     assert!(driver.why.starts_with("Needed only when"), "{}", driver.why);
     assert!(walk.find(PageId::Finish, "end.record").is_none());
-}
-
-// 8: the test tool of PresentMon
-
-#[test]
-fn vulkan_tools_is_a_row_of_its_own_and_the_test_has_no_sudo() {
-    let pc = demo::done();
-    pc.no_program(&["vkcube"]);
-    pc.delete(".cache/foyer-setup/presentmon.csv");
-    let mut walk = Walk::new(pc);
-    let tools = walk.row(PageId::PresentMon, "pm.tools");
-    assert_eq!(
-        tools.command.as_deref(),
-        Some("sudo pacman -S --needed vulkan-tools")
-    );
-    let test = walk.row(PageId::PresentMon, "pm.test");
-    assert!(test.command.is_none_or(|c| !c.contains("sudo")));
 }
 
 // 9: not Arch

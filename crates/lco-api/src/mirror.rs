@@ -153,6 +153,14 @@ mirror!(
         side_lines: String = "side-lines" }
 );
 mirror!(
+    /// One of the two layers of attract mode (1.61).
+    AttractLayer {
+        key: String = "key",
+        film: bool = "film",
+        media: MediaSet = "media"
+    }
+);
+mirror!(
     /// A way to view the library.
     Collection { id: String = "id", name: String = "name", kind: String = "kind", count: i32 = "count",
         covers: Vec<Image> = "covers", icon: String = "icon", can_rename: bool = "can-rename",
@@ -341,7 +349,8 @@ mirror!(
         permissions: Vec<PermissionItem> = "permissions", has_settings: bool = "has-settings",
         attention: String = "attention", state_text: String = "state-text",
         second_line: String = "second-line", details: String = "details", removable: bool = "removable",
-        title_text: String = "title-text" }
+        title_text: String = "title-text", official: bool = "official",
+        action: String = "action", action_text: String = "action-text" }
 );
 mirror!(
     /// The permission screen.
@@ -743,6 +752,43 @@ mirror!(
         header: String = "header",
         tile: Image = "tile"
     } ; sentinel { level = -1, front = -1 }
+);
+
+mirror!(
+    /// A friend on Steam (1.60).
+    Friend {
+        id: String = "id",
+        name: String = "name",
+        state: String = "state",
+        line: String = "line",
+        detail: String = "detail",
+        picture: Image = "picture",
+        has_picture: bool = "has-picture",
+        initial: String = "initial",
+        figure_id: String = "figure-id",
+        unread: i32 = "unread",
+        typing: bool = "typing",
+        joins: bool = "joins",
+        invites: bool = "invites",
+        favourite: bool = "favourite",
+        when_text: String = "when-text",
+        section: String = "section",
+        heading: String = "heading",
+        asked: String = "asked"
+    }
+);
+
+mirror!(
+    /// One message of a chat (1.60).
+    ChatLine {
+        id: String = "id",
+        mine: bool = "mine",
+        text: String = "text",
+        clock: String = "clock",
+        when_text: String = "when-text",
+        first: bool = "first",
+        state: String = "state"
+    }
 );
 
 mirror!(
@@ -1270,6 +1316,9 @@ pub const ALL: &[(&str, &[(&str, Kind)])] = &[
     (BackupDay::SLINT, BackupDay::FIELDS),
     (BackupPart::SLINT, BackupPart::FIELDS),
     (BackupCopy::SLINT, BackupCopy::FIELDS),
+    (Friend::SLINT, Friend::FIELDS),
+    (ChatLine::SLINT, ChatLine::FIELDS),
+    (AttractLayer::SLINT, AttractLayer::FIELDS),
     (ModItem::SLINT, ModItem::FIELDS),
     (ModsRow::SLINT, ModsRow::FIELDS),
     (NexusMod::SLINT, NexusMod::FIELDS),
@@ -1495,6 +1544,9 @@ pub fn all_defaults() -> Vec<(&'static str, Value)> {
         (BackupDay::SLINT, BackupDay::default().to_value()),
         (BackupPart::SLINT, BackupPart::default().to_value()),
         (BackupCopy::SLINT, BackupCopy::default().to_value()),
+        (Friend::SLINT, Friend::default().to_value()),
+        (ChatLine::SLINT, ChatLine::default().to_value()),
+        (AttractLayer::SLINT, AttractLayer::default().to_value()),
         (ModItem::SLINT, ModItem::default().to_value()),
         (ModsRow::SLINT, ModsRow::default().to_value()),
         (NexusMod::SLINT, NexusMod::default().to_value()),

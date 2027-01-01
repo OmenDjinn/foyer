@@ -3,7 +3,7 @@
 id = "iris"
 name = "Iris"
 version = "1.0.0"
-api = "1.59"
+api = "1.63"
 entry = "theme.slint"
 complete = true
 summary = "Large square games on a plain ground, round buttons below, a ring of colour, a panel over the running game."
@@ -28,7 +28,7 @@ shape = "square"
 
 [screens]
 implemented = ["home", "library", "collection", "hidden", "game", "details", "search", "settings", "properties", "extensions", "theme-picker", "attract", "splash", "panel", "pictures", "main-menu", "context-menu", "submenu", "add-to-category", "power", "dialog", "osk", "text-entry", "filter", "logo", "toast"]
-pages = ["welcome", "apps", "profile", "figures", "first", "creations", "editor", "group", "collections", "spotify", "intros", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery", "saves"]
+pages = ["welcome", "apps", "profile", "figures", "first", "creations", "editor", "group", "collections", "spotify", "intros", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery", "saves", "friends"]
 params = ["organizer", "rules"]
 after_game = "home"
 
@@ -47,6 +47,7 @@ wide = [612, 344]
 tile = [88, 88]
 cover = [192, 192]
 notice = [64, 64]
+face = [64, 64]
 capture = [296, 166]
 ask = [148, 148]
 
@@ -67,6 +68,10 @@ file = "assets/art/entrance.png"
 size = 108
 breathe = 0.4
 to = { size = 108 }
+
+# the friends on Steam: a page of their own (pages/friends.slint) with one under the other, and the panel of the guide
+[friends]
+columns = 1
 
 # the wall of captures: as wide as pages/gallery.slint draws it, and twice as far down as one sees
 [gallery]
@@ -593,6 +598,24 @@ options = [{ id = "video", label = "Trailers and pictures" }, { id = "slideshow"
 help = "Trailers are only those already downloaded or your own, without sound. After half an hour the screen goes black."
 
 [[param]]
+key = "attract-change"
+label = "Between games"
+kind = "select"
+default = "artwork"
+section = "Attract mode"
+options = [{ id = "blend", label = "Trailer to trailer" }, { id = "artwork", label = "Artwork first" }, { id = "black", label = "Short black" }]
+help = "How one game gives way to the next. Trailer to trailer: one runs over into the next. Artwork first: the next game's picture, then its trailer. Short black: the screen goes dark for a moment."
+
+[[param]]
+key = "attract-oled"
+label = "OLED mode"
+kind = "select"
+default = "dim"
+section = "Attract mode"
+options = [{ id = "off", label = "Off" }, { id = "corners", label = "Show, then hide" }, { id = "dim", label = "Dim and moving" }, { id = "none", label = "Nothing at all" }]
+help = "Keeps the clock and names from burning into the screen. Show, then hide: a few seconds, in another corner each time. Dim and moving: always there, never in one place. Nothing at all: only pictures."
+
+[[param]]
 key = "boot"
 label = "Opening"
 kind = "toggle"
@@ -707,6 +730,8 @@ without = ["category-deck", "category-wall", "fact", "welcome"]
 "theme-picker/grid-plain" = [{ key = "b", label = "Back" }, { key = "a", label = "Use" }]
 "theme-picker/buttons" = [{ key = "b", label = "Back" }, { key = "a", label = "Select" }]
 "extensions/list" = [{ key = "x", label = "Settings" }, { key = "start", label = "Remove" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }, { key = "a", label = "On/Off" }]
+"extensions/official" = [{ key = "select", label = "Reload" }, { key = "b", label = "Back" }, { key = "a", label = "Open" }]
+"extensions/official-remove" = [{ key = "start", label = "Remove" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }, { key = "a", label = "Open" }]
 "extensions/list-settings" = [{ key = "x", label = "Settings" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }, { key = "a", label = "On/Off" }]
 "extensions/list-remove" = [{ key = "start", label = "Remove" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }, { key = "a", label = "On/Off" }]
 "extensions/list-switch" = [{ key = "select", label = "Reload" }, { key = "b", label = "Back" }, { key = "a", label = "On/Off" }]
@@ -753,6 +778,7 @@ without = ["category-deck", "category-wall", "fact", "welcome"]
 "home/intros/have" = [{ key = "y", label = "Watch" }, { key = "x", label = "Remove" }, { key = "b", label = "Back" }, { key = "a", label = "Use" }]
 "home/intros/empty" = [{ key = "b", label = "Back" }]
 "home/gallery/grid" = [{ key = "x", label = "Game" }, { key = "start", label = "Options" }, { key = "lb+rb", label = "Kind" }, { key = "b", label = "Back" }, { key = "a", label = "Play" }]
+"home/friends/tabs" = [{ key = "b", label = "Back" }, { key = "a", label = "Select" }]
 "home/gallery/tabs" = [{ key = "x", label = "Game" }, { key = "lb+rb", label = "Kind" }, { key = "b", label = "Back" }, { key = "a", label = "Select" }]
 "home/presentmon/games" = [{ key = "lb+rb", label = "Scroll" }, { key = "b", label = "Back" }, { key = "a", label = "Open" }]
 "home/presentmon/games-compare" = [{ key = "x", label = "Clear picks" }, { key = "lb+rb", label = "Scroll" }, { key = "b", label = "Back" }, { key = "a", label = "Open" }]

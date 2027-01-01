@@ -8,7 +8,7 @@ use std::collections::HashSet;
 // What the page is made of is `lco_media::page`, which the Hub reads too (End 3, E3-2b.2): this host turns it into values.
 use lco_media::page::stand_in;
 use lco_media::page::{FieldData, Known, Mine};
-pub(super) use lco_media::page::{Key, LARGE, NEWS, One, SMALL, WEEK, screenshots, trailers};
+pub(super) use lco_media::page::{Key, LARGE, NEWS, One, SMALL, WEEK, trailers};
 #[cfg(test)]
 use lco_media::page::{Typed, how, short, spoken, typed};
 
@@ -182,6 +182,16 @@ impl Live {
             .page
             .facts
             .set(Facts::new(dir, roots, keys, self.trial, said));
+        // a newer version of what reads the pages is a program of its own (docs/components.md)
+        lco_details::client::listen(|r| {
+            post(move |h| match r {
+                Ok(()) => h.parts_worked(lco_parts::parts::DETAILS),
+                Err(why) => {
+                    tracing::warn!("game details: {why}; what is built in answers");
+                    h.parts_failed(lco_parts::parts::DETAILS, &why);
+                }
+            });
+        });
         self.page_stores();
     }
     /// Which stores may be asked.
@@ -598,10 +608,6 @@ impl Live {
     fn page_said(self: &Rc<Live>, t: Told) {
         self.attract_told(&t);
         self.music_told(&t);
-        // those are attract mode's own
-        if matches!(&t, Told::Picture { size, .. } if *size == super::attract::SIZE) {
-            return;
-        }
         let mine = |k: &str| !k.is_empty() && self.page.now.borrow().key == k;
         match t {
             Told::Meta { key, meta, done } if mine(&key) => {
@@ -814,14 +820,9 @@ impl Live {
             }
         }
     }
-    pub(super) fn film_on(&self) -> bool {
-        self.page.film.borrow().is_some()
-    }
-    pub(super) fn film_play(&self, file: &Path, key: &str, slot: &str, kind: &str) -> bool {
+    fn film_play(&self, file: &Path, key: &str, slot: &str, kind: &str) -> bool {
         let time = self.page.time.get();
-        // the whole screen has a larger picture than a part of the page
-        let wide = if slot == "attract" { 1920 } else { 1280 };
-        let film = Film::play(file, wide, move |p, free| {
+        let film = Film::play(file, 1280, move |p, free| {
             post(move |h| {
                 h.film_frame(time, p);
                 free();

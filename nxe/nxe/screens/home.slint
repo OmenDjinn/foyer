@@ -82,7 +82,7 @@ export component Board inherits Page {
     changed turns => { if (root.folding) { root.folding = false; root.dealt = false; root.back-again = true; } }
     function deal() { if (!root.dealt) { root.dealt = true; row.deal-out(); } }
     /// the options of the game in front stand beside its panel, a wide one's over the end of its picture
-    function ask() { if (root.item.has-game) { Ask.at(96 * Lco.px, Math.min(row.front-edge, 596 * Lco.px), 248.1 * Lco.px); } Channels.options(root.item.id); }
+    function ask() { if (root.item.has-game || root.item.kind == "friend") { Ask.at(96 * Lco.px, Math.min(row.front-edge, 596 * Lco.px), 248.1 * Lco.px); } Channels.options(root.item.id); }
     /// a key that needs the page ends its way in
     function wake() { if (!root.dealt) { doors.finish(); root.deal(); } }
     function be(i: int) { row.jump(Math.clamp(i, 0, Math.max(0, root.here.count - 1))); root.front-id = root.item.id; if (!root.own-keys) { Channels.front(row.current); } }
@@ -153,6 +153,6 @@ export component Screen inherits Board {
     list: Channels.list;
     chosen: Channels.current;
     start: Channels.start;
-    zone: root.item.kind == "game" ? (root.list[root.chosen].id == "games" ? "games" : "box") : root.item.kind == "last" && root.item.has-game ? "last" : root.item.kind == "tip" ? "tip" : root.item.kind == "figure" ? "figure" : Params.flag("show-keys") ? "panel-keys" : "panel";
+    zone: root.item.kind == "game" ? (root.list[root.chosen].id == "games" ? "games" : "box") : root.item.kind == "last" && root.item.has-game ? "last" : root.item.kind == "tip" ? "tip" : root.item.kind == "figure" ? "figure" : root.item.kind == "friend" ? "friend" : Params.flag("show-keys") ? "panel-keys" : "panel";
     ProfileBlock { strength: root.corner; }
 }

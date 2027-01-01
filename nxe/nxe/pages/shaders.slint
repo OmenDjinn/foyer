@@ -68,7 +68,7 @@ export component Screen inherits Page {
     WidePanel {
         strength: doors.fade;
         // ---- not read, too old, or it did not answer
-        if root.missing : Empty { sign: "shaders"; title: Lco.tr("SCSKiller was not found"); text: Lco.tr("Foyer builds shaders ahead of time with SCSKiller. Put its AppImage in the Applications folder of your home, allow it to run, and start Foyer again."); }
+        if root.missing : Empty { sign: "shaders"; title: Lco.tr("SCSKiller was not found"); text: Lco.tr("It prepares the shaders of your games before you play. You can install it in Extensions."); }
         if !root.missing && !root.ok && Shaders.state == "" : Working { x: 595 * Lco.px; y: 340 * Lco.px; }
         if !root.missing && !root.ok && Shaders.state != "" : Empty { sign: "warning"; text: Shaders.state-text; }
 

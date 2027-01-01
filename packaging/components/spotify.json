@@ -1,0 +1,14 @@
+{
+  "id": "spotify",
+  "name": "Spotify",
+  "section": "extension",
+  "summary": "Shows the song that plays and your playlists, and lets a controller steer it. The Spotify app itself comes from your system.",
+  "licence": "GPL-3.0-only",
+  "version": "1.0.0",
+  "based_on": "",
+  "source": "https://github.com/OmenDjinn/foyer",
+  "notes": "- The first version that is updated on its own. It is the one that comes with Foyer.",
+  "needs": {
+    "api": "spotify 1.0"
+  }
+}

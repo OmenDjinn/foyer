@@ -1,6 +1,6 @@
-//! The download engine: the patched aria2c of the Varia fork, installed beside the console
-//! (`~/.local/lib/lutris-console/aria2c/aria2c`, or `/usr/lib/lutris-console/...` from a package), or any `aria2c` on
-//! the PATH. The console starts it with Varia's own flags, on a port of its own and with a secret ([`Key`]); one that
+//! The download engine: the patched aria2 of the Varia fork (aria2-next since Varia 2026.11; 1.37 works too), installed beside the console
+//! (`~/.local/lib/lutris-console/aria2c/aria2c`, or `/usr/lib/lutris-console/...` from a package), a newer one that was
+//! fetched on its own (docs/components.md), or any `aria2c` on the PATH. The console starts it with Varia's own flags, on a port of its own and with a secret ([`Key`]); one that
 //! Varia runs already is used instead (`dl::PORT`). SPDX-License-Identifier: GPL-3.0-only
 
 use super::rpc::Rpc;
@@ -22,9 +22,15 @@ fn is_exe(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
-/// The engine binary: `$LCO_ARIA2C`, then the system package's, then the one in the home, then `aria2c` on the PATH.
+/// What is said when there is none.
+pub const NOT_FOUND: &str =
+    "Foyer's download engine is not there. Settings › Updates › Downloads installs it.";
+
+/// The engine binary: `$LCO_ARIA2C`, then the version that was fetched on its own when that is the one to use, then the
+/// system package's, then the one in the home, then `aria2c` on the PATH.
 pub fn find_binary_in(
     env: Option<&str>,
+    part: Option<&Path>,
     package: Option<&Path>,
     home: Option<&Path>,
     path_var: Option<&str>,
@@ -33,9 +39,10 @@ pub fn find_binary_in(
         let p = PathBuf::from(e);
         return if is_exe(&p) { Some(p) } else { None };
     }
-    let installed = package
-        .map(Path::to_path_buf)
+    let installed = [part, package]
         .into_iter()
+        .flatten()
+        .map(Path::to_path_buf)
         .chain(home.map(|h| h.join(INSTALLED)))
         .find(|p| is_exe(p));
     if installed.is_some() {
@@ -54,13 +61,21 @@ pub fn find_binary() -> Option<PathBuf> {
     let env = std::env::var(ENV).ok();
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let path = std::env::var("PATH").ok();
+    let part = lco_base::parts::file("downloads", "bin/aria2c");
     let package = lco_base::installed::lib("aria2c/aria2c");
     find_binary_in(
         env.as_deref(),
+        part.as_deref(),
         package.as_deref(),
         home.as_deref(),
         path.as_deref(),
     )
+}
+
+/// Where the console's own engine keeps its progress, when it is an aria2-next: beside its key `p`.
+pub fn state_beside(p: &Path) -> PathBuf {
+    let name = p.file_stem().unwrap_or_default().to_string_lossy();
+    p.with_file_name(format!("{name}-state"))
 }
 
 /// How the console's own engine is reached: the port it listens on and the secret it wants with every call, both new at
@@ -102,6 +117,10 @@ impl Key {
         writeln!(f, "# Foyer's download engine, written at each start")?;
         writeln!(f, "rpc-listen-port={}", self.port)?;
         writeln!(f, "rpc-secret={}", self.secret)?;
+        // (aria2 1.37 has neither and passes them by.) The ending goes with every download too, but by this one the engine
+        // looks for the files at its start, and forgets the ones it does not find
+        writeln!(f, "state-dir={}", state_beside(p).display())?;
+        writeln!(f, "incomplete-suffix={}", super::left::PART)?;
         std::fs::rename(&new, p)
     }
 
@@ -218,6 +237,12 @@ pub fn version_of(v: &Value) -> String {
         .to_string()
 }
 
+/// What the pages call it: "aria2 1.37.0", "aria2-next 3.1.5".
+pub fn name(version: &str) -> String {
+    let next = super::left::keeps_state(version);
+    format!("aria2{} {version}", if next { "-next" } else { "" })
+}
+
 /// What one quick `getVersion` says of the engine on the port.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Probe {
@@ -283,42 +308,68 @@ mod tests {
             std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
         };
         let path = bindir.to_string_lossy().to_string();
-        assert_eq!(find_binary_in(None, None, Some(&home), Some(&path)), None);
+        assert_eq!(
+            find_binary_in(None, None, None, Some(&home), Some(&path)),
+            None
+        );
         exe(&bindir.join("aria2c"));
         assert_eq!(
-            find_binary_in(None, None, Some(&home), Some(&path)),
+            find_binary_in(None, None, None, Some(&home), Some(&path)),
             Some(bindir.join("aria2c"))
         );
         exe(&inst);
         assert_eq!(
-            find_binary_in(None, None, Some(&home), Some(&path)),
+            find_binary_in(None, None, None, Some(&home), Some(&path)),
             Some(inst.clone()),
             "the installed one before the PATH"
         );
         let pack = d.path().join("package-aria2c");
         assert_eq!(
-            find_binary_in(None, Some(&pack), Some(&home), Some(&path)),
+            find_binary_in(None, None, Some(&pack), Some(&home), Some(&path)),
             Some(inst.clone()),
             "a package's that is not there is passed over"
         );
         exe(&pack);
         assert_eq!(
-            find_binary_in(None, Some(&pack), Some(&home), Some(&path)),
+            find_binary_in(None, None, Some(&pack), Some(&home), Some(&path)),
             Some(pack.clone()),
             "the package's before the one in the home"
+        );
+        let part = d.path().join("part-aria2c");
+        assert_eq!(
+            find_binary_in(None, Some(&part), Some(&pack), Some(&home), Some(&path)),
+            Some(pack.clone())
+        );
+        exe(&part);
+        assert_eq!(
+            find_binary_in(None, Some(&part), Some(&pack), Some(&home), Some(&path)),
+            Some(part.clone()),
+            "the version that was fetched on its own before all that came with Foyer"
         );
         let own = d.path().join("own");
         exe(&own);
         assert_eq!(
-            find_binary_in(Some(own.to_str().unwrap()), None, Some(&home), Some(&path)),
+            find_binary_in(
+                Some(own.to_str().unwrap()),
+                Some(&part),
+                None,
+                Some(&home),
+                Some(&path)
+            ),
             Some(own)
         );
         assert_eq!(
-            find_binary_in(Some("/nonexistent/aria2c"), None, Some(&home), Some(&path)),
+            find_binary_in(
+                Some("/nonexistent/aria2c"),
+                None,
+                None,
+                Some(&home),
+                Some(&path)
+            ),
             None,
             "a named one that is not there is not replaced"
         );
-        assert_eq!(find_binary_in(Some(""), None, None, None), None);
+        assert_eq!(find_binary_in(Some(""), None, None, None, None), None);
     }
 
     #[test]
@@ -379,6 +430,8 @@ mod tests {
             version_of(&serde_json::json!({"version": "1.37.0"})),
             "1.37.0"
         );
+        assert_eq!(name("1.37.0"), "aria2 1.37.0");
+        assert_eq!(name("3.1.5"), "aria2-next 3.1.5");
         assert_eq!(version_of(&serde_json::json!({})), "");
     }
 }

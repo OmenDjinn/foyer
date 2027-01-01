@@ -5,6 +5,7 @@
 # Everything is built at /build inside a bubblewrap sandbox that sees the rest of the PC read-only and no home folder
 # (but for cargo's store of downloaded crates, which it shares, writable, so nothing is downloaded twice),
 # so no path or setting of this PC ends up in a package. What a build needs must be installed already; the script names what is missing.
+# FOYER_ARIA2_BUILT=DIR: the download engine as ../components/aria2-next.sh built it on Ubuntu 24.04, for every system.
 # FOYER_LUTRIS_CLONE, FOYER_RECORDER_CLONE, ... (the name of the package): a local clone of its source; without it the public one is fetched.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../.." && pwd)
@@ -36,6 +37,7 @@ for p in "$@"; do
   fi
   # foyer-lutris -> FOYER_LUTRIS_CLONE, handed to the build file as FOYER_LUTRIS_GIT
   var=${p^^}; var=${var//-/_}; clone=${var}_CLONE
+  [[ $p != foyer-aria2 || -z ${FOYER_ARIA2_BUILT:-} ]] || extra+=(--ro-bind "$(realpath "$FOYER_ARIA2_BUILT")" /build/built --setenv FOYER_ARIA2_BUILT /build/built)
   if [[ $p != foyer && $p != foyer-presentmon && -n ${!clone:-} ]]; then
     common=$(git -C "${!clone}" rev-parse --path-format=absolute --git-common-dir)
     extra+=(--ro-bind "$common" /build/clone.git --setenv "${var}_GIT" file:///build/clone.git)

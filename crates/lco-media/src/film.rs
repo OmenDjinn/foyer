@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 pub struct Film {
     stop: Arc<AtomicBool>,
@@ -48,6 +49,22 @@ fn frame(r: &mut impl Read) -> Option<SharedPixelBuffer<Rgb8Pixel>> {
     Some(p)
 }
 
+/// How long a film is. `None`: ffprobe is not there or cannot say.
+pub fn length(file: &Path) -> Option<Duration> {
+    let o = Command::new("ffprobe")
+        .args(["-v", "error", "-protocol_whitelist", "file"])
+        .args(["-show_entries", "format=duration", "-of", "csv=p=0"])
+        .arg(file)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let secs: f64 = String::from_utf8_lossy(&o.stdout).trim().parse().ok()?;
+    (o.status.success() && secs > 0.0)
+        .then(|| Duration::try_from_secs_f64(secs).ok())
+        .flatten()
+}
+
 impl Film {
     /// `shown` is called on another thread. While it has not called what it was given, the next pictures are left out.
     /// `wide`: no picture is wider than that.
@@ -56,7 +73,18 @@ impl Film {
         wide: u32,
         shown: impl FnMut(SharedPixelBuffer<Rgb8Pixel>, Box<dyn FnOnce() + Send>) + Send + 'static,
     ) -> std::io::Result<Film> {
-        Film::run(file, wide, true, shown, || {})
+        Film::run(file, wide, None, shown, || {})
+    }
+
+    /// So many times over, whole each time; `ended` as with `once`.
+    pub fn times(
+        file: &Path,
+        wide: u32,
+        times: u32,
+        shown: impl FnMut(SharedPixelBuffer<Rgb8Pixel>, Box<dyn FnOnce() + Send>) + Send + 'static,
+        ended: impl FnOnce() + Send + 'static,
+    ) -> std::io::Result<Film> {
+        Film::run(file, wide, Some(times), shown, ended)
     }
 
     /// Once through; `ended` is called on the film's thread when the last picture was read,
@@ -67,20 +95,27 @@ impl Film {
         shown: impl FnMut(SharedPixelBuffer<Rgb8Pixel>, Box<dyn FnOnce() + Send>) + Send + 'static,
         ended: impl FnOnce() + Send + 'static,
     ) -> std::io::Result<Film> {
-        Film::run(file, wide, false, shown, ended)
+        Film::run(file, wide, Some(1), shown, ended)
     }
 
+    /// `times`: `None` = over and over
     fn run(
         file: &Path,
         wide: u32,
-        looped: bool,
+        times: Option<u32>,
         mut shown: impl FnMut(SharedPixelBuffer<Rgb8Pixel>, Box<dyn FnOnce() + Send>) + Send + 'static,
         ended: impl FnOnce() + Send + 'static,
     ) -> std::io::Result<Film> {
         let mut c = Command::new("ffmpeg");
         c.args(["-nostdin", "-v", "error", "-threads", "2"]);
-        if looped {
-            c.args(["-stream_loop", "-1"]);
+        match times {
+            None => {
+                c.args(["-stream_loop", "-1"]);
+            }
+            Some(n) if n > 1 => {
+                c.args(["-stream_loop", &(n - 1).to_string()]);
+            }
+            Some(_) => {}
         }
         let mut child = c
             .args([
@@ -221,6 +256,27 @@ mod tests {
             }
         }
         assert!((1..=4).contains(&seen), "{seen} pictures");
+        drop(film);
+        // its length, and eight times over: it takes about as long (ffmpeg hands out the first half second at once),
+        // and then the end is told
+        let long = length(&f).expect("ffprobe");
+        assert!((0.15..0.25).contains(&long.as_secs_f64()), "{long:?}");
+        assert_eq!(length(Path::new("/nowhere.mp4")), None);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let began = std::time::Instant::now();
+        let film = Film::times(
+            &f,
+            1280,
+            8,
+            |_, free| free(),
+            move || {
+                let _ = tx.send(());
+            },
+        )
+        .expect("ffmpeg");
+        rx.recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the end");
+        assert!(began.elapsed() > long * 4, "{:?}", began.elapsed());
         drop(film);
         let _ = std::fs::remove_file(&f);
     }

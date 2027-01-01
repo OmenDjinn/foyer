@@ -16,7 +16,8 @@ export global Signs {
     }
     /// those that the flat set has no drawing of (its "power" is a plug)
     public pure function drawn(sign: string) -> bool {
-        return sign == "profile" || sign == "off" || sign == "sound" || sign == "brightness" || sign == "overlay" || sign == "screenshot" || sign == "clip";
+        return sign == "profile" || sign == "off" || sign == "sound" || sign == "brightness" || sign == "overlay" || sign == "screenshot" || sign == "clip"
+            || sign == "friends" || sign == "message" || sign == "stream" || sign == "close";
     }
     public pure function drawing(sign: string) -> image {
         if (sign == "profile") { return @image-url("signs/user.svg"); }
@@ -25,6 +26,10 @@ export global Signs {
         if (sign == "overlay") { return @image-url("signs/overlay.svg"); }
         if (sign == "screenshot") { return @image-url("signs/screenshot.svg"); }
         if (sign == "clip") { return @image-url("signs/clip.svg"); }
+        if (sign == "friends") { return @image-url("signs/friends.svg"); }
+        if (sign == "message") { return @image-url("signs/message.svg"); }
+        if (sign == "stream") { return @image-url("signs/stream.svg"); }
+        if (sign == "close") { return @image-url("signs/close.svg"); }
         return @image-url("signs/sound.svg");
     }
 }

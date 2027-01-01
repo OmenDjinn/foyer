@@ -1,0 +1,227 @@
+// The user's friends on Steam as a page of the guide's panel (1.60, the global `Friends`), in the console and over a running game: the list with
+// a small picture, the name, a line under it and what the game says at the right; the conversations; who asks to be a friend; one open chat
+// in place of the list; and the card about playing together (1.63) in place of both. Its tabs are the panel's (guide-view.slint). The app keeps the cursor, the tab, the chat and how far it is scrolled, and
+// says what the keys do (`Input.hints`); here is only how it looks.
+//
+// Design numbers are the guide's: rows from x 424, 474.5 wide, the first one at y 212.3 of the 1280 x 720 page, the panel ends at 517.8.
+// Five rows of two lines and a line at the foot, as the console's own friends list had it.
+import { Lco, Friends, Friend, ChatLine, Choice } from "@lco/api.slint";
+import { OverBar } from "../components/overlay.slint";
+import { TextGuide, Type } from "../components/text.slint";
+import { Look, Mouse } from "../components/look.slint";
+import { Calm } from "../components/calm.slint";
+import { Signs } from "signs.slint";
+
+/// The square picture of a person in its thin frame, their letter without one. Over a game the picture comes exactly this large
+/// (`[overlay.pictures] face`): nothing is scaled there.
+component Face inherits Rectangle {
+    in property <Friend> who;
+    property <bool> away: root.who.state == "offline";
+    width: 38 * Lco.px; height: 38 * Lco.px;
+    background: #15181d;
+    Rectangle {
+        x: 1 * Lco.px; y: 1 * Lco.px; width: Math.round(36 * Lco.px / 1phx) * 1phx; height: self.width;
+        opacity: root.away ? 0.5 : 1;
+        background: @linear-gradient(180deg, #5d6675 0%, #3c4450 100%);
+        if root.who.has-picture : Image { width: 100%; height: 100%; image-fit: fill; source: root.who.picture; }
+        if !root.who.has-picture : TextGuide { x: (parent.width - self.width) / 2; baseline: 25.6 * Lco.px; cap: 15 * Lco.px; spacing: 0; text: root.who.initial; }
+    }
+}
+
+/// So many messages were not read.
+component Count inherits Rectangle {
+    in property <int> number;
+    width: Math.max(self.height, t.text-width + 11 * Lco.px); height: 19 * Lco.px;
+    border-radius: self.height / 2;
+    background: @linear-gradient(180deg, #a6e05a 0%, #6fb81c 100%);
+    t := TextGuide { x: (parent.width - self.width) / 2; baseline: 14.2 * Lco.px; cap: 9.6 * Lco.px; spacing: 0; color: #14260a; text: root.number > 99 ? "99" : root.number; }
+}
+
+/// A friend in the list, or a conversation.
+component Row inherits Rectangle {
+    in property <Friend> it;
+    in property <bool> lit;
+    property <bool> away: root.it.state == "offline" && root.it.when-text == "";
+    property <color> ink: root.lit ? #ffffff : root.away ? #838b98 : Look.over-row;
+    property <color> soft: root.lit ? #e2f2d2 : root.away ? #6e7683 : #a3abb8;
+    accessible-role: list-item;
+    accessible-label: root.it.name + ", " + root.it.line + (root.it.unread > 0 ? ", " + root.it.unread : "");
+    Face { x: 8 * Lco.px; y: (root.height + 2.4 * Lco.px - self.height) / 2; who: root.it; }
+    name := TextGuide {
+        x: 57 * Lco.px; baseline: 22 * Lco.px; cap: 15.4 * Lco.px; spacing: 0.03; embolden: Type.own ? 0 : 0.004; color: root.ink; text: root.it.name;
+        width: Math.min(self.text-width, 402 * Lco.px - side.width - (root.it.favourite ? 20 * Lco.px : 0px));
+    }
+    if root.it.favourite : Path {
+        x: name.x + name.width + 8 * Lco.px; y: 10.4 * Lco.px; width: 12.4 * Lco.px; height: 11.8 * Lco.px;
+        viewbox-width: 100; viewbox-height: 95; fill: root.lit ? #ffffff : #c9b75a; opacity: root.away ? 0.6 : 1;
+        commands: "M50 0 L61.2 34.5 L97.6 34.5 L68.2 55.9 L79.4 90.5 L50 69.1 L20.6 90.5 L31.8 55.9 L2.4 34.5 L38.8 34.5 Z";
+    }
+    TextGuide {
+        x: 57 * Lco.px; baseline: 41 * Lco.px; cap: 12 * Lco.px; spacing: 0.035; color: root.soft; text: root.it.typing ? Lco.tr("Typing...") : root.it.line;
+        width: Math.min(self.text-width, 408 * Lco.px - (more.text == "" ? 0px : more.width + 14 * Lco.px));
+    }
+    // what the game says of it
+    more := TextGuide {
+        x: 467 * Lco.px - self.width; baseline: 41 * Lco.px; cap: 12 * Lco.px; spacing: 0.03; color: root.it.asked != "" && !root.lit ? #a6e05a : root.soft; text: root.it.asked != "" ? root.it.asked : root.it.detail;
+        width: Math.min(self.text-width, 190 * Lco.px);
+    }
+    side := HorizontalLayout {
+        x: 467 * Lco.px - self.width; y: 6 * Lco.px; width: self.preferred-width; height: 19 * Lco.px; spacing: 9 * Lco.px; alignment: end;
+        // their game can be joined, or they ask the user into it (then it is lit)
+        if root.it.joins || root.it.invites : Rectangle {
+            width: 24 * Lco.px;
+            Image { width: 24 * Lco.px; height: 24 * Lco.px; y: (parent.height - self.height) / 2; image-fit: contain; source: Lco.icon("runner-gamepad"); colorize: root.lit ? #ffffff : root.it.invites ? #a6e05a : #a3abb8; }
+        }
+        if root.it.when-text != "" : Rectangle {
+            width: w.text-width;
+            w := TextGuide { baseline: 15.6 * Lco.px; cap: 12 * Lco.px; spacing: 0.03; color: root.soft; text: root.it.when-text; }
+        }
+        if root.it.unread > 0 : Count { number: root.it.unread; }
+    }
+}
+
+/// One message: the user's own at the right on green, the friend's at the left on grey; over the first one after a pause the time.
+component Message inherits Rectangle {
+    in property <ChatLine> it;
+    property <length> most: 316 * Lco.px;
+    property <length> gap: root.it.first ? 9 * Lco.px : 4 * Lco.px;
+    property <length> head: root.it.when-text == "" ? 0px : 27 * Lco.px;
+    property <length> foot: root.it.state == "failed" ? 17 * Lco.px : 0px;
+    height: root.head + root.gap + plate.height + root.foot;
+    accessible-role: text;
+    accessible-label: root.it.text;
+    if root.head > 0px : TextGuide { x: (parent.width - self.width) / 2; baseline: 22 * Lco.px; cap: 10.6 * Lco.px; spacing: 0.04; color: #8c95a3; text: root.it.when-text; }
+    plate := Rectangle {
+        x: root.it.mine ? parent.width - self.width : 0px; y: root.head + root.gap;
+        width: t.width + 22 * Lco.px; height: t.height + 13 * Lco.px;
+        border-radius: 5 * Lco.px;
+        opacity: root.it.state == "sending" ? 0.55 : 1;
+        background: root.it.mine ? @linear-gradient(180deg, #6d9c2b 0%, #557f1c 100%) : @linear-gradient(180deg, #565f6d 0%, #474f5c 100%);
+        t := TextGuide {
+            x: 11 * Lco.px; y: 6.2 * Lco.px; cap: 12.8 * Lco.px; spacing: 0.02; pitch: 22 * Lco.px; wrap: word-wrap; color: #f3f6f0; text: root.it.text;
+            width: Math.min(self.text-width + 1px, root.most);
+        }
+    }
+    if root.foot > 0px : TextGuide { x: parent.width - self.width; baseline: root.height - 3 * Lco.px; cap: 10.6 * Lco.px; color: #ef9a90; text: Lco.tr("Not sent"); }
+}
+
+/// An open chat: who it is, the messages with the newest at the bottom, and the field that A writes in.
+component Chat inherits Rectangle {
+    property <length> step: 42 * Lco.px;
+    property <length> rest: Math.max(0px, col.preferred-height - view.height);
+    // how many steps it can go up; the app moves it (`chat-scroll`)
+    property <int> steps: Math.ceil(root.rest / root.step);
+    changed steps => { Friends.chat-room(root.steps); }
+    init => { Friends.chat-room(root.steps); }
+    property <bool> notes: Friends.chat-note != "";
+    x: 431 * Lco.px; y: 208 * Lco.px; width: 461 * Lco.px; height: 304 * Lco.px;
+    Face { x: 0px; y: 5 * Lco.px; who: Friends.chat; }
+    TextGuide { x: 50 * Lco.px; baseline: 20.6 * Lco.px; cap: 15.4 * Lco.px; spacing: 0.03; color: #ffffff; text: Friends.chat.name; width: Math.min(self.text-width, 406 * Lco.px); }
+    TextGuide { x: 50 * Lco.px; baseline: 39.6 * Lco.px; cap: 12 * Lco.px; spacing: 0.035; color: #a3abb8; text: Friends.chat.line + (Friends.chat.asked != "" ? "  \u{b7}  " + Friends.chat.asked : ""); width: Math.min(self.text-width, 406 * Lco.px); }
+    Rectangle { y: 50 * Lco.px; height: Math.max(1px, 1 * Lco.px); background: #ffffff1f; }
+    view := Rectangle {
+        y: 52 * Lco.px; height: (root.notes ? 188 : 208) * Lco.px; clip: true;
+        col := VerticalLayout {
+            y: parent.height - self.height + Math.min(root.rest, Friends.chat-scroll * root.step);
+            height: self.preferred-height;
+            alignment: end;
+            for l in Friends.lines : Message { it: l; }
+        }
+        if Friends.lines.length == 0 : TextGuide { x: (parent.width - self.width) / 2; baseline: 108 * Lco.px; cap: 13.4 * Lco.px; color: #a3abb8; text: Friends.chat-empty; width: Math.min(self.text-width, parent.width); }
+        // more above, more below
+        if root.rest > 0px && Friends.chat-scroll < root.steps : Path { x: parent.width - 12 * Lco.px; y: 5 * Lco.px; width: 11 * Lco.px; height: 7 * Lco.px; viewbox-width: 14; viewbox-height: 9; fill: #c4cad2; commands: "M 7 0 L 14 9 L 0 9 Z"; }
+        if Friends.chat-scroll > 0 : Path { x: parent.width - 12 * Lco.px; y: parent.height - 11 * Lco.px; width: 11 * Lco.px; height: 7 * Lco.px; viewbox-width: 14; viewbox-height: 9; fill: #c4cad2; commands: "M 0 0 L 14 0 L 7 9 Z"; }
+    }
+    if root.notes : TextGuide { x: 2 * Lco.px; baseline: 255 * Lco.px; cap: 11.8 * Lco.px; spacing: 0.03; color: #a6e05a; text: Friends.chat-note; width: Math.min(self.text-width, 456 * Lco.px); }
+    OverBar { x: -7 * Lco.px; y: 264.6 * Lco.px; width: 474.5 * Lco.px; height: 40 * Lco.px; }
+    Image { x: 3 * Lco.px; y: 274 * Lco.px; width: 21 * Lco.px; height: 21 * Lco.px; image-fit: contain; source: Lco.icon("edit"); colorize: #ffffff; }
+    TextGuide { x: 34 * Lco.px; baseline: 292 * Lco.px; cap: 14.6 * Lco.px; spacing: 0.03; color: #ffffff; opacity: Friends.draft == "" ? 0.86 : 1; text: Friends.draft == "" ? Friends.write-text : Friends.draft; width: Math.min(self.text-width, 420 * Lco.px); }
+    TouchArea { y: 264 * Lco.px; height: 40 * Lco.px; clicked => { Friends.act("open"); } }
+}
+
+/// A way to play together: its sign, its name and under it what comes of it, in one line or two.
+component Way inherits Rectangle {
+    in property <Choice> it;
+    in property <bool> lit;
+    accessible-role: list-item;
+    accessible-label: root.it.label + ". " + root.it.detail;
+    /// one line below the name stands a little lower than two do
+    property <length> down: detail.text-width > 404 * Lco.px ? 0px : 9 * Lco.px;
+    Image { x: 13 * Lco.px; y: (root.height - self.height) / 2; width: 25 * Lco.px; height: 25 * Lco.px; image-fit: contain; source: Signs.drawing(root.it.id == "stream" ? "stream" : root.it.id == "unstream" ? "close" : "friends"); colorize: root.lit ? #ffffff : Look.over-row; }
+    TextGuide { x: 57 * Lco.px; baseline: 29 * Lco.px + root.down; cap: 15.4 * Lco.px; spacing: 0.03; embolden: Type.own ? 0 : 0.004; color: root.lit ? #ffffff : Look.over-row; text: root.it.label; width: Math.min(self.text-width, 408 * Lco.px); }
+    detail := TextGuide { x: 57 * Lco.px; y: 36 * Lco.px + root.down; cap: 12 * Lco.px; spacing: 0.03; pitch: 19 * Lco.px; wrap: word-wrap; color: root.lit ? #e2f2d2 : #a3abb8; text: root.it.detail; width: Math.min(self.text-width + 1px, 404 * Lco.px); }
+}
+
+/// The options of one friend (1.63), where the list or the chat stood: who it is, the game the user is in, and the ways into it.
+component Together inherits Rectangle {
+    property <float> pitch: 80;
+    Face { x: 431 * Lco.px; y: 213 * Lco.px; who: Friends.chat-open ? Friends.chat : Friends.items[Math.max(0, Friends.cursor)]; }
+    TextGuide { x: 481 * Lco.px; baseline: 228.6 * Lco.px; cap: 15.4 * Lco.px; spacing: 0.03; color: #ffffff; text: Friends.ask-title; width: Math.min(self.text-width, 406 * Lco.px); }
+    TextGuide { x: 481 * Lco.px; baseline: 247.6 * Lco.px; cap: 12 * Lco.px; spacing: 0.035; color: #a3abb8; text: Friends.ask-text; width: Math.min(self.text-width, 406 * Lco.px); }
+    Rectangle { x: 431 * Lco.px; y: 258 * Lco.px; width: 461 * Lco.px; height: Math.max(1px, 1 * Lco.px); background: #ffffff1f; }
+    OverBar {
+        x: 424 * Lco.px; width: 474.5 * Lco.px; height: root.pitch * Lco.px;
+        y: (265 + root.pitch * Friends.ask-cursor) * Lco.px;
+        animate y { duration: 110ms * Calm.scale; easing: ease-out; }
+    }
+    for w[i] in Friends.ask-rows : Way {
+        x: 424 * Lco.px; y: (265 + root.pitch * i) * Lco.px; width: 474.5 * Lco.px; height: root.pitch * Lco.px;
+        it: w; lit: i == Friends.ask-cursor;
+        TouchArea { clicked => { Friends.act("way:" + i); } }
+    }
+}
+
+export component FriendsPage inherits Rectangle {
+    width: 1280 * Lco.px;
+    height: 720 * Lco.px;
+    property <bool> ready: Friends.state == "ready";
+    property <int> n: Friends.items.length;
+    // ---- the rows in sight: the bar moves over them, and they move when it would leave them
+    property <int> fit: 5;
+    property <float> pitch: 51;
+    property <int> top: 0;
+    property <int> at: Friends.cursor;
+    function settle() {
+        let c = Math.max(0, root.at);
+        if (c < root.top) { root.top = c; }
+        if (c > root.top + root.fit - 1) { root.top = c - root.fit + 1; }
+        root.top = Math.max(0, Math.min(root.top, root.n - root.fit));
+    }
+    changed at => { root.settle(); }
+    changed n => { root.settle(); }
+    init => { root.settle(); }
+
+    if root.ready && !Friends.chat-open && !Friends.asking : Rectangle {
+        if root.n > 0 && root.at >= 0 : OverBar {
+            x: 424 * Lco.px; width: 474.5 * Lco.px; height: (root.pitch + 1.6) * Lco.px;
+            y: (212.3 + root.pitch * (root.at - root.top)) * Lco.px;
+            animate y { duration: 110ms * Calm.scale; easing: ease-out; }
+        }
+        for k in Math.min(root.n, root.fit) : Row {
+            property <int> i: root.top + k;
+            x: 424 * Lco.px; y: (212.3 + root.pitch * k) * Lco.px; width: 474.5 * Lco.px; height: root.pitch * Lco.px;
+            it: Friends.items[self.i]; lit: self.i == root.at;
+            TouchArea {
+                pointer-event(e) => { if (e.kind == PointerEventKind.move && Mouse.moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) { Friends.select(parent.i); } }
+                clicked => { Friends.select(parent.i); Friends.act("open"); }
+            }
+        }
+        if root.n == 0 : TextGuide { x: 431.1 * Lco.px; baseline: 243.7 * Lco.px; cap: 15 * Lco.px; color: Look.over-row; pitch: 27 * Lco.px; wrap: word-wrap; text: Friends.empty-text; width: Math.min(self.text-width + 1px, 456 * Lco.px); }
+        // the foot: how many are there, and which one this is
+        TextGuide { x: 431.1 * Lco.px; baseline: 501 * Lco.px; cap: 12 * Lco.px; spacing: 0.035; color: #9aa3b0; text: Friends.online-text; }
+        TextGuide { x: 891 * Lco.px - self.width; baseline: 501 * Lco.px; cap: 12 * Lco.px; spacing: 0.035; color: #9aa3b0; text: root.n > 0 ? Friends.position-text : ""; }
+    }
+    if root.ready && Friends.chat-open && !Friends.asking : Chat { }
+    if root.ready && Friends.asking : Together { }
+    // no list: why, and what A does about it
+    if !root.ready : Rectangle {
+        Image { x: 431 * Lco.px; y: 222 * Lco.px; width: 46 * Lco.px; height: 46 * Lco.px; source: Signs.drawing("friends"); opacity: 0.8; }
+        TextGuide { x: 494 * Lco.px; baseline: 240 * Lco.px; cap: 15 * Lco.px; spacing: 0.03; color: Look.over-row; pitch: 27 * Lco.px; wrap: word-wrap; text: Friends.state-text; width: Math.min(self.text-width + 1px, 394 * Lco.px); }
+        if Friends.state-action != "" : Rectangle {
+            x: 424 * Lco.px; y: 460 * Lco.px; width: 474.5 * Lco.px; height: 43.9 * Lco.px;
+            OverBar { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+            TextGuide { x: 7.2 * Lco.px; baseline: 31.4 * Lco.px; cap: 17 * Lco.px; color: #ffffff; text: Friends.state-action; width: Math.min(self.text-width, 456 * Lco.px); }
+            TouchArea { clicked => { Friends.act("open"); } }
+        }
+    }
+}

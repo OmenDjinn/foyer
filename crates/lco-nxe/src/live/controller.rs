@@ -194,6 +194,10 @@ impl Live {
         if self.top().route == "splash" {
             return;
         }
+        // 1.60: a message stands there: its chat
+        if self.notice_followed() {
+            return;
+        }
         if self.layers.borrow().is_empty() {
             self.open_layer("main-menu", "");
         } else {
@@ -302,6 +306,7 @@ impl Live {
             }
         }
         self.overlay_focus();
+        self.friends_focus();
         self.arrival_focus(on);
         let is_asked = self.halt.asked.get();
         if on {

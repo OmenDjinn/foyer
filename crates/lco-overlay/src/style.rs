@@ -156,6 +156,22 @@ fn wrapper(cfg: &ThemeCfg) -> String {
     } else {
         ("", "")
     };
+    // 1.60: the user's friends. Their tabs are turned words, too (they stand after the guide's own: `word-images`, `side-words`)
+    let (friends, friend_words) = if cfg.friends && cfg.api_at_least("1.60") {
+        (
+            r#"import { Friends } from "@lco/api.slint"; export { Friends }"#,
+            r##"for n[i] in Friends.tabs : TextGuide {
+            x: 8 * Lco.px; baseline: (30 + 40 * (i + gv.names.length)) * Lco.px; cap: 16 * Lco.px; spacing: 0.005; embolden: Type.own ? 0 : 0.008; color: #ffffff;
+            text: n; width: Math.min(self.text-width, 232 * Lco.px);
+        }
+        for n[i] in Friends.tabs : TextGuide {
+            x: 300 * Lco.px; baseline: (30 + 40 * (i + gv.names.length)) * Lco.px; cap: 14.7 * Lco.px; spacing: 0.038; embolden: Type.own ? 0 : 0.042; color: #ffffff;
+            text: n; width: Math.min(self.text-width, 240 * Lco.px);
+        }"##,
+        )
+    } else {
+        ("", "")
+    };
     // 1.49, `[overlay] dim = false`: the guide draws its own shade
     let dim = if cfg.dim {
         r##"Rectangle { x: 0px; y: 0px; width: parent.width; height: parent.height; background: #000000.with-alpha((Browser.open && !TextEntry.active ? 120 : 224) / 255 * root.shade); visible: !root.probe; }"##
@@ -179,6 +195,7 @@ import {{ Keyboard }} from "@nxe/components/keyboard.slint";
 import {{ Screen as ToastScreen }} from "@nxe/screens/toast.slint";
 export {{ Lco, Motion, Nav, Library, Actions, Profile, Session, Input, System, Tokens, Params, TextEntry, Browser, BrowserTab, Toasts, GuideMenu }} from "@lco/api.slint";
 {captures}
+{friends}
 export {{ Clock, Test }} from "@nxe/components/look.slint";
 export {{ PageRow }}
 export component OverlayGuide inherits Window {{
@@ -280,6 +297,7 @@ export component OverlayGuide inherits Window {{
             x: 300 * Lco.px; baseline: (30 + 40 * i) * Lco.px; cap: 14.7 * Lco.px; spacing: 0.038; embolden: Type.own ? 0 : 0.042; color: #ffffff;
             text: n; width: Math.min(self.text-width, 240 * Lco.px);
         }}
+        {friend_words}
     }}
     kb := Keyboard {{
         x: 0px; y: 0px; width: parent.width; height: parent.height;
@@ -463,6 +481,17 @@ impl Style {
         self.theme().is_some_and(|c| c.api_at_least("1.34"))
     }
 
+    /// The guide of the theme has the user's friends (`[friends]`, API 1.60).
+    pub fn draws_friends(&self) -> bool {
+        self.theme()
+            .is_some_and(|c| c.friends && c.api_at_least("1.60"))
+    }
+
+    /// The theme draws the card about playing together (`Friends.asking`, API 1.63).
+    pub fn draws_invites(&self) -> bool {
+        self.theme().is_some_and(|c| c.api_at_least("1.63"))
+    }
+
     /// The theme draws a clip being trimmed (`Captures.trim-*`, API 1.46).
     pub fn draws_trim(&self) -> bool {
         self.theme().is_some_and(|c| c.api_at_least("1.46"))
@@ -536,7 +565,13 @@ impl Style {
             let picture = n
                 .and_then(|n| n.picture.as_deref())
                 .filter(|_| size.is_some())
-                .and_then(|p| pics.load(p, size, true));
+                .and_then(|p| match size {
+                    // (1.60: the renderer over a game cuts no circles)
+                    Some(size) if n.is_some_and(|n| pics.sizes.round_notices.is(&n.kind)) => {
+                        globals::drawn_round(p, size)
+                    }
+                    _ => pics.load(p, size, true),
+                });
             globals::set_notice(&self.ui, n, picture);
         }
     }
@@ -592,6 +627,10 @@ impl Style {
             tracing::warn!("overlay: the tab names were not drawn (no tab-names)");
             return;
         };
+        let mut names: Vec<Value> = slint::Model::iter(&names).collect();
+        if let Ok(Value::Model(l)) = self.ui.get_global_property("Friends", "tabs") {
+            names.extend(slint::Model::iter(&l));
+        }
         let value = |r: &words_cache::Raw| -> Value {
             if r.2.is_empty() {
                 return Value::Image(slint::Image::default());
@@ -621,9 +660,10 @@ impl Style {
                     Ok(Value::String(s)) => s.to_string(),
                     _ => String::new(),
                 };
-                let mut parts: Vec<String> = (0..slint::Model::row_count(&names))
-                    .filter_map(|i| match slint::Model::row_data(&names, i) {
-                        Some(Value::String(s)) => Some(s.to_string()),
+                let mut parts: Vec<String> = names
+                    .iter()
+                    .filter_map(|n| match n {
+                        Value::String(s) => Some(s.to_string()),
                         _ => None,
                     })
                     .collect();
@@ -640,7 +680,7 @@ impl Style {
         if let Some((dir, key)) = &cache
             && let Some(l) = words_cache::load(dir, *key)
             && l.len() == 2
-            && l[0].len() == slint::Model::row_count(&names)
+            && l[0].len() == names.len()
         {
             set(&l[0], &l[1]);
             return;
@@ -661,7 +701,7 @@ impl Style {
             let (x0, cap) = ((x0 * px).round() as usize, (cap * px).round() as usize);
             let m = (0.4 * cap as f32).ceil() as usize;
             let hh = cap + 2 * m;
-            (0..slint::Model::row_count(&names))
+            (0..names.len())
                 .map(|i| {
                     let top = ((30.0 + 40.0 * i as f32) * px).round() as usize - cap;
                     let y0 = top.saturating_sub(m);
@@ -848,6 +888,19 @@ impl Style {
             }
         }
         self.set(name, Value::String(SharedString::from(s)));
+    }
+
+    /// The page in the panel of the guide ("" = its rows).
+    pub fn sub(&self) -> String {
+        match self.ui.get_property("sub") {
+            Ok(Value::String(s)) => s.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    /// See [`Style::sub`].
+    pub fn set_sub(&self, sub: &str) {
+        let _ = self.ui.set_property("sub", Value::String(sub.into()));
     }
 
     pub fn set_int(&self, name: &str, n: i32) {

@@ -22,7 +22,7 @@
 //
 // The web browser's bar (1.18, `Browser.open`, only the overlay host opens it) takes the place of the panel: the keys then go to the bar.
 // Its tab strip (1.20, `Browser.strip`) stands at the top while the bar is closed and the overlay waits; it takes no key.
-import { Actions, ActionItem, GuideMenu, Nav, Lco, Library, Session, Game, Browser, TextEntry, Captures } from "@lco/api.slint";
+import { Actions, ActionItem, GuideMenu, Nav, Lco, Library, Session, Game, Browser, TextEntry, Captures, Friends } from "@lco/api.slint";
 import { Guide, GuideRows } from "../components/guide.slint";
 import { Signs } from "signs.slint";
 import { FootCard } from "foot-card.slint";
@@ -34,6 +34,7 @@ import { WebBar } from "web-bar.slint";
 import { TabStrip } from "tab-strip.slint";
 import { CaptureStrip, CapturePreview } from "captures.slint";
 import { SmallMenu } from "small-menu.slint";
+import { FriendsPage } from "friends.slint";
 
 export { PageRow }
 
@@ -56,8 +57,10 @@ export component GuideView inherits Rectangle {
     out property <bool> there: guide.there || tall.there;
     /// the tab in front (a place in `names`; `GuideMenu.tab-kinds` says what it is)
     out property <int> tab: guide.front;
-    /// over a game: a page of the panel in place of the rows, "" = the rows. "controllers" or "layout": the rows come from `page-items`
+    /// a page of the panel in place of the rows, "" = the rows. "controllers" or "layout": the rows come from `page-items`; "friends" (1.60): the
+    /// page draws the global `Friends` and has tabs of its own (friends.slint)
     in property <string> sub: "";
+    property <bool> on-friends: root.sub == "friends";
     in property <[PageRow]> page-items;
     in property <int> page-current: 0;
     in property <int> page-cell: 0;
@@ -320,9 +323,12 @@ export component GuideView inherits Rectangle {
         heading: root.sub != "" ? root.page-heading : "";
         note: root.sub != "" ? root.page-note : "";
         side-words: root.side-words;
-        word-image: root.word-images.length > self.showing ? root.word-images[self.showing] : root.no-word;
+        word-image: root.word-images.length > self.word ? root.word-images[self.word] : root.no-word;
+        property <int> word: root.on-friends ? root.names.length + Friends.tab : self.showing;
+        page-names: root.on-friends ? Friends.tabs : [];
+        page-front: Friends.tab;
         pressed-outside => { Nav.close-layer(); }
-        tab-pressed(i) => { root.turn(i); }
+        tab-pressed(i) => { if (root.on-friends) { Friends.set-tab(i); } else { root.turn(i); } }
         own-hints: root.grown ? Captures.preview-hints : [];
         prompts-low: preview.visible ? preview.part : 0;
         l := GuideRows {
@@ -374,7 +380,8 @@ export component GuideView inherits Rectangle {
                 if (i == Captures.cursor) { root.open-capture(); } else { root.to-capture(i - Captures.cursor); }
             }
         }
-        if root.sub != "" : GuidePage {
+        if root.on-friends && guide.there : FriendsPage { opacity: guide.said; }
+        if root.sub != "" && !root.on-friends : GuidePage {
             items: root.page-items; current: root.page-current; cell: root.page-cell; pressed: root.page-pressed;
             activate(i) => { root.page-activate(i); }
             activate-cell(i, c) => { root.page-activate-cell(i, c); }

@@ -27,6 +27,8 @@ pub enum Route {
     Controllers,
     /// the System tab's power rows (the row "nav.power")
     PowerTab,
+    /// the user's friends on Steam (1.60): "" the list, "messages" the conversations
+    Friends(&'static str),
     /// the Share part of the guide (1.49, the card of the captures)
     ShareTab,
     /// a row of the Share tab: done in this process, the guide stays
@@ -71,6 +73,8 @@ fn invoke(id: &str) -> Route {
         guide::RESUME => Route::Back,
         guide::QUIT_GAME => Route::ConfirmQuit,
         guide::CONTROLLERS | guide::CONTROLLER_ORDER => Route::Controllers,
+        guide::FRIENDS => Route::Friends(""),
+        guide::MESSAGES => Route::Friends("messages"),
         "nav.power" => Route::PowerTab,
         guide_cards::OPEN_SHARE => Route::ShareTab,
         // (with a key it came as `Ev::OpenGame`)
@@ -130,6 +134,12 @@ mod tests {
             route(&[Ev::GameMenu("u1".into())]),
             Route::Request(open_game("u1", true), 10)
         );
+    }
+
+    #[test]
+    fn the_friends_are_shown_over_the_game() {
+        assert_eq!(route(&inv(guide::FRIENDS)), Route::Friends(""));
+        assert_eq!(route(&inv(guide::MESSAGES)), Route::Friends("messages"));
     }
 
     #[test]

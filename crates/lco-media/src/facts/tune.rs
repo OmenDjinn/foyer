@@ -2,6 +2,7 @@
 //! of its main theme from YouTube by yt-dlp; while there is none, the sound of its trailer.
 //! SPDX-License-Identifier: GPL-3.0-only
 use super::{disk, files, net::Net, trailer, tube};
+use lco_details::Set;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -260,10 +261,8 @@ fn wish(title: &str, year: Option<i32>) -> Option<String> {
     if !year.is_empty() && !t.contains(&year.as_str()) {
         t.push(&year);
     }
-    Some(format!(
-        "ytsearch5:{} game main theme soundtrack",
-        t.join(" ")
-    ))
+    let how = &Set::current().tube.search;
+    Some(how.replace("{game}", &t.join(" ")))
 }
 
 /// The music of a game. `net`: it may be looked for outside; `tools`: by other programs; `bench`: the folder it is made in;
@@ -291,23 +290,16 @@ pub fn get(
     let want = wish(&game.name, year()).ok_or("no name")?;
     let d = trailer::bench(media, bench)?;
     let mut c = trailer::tube_command()?;
-    c.args([
-        "--ignore-config",
-        "--no-warnings",
-        "--no-mtime",
-        "--no-part",
-        "--quiet",
-    ])
-    .args(["--socket-timeout", "15", "--retries", "2"])
     // a single piece, not an hour of it and not a jingle; the first that fits
-    .args(["--match-filters", "!is_live & duration>45 & duration<1200"])
-    .args(["--max-downloads", "1", "--no-playlist"])
-    .args(["-f", "ba[abr<=160]/ba/b[height<=360]"])
-    .arg("--download-sections")
-    .arg(format!("*0-{}", LONG + 10))
-    .arg("-o")
-    .arg(d.join("raw.%(ext)s"))
-    .args(["--", &want]);
+    let told = Set::current();
+    c.arg("--ignore-config")
+        .args(&told.tube.args)
+        .args(&told.tube.theme)
+        .arg("--download-sections")
+        .arg(format!("*0-{}", LONG + 10))
+        .arg("-o")
+        .arg(d.join("raw.%(ext)s"))
+        .args(["--", &want]);
     // it ends with an error of its own when it has the one it was asked for
     let said = trailer::run(&mut c, stop);
     let raw = std::fs::read_dir(&d)

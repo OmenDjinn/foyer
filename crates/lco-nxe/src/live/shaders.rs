@@ -8,12 +8,13 @@ use super::shaders_words::{self as w, Ask, Game, Kind, Line, QItem, Status};
 use super::*;
 use lco_core::guide_cards::OPEN_GAME;
 use lco_core::notices::Told;
+use lco_parts::parts::SCSKILLER;
 use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Mutex, RwLock, mpsc};
 
 /// counts the covers that arrived: a picture that came later is a change for `sig`
 static COVER_GEN: AtomicU64 = AtomicU64::new(0);
@@ -54,6 +55,15 @@ fn find_now() -> Option<Prog> {
         return is_exe(&p).then_some(Prog {
             path: p,
             appimage: false,
+        });
+    }
+    // the extension (docs/components.md). It is in use only when there is none of the user's own, or the user wants ours
+    if let Some(path) =
+        lco_parts::parts::known(SCSKILLER).and_then(|k| lco_base::parts::file(SCSKILLER, k.program))
+    {
+        return Some(Prog {
+            path,
+            appimage: true,
         });
     }
     if let Some(path) = std::env::var_os("PATH") {
@@ -113,10 +123,18 @@ pub(super) fn id_ok(id: &str) -> bool {
         && !id.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
-/// Where SCSKiller is (found once; the console reads it again at its next start).
-pub fn program() -> Option<&'static Prog> {
-    static P: OnceLock<Option<Prog>> = OnceLock::new();
-    P.get_or_init(find_now).as_ref()
+static FOUND: RwLock<Option<Option<Prog>>> = RwLock::new(None);
+
+/// Where SCSKiller is. It is looked for once, and again when the extension was installed, updated or removed (`look_again`).
+pub fn program() -> Option<Prog> {
+    let known = FOUND.read().unwrap_or_else(|e| e.into_inner()).clone();
+    known.unwrap_or_else(look_again)
+}
+
+fn look_again() -> Option<Prog> {
+    let p = find_now();
+    *FOUND.write().unwrap_or_else(|e| e.into_inner()) = Some(p.clone());
+    p
 }
 
 /// SCSKiller is there (the feature word "shaders")
@@ -328,6 +346,35 @@ impl Live {
             .to_string()
     }
 
+    /// The extension was installed, updated or removed: the page and its tile come, go, or show what the new one says.
+    pub(super) fn shaders_look_again(self: &Rc<Live>) {
+        let before = program().map(|p| p.path);
+        let now = look_again().map(|p| p.path);
+        let sh = &self.shaders;
+        if now.is_some() {
+            // (a new version may lie behind the same path)
+            if sh.first_done.get() {
+                self.shaders_refresh();
+            }
+            return;
+        }
+        if before.is_none() && !sh.started.get() {
+            return;
+        }
+        sh.started.set(false);
+        sh.first_done.set(false);
+        sh.first_at.set(None);
+        sh.live.set(false);
+        *sh.status.borrow_mut() = None;
+        sh.pushed.borrow_mut().clear();
+        self.put("Shaders", "available", b(false));
+    }
+
+    /// Something is made ready, or waits to be: no other version of it now.
+    pub(super) fn shaders_at_work(&self) -> bool {
+        self.shaders.queue.borrow().is_some() || !self.shaders.changing.borrow().is_empty()
+    }
+
     // ---- the once-a-second tick
     pub(super) fn shaders_tick(self: &Rc<Live>) {
         let sh = &self.shaders;
@@ -380,7 +427,7 @@ impl Live {
     }
     /// The page opened, a game ended, a compile ended: SCSKiller is asked again (one read at a time).
     pub(super) fn shaders_refresh(self: &Rc<Live>) {
-        let Some(prog) = program().cloned() else {
+        let Some(prog) = program() else {
             return;
         };
         let sh = &self.shaders;
@@ -425,11 +472,13 @@ impl Live {
                 sh.bad.borrow_mut().clear();
                 sh.live.set(true);
                 sh.status_gen.set(sh.status_gen.get() + 1);
+                self.parts_worked(SCSKILLER);
                 self.shaders_game_check();
             }
             Err(why) => {
                 tracing::warn!("shaders: SCSKiller's status could not be read ({why})");
                 *sh.bad.borrow_mut() = why.into();
+                self.parts_failed(SCSKILLER, "it did not say what it knows of the games");
             }
         }
         self.shaders_push();
@@ -1416,7 +1465,7 @@ impl Live {
         args: Vec<String>,
         input: Option<&'static str>,
     ) {
-        let Some(prog) = program().cloned() else {
+        let Some(prog) = program() else {
             return;
         };
         // the game id is the word before the last one for `shared`, the last for `record`
@@ -1450,7 +1499,7 @@ impl Live {
         limit: Duration,
         then: impl FnOnce(&Rc<Live>, Result<(i32, String), String>) + Send + 'static,
     ) {
-        let Some(prog) = program().cloned() else {
+        let Some(prog) = program() else {
             return;
         };
         std::thread::spawn(move || {
@@ -1465,7 +1514,7 @@ impl Live {
 
     // ---- the queue
     fn shaders_ensure_queue(self: &Rc<Live>) -> bool {
-        let Some(prog) = program().cloned() else {
+        let Some(prog) = program() else {
             return false;
         };
         {

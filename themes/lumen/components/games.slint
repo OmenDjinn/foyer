@@ -1,6 +1,6 @@
 // The wall of games: the library with its lists as tabs, one collection, the hidden games. Five squares in a line, and a name only on the one
 // in front. Grouped games stand group by group: down from the last line leads into the next one.
-import { Actions, Game, Lco, Library, Motion, Nav, Search, Section } from "@lco/api.slint";
+import { Actions, Channels, Game, Lco, Library, Motion, Nav, Search, Section } from "@lco/api.slint";
 import { Sheet } from "sheet.slint";
 import { Look } from "look.slint";
 import { Here } from "state.slint";
@@ -105,6 +105,8 @@ export global WallPlace {
     in-out property <int> i;
     /// the user has just chosen another order or filter (the panel says so): the wall begins at its first game
     in-out property <bool> anew;
+    /// the page of the collections was opened from here: B leads back to its button
+    in-out property <bool> door;
 }
 
 export component GamesPage inherits Sheet {
@@ -174,8 +176,10 @@ export component GamesPage inherits Sheet {
         Library.select-tab(t);
     }
     property <int> button: 0;
-    property <int> buttons: root.filters ? 3 : 2;
-    pure function button-id(i: int) -> string { return root.filters && i == 0 ? "filter" : i == root.buttons - 1 ? "search" : "sort"; }
+    // filter, sort, search, and in the library the page of the collections
+    property <int> lead: root.filters ? 1 : 0;
+    property <int> buttons: root.lead + (root.tabbed ? 3 : 2);
+    pure function button-id(i: int) -> string { return i < root.lead ? "filter" : i == root.lead ? "sort" : i == root.lead + 1 ? "search" : "collection"; }
     function took() {
         if (root.count > 0) {
             Library.select-key(root.front.key);
@@ -212,7 +216,13 @@ export component GamesPage inherits Sheet {
         } else { cells.jump(Math.max(0, Library.selected-index)); }
         root.hold();
     }
-    init => { root.last-tab = Library.active-tab; if (Nav.action == "pop") { root.return-to-place(); } else { cells.jump(0); } }
+    init => {
+        if (root.tabbed) {
+            if (WallPlace.door && Nav.action == "pop") { root.button = root.buttons - 1; root.at-side = true; }
+            WallPlace.door = false;
+        }
+        root.last-tab = Library.active-tab; if (Nav.action == "pop") { root.return-to-place(); } else { cells.jump(0); }
+    }
     // another list, another order
     property <string> list: Library.view-id + "|" + Library.group-by;
     changed list => { root.g = 0; root.hold(); cells.jump(0); root.at-side = root.at-side && root.count > 0; root.took(); }
@@ -242,7 +252,9 @@ export component GamesPage inherits Sheet {
         if (id == "filter") { Nav.open-layer("filter", ""); }
         // the panel at its "Sort by" level, with the marks
         else if (id == "sort") { if (Library.view-kind == "recent") { root.bump(); } else { Nav.open-layer("filter", "sort"); } }
-        else { Search.begin(""); }
+        else if (id == "search") { Search.begin(""); }
+        // the host opens it, and says so with the sound
+        else { WallPlace.door = true; Channels.activate("group:categories"); }
     }
     function act() {
         if (root.at-tabs) { root.from-tabs(); }
@@ -301,7 +313,7 @@ export component GamesPage inherits Sheet {
     // (the wheel stays on the wall)
     wheel(d) => { if (!root.at-side && !root.at-tabs) { if (d > 0) { root.down(); } else if (cells.current > 4 || (root.grouped && root.g > 0)) { root.up(); } else { root.bump(); } } }
     activate => { root.act(); }
-    secondary => { if (root.count > 0) { root.press-button(root.buttons - 2); } else { root.bump(); } }
+    secondary => { if (root.count > 0) { root.press-button(root.lead); } else { root.bump(); } }
     options => { root.menu(); }
     view => { if (root.filters) { Nav.open-layer("filter", ""); } else { root.bump(); } }
 
@@ -376,7 +388,8 @@ export component GamesPage inherits Sheet {
     }
     if root.at-side : Rectangle {
         x: Look.ox + 166 * Look.u; y: Look.oy + (359 + 110 * root.button) * Look.u; width: tip.preferred-width + 40 * Look.u; height: 54 * Look.u; border-radius: 8 * Look.u; background: #1b1f26f7;
-        tip := T { x: 20 * Look.u; height: 100%; size: 26; text: root.button-id(root.button) == "filter" ? Lco.tr("Filter") : root.button-id(root.button) == "sort" ? Lco.tr("Sort") : Lco.tr("Search"); }
+        tip := T { x: 20 * Look.u; height: 100%; size: 26; text: root.button-id(root.button) == "filter" ? Lco.tr("Filter") : root.button-id(root.button) == "sort" ? Lco.tr("Sort")
+            : root.button-id(root.button) == "search" ? Lco.tr("Search") : Lco.tr("Collections"); }
     }
     if root.empty && Library.empty-action != "" : Pill {
         x: (root.width - self.width) / 2 + root.beside * Look.u; y: Look.oy + 680 * Look.u;

@@ -54,7 +54,9 @@ fn items(v: &Value) -> Vec<Value> {
 
 /// Is this layer a game's menu?
 fn game_menu(layer: &(String, String)) -> bool {
-    layer.0 == "context-menu" && !layer.1.starts_with("category:")
+    layer.0 == "context-menu"
+        && !layer.1.starts_with("category:")
+        && !layer.1.starts_with(friends::MENU)
 }
 
 impl Live {

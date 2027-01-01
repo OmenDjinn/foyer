@@ -1,55 +1,59 @@
-// Part "pages": the extensions (memo 1.2): rows of two lines, what one does and needs beside them.
+// Part "pages": the extensions (memo 1.2): rows of two lines, what one does and needs beside them. The official ones and those of the
+// community are two tabs over the panel (LB and RB).
 import { Extensions, ExtensionInfo, Lco } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { BigPanel } from "../components/big.slint";
 import { PageHeader } from "../components/text.slint";
+import { PageTabs } from "../components/page-tabs.slint";
 import { Empty } from "../components/empty.slint";
 import { Doors } from "../components/doors.slint";
-import { PageName } from "library.slint";
 import { PanelRows, SideText } from "categories.slint";
 
 export component Screen inherits Page {
     route: "extensions";
+    property <[ExtensionInfo]> items: Extensions.shown;
+    property <int> count: root.items.length;
+    property <ExtensionInfo> now: root.items[list.current];
     /// the prompts under the page follow the row in front: X and Start only where they do something
-    zone: Extensions.installed.length == 0 ? "empty"
+    zone: root.count == 0 ? "empty"
+        : root.now.action == "open" ? (root.now.removable ? "official-remove" : "official")
         : root.now.has-settings ? (root.now.removable ? "list" : "list-settings")
         : root.now.removable ? "list-remove" : "list-switch";
     own-search: true;
     own-shoulder: true;
-    property <ExtensionInfo> now: Extensions.installed[list.current];
     doors := Doors { leaving: root.leaving; fades: true; }
-    PageName { how: doors.how; t-in: doors.t-in; t-out: doors.t-out; turns: doors.turns; broke: doors.broke; text: Lco.tr("Extensions"); }
+    PageTabs { opacity: doors.fade; names: Extensions.tabs; current: Extensions.tab; pressed(i) => { root.to-tab(i); } }
     BigPanel {
         strength: doors.fade;
         list := PanelRows {
-            two: true; count: Extensions.installed.length;
-            row-of(i) => { let x = Extensions.installed[i]; return { text: x.title-text, second: x.second-line, icon: x.enabled ? "check" : "" }; }
+            two: true; count: root.count;
+            row-of(i) => { let x = root.items[i]; return { text: x.title-text, second: x.second-line, icon: x.enabled ? "check" : "" }; }
             first-y: 121 * Lco.px; pitch: 72 * Lco.px; bar-h: 73.7 * Lco.px; ink-x: 124 * Lco.px; icon-x: 720 * Lco.px; fit: 6; cap: 16.6 * Lco.px; spacing: 0.032; bar-strength: doors.bar;
             moved => { Lco.sound("list-click"); }
             chosen => { root.act(); }
         }
-        SideText {
-            visible: Extensions.installed.length > 0;
-            title: root.now.name; text: root.now.details; error: root.now.error;
-        }
-        if Extensions.installed.length == 0 : Empty {
+        SideText { visible: root.count > 0; title: root.now.name; text: root.now.details; error: root.now.error; }
+        if root.count == 0 : Empty {
             sign: "extensions"; title: Lco.tr("No extensions yet");
             text: Extensions.empty-text;
             broad: 860 * Lco.px;
         }
     }
-    PageHeader { opacity: doors.fade; text: Extensions.installed.length > 0 ? Extensions.host-note : ""; width: Math.min(self.text-width, 620 * Lco.px); }
+    PageHeader { opacity: doors.fade; text: root.count > 0 && Extensions.host-note != "" ? Extensions.host-note : Lco.tr("Extensions"); }
+    property <int> tab: Extensions.tab;
+    changed tab => { list.jump(0); }
     /// a key that needs the page ends its way in
     function wake() { if (doors.t-in < 9999) { doors.finish(); } }
-    function act() { if (!doors.deaf && Extensions.installed.length > 0) { root.wake(); Extensions.set-enabled(root.now.id, !root.now.enabled); } }
+    function act() { if (!doors.deaf && root.count > 0) { root.wake(); Extensions.activate(root.now.id); } }
+    function to-tab(i: int) { root.wake(); if (i >= 0 && i < Extensions.tabs.length && i != root.tab) { Lco.sound("list-click"); Extensions.set-tab(i); } }
     up => { root.wake(); list.step(-1, root.repeating); }
     down => { root.wake(); list.step(1, root.repeating); }
     wheel(d) => { root.wake(); list.step(d, true); }
-    shoulder(d) => { root.wake(); list.page(d); }
+    shoulder(d) => { root.to-tab(root.tab + d); }
     trigger(d) => { root.wake(); list.end(d > 0); }
     activate => { root.act(); }
-    secondary => { if (root.now.has-settings) { Extensions.open-settings(root.now.id); } }
+    secondary => { if (root.count > 0 && root.now.has-settings) { Extensions.open-settings(root.now.id); } }
     // the app asks before it removes anything
-    options => { if (Extensions.installed.length > 0 && root.now.removable) { Extensions.remove(root.now.id); } }
+    options => { if (root.count > 0 && root.now.removable) { Extensions.remove(root.now.id); } }
     view => { Extensions.reload(); }
 }

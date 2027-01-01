@@ -320,6 +320,7 @@
         "file": { "$ref": "#/$defs/relPath", "pattern": "\\.slint$", "description": "a .slint file of this theme's folder: the host hands it to the overlay, which finds the theme from it and draws the theme's guide/guide-view.slint (the v3 style in this file is the fallback)" },
         "dim": { "type": "boolean", "default": true, "description": "1.49: true: the host darkens the game behind the theme's guide; false: the guide draws its own shade (animate it with `on-top`: the window stays until the close is over)" },
         "close_ms": { "type": "integer", "minimum": 0, "maximum": 400, "default": 400, "description": "1.57: how long the theme's guide takes to go, in milliseconds: the window stays so long after `open` turned false, then the game goes on. Scaled by Motion.scale" },
+        "round_notice": { "enum": ["people", "all"], "description": "1.60: over a game ToastItem.picture comes as a circle (the overlay's renderer cuts none): \"people\": only that of a message or of a friend (`kind` \"message\", \"friend\"); \"all\": every one. Needs `pictures.notice`. In the console the picture stays a square: cut it there" },
         "cards": { "type": "boolean", "default": false, "description": "1.49: the theme's guide draws GuideMenu.cards (the game that runs, downloads, its newest capture, its news, the games played before). Without it the hosts make none" },
         "pictures": {
           "type": "object",
@@ -333,7 +334,8 @@
             "capture": { "$ref": "#/$defs/pictureSize", "description": "CaptureItem.thumb" },
             "ask": { "$ref": "#/$defs/pictureSize", "description": "the game's picture in the question whether to quit it (AskLayout.picture)" },
             "notice": { "$ref": "#/$defs/pictureSize", "description": "ToastItem.picture, in the pop-up and in Toasts.history" },
-            "foot": { "$ref": "#/$defs/pictureSize", "description": "1.53: GuideMenu.foot: its `wide`; a game without a wide picture has `picture`, a square as high as this. Only a theme that names it gets the card" }
+            "foot": { "$ref": "#/$defs/pictureSize", "description": "1.53: GuideMenu.foot: its `wide`; a game without a wide picture has `picture`, a square as high as this. Only a theme that names it gets the card" },
+            "face": { "$ref": "#/$defs/pictureSize", "description": "1.60: Friend.picture. With `[friends] round = true` it comes as a circle" }
           }
         }
       }
@@ -417,6 +419,18 @@
       }
     },
     "entrance": { "$ref": "#/$defs/entrance" },
+    "friends": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.60: the theme draws the user's friends on Steam (the global `Friends`). Without the table there is no way to them, and none is offered; what Steam has to say is told as a notice all the same",
+      "properties": {
+        "columns": { "type": "integer", "minimum": 1, "maximum": 8, "default": 1, "description": "so many beside each other on the page \"friends\": Friends.columns. In the guide it is always one" },
+        "guide": { "type": "boolean", "default": true, "description": "the guide has them: the rows `nav.friends` and `nav.messages`, and `sub` = \"friends\"" },
+        "messages": { "type": "boolean", "default": true, "description": "1.63: the guide has the row `nav.messages` beside `nav.friends`; false: only `nav.friends`, whose `hint` then says \"2 new\" while something waits, and \"4 online\" otherwise" },
+        "page": { "type": "boolean", "default": true, "description": "the theme has the page \"friends\" of the route \"home\"; false: they are always shown in the guide" },
+        "round": { "type": "boolean", "default": false, "description": "the pictures of friends in the guide over a game come as circles, `[overlay.pictures] face` large (the overlay's renderer cuts none)" }
+      }
+    },
     "notices": {
       "type": "object",
       "additionalProperties": false,
@@ -436,7 +450,7 @@
         "without": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["motto", "fact", "figure", "welcome", "game-art", "category-deck", "category-wall", "online-info", "trailer", "xbox-trailers", "attract-wait", "attract-style"] },
+          "items": { "enum": ["motto", "fact", "figure", "welcome", "game-art", "category-deck", "category-wall", "online-info", "trailer", "xbox-trailers", "attract-wait", "attract-style", "attract-change", "attract-oled"] },
           "description": "the console's own settings that change nothing in this theme: they are not listed, and the console works as if they were not set (no trailers without trailer, no online details without online-info)"
         }
       }

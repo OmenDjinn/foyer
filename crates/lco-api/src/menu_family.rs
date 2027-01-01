@@ -8,7 +8,7 @@
 //! (`player-rows`, `n-sug`, `rows-now`), which a model patched in place never fires.
 //!
 //! Members Live never puts keep their defaults and are not here: `Actions.menu-state`, `TextEntry.placeholder`, `secret`,
-//! `caps`, `multiline`, `done-label`, and every member of `Achievements` and `Extensions` but the words. `Actions.pause` is
+//! `caps`, `multiline`, and every member of `Achievements` and `Extensions` but the words. `Actions.pause` is
 //! here (Live never puts it today, but the theme watches it, so a put of it must go out `fresh`).
 //!
 //! The Hub keeps its own `actions.rs`/`textentry.rs` pushes (unchanged).
@@ -150,7 +150,7 @@ family!(GuideMenuWords, GuideMenuPart, push_guide_menu_part, push_guide_menu_wor
 
 // ---- TextEntry
 
-/// The members of `TextEntry` Live puts (`placeholder`, `secret`, `caps`, `multiline` and `done-label` stay at their defaults).
+/// The members of `TextEntry` Live puts (`placeholder`, `secret`, `caps` and `multiline` stay at their defaults).
 #[derive(Clone, PartialEq, Debug)]
 pub struct TextEntryWords {
     /// `TextEntry.active`
@@ -187,6 +187,8 @@ pub struct TextEntryWords {
     pub side_keys: Vec<OskKey>,
     /// `TextEntry.type-grid` (1.49)
     pub type_grid: Vec<OskRow>,
+    /// `TextEntry.done-label` (1.19): "Send" for a message to a friend
+    pub done_label: String,
 }
 
 impl Default for TextEntryWords {
@@ -209,6 +211,7 @@ impl Default for TextEntryWords {
             pad_grid: vec![],
             side_keys: vec![],
             type_grid: vec![],
+            done_label: String::new(),
         }
     }
 }
@@ -231,6 +234,7 @@ family!(TextEntryWords, TextEntryPart, push_text_entry_part, push_text_entry_wor
     PadGrid(Vec<OskRow>) fresh pad_grid "pad-grid",
     SideKeys(Vec<OskKey>) fresh side_keys "side-keys",
     TypeGrid(Vec<OskRow>) fresh type_grid "type-grid",
+    DoneLabel(String) set done_label "done-label",
 );
 
 // ---- Achievements, Extensions
@@ -262,6 +266,12 @@ pub struct ExtensionsWords {
     pub host_state: String,
     /// `Extensions.host-note`
     pub host_note: String,
+    /// `Extensions.tabs` (1.62)
+    pub tabs: Vec<String>,
+    /// `Extensions.tab` (1.62)
+    pub tab: i32,
+    /// `Extensions.shown` (1.62; worded like `installed`)
+    pub shown: Vec<crate::mirror::ExtensionInfo>,
 }
 
 impl Default for ExtensionsWords {
@@ -272,6 +282,9 @@ impl Default for ExtensionsWords {
             last_error: String::new(),
             host_state: "on".into(),
             host_note: String::new(),
+            tabs: vec![],
+            tab: 0,
+            shown: vec![],
         }
     }
 }
@@ -282,6 +295,9 @@ family!(ExtensionsWords, ExtensionsPart, push_extensions_part, push_extensions_w
     LastError(String) set last_error "last-error",
     HostState(String) set host_state "host-state",
     HostNote(String) set host_note "host-note",
+    Tabs(Vec<String>) fresh tabs "tabs",
+    Tab(i32) set tab "tab",
+    Shown(Vec<crate::mirror::ExtensionInfo>) fresh shown "shown",
 );
 
 // ---- Avatar (part 2)

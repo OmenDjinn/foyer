@@ -1,5 +1,6 @@
-//! The manager against the real engine: the patched aria2c of the Varia fork (`$LCO_ARIA2C`, else the fork's build),
-//! on a free port, fetching from a file server in this process. Skipped with a note when no aria2c is there.
+//! The manager against the real engine: the patched aria2 of the Varia fork (`$LCO_ARIA2C`, else the fork's build),
+//! on a free port, fetching from a file server in this process. Skipped with a note when none is there. Foyer works with
+//! aria2-next and with aria2 1.37: run them with both.
 use super::*;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener};
@@ -10,11 +11,34 @@ pub(super) fn aria2c() -> Option<PathBuf> {
     if let Some(p) = env.map(PathBuf::from).filter(|p| p.exists()) {
         return Some(p);
     }
-    let fork = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../varia/bin/aria2c");
+    let fork = PathBuf::from("~/Dev/third-party/varia/bin/aria2-next");
     if fork.exists() {
         return Some(fork);
     }
     engine::find_binary()
+}
+
+/// The engine before aria2-next (`$LCO_ARIA2C_OLD`, else the fork's build of it).
+pub(super) fn old_aria2c() -> Option<PathBuf> {
+    let env = std::env::var_os("LCO_ARIA2C_OLD").map(PathBuf::from);
+    let fork = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../varia/bin/aria2c");
+    env.or(Some(fork)).filter(|p| p.exists())
+}
+
+/// Is this engine an aria2-next?
+pub(super) fn is_next(bin: &Path) -> bool {
+    let said = std::process::Command::new(bin).arg("--version").output();
+    let said = String::from_utf8_lossy(&said.unwrap().stdout).into_owned();
+    let version = said.lines().next().unwrap().split(' ').next_back().unwrap();
+    left::keeps_state(version)
+}
+
+/// What the engine `bin` leaves beside or in the place of an unfinished `p`, so that it is known for one.
+pub(super) fn mark_of(bin: &Path, p: &Path) -> PathBuf {
+    match is_next(bin) {
+        true => left::part_of(p),
+        false => left::notes_of(p),
+    }
 }
 
 /// A port nobody listens on, given out once: below the range the system picks from, so that no other test's server
@@ -123,7 +147,11 @@ fn serve(mut s: std::net::TcpStream, size: usize) {
 
 /// An engine that asks for no secret, on `port`: Varia's, or the console's own as it was before 0.2.0.
 pub(super) fn open_engine(bin: &Path, port: u16, dir: &Path, more: &[&str]) -> Stopped {
-    let child = std::process::Command::new(bin)
+    let mut child = std::process::Command::new(bin);
+    if is_next(bin) {
+        child.arg(format!("--state-dir={}-state", dir.display()));
+    }
+    let child = child
         .args(["--no-conf", "--enable-rpc", "--quiet=true"])
         .args(["--allow-overwrite=false", "--auto-file-renaming=true"])
         .args(more)
@@ -144,7 +172,7 @@ pub(super) struct Lab {
     pub rpc: Rpc,
     pub rx: Receiver<Snapshot>,
     pub manager: Option<Manager>,
-    bin: PathBuf,
+    pub bin: PathBuf,
 }
 
 fn lab(settings_speed: u32) -> Option<Lab> {
@@ -267,7 +295,7 @@ fn a_file_is_fetched_paused_resumed_and_the_engine_stops_with_the_console() {
         started.engine
     );
     assert!(
-        started.engine.version.starts_with("1."),
+        left::keeps_state(&started.engine.version) == is_next(&lab.bin),
         "{:?}",
         started.engine
     );
@@ -446,12 +474,7 @@ fn a_cancelled_download_leaves_no_file_and_a_shared_engine_is_left_running() {
     lab.until(10, "gone from the list", |s| s.records.is_empty());
     std::thread::sleep(Duration::from_millis(300));
     assert!(!path.exists(), "the part file is deleted");
-    let mut ctl = path.clone().into_os_string();
-    ctl.push(".aria2");
-    assert!(
-        !PathBuf::from(ctl).exists(),
-        "and the engine's control file"
-    );
+    assert!(!left::is_begun(&path), "and what the engine had beside it");
     // the engine no longer knows it
     let e = rpc.call("aria2.tellStatus", vec![json!(gid)]).unwrap_err();
     assert!(e.is_not_found(), "{e:?}");
@@ -555,7 +578,7 @@ fn an_unfinished_record_from_the_last_run_is_failed_when_there_is_no_engine_to_b
         assert!(Instant::now() < end);
     };
     assert_eq!(s.engine.state, EngineState::NotFound);
-    assert!(s.engine.note.contains("not found"), "{}", s.engine.note);
+    assert_eq!(s.engine.note, engine::NOT_FOUND);
     let r = s.records.iter().find(|r| r.name == "No engine").unwrap();
     assert_eq!(r.state, State::Failed);
     assert_eq!(r.error, "the download engine is not running");
@@ -869,4 +892,74 @@ fn an_engine_of_ours_that_serves_someone_else_is_left_running_when_the_console_q
         .expect("the engine still answers");
     assert_eq!(st["status"], "active", "the other's download goes on");
     let _ = own.call("aria2.forceShutdown", vec![]);
+}
+
+/// An update of the engine that does not start is taken back beside the manager, which then goes on with what failed for it.
+#[test]
+fn what_failed_for_want_of_an_engine_goes_on_with_another_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(real) = aria2c() else {
+        eprintln!("SKIPPED: no aria2c (set LCO_ARIA2C)");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let at = |p: &str| tmp.path().join(p);
+    // `current` leads to the version in use, as with the parts of Foyer
+    for v in ["1", "2"] {
+        std::fs::create_dir_all(at(v)).unwrap();
+        std::fs::copy(&real, at(v).join("aria2c")).unwrap();
+    }
+    let run = |v: &str, mode| {
+        let f = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(at(v).join("aria2c"), f).unwrap();
+    };
+    run("2", 0o644);
+    std::os::unix::fs::symlink("2", at("current")).unwrap();
+    let port = file_server(100_000);
+    let (tx, rx) = channel();
+    let (registry, rpc) = (at("state/downloads.json"), Rpc::new(free_port()));
+    let bin = at("current/aria2c");
+    let manager = Manager::start_on(
+        Settings {
+            simultaneous: 2,
+            speed_kbps: 0,
+            folder: at("dl"),
+        },
+        registry.clone(),
+        rpc.clone(),
+        Some(bin.clone()),
+        Box::new(move |s| {
+            let _ = tx.send(s);
+        }),
+    );
+    let lab = Lab::of(at("dl"), registry, rpc, rx, manager, bin);
+    for name in ["big.bin", "not-there"] {
+        lab.m().send(Cmd::Add(AddRequest {
+            url: format!("http://127.0.0.1:{port}/{name}"),
+            ..Default::default()
+        }));
+    }
+    let s = lab.until(10, "it does not start", |s| {
+        s.records.len() == 2 && s.records.iter().all(|r| r.state == State::Failed)
+    });
+    assert_eq!(s.engine.state, EngineState::Failed);
+    let file = |v: &str| at(v).join("aria2c").canonicalize().ok();
+    assert_eq!(s.engine.program, file("2"), "which one it was is said");
+
+    std::fs::remove_file(at("current")).unwrap();
+    std::os::unix::fs::symlink("1", at("current")).unwrap();
+    lab.m().send(Cmd::OtherEngine);
+    let s = lab.until(20, "the other one did it", |s| {
+        s.records[0].state == State::Done && s.records[1].state == State::Failed
+    });
+    assert_eq!(
+        (s.engine.state, s.engine.program),
+        (EngineState::Ok, file("1"))
+    );
+    // the file is not on the server: that is no fault of the engine, and it is not tried again for another one
+    let why = s.records[1].error.clone();
+    assert_ne!(why, again::NO_ENGINE);
+    lab.m().send(Cmd::OtherEngine);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(lab.rx.try_iter().all(|s| s.records[1].error == why));
 }

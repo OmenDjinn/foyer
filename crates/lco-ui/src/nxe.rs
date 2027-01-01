@@ -50,6 +50,16 @@ pub fn files() -> Option<PathBuf> {
         .find(|d| d.join("scene.slint").is_file() && d.join("nxe/theme.toml").is_file())
 }
 
+/// NXE itself when it was updated on its own (docs/components.md). `None`: the one beside the other files. Whoever names
+/// other files (a checkout, a test) gets theirs.
+fn updated() -> Option<PathBuf> {
+    let named = ["LCO_NXE_FILES", "LCO_USE_SOURCE_THEMES"];
+    if named.iter().any(|k| std::env::var_os(k).is_some()) {
+        return None;
+    }
+    lco_base::parts::folder(ID, ID).filter(|d| d.join("theme.toml").is_file())
+}
+
 /// The user's side: settings, avatar, own files.
 pub(crate) fn home() -> Option<PathBuf> {
     data_home().map(|d| d.join("lutris-console/nxe"))
@@ -221,6 +231,10 @@ pub fn after(
             again(config_dir, attempted)
         }
         SafeAct::Retry => again(config_dir, attempted),
+        SafeAct::Parts => {
+            crate::parts::reset();
+            again(config_dir, attempted)
+        }
         SafeAct::Nxe => {
             // 9b.2: back to NXE: the choice is written down, then the program starts again. When it cannot be written,
             // the new process is told (`LCO_THEME`) so it really goes back
@@ -249,6 +263,7 @@ pub fn safe_screen(note: &SafeNote, windowed: bool, output: &str, config_dir: &P
     let act = lco_nxe::safe::show(&lco_nxe::safe::Safe {
         theme,
         reason: why.into(),
+        parts: crate::parts::changed(),
         log: crate::paths::state_dir().join("lutris-console.log"),
         windowed,
         output: output.into(),
@@ -417,8 +432,11 @@ pub fn show(s: &Start) -> Shown {
         return give_up(format!("{}: {e}", home.display()));
     }
     let guard = BootGuard::new(&crate::paths::state_dir());
+    // what is on trial when this start fails
+    let shown = theme.as_ref().and_then(|t| t.dir.file_name());
+    let shown = shown.map_or(ID.to_string(), |n| n.to_string_lossy().into_owned());
     if let Err(why) = boot_check(&guard) {
-        return give_up(why);
+        return theme_back(&shown, &why).unwrap_or_else(|| give_up(why));
     }
     if let Err(e) = slint::BackendSelector::new()
         .backend_name("winit".into())
@@ -436,6 +454,7 @@ pub fn show(s: &Start) -> Shown {
         Box::new(move || BootGuard::new(&d).finish_ok())
     };
     let r = lco_nxe::run(Options {
+        nxe: updated(),
         files,
         home,
         output: if s.windowed {
@@ -503,8 +522,20 @@ pub fn show(s: &Start) -> Shown {
             tracing::error!("cannot start again: {err}");
             Shown::Closed
         }
-        Err(e) => give_up(format!("{e:#}")),
+        Err(e) => {
+            let why = format!("{e:#}");
+            theme_back(&shown, &why).unwrap_or_else(|| give_up(why))
+        }
     }
+}
+
+/// The theme did not start. When this version of it is new here, the one before comes back, and the program starts again with it.
+fn theme_back(id: &str, why: &str) -> Option<Shown> {
+    if crate::told_to_quit() || !crate::parts::theme_failed(id, why) {
+        return None;
+    }
+    tracing::error!("cannot start again: {}", restart());
+    None
 }
 
 #[cfg(test)]

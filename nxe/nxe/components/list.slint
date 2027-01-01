@@ -44,14 +44,23 @@ export component Switch inherits Rectangle {
     in property <bool> on;
     in property <bool> lit;
     in property <bool> dim;
+    /// whose it is: the name of its row. The rows of a list pass through the same few elements, and what comes with another row is no change
+    /// of this one: it is there at once, and nothing moves
+    in property <string> owner;
+    property <{of: string, on: bool}> now: { of: root.owner, on: root.on };
+    property <string> was;
+    property <bool> there;
+    property <bool> same;
+    init => { root.was = root.owner; root.there = root.on; }
+    changed now => { root.same = root.was == root.owner; root.was = root.owner; root.there = root.on; }
     width: 42 * Lco.px; height: 22 * Lco.px; border-radius: self.height / 2; opacity: root.dim ? 0.35 : 1;
-    background: root.on ? (root.lit ? @linear-gradient(180deg, #ffffff66 0%, #ffffff38 100%) : @linear-gradient(180deg, #5f9c12 0%, #8cc63a 100%)) : @linear-gradient(180deg, #0a1014a6 0%, #1a242ca6 100%);
-    border-width: 1px; border-color: root.lit ? #ffffff99 : root.on ? #a9d860 : #8997a280;
+    background: root.there ? (root.lit ? @linear-gradient(180deg, #ffffff66 0%, #ffffff38 100%) : @linear-gradient(180deg, #5f9c12 0%, #8cc63a 100%)) : @linear-gradient(180deg, #0a1014a6 0%, #1a242ca6 100%);
+    border-width: 1px; border-color: root.lit ? #ffffff99 : root.there ? #a9d860 : #8997a280;
     Rectangle {
-        x: root.on ? root.width - self.width - 3 * Lco.px : 3 * Lco.px; y: (root.height - self.height) / 2;
+        x: root.there ? root.width - self.width - 3 * Lco.px : 3 * Lco.px; y: (root.height - self.height) / 2;
         width: 16 * Lco.px; height: self.width; border-radius: self.width / 2;
-        background: @linear-gradient(180deg, #ffffff 0%, root.on ? #dfe9d2 : #aeb7be 100%); opacity: root.on ? 1 : 0.8;
-        animate x { duration: Motion.reduced ? 0ms : 140ms; easing: ease-out; }
+        background: @linear-gradient(180deg, #ffffff 0%, root.there ? #dfe9d2 : #aeb7be 100%); opacity: root.there ? 1 : 0.8;
+        animate x { duration: Motion.reduced || !root.same ? 0ms : 140ms; easing: ease-out; }
     }
 }
 
@@ -291,7 +300,7 @@ export component RowList inherits Rectangle {
         accessible-item-selected: it.on;
         accessible-action-default => { root.chosen(it.i); }
         if it.d.has-picture : Image { x: root.picture-x; y: (root.bar-h - 64 * Lco.px) / 2; width: root.picture-w; height: 64 * Lco.px; source: it.d.picture; image-fit: cover; }
-        if it.d.switch > 0 : Switch { x: it.switch-x; y: (root.bar-h - self.height) / 2; on: it.d.switch == 2; lit: it.on; dim: it.d.off; }
+        if it.d.switch > 0 : Switch { owner: it.d.text; x: it.switch-x; y: (root.bar-h - self.height) / 2; on: it.d.switch == 2; lit: it.on; dim: it.d.off; }
         if it.d.glyph != "" : Image { x: root.glyph-x; y: (root.bar-h - root.glyph-size) / 2; width: root.glyph-size; height: root.glyph-size; source: Icons.flat(it.d.glyph); colorize: it.c; }
         if Icons.has-row(it.d.icon) : Image { x: root.icon-x; y: (root.bar-h - root.icon-size) / 2; width: root.icon-size; height: root.icon-size; source: Lco.icon(it.d.icon); colorize: it.c; }
         if it.d.heading : SectionHead {

@@ -175,6 +175,8 @@ impl Live {
             .filter(|f| f.2 == list && !pads::is_page(f.0))
             .filter(|f| f.0 != access::PAGE || self.access_there())
             .filter(|f| f.0 != theme_page::PAGE || self.theme_page_there())
+            // (where there is no Steam nothing speaks of it)
+            .filter(|f| f.0 != super::friends::FORM || self.trial || self.steam_here())
             .collect()
     }
     /// Where `id` of a page leads: "..": the page that holds this one's list; "x/": the first page of x; ">" and "<": the
@@ -212,6 +214,11 @@ impl Live {
         } else {
             vec![]
         };
+        let more = if g == super::parts::LIST {
+            self.parts_list_rows()
+        } else {
+            vec![]
+        };
         own.into_iter()
             .chain(
                 FORMS
@@ -219,18 +226,25 @@ impl Live {
                     .filter(|f| f.2 == g && !pads::is_page(f.0))
                     .filter(|f| group_lists(g, f.0))
                     .filter(|f| f.0 != theme_page::PAGE || self.theme_page_there())
-                    .map(|f| {
+                    .flat_map(|f| {
                         let t = match g {
                             "sound" => self.sound_summary(f.0),
                             "saves" => self.saves_summary(f.0),
                             "customization" if f.0 == "intro" => self.intro_summary(),
                             "customization" if f.0 == theme_page::PAGE => self.theme_summary(),
                             "controllers" => self.layout_summary(f.0),
+                            super::parts::LIST => self.parts_summary(f.0),
                             _ => String::new(),
                         };
-                        self.row(f.0, "info", f.1, &[("text", s(&t))])
+                        // (A takes it to that page where this one was opened by itself; in the list of pages it only tells)
+                        let row =
+                            self.row(f.0, "info", f.1, &[("text", s(&t)), ("opens", s("page"))]);
+                        let head = (f.0 == super::parts::FIRST_THEME)
+                            .then(|| self.row("themes", "section", "Themes", &[]));
+                        head.into_iter().chain([row])
                     }),
             )
+            .chain(more)
             .collect()
     }
     /// `Forms.set-page`: the page at this index of the list.
@@ -424,8 +438,10 @@ impl Live {
             "captures" => l.extend(self.captures_page()),
             "downloads" => l.extend(self.downloads_page()),
             super::hidden_page::PAGE => l.extend(self.hidden_page()),
+            super::friends::FORM => l.extend(self.friends_page()),
             "nexus" => l.extend(self.nexus_page()),
-            "updates" => l.extend(self.updates_page()),
+            "updates-foyer" => l.extend(self.updates_page()),
+            p if p.starts_with("part-") => l.extend(self.part_page(p)),
             "controller-layouts" => l.extend(self.layout_profiles_rows()),
             f if f.starts_with("controllers-") => l.extend(self.layout_rows()),
             f if pads::is_page(f) => l.extend(self.pads_rows(f)),
@@ -632,6 +648,13 @@ impl Live {
             let first = self.first_rows(id);
             // (a stable sort: nothing else changes its place)
             l.sort_by_key(|r| !first.contains(&text(&field(r, "id"))));
+        }
+        // back from the page of a row: the cursor stands on it again
+        if self.form_direct("")
+            && let Some(row) = self.under_row(id)
+            && let Some(i) = l.iter().position(|r| text(&field(r, "id")) == row)
+        {
+            *self.pads.meta.borrow_mut() = (format!("{id}/{row}"), i as i64);
         }
         self.form_current(self.made(
             "form",
@@ -999,6 +1022,7 @@ impl Live {
             "steam-memory" => self.reclaim_flag(v == "true"),
             "steam-lean" => self.lean_flag(v == "true"),
             "steam-hidden" => self.hidden_flag(v == "true"),
+            _ if self.friends_setting(id, v == "true") => {}
             "share-recording" | "share-mic" => self.captures_flag(id, v == "true"),
             "nexus-adult" => self.nexus_adult_flag(v == "true"),
             "game-themes-trailer" => {
@@ -1014,6 +1038,7 @@ impl Live {
                 self.saves_flag(id, v == "true");
             }
             "updates-auto" => self.updates_auto(v == "true"),
+            _ if self.parts_auto(id, v == "true") => {}
             _ if self.intro_flag(id, v == "true") => {}
             _ => self.set_param(id, v),
         }
@@ -1084,6 +1109,7 @@ impl Live {
             }
             "motion" if id == "motion" => self.motion_choose(i),
             access::PAGE if self.access_choose(id, i) => {}
+            super::friends::FORM if self.friends_choose(id, i) => {}
             _ => {
                 if let Some(p) = self.list("param").iter().find(|p| str_of(p, "key") == id)
                     && let Some(o) = self.options(p).get(i)
@@ -1166,7 +1192,25 @@ impl Live {
         }
         self.form_activate(id);
     }
+    /// A on a row that stands for a page (`FormRow.opens` "page"): that page opens on top of the one that holds it.
+    fn group_press(self: &Rc<Live>, id: &str) -> bool {
+        let group = self.form_now().0;
+        if self.top().route != "settings"
+            || !self.form_direct("")
+            || !self.form_group(group)
+            || !group_lists(group, id)
+            || !self.pages_of(group).iter().any(|f| f.0 == id)
+        {
+            return false;
+        }
+        self.under_row_left(group, id);
+        self.go("settings", id, "");
+        true
+    }
     pub(super) fn form_activate(self: &Rc<Live>, id: &str) {
+        if self.group_press(id) {
+            return;
+        }
         if id == "controller-layouts" && self.form_now().0 == "controllers" {
             self.layout_profiles_open_global();
             return;
@@ -1210,7 +1254,8 @@ impl Live {
             }
             "launch" | "launch-global" => self.launch_open_global(),
             _ if self.hidden_press(id) => {}
-            _ if self.updates_press(id) => {}
+            _ if self.friends_press(id) => {}
+            _ if self.updates_press(id) || self.parts_press(id) => {}
             "own-file" => {
                 if let Some(v) = self.avatar.get()
                     && let Some(p) = v.may_open_folder()

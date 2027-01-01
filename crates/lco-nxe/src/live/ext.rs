@@ -8,6 +8,7 @@
 //! installed with `Extensions.installed` (typed: `e3spike/menu.rs`).
 
 use super::*;
+use lco_api::value::ToValue;
 use lco_ext::host::ExtInfo;
 use lco_ext::page::{self, CommandAsk, ConsentAsk, PageRow, SettingsView, Step};
 use lco_ext::{ExtHost, HostConfig, HostPaths};
@@ -68,6 +69,10 @@ pub(super) struct Ext {
     /// jobs that came before the host stood
     queue: RefCell<Vec<Job>>,
     infos: RefCell<Vec<ExtInfo>>,
+    /// the same as the page shows them
+    pub(super) rows: RefCell<Vec<lco_api::mirror::ExtensionInfo>>,
+    /// the tab of the community is in front, not the one of the official ones
+    community: Cell<bool>,
     /// how many are installed, as its tile says it (1.47); `None`: not counted yet
     count: Cell<Option<usize>>,
     /// the consent question on display
@@ -167,6 +172,8 @@ pub(super) fn installed_of(rows: &[PageRow]) -> Vec<lco_api::mirror::ExtensionIn
                 state: r.state.clone(),
                 enabled: r.enabled,
                 bundled: r.bundled,
+                // (what comes with Foyer is made by it)
+                official: r.bundled,
                 error: r.error.clone(),
                 permissions: r
                     .permissions
@@ -204,9 +211,43 @@ fn installed_count(p: &HostPaths) -> usize {
 }
 
 impl Live {
-    /// The Extensions page opens: the host stands (lazily) and reads what is installed.
-    pub(super) fn ext_show(self: &Rc<Live>) {
+    /// The Extensions page opens, on the tab of the extension of this name or else the first one: the host stands (lazily) and reads
+    /// what is installed.
+    pub(super) fn ext_show(self: &Rc<Live>, name: &str) {
+        let there = self
+            .ext
+            .rows
+            .borrow()
+            .iter()
+            .any(|x| x.name == name && !x.official);
+        self.ext.community.set(there);
+        self.ext_put();
         self.ext_job(Job::Refresh);
+    }
+
+    /// `Extensions.installed`: first the official ones, which are always there (1.62), then those of the host. Each kind is a tab.
+    pub(super) fn ext_put(&self) {
+        let mut official = self.parts_ext_rows();
+        let of_host = self.ext.rows.borrow().clone().into_iter();
+        let (ours, community): (Vec<_>, Vec<_>) = of_host.partition(|x| x.official);
+        official.extend(ours);
+        let at = self.ext.community.get();
+        self.put(
+            "Extensions",
+            "tabs",
+            rows(vec![s("Official"), s("Community")]),
+        );
+        self.put("Extensions", "tab", n(f64::from(at)));
+        let shown = if at { &community } else { &official };
+        self.put("Extensions", "shown", shown.to_value());
+        let all: Vec<_> = official.iter().chain(&community).cloned().collect();
+        self.put("Extensions", "installed", all.to_value());
+    }
+
+    /// 1.62: a tab of the page: 0 the official ones, 1 those of the community.
+    pub(super) fn ext_set_tab(&self, tab: i32) {
+        self.ext.community.set(tab == 1);
+        self.ext_put();
     }
 
     /// 1.33: the extension host, once it stands (None in a trial run and before `ext_started`).
@@ -386,11 +427,8 @@ impl Live {
                 self.channels();
             }
             self.mods_managers_now(managers);
-            self.put(
-                "Extensions",
-                "installed",
-                lco_api::value::ToValue::to_value(&installed),
-            );
+            *self.ext.rows.borrow_mut() = installed;
+            self.ext_put();
             self.put("Extensions", "host-state", s("on"));
             self.put("Extensions", "host-note", s(""));
             self.put(
@@ -468,7 +506,23 @@ impl Live {
 
     // ----- the callbacks of the Extensions global -----
 
+    /// 1.62: A on an entry: `ExtensionInfo.action`.
+    pub(super) fn ext_activate(self: &Rc<Live>, id: &str) {
+        let on = self
+            .ext
+            .rows
+            .borrow()
+            .iter()
+            .find(|x| x.id == id)
+            .map(|x| x.enabled);
+        self.ext_set_enabled(id, !on.unwrap_or(true));
+    }
+
     pub(super) fn ext_set_enabled(self: &Rc<Live>, id: &str, on: bool) {
+        // (a theme that knows no official ones switches them: they have no switch, but a page)
+        if self.parts_ext_open(id) {
+            return;
+        }
         self.ext_job(Job::Enable(id.into(), on));
     }
 
@@ -478,6 +532,9 @@ impl Live {
 
     /// Asks before it removes anything; a bundled extension stays.
     pub(super) fn ext_remove(self: &Rc<Live>, id: &str) {
+        if self.parts_ext_remove(id) {
+            return;
+        }
         let q = page::remove_question(&self.ext.infos.borrow(), id);
         let Some((title, body, button)) = q else {
             return;
@@ -488,6 +545,9 @@ impl Live {
 
     /// The settings page of an extension: read on the worker, then opened (or "no settings" said).
     pub(super) fn ext_open_settings(self: &Rc<Live>, id: &str) {
+        if self.parts_ext_open(id) {
+            return;
+        }
         if self.ext.infos.borrow().iter().any(|i| i.id == id) {
             let top = self.top();
             *self.ext.open_from.borrow_mut() = Some((top.route, top.params));

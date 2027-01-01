@@ -1,7 +1,8 @@
 # lutris-console (Millennium plugin)
 
 Bridges Steam's own launch prompts to the lutris-console front end, so a Steam game can be started from the
-console without Steam's windows coming up. It has two parts:
+console without Steam's windows coming up. It also hands Steam's friends, chats and pop-ups to the console (see Friends,
+chat and pop-ups). It has two parts:
 
 - `.millennium/Dist/index.js` runs inside Steam (SharedJSContext). It watches `SteamClient.Apps` game actions
   and reports them every 300 ms while one is active, every 2 s otherwise.
@@ -18,7 +19,7 @@ Directory: `$XDG_RUNTIME_DIR/lutris-console/steam/` (fallback `/tmp/lutris-conso
 `state.json`, written by the plugin (temporary file, then rename):
 
 ```json
-{"plugin":"0.2.0","v":1,"at":1700000000000,"ack":null,
+{"plugin":"0.4.0","v":1,"at":1700000000000,"ack":null,
  "actions":[{"id":"7","appid":1234,"action":"LaunchApp","task":"ShowEula","request":"ShowEula",
              "done":0,"total":0,"eulas":[{"id":"..","version":3,"url":"..","text":".."}],
              "starts":[],"start":-1,"since":1700000000000}],
@@ -50,6 +51,15 @@ back to showing Steam's own dialog when it is not.
 - `running` lists the app ids Steam reports as running.
 - Steam's own dialog may still exist for a moment (or stay) next to the console's; that is Steam's window and
   is hidden by the console's other steps.
+
+## Friends, chat and pop-ups
+
+Since 0.3.0. The files, the orders and the table of pop-up kinds are in `docs/steam-friends.md`. In short: the console (and
+its overlay over a game) writes what it wants to `ask-console.json` and `ask-overlay.json`; while one of them is under 6 s
+old the plugin writes `social.json` and stops the pop-ups whose kinds are named there. With no fresh ask nothing is
+wrapped, nothing is read and Steam behaves as if the plugin was not there. The plugin never writes a message, answers a
+request or changes the status by itself: each comes from an order the user gave, is done once and is dropped when it is
+over 15 s old. `social.json` has private words in it, so without `$XDG_RUNTIME_DIR` this part stays off.
 
 ## Which way to start
 
@@ -138,6 +148,7 @@ Run from this folder:
 
 ```
 node tests/bridge.test.js        # frontend, with a fake SteamClient and a fake MILLENNIUM_BACKEND_IPC
+node tests/social.test.js        # friends, chat and pop-ups, with fake stores of Steam
 luajit tests/backend_test.lua    # backend, with stub millennium/json/logger/fs/http modules
 ```
 

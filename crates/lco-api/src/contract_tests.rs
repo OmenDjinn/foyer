@@ -291,6 +291,7 @@ fn golden_theme_compiles_and_exports_every_global() {
         "ModList",
         "ModsMenu",
         "Backups",
+        "Friends",
     ] {
         assert!(globals.contains(g), "global {g} missing from {globals:?}");
     }

@@ -1,7 +1,7 @@
 //! The web browser app's helper (phase 2 of the Apps channel's plan, choice C).
 //!
 //! The browser app is a kiosk Brave Origin like every app, plus a small extension of ours (the
-//! "helper", `browser/ext/`) loaded with `--load-extension`. The helper reports the tabs and carries
+//! "helper", one of the files of [`lco_web`]) loaded with `--load-extension`. The helper reports the tabs and carries
 //! out what the console asks: go to an address, back, forward, reload, tabs, typing, scrolling,
 //! zoom. It uses `tabs`, `scripting` and `webNavigation` only, never `chrome.debugger`.
 //!
@@ -20,6 +20,7 @@
 pub mod bar;
 pub mod link;
 
+use lco_web::Set;
 use std::io::{self, BufRead, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -35,13 +36,6 @@ pub const HOST_NAME: &str = "org.lutrisconsole.browser";
 /// so nothing is ever signed with it.
 pub const EXT_ID: &str = "agimnlpjfejpajelnjmlbhjenopcbmal";
 
-/// The helper's files, built into the program and written out by [`write_extension`].
-pub const EXT_FILES: &[(&str, &str)] = &[
-    ("manifest.json", include_str!("browser/ext/manifest.json")),
-    ("bg.js", include_str!("browser/ext/bg.js")),
-    ("page.js", include_str!("browser/ext/page.js")),
-];
-
 /// The longest message sent to the browser: Chromium's own limit for host → browser.
 pub const MAX_TO_BROWSER: usize = 1024 * 1024;
 
@@ -56,14 +50,10 @@ pub fn ext_dir(apps_dir: &Path) -> PathBuf {
     apps_dir.join("helper-ext")
 }
 
-/// The helper's version as written into its manifest: the manifest's own "1.0" and two numbers
-/// taken from the files, so the helper's "hello" tells which build's helper is running.
-pub fn ext_version() -> String {
-    version_of(EXT_FILES)
-}
-
-fn version_of(files: &[(&str, &str)]) -> String {
-    let h = files_hash(files);
+/// The helper's version as written into its manifest: "1.0" and two numbers taken from the files, so the helper's "hello" tells
+/// which files are running.
+pub fn ext_version(set: &Set) -> String {
+    let h = files_hash(set);
     format!("1.0.{}.{}", h >> 16, h & 0xffff)
 }
 
@@ -71,18 +61,14 @@ fn version_of(files: &[(&str, &str)]) -> String {
 /// files. Brave keeps its own copy of the worker script and goes on running it after the files on
 /// disk and the manifest's version changed (seen with Brave 1.101, Chromium 159); a script under a
 /// new name is loaded at once.
-pub fn ext_worker() -> String {
-    worker_of(EXT_FILES)
+pub fn ext_worker(set: &Set) -> String {
+    format!("bg-{:08x}.js", files_hash(set))
 }
 
-fn worker_of(files: &[(&str, &str)]) -> String {
-    format!("bg-{:08x}.js", files_hash(files))
-}
-
-fn files_hash(files: &[(&str, &str)]) -> u32 {
+fn files_hash(set: &Set) -> u32 {
     // FNV-1a, 32 bits: the same on every build and Rust version
     let mut h: u32 = 0x811c_9dc5;
-    for (name, text) in files {
+    for (name, text) in &set.addon {
         for b in name.bytes().chain([0]).chain(text.bytes()).chain([0]) {
             h ^= u32::from(b);
             h = h.wrapping_mul(0x0100_0193);
@@ -91,32 +77,28 @@ fn files_hash(files: &[(&str, &str)]) -> u32 {
     h
 }
 
-/// The helper's files as written out, the manifest last: [`EXT_FILES`] with "bg.js" under the name
+/// The helper's files as written out, the manifest last: those of the set with "bg.js" under the name
 /// [`ext_worker`] gives, and the manifest naming that script and carrying [`ext_version`].
-pub fn ext_files() -> Vec<(String, String)> {
-    let worker = ext_worker();
-    let mut out: Vec<(String, String)> = EXT_FILES
-        .iter()
+pub fn ext_files(set: &Set) -> Vec<(String, String)> {
+    let worker = ext_worker(set);
+    let mut out: Vec<(String, String)> = (set.addon.iter())
         .filter(|(name, _)| *name != "manifest.json")
         .map(|(name, text)| {
-            let name = if *name == "bg.js" {
-                worker.clone()
-            } else {
-                (*name).to_string()
-            };
-            (name, (*text).to_string())
+            let name = if *name == "bg.js" { &worker } else { name };
+            (name.clone(), text.clone())
         })
         .collect();
-    if let Some((_, manifest)) = EXT_FILES.iter().find(|(name, _)| *name == "manifest.json") {
-        out.push(("manifest.json".into(), stamp_manifest(manifest, &worker)));
+    if let Some((_, manifest)) = set.addon.iter().find(|(name, _)| *name == "manifest.json") {
+        let m = stamp_manifest(manifest, &worker, &ext_version(set));
+        out.push(("manifest.json".into(), m));
     }
     out
 }
 
-fn stamp_manifest(manifest: &str, worker: &str) -> String {
+fn stamp_manifest(manifest: &str, worker: &str, version: &str) -> String {
     match serde_json::from_str::<serde_json::Value>(manifest) {
         Ok(mut v) if v.is_object() => {
-            v["version"] = ext_version().into();
+            v["version"] = version.into();
             v["background"]["service_worker"] = worker.into();
             serde_json::to_string_pretty(&v).unwrap_or_else(|_| manifest.to_string()) + "\n"
         }
@@ -125,13 +107,13 @@ fn stamp_manifest(manifest: &str, worker: &str) -> String {
 }
 
 /// Writes the helper's files ([`ext_files`]) into `dir` (made when missing), then removes worker
-/// scripts of other builds ("bg.js", "bg-*.js"). A file is written, through a temporary name and a
-/// rename, only when it differs, so Brave sees no change between runs of the same build; the
-/// manifest goes last, so it never names a script that is not there yet.
-pub fn write_extension(dir: &Path) -> io::Result<()> {
+/// scripts of other versions ("bg.js", "bg-*.js"). A file is written, through a temporary name and a
+/// rename, only when it differs, so Brave sees no change between runs of the same version; the
+/// manifest goes last, so it never names a script that is not there yet. Not while the browser runs: it reads them now and then.
+pub fn write_extension(set: &Set, dir: &Path) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    let worker = ext_worker();
-    for (name, text) in ext_files() {
+    let worker = ext_worker(set);
+    for (name, text) in ext_files(set) {
         write_if_changed(&dir.join(name), text.as_bytes())?;
     }
     for entry in std::fs::read_dir(dir)? {

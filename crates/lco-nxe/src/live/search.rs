@@ -17,6 +17,14 @@ pub(super) fn done_returns_to_overlay(flag: bool, value_is_empty: bool) -> bool 
     flag && value_is_empty
 }
 
+/// The word on the key that accepts, "" for the theme's own.
+fn done_word(owner: &str) -> String {
+    match owner.starts_with(friends::CHAT) {
+        true => lco_core::ui_words::tr("Send"),
+        false => String::new(),
+    }
+}
+
 impl Live {
     /// Search is left for something else (a game, the page of all matches): the guide it was
     /// opened from goes too, so that it is not left over the place that was asked for. With nothing
@@ -73,6 +81,10 @@ impl Live {
         self.put("TextEntry", "owner", s(&e.owner));
         self.put("TextEntry", "layout", s("text"));
         self.put("TextEntry", "max-length", n(most(&e.owner) as f64));
+        let done = done_word(&e.owner);
+        self.put("TextEntry", "done-label", s(&done));
+        // (the keys are made anew: one of them has that word)
+        self.osk.set(None);
         *self.entry.borrow_mut() = Some(e);
         self.show_entry();
         self.open_layer(layer, "");
@@ -121,7 +133,14 @@ impl Live {
                     ],
                 )
             };
-            let all = lco_core::osk::rows(page, shift, false);
+            let mut all = lco_core::osk::rows(page, shift, false);
+            // 1.60: what is done with a message is said
+            let done = done_word(&text(&self.get("TextEntry", "owner")));
+            if !done.is_empty() {
+                let keys = all.iter_mut().flatten();
+                keys.filter(|k| k.action == "done")
+                    .for_each(|k| k.label.clone_from(&done));
+            }
             let l: Vec<Value> = all
                 .iter()
                 .map(|r| self.made("keys", &[("keys", rows(r.iter().map(key).collect()))]))
@@ -138,7 +157,7 @@ impl Live {
                 .map(|r| self.made("keys", &[("keys", rows(r.iter().map(key).collect()))]))
                 .collect();
             self.put("TextEntry", "type-grid", rows(grid));
-            let side = lco_core::osk::side_keys("text", page, false, shift, false, "");
+            let side = lco_core::osk::side_keys("text", page, false, shift, false, &done);
             self.put(
                 "TextEntry",
                 "side-keys",
@@ -180,6 +199,7 @@ impl Live {
         }
         self.show_entry();
         self.org_entry_edited();
+        self.friends_typing();
     }
     /// Puts the text of the clipboard into the entry that is open. False when none is.
     pub fn paste(self: &Rc<Live>, window: &slint::Window) -> bool {
@@ -213,6 +233,7 @@ impl Live {
         }
         self.show_entry();
         self.org_entry_edited();
+        self.friends_typing();
     }
     pub(super) fn commit(self: &Rc<Live>) {
         let Some(e) = self.entry.borrow_mut().take() else {
@@ -244,6 +265,10 @@ impl Live {
         }
         if org::is_org_owner(&e.owner) {
             self.org_commit(e, &v);
+            return;
+        }
+        if let Some(who) = e.owner.strip_prefix(friends::CHAT) {
+            self.friends_typed(who, &v);
             return;
         }
         if e.owner.starts_with("category:") {

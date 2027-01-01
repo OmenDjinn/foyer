@@ -3,7 +3,7 @@
 id = "lumen"
 name = "Lumen"
 version = "1.0.0"
-api = "1.59"
+api = "1.63"
 entry = "theme.slint"
 complete = true
 summary = "One row of games, their pictures all over the screen, a control bar over the running game."
@@ -32,7 +32,7 @@ front = [242, 363]
 
 [screens]
 implemented = ["home", "library", "collection", "hidden", "game", "details", "search", "settings", "properties", "extensions", "theme-picker", "attract", "splash", "panel", "pictures", "main-menu", "context-menu", "submenu", "add-to-category", "power", "dialog", "osk", "text-entry", "filter", "logo", "toast"]
-pages = ["profile", "figures", "first", "creations", "editor", "group", "collections", "spotify", "intros", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery", "saves"]
+pages = ["profile", "figures", "first", "creations", "editor", "group", "collections", "spotify", "intros", "presentmon", "shaders", "downloads", "nexus", "mods", "gallery", "saves", "friends"]
 params = ["organizer", "rules"]
 after_game = "home"
 
@@ -41,8 +41,10 @@ file = "overlay/overlay.slint"
 # the guide draws its own shade over the game, and shows the row of cards
 dim = false
 cards = true
+# a friend is a circle everywhere, and what draws over a game cuts none: their picture comes as one
+round_notice = "people"
 # as large as guide/ draws them, so none is ever scaled: a card in front, the picture of an opened one, the games of the lists and the bar, the
-# same games as large tiles, a capture on the shelf, the game in the question before it is stopped, the picture of a notice
+# same games as large tiles, a capture on the shelf, the game in the question before it is stopped, the picture of a notice, a friend
 [overlay.pictures]
 card = [432, 520]
 wide = [520, 292]
@@ -51,6 +53,7 @@ cover = [232, 232]
 notice = [64, 64]
 capture = [234, 132]
 ask = [148, 148]
+face = [56, 56]
 
 # what the screen shows while the console starts again with this look: the point of light our own start begins with (screens/boot.slint),
 # as large as it is there before it opens. Our own has begun under it by the time it goes, whole at once then (Lco.entering)
@@ -75,6 +78,11 @@ latest = true
 [notices]
 over_games = true
 awards = true
+
+# the friends on Steam: a panel over their control in the guide, and a page with four beside each other
+[friends]
+columns = 4
+round = true
 
 [launch]
 page = true
@@ -219,7 +227,7 @@ items = ["extensions", "page:presentmon", "page:shaders", "page:saves"]
 [[channel]]
 id = "board"
 label = "Welcome"
-items = ["last", "page:gallery", "page:downloads", "tip:pads", "profile", "spotify", "page:library", "group:categories", "hidden", "page:shaders", "page:presentmon", "extensions", "themes", "tip:find", "tip:center", "tip:away", "tip:files", "tip:launch"]
+items = ["last", "page:gallery", "page:downloads", "tip:pads", "page:friends", "profile", "spotify", "page:library", "group:categories", "hidden", "page:shaders", "page:presentmon", "extensions", "themes", "tip:find", "tip:center", "tip:away", "tip:files", "tip:launch"]
 # (the user may move them, take some off and bring them back)
 arrange = true
 
@@ -521,6 +529,24 @@ options = [{ id = "video", label = "Trailers and pictures" }, { id = "slideshow"
 help = "Trailers are only those already downloaded or your own, without sound. After half an hour the screen goes black."
 
 [[param]]
+key = "attract-change"
+label = "Between games"
+kind = "select"
+default = "artwork"
+section = "Attract mode"
+options = [{ id = "blend", label = "Trailer to trailer" }, { id = "artwork", label = "Artwork first" }, { id = "black", label = "Short black" }]
+help = "How one game gives way to the next. Trailer to trailer: one runs over into the next. Artwork first: the next game's picture, then its trailer. Short black: the screen goes dark for a moment."
+
+[[param]]
+key = "attract-oled"
+label = "OLED mode"
+kind = "select"
+default = "dim"
+section = "Attract mode"
+options = [{ id = "off", label = "Off" }, { id = "corners", label = "Show, then hide" }, { id = "dim", label = "Dim and moving" }, { id = "none", label = "Nothing at all" }]
+help = "Keeps the clock and names from burning into the screen. Show, then hide: a few seconds, in another corner each time. Dim and moving: always there, never in one place. Nothing at all: only pictures."
+
+[[param]]
 key = "boot"
 label = "Opening"
 kind = "toggle"
@@ -634,6 +660,8 @@ without = ["category-deck", "category-wall", "fact", "welcome"]
 "theme-picker/grid-plain" = [{ key = "a", label = "Use" }, { key = "b", label = "Back" }]
 "theme-picker/buttons" = [{ key = "a", label = "Select" }, { key = "b", label = "Back" }]
 "extensions/list" = [{ key = "a", label = "On/Off" }, { key = "x", label = "Settings" }, { key = "start", label = "Remove" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }]
+"extensions/official" = [{ key = "a", label = "Open" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }]
+"extensions/official-remove" = [{ key = "a", label = "Open" }, { key = "start", label = "Remove" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }]
 "extensions/list-settings" = [{ key = "a", label = "On/Off" }, { key = "x", label = "Settings" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }]
 "extensions/list-remove" = [{ key = "a", label = "On/Off" }, { key = "start", label = "Remove" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }]
 "extensions/list-switch" = [{ key = "a", label = "On/Off" }, { key = "select", label = "Reload" }, { key = "b", label = "Back" }]

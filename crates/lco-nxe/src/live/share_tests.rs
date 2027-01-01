@@ -128,6 +128,8 @@ fn a_monitor_that_is_not_connected_is_swapped_for_the_one_other_or_given_up() {
     // looked at before the encoder retry: a missing monitor fails the same way with any encoder
     assert!(body.find("sh::monitor_missing(").unwrap() < body.find("retry_plain(").unwrap());
     assert!(body.contains("sh::other_monitor(") && body.contains("sh::TOAST_NO_MONITOR"));
+    // nor does another start help when the system's helper is of a version the recorder can't talk to
+    assert!(body.find("sh::helper_unknown(").unwrap() < body.find("retry_plain(").unwrap());
     // the dead recorder's .incoming hold is let go before the start that follows takes its own (seen live: the
     // monitor swap's start found ".incoming" held by the recorder that had just died)
     assert!(

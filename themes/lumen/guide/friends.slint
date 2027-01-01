@@ -1,0 +1,126 @@
+// The friends in the guide: what stands over the control "Friends" of the bar. The parts of it (friends, messages, requests) are signs one under the
+// other at the left, the list beside them; an open chat takes the room of both. The app keeps the part, the cursor and the chat, and says what
+// the keys do.
+import { Friend, Friends, Lco, Motion } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon, PadKey } from "../components/icon.slint";
+import { Beam } from "../components/list.slint";
+import { Chat, ChatHead, NoList, Person, Together, Unread } from "../components/friend.slint";
+import { Press } from "bits.slint";
+
+/// How tall it is in design pixels, without the head of the panel.
+export global Crowd {
+    out property <float> row: 84;
+    out property <float> word: 50;
+    out property <float> tall: Friends.state == "ready" ? 7 * self.row + self.word : 262;
+}
+
+component Row inherits Rectangle {
+    in property <Friend> it;
+    in property <bool> on;
+    property <length> u: Look.u;
+    property <bool> gone: root.it.state == "offline" && root.it.when-text == "";
+    accessible-role: list-item;
+    accessible-label: root.it.name + ". " + root.it.line + (root.it.unread > 0 ? ". " + root.it.unread : "");
+    accessible-item-selected: root.on;
+    accessible-action-default => { Friends.act("open"); }
+    Beam { on: root.on; }
+    Person { x: 16 * root.u; y: (parent.height - self.height) / 2; who: root.it; }
+    side := HorizontalLayout {
+        x: parent.width - self.width - 22 * root.u; y: 0px; width: self.preferred-width; height: parent.height; spacing: 14 * root.u;
+        // (their game can be joined, or they ask the user into it: then it is lit)
+        if root.it.joins || root.it.invites : VerticalLayout { alignment: center; Icon { name: "gamepad"; size: 34; ink: root.it.invites ? Look.good : Look.ink-3; } }
+        if root.it.asked != "" : T { text: root.it.asked; size: 22; color: Look.good; height: parent.height; }
+        if root.it.when-text != "" : T { text: root.it.when-text; size: 22; color: Look.ink-3; height: parent.height; }
+        if root.it.unread > 0 : VerticalLayout { alignment: center; Unread { number: root.it.unread; } }
+    }
+    name := T { x: 92 * root.u; y: 8 * root.u; width: Math.min(self.preferred-width, side.x - self.x - (root.it.favourite ? 44 : 16) * root.u); height: 38 * root.u; text: root.it.name; size: 28; color: root.gone ? Look.ink-2 : Look.ink; }
+    if root.it.favourite : Icon { x: name.x + name.width + 10 * root.u; y: 17 * root.u; name: "star"; size: 20; ink: root.gone ? Look.ink-3 : Look.sun; }
+    T {
+        x: 92 * root.u; y: 43 * root.u; width: side.x - self.x - 16 * root.u; height: 32 * root.u; size: 23; color: root.gone ? Look.ink-3 : Look.ink-2;
+        text: root.it.typing ? Lco.tr("Typing...") : root.it.line + (root.it.detail != "" ? " \u{b7} " + root.it.detail : "");
+    }
+}
+
+/// Fills the panel, its head too (98 design pixels).
+export component Crowded inherits Rectangle {
+    in property <bool> on: true;
+    /// the pad's keys are said here
+    in property <bool> signs: true;
+    property <length> u: Look.u;
+    property <bool> ready: Friends.state == "ready";
+    property <int> n: Friends.items.length;
+    property <float> room: Crowd.tall;
+    // the words over the two parts of the list: who is there, and who is not
+    property <bool> first: root.n > 0 && Friends.items[0].heading != "";
+    property <int> second-at: Friends.items[Friends.online].heading != "" && Friends.online > 0 && Friends.online < root.n ? Friends.online : 99999;
+    pure function headed(i: int) -> float { return (i == 0 && root.first) || i == root.second-at ? Crowd.word : 0; }
+    /// where row `i` stands in the whole list, under its word
+    pure function row-y(i: int) -> float { return i * Crowd.row + (root.first ? Crowd.word : 0) + (i >= root.second-at ? Crowd.word : 0); }
+    property <float> whole: root.n == 0 ? 0 : root.row-y(root.n - 1) + Crowd.row;
+    property <float> top: 0;
+    property <duration> glide: 0ms;
+    property <float> scroll: root.top;
+    animate scroll { duration: root.glide; easing: ease-out; }
+    function settle(d: duration) {
+        let c = Math.max(0, Friends.cursor);
+        let above = root.row-y(c) - root.headed(c);
+        let below = root.row-y(c) + Crowd.row;
+        root.glide = d;
+        root.top = Math.clamp(above < root.top ? above : below > root.top + root.room ? below - root.room : root.top, 0, Math.max(0, root.whole - root.room));
+    }
+    property <int> at: Friends.cursor;
+    property <int> part: Friends.tab;
+    changed at => { root.settle(Motion.dur(180)); }
+    changed n => { root.settle(0ms); }
+    changed part => { root.top = 0; root.settle(0ms); }
+    init => { root.settle(0ms); }
+    property <int> slots: Math.min(root.n, Math.ceil(root.room / Crowd.row) + 1);
+    property <int> base: Math.clamp(Math.floor((root.scroll - 2 * Crowd.word) / Crowd.row), 0, Math.max(0, root.n - root.slots));
+
+    if root.ready && !Friends.chat-open && !Friends.asking : Rectangle {
+        y: 98 * root.u; height: root.room * root.u;
+        // ---- the parts
+        for kind[i] in Friends.tab-kinds : one := Rectangle {
+            property <bool> open: i == Friends.tab;
+            x: 16 * root.u; y: (62 + i * 88) * root.u; width: 72 * root.u; height: 72 * root.u;
+            border-radius: Look.corner * root.u;
+            background: self.open ? Look.glass : #ffffff00;
+            accessible-role: tab;
+            accessible-label: Friends.tabs[i];
+            accessible-item-selected: self.open;
+            Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: kind == "friends" ? "friends" : kind == "messages" ? "message" : kind == "requests" ? "user-plus" : "group"; size: 40; ink: one.open ? Look.ink : Look.ink-3; }
+            if one.open : Rectangle { x: 0px; y: 16 * root.u; width: 4 * root.u; height: parent.height - 32 * root.u; border-radius: self.width / 2; background: Look.ink; }
+            // (how many are there stands over the list; what is new has a light)
+            if kind != "friends" && Friends.tab-notes[i] != "" : Rectangle { x: parent.width - 24 * root.u; y: 10 * root.u; width: 14 * root.u; height: self.width; border-radius: self.width / 2; background: Look.accent; }
+            Press { clicked => { Friends.set-tab(i); } }
+        }
+        if root.signs : PadKey { x: 52 * root.u - self.width / 2; y: 20 * root.u; glyph: "lb"; size: 26; plate: #ffffff40; ink: Look.ink; }
+        if root.signs : PadKey { x: 52 * root.u - self.width / 2; y: (74 + Friends.tab-kinds.length * 88) * root.u; glyph: "rb"; size: 26; plate: #ffffff40; ink: Look.ink; }
+        Rectangle { x: 104 * root.u; y: 0px; width: 2 * root.u; height: parent.height; background: Look.line; }
+        // ---- the list
+        Rectangle {
+            x: 112 * root.u; y: 0px; width: parent.width - 120 * root.u; height: parent.height;
+            clip: true;
+            for k in root.slots : Rectangle {
+                property <int> i: root.base + k;
+                property <float> word: root.headed(self.i);
+                x: 0px; y: (root.row-y(self.i) - self.word - root.scroll) * root.u; width: parent.width; height: (Crowd.row + self.word) * root.u;
+                if self.word > 0 : T { x: 18 * root.u; y: 8 * root.u; width: parent.width - 36 * root.u; height: 38 * root.u; text: Friends.items[parent.i].heading; size: 23; color: Look.ink-3; }
+                Row {
+                    y: parent.word * root.u; height: Crowd.row * root.u;
+                    it: Friends.items[parent.i]; on: root.on && parent.i == Friends.cursor;
+                }
+                Press { came => { Friends.select(parent.i); } clicked => { Friends.select(parent.i); Friends.act("open"); } }
+            }
+            if root.n == 0 : Lines { x: 60 * root.u; y: 0.36 * parent.height; width: parent.width - 120 * root.u; text: Friends.empty-text; size: 26; color: Look.ink-2; horizontal-alignment: center; }
+        }
+    }
+    if root.ready && Friends.asking : Together { x: 34 * root.u; y: 20 * root.u; width: parent.width - 68 * root.u; on: root.on; }
+    if root.ready && Friends.chat-open && !Friends.asking : Rectangle {
+        ChatHead { x: 34 * root.u; y: 20 * root.u; width: parent.width - 68 * root.u; }
+        Chat { x: 34 * root.u; y: 104 * root.u; width: parent.width - 68 * root.u; height: (root.room - 18) * root.u; on: root.on; }
+    }
+    if !root.ready : NoList { y: 114 * root.u; on: root.on; }
+}

@@ -179,7 +179,7 @@ export component Screen inherits Sheet {
                     text: r.d.name; size: 30;
                 }
                 if r.running : Stripes {
-                    x: 120 * Look.u; y: 76 * Look.u; width: 560 * Look.u; tall: 10;
+                    owner: r.d.id; x: 120 * Look.u; y: 76 * Look.u; width: 560 * Look.u; tall: 10;
                     value: r.d.progress; ink: r.d.state == "paused" ? Look.ink-3 : Look.ink;
                     moving: r.d.state == "active";
                 }

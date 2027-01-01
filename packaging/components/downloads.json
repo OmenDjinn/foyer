@@ -1,0 +1,14 @@
+{
+  "id": "downloads",
+  "name": "Downloads",
+  "section": "core",
+  "summary": "Fetches the files of the Downloads page, the browser and Nexus Mods.",
+  "licence": "GPL-2.0-only, with the OpenSSL exception",
+  "version": "3.1.5-1",
+  "based_on": "aria2-next",
+  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/downloads-3.1.5-1/downloads-3.1.5-1-source.tar.gz",
+  "notes": "- A new engine, aria2-next, the same that the download manager Varia uses now.\n- Downloads that were begun go on where they stopped.\n- A steady speed limit instead of one that jumps.\n- A download from a server that breaks off again and again ends with a message instead of hanging.",
+  "needs": {
+    "api": "downloads 2.0"
+  }
+}

@@ -12,7 +12,7 @@
 // What the overlay asks of a view (`GuideView` in docs/overlay-api.md): the properties and functions under "the contract". The host has the rows of
 // "Volume and brightness" and of "Save gameplay" (`GuideMenu.menu-id`), the captures (`Captures`), the browser's bar (`Browser`) and the pages
 // of the controllers (`page-items`); in every key function these are asked first.
-import { ActionItem, Actions, Browser, Captures, Game, GuideCard, GuideMenu, Input, Lco, Library, Motion, Nav, Params, Session, TextEntry, ToastItem, Toasts } from "@lco/api.slint";
+import { ActionItem, Actions, Browser, Captures, Friends, Game, GuideCard, GuideMenu, Input, Lco, Library, Motion, Nav, Params, Session, TextEntry, ToastItem, Toasts } from "@lco/api.slint";
 import { Look, Clock } from "../components/look.slint";
 import { T } from "../components/type.slint";
 import { Line, RowList } from "../components/list.slint";
@@ -21,6 +21,7 @@ import { Here } from "../components/state.slint";
 import { Hand, Keys, Signs } from "bits.slint";
 import { Board } from "board.slint";
 import { Deck, OpenCard } from "deck.slint";
+import { Crowd, Crowded } from "friends.slint";
 import { GuidePage, PageRow } from "pages.slint";
 import { Player, Song } from "player.slint";
 import { Acts, Grown, Shelf } from "shelf.slint";
@@ -225,7 +226,7 @@ export component GuideView inherits Rectangle {
         Actions.invoke(root.front-card.rows[i].id, root.front-card.key);
     }
 
-    // ---- the bar, in the order of such a console: Home, what runs (and its end), what was played, what came by itself, favourites, Share, the
+    // ---- the bar, in the order of such a console: Home, what runs (and its end), what was played, what came by itself, the friends, favourites, Share, the
     // song, the sound, the controllers, the other rows of the system, the person, and one control for the rows that end something. (The
     // game's own volume stands in the sound panel)
     property <int> n-player: GuideMenu.player.length;
@@ -269,11 +270,23 @@ export component GuideView inherits Rectangle {
         let c = b >= root.own-3 ? b + 1 : b;
         return c >= root.own-4 ? c + 1 : c;
     }
+    // the friends have a place of their own, too. Their messages have none: they are a part of what opens there
+    property <int> crowd-at: root.find-player("nav.friends");
+    property <int> words-at: root.find-player("nav.messages");
+    /// where such a row stands among the others
+    pure function among(at: int) -> int { return at < 0 ? 999 : at - (at > root.own-1 ? 1 : 0) - (at > root.own-2 ? 1 : 0) - (at > root.own-3 ? 1 : 0) - (at > root.own-4 ? 1 : 0); }
+    property <int> out-1: Math.min(root.among(root.crowd-at), root.among(root.words-at));
+    property <int> out-2: Math.max(root.among(root.crowd-at), root.among(root.words-at));
+    pure function plain(i: int) -> int {
+        let a = i >= root.out-1 ? i + 1 : i;
+        return root.other(a >= root.out-2 ? a + 1 : a);
+    }
     // where each begins
     property <int> b-others: root.one(root.home-at);
-    property <int> b-games: root.b-others + root.n-player - root.one(root.home-at) - root.one(root.skip-at) - root.one(root.pads-at) - root.one(root.person-at);
+    property <int> b-games: root.b-others + root.n-player - root.one(root.home-at) - root.one(root.skip-at) - root.one(root.pads-at) - root.one(root.person-at) - root.one(root.crowd-at) - root.one(root.words-at);
     property <int> b-notices: root.b-games + root.one(root.tab-of("games"));
-    property <int> b-favourites: root.b-notices + 1;
+    property <int> b-crowd: root.b-notices + 1;
+    property <int> b-favourites: root.b-crowd + root.one(root.crowd-at);
     property <int> b-share: root.b-favourites + root.one(root.tab-of("favourites"));
     property <int> b-music: root.b-share + root.one(root.tab-of("share"));
     property <int> b-levels: root.b-music + root.one(root.song-at);
@@ -283,12 +296,12 @@ export component GuideView inherits Rectangle {
     property <int> b-power: root.b-person + root.one(root.person-at);
     property <int> n-bar: root.b-power + (root.n-power > 0 ? 1 : 0);
     pure function what(k: int) -> string {
-        return k < 0 || k >= root.n-bar ? "" : k < root.b-games ? "player" : k < root.b-notices ? "games" : k < root.b-favourites ? "notices" : k < root.b-share ? "favourites" : k < root.b-music ? "share"
+        return k < 0 || k >= root.n-bar ? "" : k < root.b-games ? "player" : k < root.b-notices ? "games" : k < root.b-crowd ? "notices" : k < root.b-favourites ? "player" : k < root.b-share ? "favourites" : k < root.b-music ? "share"
             : k < root.b-levels ? "music" : k < root.b-pads ? "system" : k < root.b-system ? "player" : k < root.b-person ? "system" : k < root.b-power ? "player" : "power";
     }
     /// the row of the player's tab on place `k`, and that of the system's
     pure function player-at(k: int) -> int {
-        return k < root.b-others ? root.home-at : k < root.b-games ? root.other(k - root.b-others) : k < root.b-system ? root.pads-at : root.person-at;
+        return k < root.b-others ? root.home-at : k < root.b-games ? root.plain(k - root.b-others) : k < root.b-favourites ? root.crowd-at : k < root.b-system ? root.pads-at : root.person-at;
     }
     pure function system-at(k: int) -> int {
         let i = k - root.b-system;
@@ -331,6 +344,7 @@ export component GuideView inherits Rectangle {
             : w == "notices" ? { label: Lco.tr("Notifications"), icon: "bell", dot: Toasts.unseen > 0 }
             : w == "music" ? { label: Lco.tr("Music"), icon: "music" }
             : w == "share" ? { label: root.name-of-tab("share"), icon: "captures" } : w == "power" ? { label: Lco.tr("Power"), icon: "power" }
+            : w == "player" && root.player-at(k) == root.crowd-at ? { label: root.host-row(k).label + (root.host-row(k).hint != "" ? " \u{b7} " + root.host-row(k).hint : ""), icon: "friends", dot: Friends.unread + Friends.requests > 0, there: Friends.online }
             // (one that is off says why: "Controllers · IP is off", and one that A switches what it is now: "MangoHud · Hidden")
             : { label: root.host-row(k).label + ((!root.host-row(k).enabled || root.host-row(k).group == "toggle") && root.host-row(k).hint != "" ? " \u{b7} " + root.host-row(k).hint : ""), icon: Signs.of(root.host-row(k).id, root.host-row(k).icon), off: !root.host-row(k).enabled, tile: root.host-row(k).id == "nav.resume" && Session.has-running,
                 letter: Signs.of(root.host-row(k).id, root.host-row(k).icon) == "more" ? Signs.letter(root.host-row(k).label) : "" };
@@ -834,6 +848,10 @@ export component GuideView inherits Rectangle {
     /// how far it still is under its place
     property <length> under: 14 * root.u * (1 - root.part);
     property <bool> paged: root.sub != "";
+    /// the page is that of the friends: it has a panel of its own, over their control, wherever it was opened from (a notice leads there, too)
+    property <bool> befriended: root.sub == "friends";
+    property <int> front: root.befriended && root.crowd-at >= 0 ? root.b-crowd : root.spot;
+    property <float> page-part: root.befriended ? crowd.part : sheet.part;
     /// a panel stands over the bar
     property <bool> panelled: root.paged || (root.level == 2 && root.panel != "card");
     /// the panel is the row of large pictures (the two lists of games)
@@ -904,7 +922,7 @@ export component GuideView inherits Rectangle {
             strip := Strip {
                 count: root.n-bar;
                 spot(k) => { return root.drawn(k); }
-                current: root.spot;
+                current: root.front;
                 on: root.level == 1 && !root.paged;
                 rest: root.panelled;
                 still: root.still;
@@ -1016,11 +1034,22 @@ export component GuideView inherits Rectangle {
                     pressed(i) => { if (root.panel == "share") { root.wake(); root.on-shelf = false; root.go-row(i); root.take-row(i); } }
                 }
             }
-            sheet := Board {
-                open: root.paged;
+            crowd := Board {
+                open: root.befriended;
                 still: false;
                 foot: root.with-keys;
-                mid: strip.mid(root.spot);
+                mid: strip.mid(root.front);
+                // (a chat has a head of its own)
+                title: Friends.state != "ready" ? root.page-heading : Friends.chat-open || Friends.asking || Friends.tab >= Friends.tabs.length ? "" : Friends.tabs[Friends.tab];
+                line: Friends.state == "ready" && !Friends.chat-open && !Friends.asking && Friends.items.length > 0 ? Friends.position-text : "";
+                tall: Crowd.tall;
+                if crowd.part > 0 : Crowded { signs: root.with-keys; }
+            }
+            sheet := Board {
+                open: root.paged && !root.befriended;
+                still: false;
+                foot: root.with-keys;
+                mid: strip.mid(root.front);
                 title: root.page-heading;
                 tall: page.tall;
                 page := GuidePage {
@@ -1039,12 +1068,12 @@ export component GuideView inherits Rectangle {
         // in its own foot, so that they cover no control
         if root.with-keys && !root.grown : Keys {
             // (those of an opened card reach over the last controls: they come once the bar has gone, and those of the bar with it)
-            opacity: root.footed ? (root.paged ? sheet.part : board.part) : root.level == 2 ? Math.clamp((opened.part - 0.85) / 0.13, 0, 1) : strip.opacity;
+            opacity: root.footed ? (root.paged ? root.page-part : board.part) : root.level == 2 ? Math.clamp((opened.part - 0.85) / 0.13, 0, 1) : strip.opacity;
             few: root.level != 2 && !root.paged; near: !root.paged && !(root.level == 2 && root.panel == "quick"); x-word: root.on-now ? GuideMenu.player[root.find-player("nav.quit-game")].label : ""; bare: (root.panel == "card" && !root.paged && root.front-card.rows.length == 0) || (root.level == 2 && root.panel == "notices" && root.zone-name == "guide-read") || (root.level == 2 && (root.panel == "games" || root.panel == "favourites") && root.count-of(root.panel) == 0);
             // (a wireless pad in front has six keys)
             slim: root.paged && Input.hints.length > 5;
             right: root.footed ? root.foot-right : 1875;
-            mid: (root.footed ? 858 + board.rise * (1 - (root.paged ? sheet.part : board.part)) : 1010) + root.under / root.u;
+            mid: (root.footed ? 858 + board.rise * (1 - (root.paged ? root.page-part : board.part)) : 1010) + root.under / root.u;
         }
         Grown {
             from-x: board.left + shelf.from-x;

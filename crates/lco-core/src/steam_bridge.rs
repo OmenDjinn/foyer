@@ -46,7 +46,7 @@ pub fn dir_from(xdg_runtime: Option<std::ffi::OsString>, uid: u32) -> PathBuf {
 }
 
 /// A number the plugin may write as a number, a numeric string or null.
-fn lenient_u64<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+pub(crate) fn lenient_u64<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
     Ok(match v {
         serde_json::Value::Number(n) => n
@@ -59,12 +59,12 @@ fn lenient_u64<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
 }
 
 /// [`lenient_u64`] for an appid.
-fn lenient_u32<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+pub(crate) fn lenient_u32<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
     lenient_u64(d).map(|n| u32::try_from(n).unwrap_or(0))
 }
 
 /// A string field that may be null.
-fn lenient_string<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+pub(crate) fn lenient_string<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
 }
 
@@ -169,6 +169,8 @@ pub struct BridgeState {
     pub actions: Vec<SteamAction>,
     /// Appids of the games Steam says run.
     pub running: Vec<u32>,
+    /// The number of the newest [`crate::social::FILE`]; `None`: this plugin has no friends, or they do not work there.
+    pub social: Option<u64>,
 }
 
 /// Reads and parses `dir/state.json`. `None` when it is missing or not valid JSON.

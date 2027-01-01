@@ -166,6 +166,8 @@ pub struct Preview {
     cards: crate::cards::List,
     /// what came by itself (1.49)
     told: Book,
+    /// the user's friends on Steam (1.60), once they were opened
+    chat: Option<crate::friends::Chat>,
     /// what [`Preview::captures_strip`] and its kin seeded last
     view: View,
     picture: Option<Arc<Pixels>>,
@@ -210,6 +212,7 @@ impl Preview {
             captures: CapturesWriter::default(),
             cards: Default::default(),
             told: Book::default(),
+            chat: None,
             view: View::default(),
             picture: None,
         };
@@ -394,6 +397,83 @@ impl Preview {
     /// A notice pops up, or goes.
     pub fn notice(&self, n: Option<&lco_core::guide::Notice>) {
         self.ui.set_notice(n, &self.pics);
+    }
+
+    /// The friends on Steam over the guide (1.60), opened on `what` ("", "messages", "chat:<id>") as the overlay's loop does it. The
+    /// files of the add-on, and the pictures in `faces/`, are those in `dir`. False: this theme has no place for them here.
+    pub fn friends(&mut self, dir: &Path, what: &str) -> bool {
+        if !self.ui.draws_friends() {
+            return false;
+        }
+        // (one that goes takes its file with it)
+        self.chat = None;
+        let mut c = crate::friends::Chat::at(dir, dir.join("faces"));
+        c.drawn_as(&self.pics.sizes);
+        c.open(what, false);
+        self.chat = Some(c);
+        self.friends_written();
+        true
+    }
+
+    /// A key while they are up; what the loop would have to do then, in a word ("nothing", "closed", "back", "write", "console", "join", "join here").
+    pub fn friends_key(&mut self, key: &str) -> &'static str {
+        use crate::friends::Out;
+        let Some(c) = &mut self.chat else {
+            return "nothing";
+        };
+        let out = match c.key(key) {
+            Out::Nothing => "nothing",
+            Out::Closed => "closed",
+            Out::Back => "back",
+            Out::Write { .. } => "write",
+            Out::Console => "console",
+            Out::Join { here: true, .. } => "join here",
+            Out::Join { .. } => "join",
+        };
+        self.friends_written();
+        out
+    }
+
+    /// The add-on wrote something: they look at it now.
+    pub fn friends_look(&mut self) {
+        if let Some(c) = &mut self.chat {
+            c.tick(Instant::now(), true);
+        }
+        self.friends_written();
+    }
+
+    /// The user sends this to that friend.
+    pub fn friends_send(&mut self, who: &str, text: &str) {
+        if let Some(c) = &mut self.chat {
+            c.send(who, text);
+        }
+        self.friends_written();
+    }
+
+    /// What the theme told them since the last call is heard (the pointer, how far a chat can be turned), as in the overlay's loop.
+    pub fn friends_hear(&mut self) {
+        for e in self.ui.take_events() {
+            if let (crate::globals::Ev::Friends(a), Some(c)) = (e, &mut self.chat) {
+                c.asked(&a);
+            }
+        }
+        self.friends_written();
+    }
+
+    fn friends_written(&mut self) {
+        let Some(c) = &mut self.chat else {
+            return;
+        };
+        self.ui
+            .set_sub(if c.on() { crate::friends::SUB } else { "" });
+        self.ui
+            .set_str("heading", &lco_core::ui_words::tr("Friends"));
+        if c.write(&self.ui) {
+            crate::globals::set_hints(&self.ui.ui, &c.hints());
+        }
+        if !c.on() {
+            self.follow_hints();
+        }
     }
 
     /// Whether the theme asks for cards, and whether the host darkens the game behind it (`[overlay]` of theme.toml, 1.49).

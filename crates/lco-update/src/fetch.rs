@@ -61,6 +61,8 @@ pub enum Trouble {
     Unfit(String),
     /// the person stopped it
     Stopped,
+    /// it was right, but was not put into use, for this reason
+    Unused(String),
 }
 
 fn disk(what: &Path) -> impl Fn(std::io::Error) -> Trouble + '_ {
@@ -146,8 +148,9 @@ impl Default for Net {
 }
 
 impl Net {
-    #[cfg(test)]
-    pub(crate) fn quick() -> Net {
+    /// One that gives up soon: for the tests, also those of other crates.
+    #[doc(hidden)]
+    pub fn quick() -> Net {
         Net {
             silence: Duration::from_millis(300),
             again: vec![Duration::from_millis(10); 3],
@@ -186,13 +189,23 @@ impl Net {
 
     /// Read the index. `Nothing`: there is none.
     pub fn index(&self, from: &Source) -> Result<Index, Trouble> {
+        let text = self.text(from, INDEX, INDEX_MOST)?;
+        Index::parse(&text).map_err(|e| match e {
+            Unread::Newer(n) => Trouble::Newer(n),
+            Unread::Broken(e) => Trouble::Broken(e),
+        })
+    }
+
+    /// A small file: the address itself, or `name` in a folder. One byte more than `most` is read, so that the reader can see
+    /// that it is too long. `Nothing`: there is none.
+    pub fn text(&self, from: &Source, name: &str, most: u64) -> Result<Vec<u8>, Trouble> {
         let mut text = Vec::new();
         match from {
             Source::Folder(dir) => {
-                let p = dir.join(INDEX);
+                let p = dir.join(name);
                 match plain(&p) {
                     Ok(f) => f
-                        .take(INDEX_MOST + 1)
+                        .take(most + 1)
                         .read_to_end(&mut text)
                         .map_err(disk(&p))?,
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -210,15 +223,12 @@ impl Net {
                 }
                 r.into_body()
                     .into_reader()
-                    .take(INDEX_MOST + 1)
+                    .take(most + 1)
                     .read_to_end(&mut text)
                     .map_err(|e| trouble(e.into()))?;
             }
         }
-        Index::parse(&text).map_err(|e| match e {
-            Unread::Newer(n) => Trouble::Newer(n),
-            Unread::Broken(e) => Trouble::Broken(e),
-        })
+        Ok(text)
     }
 
     /// Fetch the package into `part`, going on where an earlier try stopped, and check it. `tell` gets the bytes that

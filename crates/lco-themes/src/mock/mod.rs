@@ -29,6 +29,7 @@ mod data;
 mod downloads;
 mod forms;
 mod frames;
+mod friends;
 mod mods;
 mod nexus;
 mod populate;

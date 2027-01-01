@@ -6,7 +6,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 REAL_HOME=$(getent passwd "$(id -un)" | cut -d: -f6)  # the real home, not a fixture HOME
 # the installer needs the app AND the theme checker; a failed build stops here, its log tail is shown only then
 LOG=$ROOT/target/install-test-build.log; mkdir -p "$ROOT/target"
-(cd "$ROOT" && nice -n 15 cargo build --release -p lco-ui -p lco-themes -j "${JOBS:-3}" >"$LOG" 2>&1) || { tail -20 "$LOG" >&2; echo "release build failed" >&2; exit 2; }
+(cd "$ROOT" && nice -n 15 cargo build --release -p lco-ui -p lco-themes -p lco-core -p lco-parts -p lco-spotify -j "${JOBS:-3}" >"$LOG" 2>&1) || { tail -20 "$LOG" >&2; echo "release build failed" >&2; exit 2; }
 [[ -x $ROOT/target/release/lutris-console && -x $ROOT/target/release/lco-theme ]] || { echo "no release binary or lco-theme after the build" >&2; exit 2; }
 T=$ROOT/target/install-test; rm -rf "$T"; mkdir -p "$T/data" "$T/config"
 # canary: the caller's XDG state and cache folders (set to files of this test, never the user's real ones). The
@@ -57,7 +57,7 @@ echo log >"$U/helper-cache/lutris/lutris.log"; echo yml >"$U/backups/games/g1-00
 echo '{}' >"$U/backups/journal/g1-00000000000000aa.jsonl"; echo snap >"$U/backups/pga-snap.0000.20261124T000000Z.001"
 echo cfg >"$T/config/lutris-console/config.toml"; echo th >"$T/config/lutris-console/themes/x.toml"; echo mine >"$U/themes/mine/theme.toml"
 echo ext >"$U/extensions/e/extension.toml"; echo d >"$U/ext-data/e/store"
-userdata() { find "$U" "$T/config/lutris-console" "$T/cache/lutris-console" -type f ! -path "$U/shipped-themes/*" ! -path "$U/shipped-nxe/*" ! -path "$U/shipped-extensions/*" ! -path "$U/helper/*" ! -path "$U/updates/*" ! -path "$U/manifest" -printf '%p %s %T@ ' -exec sha256sum {} \; | sort; }
+userdata() { find "$U" "$T/config/lutris-console" "$T/cache/lutris-console" -type f ! -path "$U/shipped-themes/*" ! -path "$U/shipped-nxe/*" ! -path "$U/shipped-extensions/*" ! -path "$U/shipped-components/*" ! -path "$U/helper/*" ! -path "$U/updates/*" ! -path "$U/manifest" -printf '%p %s %T@ ' -exec sha256sum {} \; | sort; }
 BEFORE=$(userdata)
 mkdir -p "$T/newbin"; cp "$ROOT/target/release/lutris-console" "$ROOT/target/release/lco-theme" "$T/newbin/"; echo "upgrade" >>"$T/newbin/lutris-console"
 run install.sh --no-build --binary "$T/newbin/lutris-console" >/dev/null 2>&1; chk "an upgrade with a changed binary installs it" "cmp -s $T/newbin/lutris-console $T/.local/bin/lutris-console"
@@ -65,14 +65,23 @@ chk "the upgrade left state.db, cache.db, config.toml, the user themes and exten
 chk "the upgrade left backups/ (snapshots, yml backups, journal) and helper-cache/ as they were" "grep -q helper-cache/lutris/lutris.log <<<\"\$BEFORE\" && grep -q backups/journal <<<\"\$BEFORE\""
 # a plain uninstall keeps them too, and takes the helper with its byte-code
 mkdir -p "$U/helper/lco_helper/__pycache__"; echo pyc >"$U/helper/lco_helper/__pycache__/wire.cpython-314.pyc"
-X=$(find "$U/shipped-extensions" -mindepth 1 -maxdepth 1 -type d | head -1); mkdir -p "$X/__pycache__"; echo pyc >"$X/__pycache__/a.cpython-314.pyc"
+chk "no extension comes with Foyer" "[[ ! -e $U/shipped-extensions ]] && ! grep -q -e shipped-extensions -e cyberpunk $U/manifest"
+# one that an older install brought
+old_ext() { local d=$U/shipped-extensions/app.old; mkdir -p "$d/__pycache__"; echo pyc >"$d/__pycache__/a.cpython-314.pyc"; echo old >"$d/main.py"
+  echo "$(sha256sum "$d/main.py" | cut -d' ' -f1)  $d/main.py" >>"$U/manifest"; }
+old_ext
 # what Foyer's own updates keep: the version before, a download, its state
 mkdir -p "$U/updates/sets/00112233445566aa/tree/bin"; echo old >"$U/updates/sets/00112233445566aa/tree/bin/lutris-console"; echo part >"$U/updates/x.part"; echo '{}' >"$U/updates/state.json"
+# a folder there that is a link to one of the user's own: even a line with the right checksum does not make it Foyer's
+mkdir -p "$T/away"; echo keep >"$T/away/f"; ln -sfn "$T/away" "$T/.local/lib/lutris-console/amethyst" # (-n: never into a folder that such a link points to)
+echo "$(sha256sum "$T/away/f" | cut -d' ' -f1)  $T/.local/lib/lutris-console/amethyst/f" >>"$U/manifest"
 run uninstall.sh >/dev/null 2>&1
 chk "uninstall keeps state.db, backups/, helper-cache/ and the user's files" "[[ \"\$(userdata)\" == \"\$BEFORE\" ]]"
 chk_id install_test_helper_runs "uninstall removes the helper folder, byte-code included" "[[ ! -e $U/helper ]]"
 chk "uninstall removes the shipped extensions, byte-code included" "[[ ! -e $U/shipped-extensions ]]"
 chk "uninstall removes the updater's folder" "[[ ! -e $U/updates ]]"
+chk "uninstall removes the programs Foyer brings, and nothing in the folders that are links" "[[ -f $T/away/f && -z \$(find $T/.local/lib/lutris-console -type f) ]]"
+rm "$T/.local/lib/lutris-console/amethyst"
 run install.sh --no-build --binary "$T/newbin/lutris-console" >/dev/null 2>&1
 chk_id install_test_helper_runs "a reinstall after the uninstall puts the helper back" "[[ -f $U/helper/lco_lutris_helper.py ]]"
 # an update of Foyer's own that was stopped half way: some files are the new version's, one is new, copies wait beside their
@@ -100,6 +109,15 @@ echo old >"$T/data/lutris-console/shipped-themes/lco/old-screen.slint"; echo "$(
 run install.sh --no-build >/dev/null; chk "stale shipped file removed" "[[ ! -e $T/data/lutris-console/shipped-themes/lco/old-screen.slint ]]"
 chk "the manifest no longer names the removed file" "! grep -q old-screen.slint $T/data/lutris-console/manifest"
 run install.sh --no-build >/dev/null; chk "a second reinstall keeps it out of the manifest" "! grep -q old-screen.slint $T/data/lutris-console/manifest"
+old_ext; rm -r "$U/shipped-extensions/app.old/__pycache__"; run install.sh --no-build >/dev/null 2>&1
+chk "an extension that an older install brought goes out at the next install" "[[ ! -e $U/shipped-extensions/app.old ]] && ! grep -q shipped-extensions $U/manifest"
+# Cyberpunk Mods has a script of its own, and is then an extension of the user's: neither install.sh nor uninstall.sh touches it
+CP=$U/extensions/app.lutrisconsole.cyberpunk-mods; mkdir -p "$T/engine" "$T/runtime"
+cpm() { env LCO_AMETHYST_DIR="$T/engine" LCO_MSVC_RUNTIME="$T/runtime" HOME="$T" XDG_DATA_HOME="$T/data" "$ROOT/scripts/cyberpunk-mods.sh" "$@"; }
+cpm >/dev/null; chk "cyberpunk-mods.sh puts it among the user's extensions, whole" "diff -r -x __pycache__ $ROOT/extensions/cyberpunk-mods $CP && [[ -d $T/.local/lib/lutris-console/amethyst/. && -d $T/.local/lib/lutris-console/msvc-runtime/. ]]"
+echo mine >"$CP/main.py"; cpm >/dev/null 2>&1; chk "a second time it brings the newest files, and leaves nothing beside them" "cmp -s $ROOT/extensions/cyberpunk-mods/main.py $CP/main.py && [[ \$(ls -A $U/extensions | grep -c cyberpunk) == 1 ]]"
+run install.sh --no-build >/dev/null 2>&1; chk "install.sh leaves it alone" "diff -r -x __pycache__ $ROOT/extensions/cyberpunk-mods $CP && [[ -L $T/.local/lib/lutris-console/amethyst ]]"
+cpm --remove >/dev/null; chk "cyberpunk-mods.sh --remove takes it and its links out, not what they point to" "[[ ! -e $CP && ! -L $T/.local/lib/lutris-console/amethyst && ! -L $T/.local/lib/lutris-console/msvc-runtime && -d $T/engine && -d $T/runtime ]]"
 # the same for a module of the helper an older install shipped (the helper folder is an install root)
 echo old >"$U/helper/lco_helper/old_module.py"; echo "$(sha256sum "$U/helper/lco_helper/old_module.py" | cut -d' ' -f1)  $U/helper/lco_helper/old_module.py" >>"$T/data/lutris-console/manifest"
 run install.sh --no-build >/dev/null 2>&1
@@ -147,7 +165,21 @@ rm "$T/.local/bin/lutris-console"; run install.sh --no-build >/dev/null
 mkdir -p "$T/config/lutris-console"; echo a >"$T/config/lutris-console/config.toml"
 mkdir -p "$T/data/lutris-console/backups"; echo b >"$T/data/lutris-console/backups/pga-1.db"
 mkdir -p "$U/updates/changed/0.1.0/share" "$U/updates/sets"; echo mine >"$U/updates/changed/0.1.0/share/theme.toml"
+# the parts that were updated on their own (docs/components.md)
+chk "the list of what came with Foyer is installed, with the recorder that is" "[[ \$(grep -c \"\$(sha256sum $T/.local/lib/lutris-console/gsr/gpu-screen-recorder | cut -d' ' -f1)\" $U/shipped-components/components.json) == 1 ]]"
+PM=$U/components/presentmon; VL=$T/data/vulkan/implicit_layer.d/VkLayer_presentmon.json
+plant() { mkdir -p "$PM/versions/1/tree" "${VL%/*}"; echo x >"$PM/versions/1/tree/f"; echo mine >"$PM/kept-VkLayer_presentmon.json"
+  echo "{ \"layer\": { \"library_path\": \"$PM/current/tree/lib/libVkLayer_presentmon.so\" } }" >"$VL"; }
+plant
+mkdir -p "$T/Applications"; : >"$T/Applications/Foyer.AppImage"
+run uninstall.sh >/dev/null; chk "uninstall leaves the parts to another Foyer" "[[ -f $PM/versions/1/tree/f && \$(cat $VL) != mine ]]"
+rm "$T/Applications/Foyer.AppImage"; run install.sh --no-build >/dev/null
+# the same when Foyer does not start: then the script takes them out
+chmod -x "$T/.local/bin/lutris-console"; run uninstall.sh >/dev/null 2>&1
+chk "uninstall removes the parts although Foyer does not start, and the user's own file is back" "[[ ! -e $U/components && \$(cat $VL) == mine ]]"
+run install.sh --no-build >/dev/null; plant
 run uninstall.sh 2>&1 | grep -q "backups"; chk "uninstall names the pga.db backups it keeps" "[[ -f $T/data/lutris-console/backups/pga-1.db ]]"
+chk "uninstall removes the parts, and the user's own file is back" "[[ ! -e $U/components && ! -e $U/shipped-components && \$(cat $VL) == mine ]]"
 chk "uninstall keeps the files of Foyer that were edited by hand" "[[ \$(ls $U/updates) == changed && \$(cat $U/updates/changed/0.1.0/share/theme.toml) == mine ]]"
 run uninstall.sh >/dev/null; chk "uninstall removes files" "[[ ! -e $T/.local/bin/lutris-console && ! -e $T/data/lutris-console/manifest && ! -e $T/data/lutris-console/shipped-themes && ! -e $T/data/lutris-console/shipped-nxe ]]"
 chk "uninstall keeps the user's avatar" "[[ \$(cat $T/data/lutris-console/nxe/avatars/look.toml) == mine ]]"

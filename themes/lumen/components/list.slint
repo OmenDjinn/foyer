@@ -237,9 +237,9 @@ export component RowList inherits Rectangle {
             horizontal-alignment: right;
         }
         if r.sign > 0 : Icon { x: root.width - self.width - (root.inset - 8) * Look.u; y: (parent.height - self.height) / 2; name: "chevron-right"; size: 30; ink: r.d.off ? Look.ink-4 : Look.ink-3; }
-        if r.d.kind == "bar" : Bar { x: root.width - (root.inset + 130 + 260) * Look.u; y: (parent.height - self.height) / 2; width: 260 * Look.u; knob: true; value: r.d.level; ink: r.d.off ? Look.ink-4 : Look.ink; }
+        if r.d.kind == "bar" : Bar { owner: r.d.text; x: root.width - (root.inset + 130 + 260) * Look.u; y: (parent.height - self.height) / 2; width: 260 * Look.u; knob: true; value: r.d.level; ink: r.d.off ? Look.ink-4 : Look.ink; }
         if r.d.has-tint : Rectangle { x: root.width - self.width - root.inset * Look.u; y: (parent.height - self.height) / 2; width: 34 * Look.u; height: self.width; border-radius: self.width / 2; background: r.d.tint; border-width: 2 * Look.u; border-color: #ffffff55; }
-        if r.d.kind == "switch" : Switch { x: root.width - self.width - root.inset * Look.u; y: (parent.height - self.height) / 2; on: r.d.on; enabled: !r.d.off; }
+        if r.d.kind == "switch" : Switch { owner: r.d.text; x: root.width - self.width - root.inset * Look.u; y: (parent.height - self.height) / 2; on: r.d.on; enabled: !r.d.off; }
         if !r.head : Touch {
             came => { if (root.on && r.i != root.current) { root.to(r.i, 0ms); } }
             clicked => { if (r.i != root.current) { root.to(r.i, 0ms); } root.chosen(); }

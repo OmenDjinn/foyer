@@ -42,6 +42,8 @@ use serde_json::{Value, json};
 /// Where the helper is installed, relative to the data home (`$XDG_DATA_HOME`, default
 /// `~/.local/share`). The one constant of spec 4.4; `lutris-console --helper-path` prints the full path.
 pub const HELPER_REL: &str = "lutris-console/helper/lco_lutris_helper.py";
+/// The helper of the part "lutris", in the version in use.
+const PART_REL: &str = "lutris-console/components/lutris/current/tree/helper/lco_lutris_helper.py";
 /// The console's data folder, relative to the data home (the same rule as the category backups).
 pub const CONSOLE_REL: &str = "lutris-console";
 /// The helper's own `XDG_CACHE_HOME`, relative to the console's data folder (spec 4.4, 0700).
@@ -101,7 +103,12 @@ pub fn helper_path() -> PathBuf {
 }
 
 /// [`helper_path`] for a data home.
+/// The one that came with the Lutris in use goes before it (the part "lutris", docs/components.md): the two belong together.
 fn helper_in(data_home: &Path) -> PathBuf {
+    let part = data_home.join(PART_REL);
+    if part.is_file() {
+        return part;
+    }
     lco_base::installed::share("helper/lco_lutris_helper.py")
         .unwrap_or_else(|| data_home.join(HELPER_REL))
 }
@@ -207,6 +214,19 @@ impl HelperError {
             HelperError::BadReply(e) => format!("bad reply from the helper: {e}"),
             HelperError::NotWritten(e) => format!("not written: {e}"),
             HelperError::Off(e) => format!("the helper is not started: {e}"),
+        }
+    }
+
+    /// The helper itself did not work, or could not load Lutris: a no to what was asked is none of these.
+    pub fn is_fault(&self) -> bool {
+        match self {
+            HelperError::Missing(_)
+            | HelperError::Spawn(_)
+            | HelperError::NoReply { .. }
+            | HelperError::Internal(_)
+            | HelperError::BadReply(_) => true,
+            HelperError::Refused(r) => r.code == "import-failed",
+            _ => false,
         }
     }
 
@@ -682,6 +702,8 @@ pub struct HelperCmd {
     pub python: PathBuf,
     /// The helper script.
     pub script: PathBuf,
+    /// It is the installed one: while the console runs, another version of Lutris may bring another helper.
+    pub follow: bool,
     /// The data home the helper's cache folder and the backups live under.
     pub data_home: PathBuf,
     /// Variables set for the child on top of the session environment (tests).
@@ -753,7 +775,10 @@ impl HelperCmd {
             return HelperCmd::off(python, format!("a test run outside a fixture: {why}"));
         }
         let home = data_home_with(get);
-        HelperCmd::new(python, helper_in(&home), home)
+        HelperCmd {
+            follow: true,
+            ..HelperCmd::new(python, helper_in(&home), home)
+        }
     }
 
     /// A command for `script` with `python`, the cache under `data_home`, the default timeouts.
@@ -761,6 +786,7 @@ impl HelperCmd {
         HelperCmd {
             python,
             script,
+            follow: false,
             data_home,
             env: Vec::new(),
             env_remove: Vec::new(),
@@ -805,6 +831,7 @@ impl HelperCmd {
             return false;
         }
         self.script = PathBuf::from(fake);
+        self.follow = false;
         if let Some(ms) = get(ENV_HELPER_KILL_MS).and_then(|v| v.to_str()?.parse::<u64>().ok()) {
             self.kill_after = Duration::from_millis(ms);
         }
@@ -830,8 +857,12 @@ impl HelperCmd {
         if let Some(why) = &self.off {
             return Err(HelperError::Off(why.clone()));
         }
-        if !self.script.is_file() {
-            return Err(HelperError::Missing(self.script.clone()));
+        let script = match self.follow {
+            true => helper_in(&self.data_home),
+            false => self.script.clone(),
+        };
+        if !script.is_file() {
+            return Err(HelperError::Missing(script));
         }
         if self.python.components().count() > 1 && !self.python.exists() {
             return Err(HelperError::PythonMissing(self.python.clone()));
@@ -841,7 +872,7 @@ impl HelperCmd {
             .map_err(|e| HelperError::Spawn(format!("{}: {e}", cache.display())))?;
         let mut cmd = Command::new(&self.python);
         cmd.arg("-I")
-            .arg(&self.script)
+            .arg(&script)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

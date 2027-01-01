@@ -802,6 +802,28 @@ pub struct AttractState {
     pub clock_text: String,
     /// seconds shown
     pub elapsed_s: i32,
+    /// 1.61: the two layers of pictures, and the trailers' pictures in them
+    pub lower: AttractLayer,
+    pub upper: AttractLayer,
+    pub lower_frame: Image,
+    pub upper_frame: Image,
+    /// 1.61: which of them is in front, and how long it takes until it is
+    pub upper_shown: bool,
+    pub blend_ms: i32,
+    /// 1.61: black between two games
+    pub covered: bool,
+    /// 1.61: what is seen of the words
+    pub name_shown: bool,
+    pub name_ms: i32,
+    pub clock_shown: bool,
+    pub shade_shown: bool,
+    pub keys_shown: bool,
+    /// 1.61: where they stand, and how bright they are
+    pub swapped: bool,
+    pub light: f32,
+    pub drift_x: f32,
+    pub drift_y: f32,
+    pub drift_ms: i32,
 }
 
 impl Default for AttractState {
@@ -812,6 +834,23 @@ impl Default for AttractState {
             item: GameDetail::default(),
             clock_text: String::new(),
             elapsed_s: 0,
+            lower: AttractLayer::default(),
+            upper: AttractLayer::default(),
+            lower_frame: Image::default(),
+            upper_frame: Image::default(),
+            upper_shown: false,
+            blend_ms: 1200,
+            covered: false,
+            name_shown: true,
+            name_ms: 700,
+            clock_shown: true,
+            shade_shown: true,
+            keys_shown: true,
+            swapped: false,
+            light: 1.0,
+            drift_x: 0.0,
+            drift_y: 0.0,
+            drift_ms: 2000,
         }
     }
 }
@@ -1643,6 +1682,12 @@ impl ApiState {
             .map(worded_extension)
             .collect();
         h.set_list("Extensions", "installed", &installed);
+        // (the tab that has any)
+        let community = !installed.iter().any(|x| x.official);
+        let shown: Vec<_> = installed.iter().filter(|x| x.official != community).cloned().collect();
+        h.set_list("Extensions", "tabs", &["Official".to_string(), "Community".to_string()]);
+        h.set("Extensions", "tab", &i32::from(community));
+        h.set_list("Extensions", "shown", &shown);
         h.set(
             "Extensions",
             "empty-text",
@@ -2387,6 +2432,8 @@ pub fn worded_extension(x: &ExtensionInfo) -> ExtensionInfo {
         details: lco_core::ui_words::extension_details(&x.state, &x.summary, &may),
         removable: !x.bundled,
         title_text: lco_core::ui_words::extension_title_text(&x.name, &x.version),
+        action: "toggle".into(),
+        action_text: lco_core::ui_words::extension_action_text(x.enabled),
         ..x.clone()
     }
 }

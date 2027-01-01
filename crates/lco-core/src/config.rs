@@ -105,6 +105,13 @@ pub struct Config {
     pub steam_lean: bool,
     /// A game that is hidden in Steam's own library is hidden here too (see [`crate::steam_hidden`]). On by default.
     pub steam_hidden: bool,
+    /// The user's friends on Steam are here too: the list and the chats (see [`crate::friends`]). On by default.
+    pub steam_friends: bool,
+    /// While Foyer is in front, or a game it started runs, it says itself what Steam would pop up (see
+    /// [`crate::friend_notes`]). On by default.
+    pub steam_notices: bool,
+    /// What Foyer does not say of it: names of [`crate::friend_notes::Group`]. Steam keeps those in its own list.
+    pub steam_notices_off: Vec<String>,
     /// The overlay drawn over games: the guide, radial menus, notices and the web browser's bar and pad keyboard.
     /// On by default; a desktop that cannot draw it is off whatever this says.
     pub in_game_overlay: bool,
@@ -113,6 +120,16 @@ pub struct Config {
     /// Where its versions come from: "" is the project's releases, else an https address of a `latest.json` or a folder
     /// with one (docs/updates.md). No Settings row.
     pub update_from: String,
+    /// The parts of Foyer that have versions of their own (docs/components.md) are updated as soon as nothing uses them. Off by
+    /// default: Foyer says that there is something, and waits.
+    pub component_auto: bool,
+    /// Where their list comes from: "" is the project's own, else an https address of a folder, or a folder of this PC. No Settings
+    /// row, nor for the next two.
+    pub component_from: String,
+    /// A public key that may sign that list too, for one made on this PC.
+    pub component_key: String,
+    /// Read the list with the versions that are still tried out.
+    pub component_test_list: bool,
     /// Downloads (Theme API 1.30): how many files the console fetches at once, 1 to 8 (see
     /// [`crate::downloads::SIMULTANEOUS`]).
     pub downloads_simultaneous: u32,
@@ -169,9 +186,16 @@ impl Default for Config {
             steam_reclaim: true,
             steam_lean: true,
             steam_hidden: true,
+            steam_friends: true,
+            steam_notices: true,
+            steam_notices_off: vec![],
             in_game_overlay: true,
             update_look: true,
             update_from: String::new(),
+            component_auto: false,
+            component_from: String::new(),
+            component_key: String::new(),
+            component_test_list: false,
             downloads_simultaneous: crate::downloads::DEFAULT_SIMULTANEOUS,
             downloads_speed_kbps: 0,
             nexus_adult: false,

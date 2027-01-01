@@ -27,11 +27,13 @@ Foyer is a full-screen, **controller-first console** for the PC games in your **
 | **Controllers** | Controller order, button layouts per game and per player, gyro aim and stick calibration, through InputPlumber. An optional fix makes controllers work in Monster Hunter Wilds, which can ignore them. |
 | **Clips and screenshots** | Save screenshots and recordings. With background recording switched on (it is off at first), the last minutes of a game are kept, so you can save a clip afterwards. |
 | **Performance** | Launch options for all games or one, graphics modes, frame limits and frame-time recordings with PresentMon, and shader compiling with SCSKiller. |
-| **Save backups** | One page shows which games are backed up and which are not, and puts an older save back. Ludusavi does the copying. On Arch-based systems the wizard installs our version of it, with smart sync: your backups are the same on several PCs, through your own cloud. |
+| **Steam friends** | See who is online and what they play, chat with them, invite them into your game or join theirs, in Foyer and over a running game. It needs Steam and the extension Steam add-on. |
+| **Save backups** | One page shows which games are backed up and which are not, and puts an older save back. Ludusavi does the copying. The extension Save backups is our version of it, with smart sync: your backups are the same on several PCs, through your own cloud. |
 | **Extras** | Downloads, theme music and your own songs, boot intros, extensions and themes. |
+| **Parts with their own updates** | The recorder, Lutris, the themes and the other parts of Foyer are updated one by one, each with its own list of changes and a way back. Our optional ones (PresentMon, SCSKiller, Save backups, Spotify, the Steam add-on) are in the Extensions tab, to add and remove there. |
 | **Careful with your data** | Of Lutris's files it writes only `pga.db` (with dated backups) and a game's own settings file when you save it (with a backup). No telemetry, no account. |
 
-Several of these need parts that the setup wizard installs.
+Several of these need parts that the setup wizard installs, or that you add in the Extensions tab.
 
 ## Cinema mode
 
@@ -74,26 +76,26 @@ Game names, art and trailers in these pictures belong to their publishers. Foyer
 
 | Your system | What you get |
 |---|---|
-| **Arch Linux or CachyOS** with KDE Plasma 6 on Wayland | Everything. The wizard installs the parts Foyer needs, our build of Lutris among them. |
+| **Arch Linux or CachyOS** with KDE Plasma 6 on Wayland | Everything. The wizard installs what Foyer needs, our build of Lutris among it. |
 | **EndeavourOS, Garuda or Manjaro** with KDE Plasma 6 on Wayland | The wizard offers the same install buttons. Nobody has tried it on a real PC with these yet. |
-| **Another distribution** with KDE Plasma 6 on Wayland | Foyer runs, but the wizard cannot install our Arch packages. What needs them is missing, and the wizard's last page says "Not supported here yet". Install Lutris 0.5.17 or newer from your distribution (not the Flatpak). |
+| **Another distribution** with KDE Plasma 6 on Wayland | Foyer runs, with our build of Lutris, downloads and the extensions that run on your system. What needs an Arch package is missing: clips and screenshots, button layouts and gyro. The wizard's last page says "Not supported here yet". Install Lutris 0.5.17 or newer from your distribution first (not the Flatpak). |
 | **Another desktop, X11, or Plasma 5** | Not supported. |
 
 Foyer has been used on Arch-based Linux with an NVIDIA card. Other set-ups are untested.
 
 ## Download
 
-1. Take **`Foyer-0.2.4-x86_64.AppImage`** from [**Releases**](https://github.com/OmenDjinn/foyer/releases/latest). You do not need the other files there: Foyer reads some of them when it updates itself. You can check the download against `SHA256SUMS`.
+1. Take **`Foyer-0.3.0-x86_64.AppImage`** from [**Releases**](https://github.com/OmenDjinn/foyer/releases/latest). You do not need the other files there: Foyer reads some of them when it updates itself. You can check the download against `SHA256SUMS`.
 2. Make it runnable (or right click it, Properties, Permissions):
    ```sh
-   chmod +x Foyer-0.2.4-x86_64.AppImage
+   chmod +x Foyer-0.3.0-x86_64.AppImage
    ```
 3. Start it. The first start opens **Foyer Setup**, a wizard that explains the rest. It shows what it will run before you run it. If you close it before the end, the next start opens it again where you stopped, with **Open Foyer anyway** to stop that.
 
 To keep a copy in `~/Applications` and add Foyer to the app menu:
 
 ```sh
-./Foyer-0.2.4-x86_64.AppImage --install
+./Foyer-0.3.0-x86_64.AppImage --install
 ```
 
 If it does not start and the message names FUSE, install your distribution's `fuse3` package.
@@ -115,7 +117,7 @@ The bar at the bottom of a screen shows what the buttons do there. Lumen leaves 
 
 ## Good to know
 
-* **Updates:** Foyer updates itself under Settings › Updates. It asks before it downloads, and if a new version does not start properly, the one before comes back by itself. Updates are not signed. [More about updates](docs/manual.md#updates)
+* **Updates:** Foyer updates itself under Settings › Updates, and its parts one by one on the same page. It asks before it downloads, and if a new version does not start properly, the one before comes back by itself. Updates of the parts are signed, those of Foyer itself are not. [More about updates](docs/manual.md#updates)
 * **Privacy:** no telemetry and no account. With fresh settings, the only thing it asks regularly is github.com, once a day, whether a newer version is out. Online details, trailers and the rest go online only after you switch them on or use them. [Every case, listed](docs/privacy.md)
 * **Removing it:** your games and saves stay. [How to remove Foyer](docs/remove.md), and how to undo each thing the wizard did.
 * **Everything else:** the settings file, backups and recovery, search and rules are in the [manual](docs/manual.md).
@@ -124,8 +126,7 @@ The bar at the bottom of a screen shows what the buttons do there. Lumen leaves 
 
 * Only Arch Linux and CachyOS get every part and have been used with it. See the table above.
 * Plasma 5, other desktops, Flatpak Lutris and Flatpak Steam are not supported.
-* Your package manager does not update the packages that the wizard installs. After a big system update one of them can stop starting until a newer one is installed.
-* A Lutris newer than 0.5.23 that your system already has is left in place. Then some things may not work.
+* Your package manager does not update Foyer's parts. After a big system update one of them can stop starting, until a newer one is in Settings › Updates.
 * By default a game is paused when you leave it for the guide or the dashboard. Online games may disconnect. You can change this in Settings.
 * Without KDE's window manager (KWin), that pause can freeze a game that is closing.
 * Clips are recorded in HEVC. Some players and websites cannot play it without extra codecs.
@@ -171,7 +172,7 @@ Foyer stands on the work of others:
 * **[gpu-screen-recorder](https://git.dec05eba.com/gpu-screen-recorder)** by dec05eba: clips and screenshots.
 * **[SCSKiller](https://github.com/BlueHeisenberg/SCSKiller)**: shader compiling.
 * **[PresentMon](https://github.com/GameTechDev/PresentMon)** by Intel: the base of the frame-time recordings.
-* **[aria2](https://github.com/aria2/aria2)**: downloads.
+* **[aria2-next](https://github.com/AnInsomniacy/aria2-next)**, the successor of [aria2](https://github.com/aria2/aria2): downloads.
 * **[SDL](https://github.com/libsdl-org/SDL)**: reads the controllers.
 * **[Gamepad-Asset-Pack](https://github.com/AL2009man/Gamepad-Asset-Pack)** by AL2009man: the controller drawings.
 

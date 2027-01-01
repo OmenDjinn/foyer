@@ -57,6 +57,10 @@ export component Guide inherits Overlay {
     /// over a game: a page of the panel (Controllers ...) has a heading and a note in the line under the panel, in place of the names of the tabs
     in property <string> heading;
     in property <string> note;
+    /// a page of the panel with tabs of its own (the friends): their names and the one in front. They stand where the guide's stand
+    in property <[string]> page-names;
+    in property <int> page-front;
+    property <bool> paged: root.page-names.length > 0;
     /// the name of the game that runs, beside the controller sign at the top ("" = none)
     in property <string> playing;
     /// over a game: the name of the tab turned, drawn by the host (the software renderer does not turn text)
@@ -86,8 +90,10 @@ export component Guide inherits Overlay {
     init => { root.showing = root.front; }
     slab-x: 363.8 * Lco.px; slab-y: 202.5 * Lco.px; slab-w: 551.4 * Lco.px; slab-h: 315.3 * Lco.px; side: 3.3 * Lco.px; cap: 1.2 * Lco.px;
     gradual: true;
-    tabs: root.names.length > 1 ? root.names : [];
-    tab: root.front;
+    tabs: root.paged ? root.page-names : root.names.length > 1 ? root.names : [];
+    tab: root.paged ? root.page-front : root.front;
+    // over a game the host hands the turned names of both, the page's after the guide's
+    side-first: root.paged ? root.names.length : 0;
     property <float> half: Lco.overlay ? 0.5 : 1;
     // the strip: the panel's own left side, darker
     Path {
@@ -102,7 +108,7 @@ export component Guide inherits Overlay {
         x: 390.2 * Lco.px - self.width / 2; y: Math.max(355 * Lco.px, 270.3 * Lco.px + self.width / 2) - self.height / 2; width: word.width; height: word.cap;
         transform-rotation: 90deg;
         opacity: root.strength * root.coming;
-        word := TextGuide { cap: 16 * Lco.px; spacing: 0.005; embolden: Type.own ? 0 : 0.008; baseline: self.cap; color: #cccfd7; text: root.names.length > root.showing ? root.names[root.showing] : ""; width: Math.min(self.text-width, 232 * Lco.px); }
+        word := TextGuide { cap: 16 * Lco.px; spacing: 0.005; embolden: Type.own ? 0 : 0.008; baseline: self.cap; color: #cccfd7; text: root.paged ? root.page-names[root.page-front] : root.names.length > root.showing ? root.names[root.showing] : ""; width: Math.min(self.text-width, 232 * Lco.px); }
     }
     if Lco.overlay : Image {
         source: root.word-image; colorize: #cccfd7;
@@ -120,7 +126,7 @@ export component Guide inherits Overlay {
         opacity: Math.abs(1 - 2 * root.prompts-low);
     }
     // a page of the panel over a game: its heading and note stand under the panel
-    if Lco.overlay && root.heading != "" : TabLine {
+    if Lco.overlay && root.heading != "" && !root.paged : TabLine {
         names: root.names; front: root.front; heading: root.heading; note: root.note; opacity: root.coming;
         pressed(i) => { root.tab-pressed(i); }
     }

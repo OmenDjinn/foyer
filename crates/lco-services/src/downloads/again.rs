@@ -2,6 +2,7 @@
 //! ran out) or was left by the console's last run is kept here until the engine has it again and bytes come. It keeps
 //! its row and its id the whole time. SPDX-License-Identifier: GPL-3.0-only
 
+use super::left::{self, Progress, Store, bytes_of, is_begun, is_there, notes_of, part_of};
 use super::*;
 use dl::Ending;
 
@@ -60,7 +61,7 @@ const SERVER: &str = "waiting for the server";
 const INTERNET: &str = "waiting for the internet";
 const LINK: &str = "getting a new link";
 const ENGINE: &str = "starting again";
-const NO_ENGINE: &str = "the download engine is not running";
+pub(super) const NO_ENGINE: &str = "the download engine is not running";
 const NOT_REACHED: &str = "the server could not be reached";
 
 /// A new id for a download, in the engine's own form.
@@ -97,29 +98,6 @@ pub(super) fn has_way_out(four: &str, six: &str) -> bool {
     })
 }
 
-/// aria2's own notes on an unfinished file, beside it from the first byte until the file is whole.
-pub(super) fn notes_of(p: &Path) -> PathBuf {
-    let mut s = p.as_os_str().to_owned();
-    s.push(".aria2");
-    s.into()
-}
-
-/// How long the whole file is, as the notes have it. None: there are none, or none that can be read (aria2 leaves empty
-/// ones on a full disk). Its form 1: two bytes for the form, four of flags, how long the hash of a torrent is and that
-/// hash (none here), the length of a piece, the length of the file.
-fn notes_total(p: &Path) -> Option<u64> {
-    use std::io::Read;
-    let mut b = [0u8; 22];
-    let mut f = std::fs::File::open(notes_of(p)).ok()?;
-    f.read_exact(&mut b).ok()?;
-    let total = u64::from_be_bytes(b[14..].try_into().ok()?);
-    (b[..2] == [0, 1] && b[6..10] == [0; 4]).then_some(total)
-}
-
-fn is_there(p: &Path) -> bool {
-    p.symlink_metadata().is_ok()
-}
-
 /// The name itself, then the ones aria2 numbers ("mod.1.zip").
 fn names(p: &Path) -> impl Iterator<Item = PathBuf> + '_ {
     let part = |x: Option<&std::ffi::OsStr>| x.unwrap_or_default().to_string_lossy().into_owned();
@@ -132,15 +110,26 @@ fn names(p: &Path) -> impl Iterator<Item = PathBuf> + '_ {
 /// The first name nobody uses.
 fn free_name(p: &Path) -> PathBuf {
     names(p)
-        .find(|p| !is_there(p) && !is_there(&notes_of(p)))
+        .find(|p| !is_there(p) && !is_begun(p))
         .unwrap_or_else(|| p.to_path_buf())
 }
 
-/// The name aria2 itself would take: it passes by whole files only, and goes on with an unfinished one, whoever's it is.
+/// The name aria2 itself would take: it passes by whole files only. 1.37 goes on with an unfinished one, whoever's it is,
+/// aria2-next with one of another row.
 fn engines_name(p: &Path) -> PathBuf {
     names(p)
-        .find(|p| !is_there(p) || is_there(&notes_of(p)))
+        .find(|p| !is_there(p) || is_begun(p))
         .unwrap_or_else(|| p.to_path_buf())
+}
+
+/// What there is of an unfinished file of ours.
+enum Left {
+    /// aria2 1.37's: notes beside the file
+    Notes,
+    /// aria2-next's: in this database
+    Stored(Store, Progress),
+    /// aria2-next's, and no database knows it any more: Varia's forgets ours when it starts again
+    Lost,
 }
 
 impl Worker {
@@ -299,13 +288,19 @@ impl Worker {
     /// The engine gave it up.
     fn ended(&mut self, i: usize, new: Record, how: Ending) {
         let id = new.id.clone();
+        // aria2-next forgets with it how far it came: it is told again
+        self.records[i].path.clone_from(&new.path);
+        let had = self.left(i);
         let _ = self.rpc.call("aria2.removeDownloadResult", vec![json!(id)]);
+        if let Some(Left::Stored(store, had)) = had
+            && self.goes_on
+            && store.of(&id).is_none()
+        {
+            store.learn(&id, &had);
+        }
         self.quiet.remove(&id);
         let t = self.trouble.get(&id).cloned().unwrap_or_default();
         let words = new.error.clone();
-        if !new.path.is_empty() {
-            self.records[i].path = new.path;
-        }
         self.records[i].done = self.records[i].done.max(new.done);
         self.drop_unmeasured(i);
         match how {
@@ -489,15 +484,91 @@ impl Worker {
         new
     }
 
-    /// Is the unfinished file at the record's place the one this download wrote? The engine told how long its file is,
-    /// and the notes beside it say the same; empty notes (the disk was full) are nobody's but the last writer's.
-    fn is_own_part(&self, i: usize) -> bool {
+    /// The database of the console's own engine: in the folder its key names.
+    fn own_store(&self) -> Store {
+        Store(engine::state_beside(&self.key))
+    }
+
+    /// Every database that may know one of the records, the console's own first. A trial run reads the user's too.
+    fn stores(&self) -> Vec<Store> {
+        let users = Store(engine::state_beside(&key_beside(&self.registry, true)));
+        let theirs = self.their_state.iter().cloned().map(Store);
+        let mut all = vec![self.own_store(), users];
+        all.extend(theirs.chain(left::usual_stores()));
+        all.dedup();
+        all
+    }
+
+    /// The unfinished file at the record's place, when it is the one this download wrote. aria2-next wrote it down by the
+    /// id. With 1.37 the engine told how long its file is, and the notes beside it say the same; empty notes (the disk was
+    /// full) are nobody's but the last writer's.
+    fn left(&self, i: usize) -> Option<Left> {
         let r = &self.records[i];
+        if r.path.is_empty() {
+            return None;
+        }
         let p = Path::new(&r.path);
+        let known = |s: Store| {
+            let found = s.of(&r.id).filter(|f| f.path == p)?;
+            Some(Left::Stored(s, found))
+        };
+        if let Some(l) = self.stores().into_iter().find_map(known) {
+            return Some(l);
+        }
+        let part = part_of(p).symlink_metadata();
+        if r.total > 0 && part.is_ok_and(|m| m.is_file() && m.len() == r.total) {
+            return Some(Left::Lost);
+        }
         let empty = || notes_of(p).metadata().is_ok_and(|m| m.len() == 0);
-        !r.path.is_empty()
-            && r.total > 0
-            && (notes_total(p) == Some(r.total) || r.done > 0 && empty())
+        (r.total > 0 && (left::notes_total(p) == Some(r.total) || r.done > 0 && empty()))
+            .then_some(Left::Notes)
+    }
+
+    fn is_own_part(&self, i: usize) -> bool {
+        self.left(i).is_some()
+    }
+
+    /// Would somebody else's engine of this version go on with everything that is begun? It knows what it wrote itself,
+    /// and 1.37 what has its notes; the console's own engine can be told the rest.
+    pub(super) fn others_go_on(&self, version: &str) -> bool {
+        let (next, own) = (left::keeps_state(version), self.own_store());
+        let fits = |i: usize| match self.left(i) {
+            None | Some(Left::Lost) => true,
+            Some(Left::Notes) => !next,
+            Some(Left::Stored(s, _)) => next && s != own,
+        };
+        (0..self.records.len())
+            .filter(|&i| self.records[i].state != State::Done)
+            .all(fits)
+    }
+
+    /// Let the engine that runs know what is there of its own unfinished file. False: it cannot go on with that.
+    fn hand_over(&self, i: usize, found: Left) -> bool {
+        let (r, next) = (&self.records[i], left::keeps_state(&self.engine.version));
+        let p = Path::new(&r.path);
+        match found {
+            Left::Lost => false,
+            Left::Notes if !next => left::notes_total(p).is_some(),
+            Left::Stored(s, _) if self.engine.shared => next && s != self.own_store(),
+            Left::Stored(s, _) if s == self.own_store() => next,
+            Left::Stored(_, had) => next && self.own_store().learn(&r.id, &had),
+            Left::Notes => {
+                // from 1.37 to aria2-next: another name, the whole length, and the notes in the database
+                let Some(had) = left::from_notes(p, &r.url).filter(|_| !self.engine.shared) else {
+                    return false;
+                };
+                let longer = |f: std::fs::File| f.set_len(had.total);
+                let file = std::fs::OpenOptions::new().write(true).open(p);
+                let moved = !is_there(&part_of(p))
+                    && file.and_then(longer).is_ok()
+                    && self.own_store().learn(&r.id, &had)
+                    && std::fs::rename(p, part_of(p)).is_ok();
+                if moved {
+                    let _ = std::fs::remove_file(notes_of(p));
+                }
+                moved
+            }
+        }
     }
 
     /// Where it goes on the disk. Its own unfinished file is gone on with; any other file of the name, whole or not,
@@ -512,14 +583,15 @@ impl Worker {
                 n => n.to_string(),
             };
             let p = dir.join(dl::safe_name(&name));
-            if !is_there(&notes_of(&engines_name(&p))) {
+            if !is_begun(&engines_name(&p)) {
                 return Some(o);
             }
             free_name(&p)
         } else {
             let p = PathBuf::from(&r.path);
-            if self.is_own_part(i) || self.is_own_unmeasured(i) {
-                if notes_total(&p).is_none() {
+            let found = self.left(i);
+            if found.is_some() || self.is_own_unmeasured(i) {
+                if !found.is_some_and(|l| self.hand_over(i, l)) {
                     // nothing the engine can go on from: it is begun again in the same place
                     self.delete_files(i);
                     self.records[i].done = 0;
@@ -547,7 +619,7 @@ impl Worker {
     fn is_own_unmeasured(&self, i: usize) -> bool {
         let r = &self.records[i];
         let p = Path::new(&r.path);
-        let len = p.symlink_metadata().map(|m| m.len());
+        let len = bytes_of(p).symlink_metadata().map(|m| m.len());
         r.done > 0 && r.total == 0 && !is_there(&notes_of(p)) && len.is_ok_and(|l| l <= r.done)
     }
 
@@ -557,17 +629,18 @@ impl Worker {
         let r = &mut self.records[i];
         let p = Path::new(&r.path);
         if r.done > 0 && r.total == 0 && !r.path.is_empty() && !is_there(&notes_of(p)) {
-            let _ = std::fs::remove_file(p);
+            let _ = std::fs::remove_file(bytes_of(p));
             r.done = 0;
         }
     }
 
-    /// It was finished before the console could see it: bytes came, no notes are left, and the length is right.
+    /// It was finished before the console could see it: bytes came, nothing says that some are missing, and the length is
+    /// right.
     fn is_own_whole(&self, i: usize) -> bool {
         let r = &self.records[i];
         let p = Path::new(&r.path);
         let len = p.symlink_metadata().map(|m| m.len());
-        r.done > 0 && r.total > 0 && !is_there(&notes_of(p)) && len.is_ok_and(|l| l == r.total)
+        r.done > 0 && r.total > 0 && !is_begun(p) && len.is_ok_and(|l| l == r.total)
     }
 
     /// Delete what a download wrote: its file and the engine's notes, only in the folder it was to go to, only when they
@@ -581,7 +654,7 @@ impl Worker {
             || (!r.dir.is_empty() && path.parent() == Some(Path::new(&r.dir)));
         let wrote = self.is_own_part(i) || self.is_own_whole(i) || self.is_own_unmeasured(i);
         if !r.path.is_empty() && wrote && ours && !self.records.iter().any(others) {
-            let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_file(bytes_of(&path));
             let _ = std::fs::remove_file(notes_of(&path));
         }
     }

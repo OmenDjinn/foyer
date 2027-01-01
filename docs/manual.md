@@ -11,15 +11,21 @@ Foyer updates itself: Settings › Updates. It asks before it downloads, and the
 - **A copy in your home folder** (put there by `scripts/install.sh`, see [building.md](building.md)) updates the same way.
 - **An Arch package** you built yourself (`packaging/arch`) is not changed. Foyer only tells you that a newer version is out.
 
-The programs the setup wizard installed and the Steam add-on are not part of an update. Start Foyer Setup again after one: its first
-page names those that have a newer version, and **Update** installs them.
+The parts of Foyer have versions of their own: the recorder, Lutris, downloads, the pictures, controllers, the web browser, the game details and the
+three themes. Settings › Updates lists them with the version that is in use, what is new and what changed. Each is updated by itself, and
+**Go back to** on its page uses the version before again. **Install updates by themselves** does it once a day, never while a game runs; it is off at first.
+The optional parts (PresentMon, SCSKiller, Save backups, Spotify, the Steam add-on) are in the Extensions tab under Official. There they are added,
+updated and removed. What needs one that is not there is grey, and leads to it.
+
+When a new version of a part does not start, or fails twice, the one before is used again and Foyer says so. When Foyer itself does not start, its
+safe screen has **Use the parts that came with Foyer**.
 
 If you close Foyer Setup before the end the first time, the next start of the AppImage opens it again on the page where
 you stopped. **Open Foyer anyway** in the "Welcome back" box stops that, and so does **Open Foyer** on the last page.
 
 To open Foyer Setup again: with Foyer kept on this PC, use **Foyer Setup** in the menu. Without that, start the Foyer file with `--setup`:
 
-    ~/Downloads/Foyer-0.2.4-x86_64.AppImage --setup
+    ~/Downloads/Foyer-0.3.0-x86_64.AppImage --setup
 
 A version that does not start at all can be taken back from a terminal. With an AppImage (name your own file, if you never
 ran `--install`):
@@ -61,10 +67,17 @@ Most settings are on the Settings page. The file is `~/.config/lutris-console/co
     steam_reclaim = true   # while a game runs, Steam's idle memory is moved out of RAM into compressed swap now and then (Settings › Overlay options, "Steam's memory while you play")
     steam_lean = true      # a Steam the console starts keeps less memory for itself (measured: up to 350 MB less, hardly any less during a game, when steam_reclaim moves its idle memory away anyway); its games start without that; needs the console's Steam plugin (Settings › Overlay options, "Lighter Steam")
     steam_hidden = true    # a game you hide in Steam's own library is hidden here too, and shown again when you show it there (Settings › Hidden games, "Hide what is hidden in Steam")
+    steam_friends = true   # your friends on Steam: the list, the chats and their messages (Settings › Steam friends)
+    steam_notices = true   # while Foyer is in front, or a game it started runs, Foyer shows what Steam would pop up, in its own look (Settings › Steam friends)
+    steam_notices_off = [] # kinds that Foyer does not show: messages, people, achievements, downloads, rest; Steam keeps them in its own list (Settings › Steam friends)
     in_game_overlay = true # the guide over a game, radial menus, notices and the web browser's bar and pad keyboard; always off where the desktop cannot draw over games (Settings › Overlay options, "In-game overlay")
     home_button = "menu"   # the Home button in a game: menu (tap for the menu, hold for Home) or home (tap for Home, hold for the menu) (Settings › Overlay options, "Home button in a game")
     update_look = true     # once a day Foyer checks for a new version of itself; it asks before it downloads one (Settings › Updates, "Check every day")
     update_from = ""       # where it checks: "" = the releases of this project on GitHub, else an https address of a latest.json or a folder of this PC with a release that scripts/release.sh made; no Settings row
+    component_auto = false # updates of parts of Foyer install themselves, once a day and never during a game (Settings › Updates, "Install updates by themselves")
+    component_from = ""    # where the list of parts is read: "" = this project on GitHub, else an https address or a folder of this PC; no Settings row
+    component_key = ""     # the public key of a list from component_from; no Settings row
+    component_test_list = false # versions of parts that are still being tried; no Settings row (docs/components.md)
     welcome = true         # the Welcome channel of a theme that has one (NXE); its last card hides it, NXE's Settings › Customization › Dashboard shows it again
     idle_after_s = 60      # seconds without input before themes stop ambient motion (Motion.idle); 15 to 600, no Settings row
     share_recording = false # keep the last minutes of a running game, for clips (needs the patched gpu-screen-recorder)
@@ -83,8 +96,8 @@ Most settings are on the Settings page. The file is `~/.config/lutris-console/co
     nexus_last = ""        # written by the console
     nexus_downloaded = {}  # written by the console
 
-Most keys have a row on the Settings page. `lutris_bin`, `lutris_python`, `library_sort`, `idle_after_s`, `update_from` and
-the `nexus_` keys the console writes have none. The file is written atomically, 300 ms after the last change. Monitor and
+Most keys have a row on the Settings page. `lutris_bin`, `lutris_python`, `library_sort`, `idle_after_s`, `update_from`,
+`component_from`, `component_key`, `component_test_list` and the `nexus_` keys the console writes have none. The file is written atomically, 300 ms after the last change. Monitor and
 Renderer apply on the next start. Comments and unknown keys are kept on save. A `config.toml` that does not parse is moved to
 `config.toml.bad` (the console then starts with defaults and tells you; open the `.bad` file to see what was wrong, and fix
 or delete it); an unreadable one is left alone and saving is turned off. The theme you kept is stored in `ui.toml` in the same
@@ -156,10 +169,10 @@ to Steam by hand are known to Foyer only. Another Ludusavi has no such switch: t
 
 ### Which Ludusavi, and smart sync
 
-On Arch-based systems Foyer Setup installs our own version of Ludusavi, **Ludusavi Smart Sync**, on its page Save backups. Foyer uses that one for all
+The extension Save backups is our own version of Ludusavi, **Ludusavi Smart Sync**. Add it in the Extensions tab, or in Foyer Setup. Foyer uses that one for all
 your games as soon as it is there. Smart sync keeps the backups of your games the same on several PCs, through your own cloud, in both directions; when
 both sides have changed, it asks you. You start it in Ludusavi's own window: Settings › Save backups › Open Ludusavi, then Other, Cloud. On the other PC
-you then put the newest backup back, like any other. It needs `rclone`, which is installed with it.
+you then put the newest backup back, like any other. It needs `rclone` from your distribution.
 
 - Smart sync and the cloud take only the backups that are kept **Where Ludusavi keeps its own**: Settings › Save backups › Where and how many › Keep them
   in. Its window shows the same ones. On a PC that never had backups Foyer starts with that place. Where it kept them in another one, it goes on there until
@@ -167,8 +180,7 @@ you then put the newest backup back, like any other. It needs `rclone`, which is
 - What you had set in the normal Ludusavi or in the Flatpak goes on: folders, games you left out, games you added, the cloud. If both had settings, the
   ones that are really in use go on, with what you set on Foyer's pages and the games and folders you had added in the others, which are not deleted.
 - Close Ludusavi's window before you change something of Ludusavi's on Foyer's pages: the window writes all its settings again.
-- Without our version Foyer works with the Ludusavi you have, the distribution's or the Flatpak. That one has no smart sync. On other systems Foyer Setup
-  offers the one from Flathub.
+- Without our version Foyer works with the Ludusavi you have, the distribution's or the one from Flathub. That one has no smart sync.
 
 Foyer looks for saves in the folders Lutris knows and in Steam's own. It uses your Ludusavi settings and never changes them for that.
 
@@ -191,12 +203,37 @@ To change it later, open the game's menu (**Start**) and go to More options › 
 own setting: what you choose here counts when you start the game in Steam, and the other way round. The row is there once Foyer has seen how the game can
 start, which is after its first start or the second time you open its menu while Steam runs.
 
-This needs the Steam add-on, version 0.2.0 or newer. With an older one, or without it, Steam's own window asks, as before. Updates of Foyer do not renew the
-add-on. Foyer Setup does: its first page offers the newer one, and Steam starts again for it. The same from a terminal:
+This needs the Steam add-on, version 0.2.0 or newer. With an older one, or without it, Steam's own window asks, as before. The add-on is in the
+Extensions tab under Official: a newer version is offered there, and Steam starts again for it when you say so.
 
-    ~/Applications/Foyer.AppImage --steam-addon --restart
-    # with a package:
-    /usr/share/lutris-console/scripts/install-steam-plugin.sh --restart
+## Friends on Steam
+
+Foyer has your friends on Steam: who is there, what they play, and your messages with them. It works while Steam runs, over a game too.
+
+- **Where they are.** In NXE a row of Home, and Friends in the guide, which has the messages too and says when there are new ones. In Lumen a control in the bar of the guide, and the card Friends under
+  Welcome. In Iris Friend list on your user page, and Friends in the guide.
+- **Reading and writing.** **A** on a friend opens the chat, and **A** again the keyboard. Your message goes out when you choose Send. A chat counts as
+  read when you open it, and Foyer sends nothing by itself.
+- **Inviting.** While a game from Steam runs, **X** on a friend, or in the chat with them, asks them in. "Invite to your game" is for a friend who has the
+  game too: they join from their own PC. "Play together on your PC" is Steam's Remote Play Together: Steam sends them your game over the internet, and they
+  do not need it. Only the ways the game has are there, and some games let friends in only once you play online. You see who was asked, and the same card
+  takes an invitation to your PC back or ends the playing together. While a friend plays along, Foyer does not pause the game when you leave it.
+- **Joining.** **Y** on a friend takes you into their game, if it lets you in or they asked you. A game of your library starts as it always does, with its page
+  and **B** to call it off, but Steam starts it in place of Lutris: this time does not count in Lutris, and what Lutris does before a start is left out.
+- **Start** on a friend, on Foyer's own friends page, has the rest: the same invitations, the chat in Steam's own window for voice and pictures, and how others see you.
+  Someone who wants to be your friend is under Requests: **A** accepts, **X** says no.
+
+**Steam's notifications.** While Foyer is in front, or a game you started in it runs, Steam's own pop-ups do not appear. Foyer shows them in its own look:
+messages, invitations, friends who come online, achievements, gifts, trades and problems with cloud saves. Press the guide button while a message stands
+there, and its chat opens. Sales and news make no notification. All of them stay in Steam's own list. On the desktop Steam shows its pop-ups as always, and
+when Foyer ends they are back within seconds.
+
+Which kinds are shown is in Settings › Steam friends, and so is the switch for all of it. Your settings in Steam count too: what Steam would not pop up,
+Foyer does not show either.
+
+This needs the Steam add-on, version 0.3.0 or newer, and 0.4.0 to invite friends. With an older one, or without it, the page says so and leads to the add-on in the Extensions tab. Foyer reads
+your friends from the Steam on this PC and gives them to nobody. Their pictures come from Steam's own server and are kept in
+`~/.local/share/lutris-console/friends`.
 
 ## Search and rules
 
@@ -234,7 +271,7 @@ made by `scripts/make-iris-*.py` (`themes/iris/NOTICE.md`). A theme is a folder 
 `~/.local/share/lutris-console/themes/<id>/` and appear on the Themes page. A broken theme is refused with the reason, and the
 console falls back to NXE. Start at [docs/themes/README.md](themes/README.md). The API reference
 [docs/themes/api-reference.md](themes/api-reference.md) is generated from `themes/lco/api.slint`. The `lco-theme` tool
-checks a theme (`./Foyer-0.2.4-x86_64.AppImage --theme-tool` runs it from the AppImage).
+checks a theme (`./Foyer-0.3.0-x86_64.AppImage --theme-tool` runs it from the AppImage).
 
 **Pictures in Lumen.** The rows have square covers, and the game in front shows its portrait cover beside the time played. Start on a game ›
 More options › SteamGrid… › Browse pictures has all four to choose from: the wide picture, the name, the square cover and the portrait

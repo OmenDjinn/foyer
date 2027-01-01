@@ -25,7 +25,7 @@ export component Screen inherits Sheet {
     title: Lco.tr("Shaders");
     sign: "sparkles";
     line: !root.ok ? "" : root.game ? Shaders.detail-name : Look.fs > 1.05 ? "" : Shaders.gpu-line;
-    nothing: !Shaders.available ? Lco.tr("SCSKiller was not found on this computer.") : !root.ok && Shaders.state != "" ? Shaders.state-text : "";
+    nothing: !Shaders.available ? Lco.tr("SCSKiller is not installed. You can install it in Extensions.") : !root.ok && Shaders.state != "" ? Shaders.state-text : "";
     nothing-sign: "shaders";
 
     property <int> cursor: Shaders.cursor;

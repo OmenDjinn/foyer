@@ -1,13 +1,16 @@
-//! Spotify: the tile on the dashboard and its page. The player itself is another program. SPDX-License-Identifier: GPL-3.0-only
+//! Spotify: the tile on the dashboard and its page. The player itself is another program, and what hears it is the official extension
+//! `spotify` (`lco_spotify`, docs/components.md): without it none of this is there. SPDX-License-Identifier: GPL-3.0-only
 use super::channels::finish_item;
 use super::*;
 use lco_core::guide_cards::{self as gc, Card, SongFact, SongTime};
-use lco_desktop::music::{Again, List, News, Now, Player, Song, Tell};
 use lco_ext::broker::UreqTransport;
 use lco_media::{
     facts::{files, net::Net},
     heroes,
 };
+use lco_parts::parts::{SPOTIFY, known};
+use lco_parts::store::{Dirs, program};
+use lco_spotify::{Again, ENV_BUS, Fake, List, News, Now, Player, Remote, Song, Tell};
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -22,8 +25,46 @@ const STEP: f64 = 10.0;
 /// the loudness the user chose is shown this long, while the player catches up
 const CHOSEN: Duration = Duration::from_millis(1500);
 
+/// Which bus is listened to: nobody's, the user's own, or the one with this address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Hear {
+    Nobody,
+    Session,
+    Own(String),
+}
+
+/// In a test run or a trial only the bus that is named for it.
+fn hear(get: &dyn Fn(&str) -> Option<String>) -> Hear {
+    let own = get(ENV_BUS).filter(|a| !a.is_empty());
+    if lco_desktop::fakes_required_with(get) && !(own.is_some() && lco_desktop::sandboxed_with(get))
+    {
+        return Hear::Nobody;
+    }
+    own.map_or(Hear::Session, Hear::Own)
+}
+
+/// The program of the extension that is in use. `None`: it is not installed.
+fn in_use() -> Option<PathBuf> {
+    program(&Dirs::from_env()?, known(SPOTIFY)?)
+}
+
+/// It gets the way to the bus, and nothing else of Foyer's surroundings.
+fn dress(c: &mut std::process::Command, own: Option<&str>) {
+    c.env_clear();
+    for k in ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"] {
+        if let Some(v) = std::env::var_os(k) {
+            c.env(k, v);
+        }
+    }
+    if let Some(a) = own {
+        c.env(ENV_BUS, a);
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Spotify {
+    /// the extension is installed
+    there: Cell<bool>,
     player: std::cell::OnceCell<Box<dyn Player>>,
     now: RefCell<Option<Box<Now>>>,
     lists: RefCell<Vec<List>>,
@@ -127,8 +168,40 @@ impl Live {
     pub(super) fn spotify_set(&self, dir: PathBuf) {
         let _ = self.spotify.dir.set(dir);
         let env = lco_desktop::env_for(self.trial);
-        let p = lco_desktop::music::start(&env, |news| post(move |h| h.spotify_news(news)));
-        let _ = self.spotify.player.set(p);
+        let said = Arc::new(|news| post(move |h| h.spotify_news(news)));
+        let own = match hear(&env) {
+            Hear::Nobody => {
+                let _ = self.spotify.player.set(Box::new(Fake::new(said)));
+                return;
+            }
+            Hear::Session => None,
+            Hear::Own(a) => Some(a),
+        };
+        self.spotify.there.set(in_use().is_some());
+        let health = Arc::new(|r: Result<(), String>| {
+            post(move |h| match r {
+                Ok(()) => h.parts_worked(SPOTIFY),
+                Err(why) => h.parts_failed(SPOTIFY, &why),
+            })
+        });
+        let p = Remote::new(in_use, move |c| dress(c, own.as_deref()), said, health);
+        let _ = self.spotify.player.set(Box::new(p));
+    }
+    /// The extension is installed: only then there is a tile, a page and a card.
+    pub(super) fn spotify_there(&self) -> bool {
+        match self.trial {
+            true => self.part_there(SPOTIFY),
+            false => self.spotify.there.get(),
+        }
+    }
+    /// Another version of it is in use, or none.
+    pub(super) fn spotify_look_again(&self) {
+        if !self.trial {
+            self.spotify.there.set(in_use().is_some());
+        }
+        if let Some(p) = self.spotify.player.get() {
+            p.again();
+        }
     }
     fn spotify_want(&self, url: &str, side: u32) {
         let shown = self.spotify.shown.clone();
@@ -637,6 +710,31 @@ impl Live {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_trial_or_a_test_run_never_hears_the_bus_of_the_user() {
+        use lco_desktop::{ENV_SANDBOX_MARKER, ENV_TEST_MODE, env_for};
+        let env = |set: &'static [(&str, &str)]| {
+            move |k: &str| {
+                let v = set.iter().find(|(n, _)| *n == k)?;
+                Some(v.1.to_string())
+            }
+        };
+        assert_eq!(hear(&env(&[])), Hear::Session);
+        assert_eq!(hear(&env(&[(ENV_TEST_MODE, "1")])), Hear::Nobody);
+        // a bus is named, but nothing says that this is a sandbox
+        let named = env(&[(ENV_TEST_MODE, "1"), (ENV_BUS, "unix:path=/x")]);
+        assert_eq!(hear(&named), Hear::Nobody);
+        // the hidden runs: a home of their own and a bus of their own
+        let hidden = env(&[
+            (ENV_TEST_MODE, "1"),
+            (ENV_SANDBOX_MARKER, "/a/fx"),
+            ("HOME", "/a/fx/home"),
+            (ENV_BUS, "unix:path=/x"),
+        ]);
+        assert_eq!(hear(&hidden), Hear::Own("unix:path=/x".into()));
+        // what a unit test gives: a trial, and nothing set
+        assert_eq!(hear(&env_for(true)), Hear::Nobody);
+    }
     #[test]
     fn times_and_lists_in_words() {
         assert_eq!(clock(Duration::from_secs(187)), "3:07");

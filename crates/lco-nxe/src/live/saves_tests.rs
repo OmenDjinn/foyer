@@ -29,7 +29,7 @@ fn rig_by(program: &str, names: &[&str], left: &[&str]) -> Rig {
         roots: r.live.disk_roots(),
         ludu: Some(d("ludusavi")),
     };
-    assert!(r.live.saves.cfg.set(cfg).is_ok());
+    r.live.saves.cfg.set(cfg);
     let left: Vec<String> = left.iter().map(|x| x.to_string()).collect();
     r.live.ludu_change(|c| c.set_ignored_games(&left));
     r
@@ -101,7 +101,7 @@ fn the_entry_of_another_game_is_never_touched() {
     r.tick("Evil 4 (2023)");
     assert_eq!(r.left(), ["Evil 4", "Evil 4 (2023)"]);
     // its title is known: there is nothing to ask, and no answer takes the other one out
-    assert!(r.live.saves.asker.get().is_none());
+    assert!(r.live.saves.asker.borrow().is_none());
 }
 
 #[test]
@@ -845,4 +845,19 @@ fn a_backup_that_found_nothing_is_not_the_last_backup() {
     assert!(last(Job::All(vec![]), nothing).ends_with(", Alpha"));
     assert!(last(Job::After(g("2"), vec![]), Ok("done")).ends_with(", A hidden game"));
     assert!(last(Job::All(vec![]), Ok("done")).ends_with(", All games"));
+}
+
+/// The extension was removed while the console runs: the pages say so, and lead to it.
+#[test]
+fn without_ludusavi_the_page_leads_to_its_extension() {
+    let r = rig(&[], &["Evil 4"]);
+    let l = &r.live;
+    assert!(l.saves_there());
+    l.saves_look_again();
+    assert!(!l.saves_there() && l.saves.asker.borrow().is_none());
+    assert_eq!(l.get("Saves", "available"), b(false));
+    let row = l.saves_none().remove(0);
+    assert_eq!(text(&field(&row, "kind")), "button");
+    assert!(l.saves_press("saves-none"));
+    assert_eq!(l.top().params, "ext:official:ludusavi");
 }

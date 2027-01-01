@@ -40,9 +40,12 @@ pub struct OverlaySpec {
     pub cards: Option<bool>,
     /// 1.57: how long the guide takes to go (0 to 400)
     pub close_ms: Option<u32>,
-    /// 1.49, `[overlay.pictures]`: how large the guide draws each kind of picture (`card`, `wide`, `tile`, `cover`, `capture`, `ask`, `notice`; 1.53: `foot`), in
+    /// 1.49, `[overlay.pictures]`: how large the guide draws each kind of picture (`card`, `wide`, `tile`, `cover`, `capture`, `ask`, `notice`; 1.53: `foot`; 1.60: `face`), in
     /// pixels of the design: the hosts make them exactly so (`lco_core::guide_pictures`)
     pub pictures: Option<BTreeMap<String, (u32, u32)>>,
+    /// 1.60: `ToastItem.picture` over a game is a circle of the size `notice` (the renderer there cuts none): "people" (a message, a
+    /// friend) or "all"
+    pub round_notice: Option<String>,
 }
 
 /// API 1.53, `[guide]`: what the theme wants of the rows of its guide, in the console and over a game
@@ -123,6 +126,21 @@ pub struct GallerySpec {
     pub picture: Option<(u32, u32)>,
     /// the theme draws `Gallery.latest`: the host fills it only for such a theme
     pub latest: Option<bool>,
+}
+
+/// API 1.60, `[friends]`: the theme draws Steam's friends (`Friends`). Without the table there is no way to them, and none is offered.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct FriendsSpec {
+    /// so many beside each other on the page "friends": `Friends.columns`; 1 without it
+    pub columns: Option<u32>,
+    /// the guide has them, too: the rows `nav.friends` and `nav.messages`; on without it
+    pub guide: Option<bool>,
+    /// 1.63: the guide has the row `nav.messages` beside `nav.friends`; on without it. Off: what waits is said by `nav.friends`
+    pub messages: Option<bool>,
+    /// it has the page "friends" of the route "home"; on without it. Off: they are always shown in the guide
+    pub page: Option<bool>,
+    /// over a game the pictures of friends come as circles, `[overlay.pictures] face` large (the renderer there cuts none); off without it
+    pub round: Option<bool>,
 }
 
 /// API 1.49, `[notices]`: the theme draws `Toasts.history` and the fields a notice has since 1.49. Without the table the host keeps no
@@ -339,6 +357,8 @@ pub struct Manifest {
     pub pictures: Option<BTreeMap<String, (u32, u32)>>,
     /// `[gallery]` (API 1.49)
     pub gallery: Option<GallerySpec>,
+    /// `[friends]` (API 1.60)
+    pub friends: Option<FriendsSpec>,
     /// `[notices]` (API 1.49)
     pub notices: Option<NoticesSpec>,
     /// `[settings]` (API 1.49)

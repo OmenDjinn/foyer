@@ -5,7 +5,7 @@
 # the user's to decide.
 pkgname=foyer-inputplumber
 pkgver=0.85.0
-pkgrel=4
+pkgrel=5
 _commit=889c080 # branch lco-layers
 pkgdesc="Controller service of Foyer: layouts, action sets, menus, gyro and calibration (patched InputPlumber)"
 arch=(x86_64)

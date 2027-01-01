@@ -96,6 +96,8 @@ pub(super) fn readback(h: &MenuHeld, g: &str, p: &str) -> Option<Value> {
         ("TextEntry", "owner") => h.text_entry.owner.to_value(),
         // the avatar host's readbacks (`avatar_cards`, `has_avatar`, `avatar_lives`) and the figures channel
         ("Extensions", "installed") => h.extensions.installed.to_value(),
+        ("Extensions", "shown") => h.extensions.shown.to_value(),
+        ("Extensions", "tab") => h.extensions.tab.to_value(),
         ("Avatar", "own") => h.avatar.own.to_value(),
         ("Avatar", "presets") => h.avatar.presets.to_value(),
         ("Avatar", "source") => h.avatar.source.to_value(),
@@ -189,6 +191,9 @@ fn extension_of(r: &Value) -> lco_api::mirror::ExtensionInfo {
         details: tx(r, "details"),
         removable: fl(r, "removable"),
         title_text: tx(r, "title-text"),
+        official: fl(r, "official"),
+        action: tx(r, "action"),
+        action_text: tx(r, "action-text"),
     }
 }
 thread_local! {
@@ -288,6 +293,7 @@ fn build(g: &str, p: &str, v: &Value) -> Option<Part> {
             "pad-grid" => TextEntryPart::PadGrid(list(v, osk_row_of)?),
             "side-keys" => TextEntryPart::SideKeys(list(v, osk_key_of)?),
             "type-grid" => TextEntryPart::TypeGrid(list(v, osk_row_of)?),
+            "done-label" => TextEntryPart::DoneLabel(s(v)?),
             _ => return None,
         }),
         "Achievements" => Part::Achievements(match p {
@@ -301,6 +307,9 @@ fn build(g: &str, p: &str, v: &Value) -> Option<Part> {
             "last-error" => ExtensionsPart::LastError(s(v)?),
             "host-state" => ExtensionsPart::HostState(s(v)?),
             "host-note" => ExtensionsPart::HostNote(s(v)?),
+            "tabs" => ExtensionsPart::Tabs(words(v)?),
+            "tab" => ExtensionsPart::Tab(i(v)?),
+            "shown" => ExtensionsPart::Shown(list(v, extension_of)?),
             _ => return None,
         }),
         // `cards`, `edit-cards` and `edit-start` are the avatar pages' (taken in `Spike::take`'s own match)

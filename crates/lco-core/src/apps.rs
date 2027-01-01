@@ -12,6 +12,7 @@
 //!
 //! Until 0.2.2 the browser was the regular Brave: [`swap`] puts Brave Origin in its place on a PC that still has it.
 
+use lco_web::{Set, Sheet};
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -27,34 +28,19 @@ pub struct App {
     pub label: &'static str,
     /// The tile's second line.
     pub detail: &'static str,
-    /// The page it opens.
-    pub url: &'static str,
-    /// The user agent it pretends to be (`""`: Brave's own).
-    pub user_agent: &'static str,
     /// The sign its tile asks the theme for (`ChannelItem.icon`).
     pub icon: &'static str,
     /// Loads the helper extension ([`crate::browser`]): the console then sees its tabs and steers it.
     pub helper: bool,
 }
 
-/// YouTube's TV app answers to this user agent (YouTubeTV's PS4 Leanback Shell string, tested in
-/// phase 0 of the Apps channel's plan): `https://www.youtube.com/tv` then serves the leanback
-/// interface a TV gets, made for arrow keys, Enter and Escape.
-pub const TV_USER_AGENT: &str = "Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 \
-     LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)";
-
-/// The page the web browser opens: Brave's own search, which has no sign-in and no sponsored
-/// pictures (Brave's new tab page has both).
-pub const BROWSER_HOME: &str = "https://search.brave.com/";
-
-/// Every app, in tile order.
+/// Every app, in tile order. The page each opens, and what it says it is there, are in the files of [`lco_web`]: YouTube serves the
+/// interface a TV gets, made for arrow keys, Enter and Escape, only to a TV (phase 0 of the Apps channel's plan).
 pub const APPS: &[App] = &[
     App {
         id: "browser",
         label: "Web browser",
         detail: "Brave Origin",
-        url: BROWSER_HOME,
-        user_agent: "",
         icon: "source-web",
         helper: true,
     },
@@ -62,8 +48,6 @@ pub const APPS: &[App] = &[
         id: "youtube",
         label: "YouTube",
         detail: "TV app",
-        url: "https://www.youtube.com/tv",
-        user_agent: TV_USER_AGENT,
         icon: "tv",
         helper: false,
     },
@@ -108,41 +92,33 @@ pub fn class(id: &str) -> String {
 /// What the tile says when no browser is installed.
 pub const MISSING_TEXT: &str = "Brave Origin is not installed";
 
-/// Program names of Brave Origin on `PATH`.
-pub const BROWSER_NAMES: &[&str] = &["brave-origin", "brave-origin-stable"];
-
-/// Where Brave Origin sits when none of [`BROWSER_NAMES`] is on `PATH` (Arch's package, Brave's own for Debian and Fedora).
-/// The start script beside the program, as `PATH` has it: it tells the browser how it was started.
-pub const BROWSER_FALLBACKS: &[&str] = &[
-    "/opt/brave-origin-bin/brave-origin",
-    "/opt/brave.com/brave-origin/brave-origin",
-];
-
 /// The `comm` of a Brave or Chromium browser process (what the tracker reads a command line for).
 pub const BROWSER_COMMS: &[&str] = &["brave", "chrome", "chromium"];
 
 /// The browser apps run in, `None` when Brave Origin is not installed.
 pub fn browser() -> Option<PathBuf> {
-    browser_with(
-        &std::env::var_os("PATH").unwrap_or_default(),
-        BROWSER_FALLBACKS,
-    )
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    browser_with(&Set::current().sheet, &path)
 }
 
-/// [`browser`] with an injectable `PATH` and fallbacks (tests).
-pub fn browser_with(path: &OsStr, fallbacks: &[&str]) -> Option<PathBuf> {
-    program(BROWSER_NAMES, fallbacks, path)
+/// [`browser`] with an injectable `PATH` (tests).
+pub fn browser_with(sheet: &Sheet, path: &OsStr) -> Option<PathBuf> {
+    program(&sheet.programs, &sheet.places, path)
 }
 
 /// The first of `names` on `path`, else the first of `fallbacks` that can be run.
-fn program(names: &[&str], fallbacks: &[&str], path: &OsStr) -> Option<PathBuf> {
+fn program(
+    names: &[impl AsRef<str>],
+    fallbacks: &[impl AsRef<str>],
+    path: &OsStr,
+) -> Option<PathBuf> {
     names
         .iter()
-        .find_map(|n| crate::launch::search_path(n, path))
+        .find_map(|n| crate::launch::search_path(n.as_ref(), path))
         .or_else(|| {
             fallbacks
                 .iter()
-                .map(PathBuf::from)
+                .map(|p| PathBuf::from(p.as_ref()))
                 .find(|p| crate::launch::is_executable(p))
         })
 }
@@ -166,30 +142,33 @@ pub fn profile_dir(apps_dir: &Path, id: &str) -> PathBuf {
 /// The browser's arguments (program not included). `ext`: the folder of the helper extension to
 /// load (for an app with [`App::helper`]). `wayland`: the console runs on Wayland, so the browser is
 /// told to as well (its `--class` is then the window's app_id).
-pub fn argv(app: &App, profile: &Path, ext: Option<&Path>, wayland: bool) -> Vec<OsString> {
-    argv_at(app, profile, ext, wayland, None)
+pub fn argv(
+    set: &Set,
+    app: &App,
+    profile: &Path,
+    ext: Option<&Path>,
+    wayland: bool,
+) -> Vec<OsString> {
+    argv_at(set, app, profile, ext, wayland, None)
 }
 
 /// [`argv`] with a page to open in place of the app's own (1.31: a page of Nexus Mods for a download).
 pub fn argv_at(
+    set: &Set,
     app: &App,
     profile: &Path,
     ext: Option<&Path>,
     wayland: bool,
     at: Option<&str>,
 ) -> Vec<OsString> {
-    let mut a: Vec<OsString> = vec![
-        "--kiosk".into(),
-        "--no-first-run".into(),
-        "--no-default-browser-check".into(),
-        "--password-store=basic".into(),
-        format!("--class={}", class(app.id)).into(),
-    ];
+    let page = set.page(app.id);
+    let mut a: Vec<OsString> = set.sheet.args.iter().map(Into::into).collect();
+    a.push(format!("--class={}", class(app.id)).into());
     if wayland {
-        a.push("--ozone-platform=wayland".into());
+        a.extend(set.sheet.args_wayland.iter().map(Into::into));
     }
-    if !app.user_agent.is_empty() {
-        a.push(format!("--user-agent={}", app.user_agent).into());
+    if !page.user_agent.is_empty() {
+        a.push(format!("--user-agent={}", page.user_agent).into());
     }
     if let Some(e) = ext {
         let mut x = OsString::from("--load-extension=");
@@ -199,7 +178,7 @@ pub fn argv_at(
     let mut dir = OsString::from("--user-data-dir=");
     dir.push(profile.as_os_str());
     a.push(dir);
-    a.push(at.unwrap_or(app.url).into());
+    a.push(at.unwrap_or(&page.url).into());
     a
 }
 
@@ -219,46 +198,14 @@ pub fn main_of(args: &[String]) -> Option<&str> {
         .filter(|id| !id.is_empty())
 }
 
-/// KDE's Plasma Browser Integration, which installs itself into every new Chromium profile from
-/// `/usr/share/chromium/extensions/` (phase 0, fact 3).
-pub const PLASMA_INTEGRATION_ID: &str = "cimiefiiaegbelhefglklhhakcgmhkai";
-
 /// What [`seed_profile`] sets in `Default/Preferences`. Set on every launch, so a change in the
 /// browser's own settings page lasts one run only for these keys.
-fn preferences(downloads: Option<&Path>) -> serde_json::Value {
-    let mut v = serde_json::json!({
-        // no "Restore pages?" bubble after a stop
-        "profile": {
-            "exit_type": "Normal",
-            "exited_cleanly": true,
-            "default_content_setting_values": { "notifications": 2 },
-        },
-        "credentials_enable_service": false,
-        "credentials_enable_autosignin": false,
-        "translate": { "enabled": false },
-        "browser": { "check_default_browser": false },
-        "extensions": { "external_uninstalls": [PLASMA_INTEGRATION_ID] },
-        // Brave asks where to save each file by default: a file dialog a pad can't use, and one
-        // that can't open (a headless run) cancels the download. Saved by itself, the console
-        // tells the user (1.19 notices).
-        "download": { "prompt_for_download": false },
-    });
+fn preferences(set: &Set, downloads: Option<&Path>) -> serde_json::Value {
+    let mut v = set.sheet.preferences.clone();
     if let Some(d) = downloads {
         v["download"]["default_directory"] = d.to_string_lossy().into();
     }
     v
-}
-
-/// What [`seed_profile`] sets in `Local State`: Brave's usage-question notice and its P3A answers off, and the answer
-/// "Proceed with Origin for free on Linux". Without that one Brave Origin shows its first screen in a new profile and opens
-/// no page (seen with 1.101), and that screen is not made for a controller.
-fn local_state() -> serde_json::Value {
-    serde_json::json!({
-        "brave": {
-            "p3a": { "enabled": false, "notice_acknowledged": true },
-            "origin": { "free_tier_accepted": true },
-        },
-    })
 }
 
 /// Merge `add` into `into`: objects key by key, arrays as a union (existing entries kept first),
@@ -329,13 +276,13 @@ fn merge_file(path: &Path, add: &serde_json::Value) -> io::Result<()> {
 /// browser integration kept out, downloads to `downloads`, Brave's usage questions answered, and
 /// the last run marked clean so no restore bubble shows. Keys the browser keeps itself are left as
 /// they are.
-pub fn seed_profile(profile: &Path, downloads: Option<&Path>) -> io::Result<()> {
+pub fn seed_profile(set: &Set, profile: &Path, downloads: Option<&Path>) -> io::Result<()> {
     std::fs::create_dir_all(profile.join("Default"))?;
     merge_file(
         &profile.join("Default").join("Preferences"),
-        &preferences(downloads),
+        &preferences(set, downloads),
     )?;
-    merge_file(&profile.join("Local State"), &local_state())
+    merge_file(&profile.join("Local State"), &set.sheet.local_state)
 }
 
 /// `~/Downloads` when it exists (`$XDG_DOWNLOAD_DIR` is not read: it lives in a shell file).

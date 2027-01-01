@@ -1,0 +1,14 @@
+{
+  "id": "nxe",
+  "name": "NXE",
+  "section": "core",
+  "summary": "The look of a console dashboard of 2008.",
+  "licence": "GPL-3.0-only",
+  "version": "1.0.0",
+  "based_on": "",
+  "source": "https://github.com/OmenDjinn/foyer",
+  "notes": "- The first version that is updated on its own. It is the one that comes with Foyer.",
+  "needs": {
+    "api": "theme 1.63"
+  }
+}

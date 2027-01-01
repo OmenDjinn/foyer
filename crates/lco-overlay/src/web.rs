@@ -12,7 +12,6 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 use crate::pad::Act;
 use crate::style::Style;
-use lco_core::apps::BROWSER_HOME;
 use lco_core::browser::bar;
 use lco_core::browser::link::{Cmd, Edit, State, Tab};
 use lco_core::osk::{self, Entry};
@@ -242,7 +241,7 @@ impl Model {
             Call::Reload => self.out.push(Cmd::Reload),
             Call::Stop => self.out.push(Cmd::Stop),
             Call::Home => self.out.push(Cmd::Go {
-                url: BROWSER_HOME.to_string(),
+                url: lco_web::Set::current().home().to_string(),
             }),
             Call::Go(text) => {
                 return match bar::address(&text) {
@@ -295,7 +294,7 @@ impl Model {
     fn close_tab(&mut self, id: i64) {
         self.out.push(Cmd::TabClose {
             tab: Some(id),
-            home: Some(BROWSER_HOME.to_string()),
+            home: Some(lco_web::Set::current().home().to_string()),
         });
         let n = self.state.tabs.len();
         let Some(at) = self.state.tabs.iter().position(|t| t.id == id) else {

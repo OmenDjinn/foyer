@@ -1,7 +1,8 @@
 //! Startup intros from the catalogue of steamdeckrepo.com, the one the Decky plugin "Animation Changer" uses: its list, its
 //! pictures, and an intro taken in to be played when the console starts. What comes from there is checked before it is kept,
 //! and only the addresses of its own file server are followed. SPDX-License-Identifier: GPL-3.0-only
-use crate::facts::net::Net;
+use crate::facts::{net::Net, sources::Asker};
+use lco_details::{Set, intros::from_there};
 use lco_ext::media;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -9,12 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime};
 
-/// all intros at once, about 8 MB; no account, no key
-pub const LIST: &str = "https://steamdeckrepo.com/api/posts/all";
-const VIDEOS: &str = "https://cdn.steamdeckrepo.com/videos/";
-const PICTURES: &str = "https://cdn.steamdeckrepo.com/thumbnails/";
-const PAGES: &str = "https://steamdeckrepo.com/post/";
-const LIST_MAX: usize = 32 << 20;
+pub use lco_details::intros::{Post, clean, id_ok};
+
 /// the largest intro taken in
 pub const VIDEO_MAX: usize = 64 << 20;
 const PICTURE_MAX: usize = 8 << 20;
@@ -23,24 +20,6 @@ pub const LONGEST: f64 = 300.0;
 /// the list is asked for again after this long
 const FRESH: Duration = Duration::from_secs(24 * 3600);
 const KEPT: &str = "catalogue.json";
-
-/// One intro of the catalogue, as far as it is believed.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Post {
-    pub id: String,
-    pub title: String,
-    pub by: String,
-    pub video: String,
-    /// empty: it has none
-    pub picture: String,
-    /// its page on the site; empty: none
-    pub page: String,
-    pub secs: u32,
-    pub likes: u64,
-    pub downloads: u64,
-    /// "2022-10-08"
-    pub made: String,
-}
 
 /// An intro on this computer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -76,104 +55,6 @@ impl Intro {
     }
 }
 
-/// A short name of letters and digits: the only kind that becomes a folder.
-pub fn id_ok(id: &str) -> bool {
-    (1..=24).contains(&id.len()) && id.bytes().all(|c| c.is_ascii_alphanumeric())
-}
-
-/// `base` and then a file name of letters and digits with one of `ends`.
-fn address(v: &Value, base: &str, ends: &[&str]) -> Option<String> {
-    let u = v.as_str()?;
-    let name = u.strip_prefix(base)?;
-    let (stem, end) = name.rsplit_once('.')?;
-    let fine = (1..=96).contains(&stem.len())
-        && stem.bytes().all(|c| c.is_ascii_alphanumeric())
-        && ends.contains(&end);
-    fine.then(|| u.to_string())
-}
-
-/// A text to be shown: no control or direction characters, one line, at most `most` characters.
-pub fn clean(t: &str, most: usize) -> String {
-    let t: String = t
-        .chars()
-        .map(|c| if c.is_whitespace() { ' ' } else { c })
-        .filter(|c| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}'))
-        .collect();
-    let t = t
-        .split(' ')
-        .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    t.chars().take(most).collect()
-}
-
-fn post_of(v: &Value) -> Option<Post> {
-    if v.get("type")?.as_str()? != "boot_video" {
-        return None;
-    }
-    let id = v.get("id")?.as_str()?;
-    if !id_ok(id) {
-        return None;
-    }
-    let video = address(v.get("video")?, VIDEOS, &["webm"])?;
-    let picture = v
-        .get("thumbnail")
-        .and_then(|p| address(p, PICTURES, &["png", "jpg", "jpeg", "webp"]))
-        .unwrap_or_default();
-    let title = clean(v.get("title")?.as_str()?, 80);
-    if title.is_empty() {
-        return None;
-    }
-    let by = v
-        .get("user")
-        .and_then(|u| u.get("steam_name"))
-        .and_then(Value::as_str)
-        .map(|t| clean(t, 40))
-        .unwrap_or_default();
-    let page = v
-        .get("slug")
-        .and_then(Value::as_str)
-        .filter(|s| {
-            (1..=160).contains(&s.len())
-                && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-        })
-        .map(|s| format!("{PAGES}{s}"))
-        .unwrap_or_default();
-    let count = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
-    let made = v
-        .get("created_at")
-        .and_then(Value::as_str)
-        .and_then(|d| d.get(..10))
-        .filter(|d| d.bytes().all(|c| c.is_ascii_digit() || c == b'-'))
-        .unwrap_or_default()
-        .to_string();
-    Some(Post {
-        id: id.into(),
-        title,
-        by,
-        video,
-        picture,
-        page,
-        secs: count("video_duration").min(3600) as u32,
-        likes: count("likes"),
-        downloads: count("downloads"),
-        made,
-    })
-}
-
-/// The startup intros of the site's list; those of waking up from sleep and everything not as expected are left out.
-pub fn parse(b: &[u8]) -> Result<Vec<Post>, String> {
-    let v: Value = serde_json::from_slice(b).map_err(|e| format!("not the expected list: {e}"))?;
-    let posts = v
-        .get("posts")
-        .and_then(Value::as_array)
-        .ok_or("not the expected list: no posts")?;
-    let mut l: Vec<Post> = posts.iter().filter_map(post_of).collect();
-    l.sort_by(|a, b| a.id.cmp(&b.id));
-    l.dedup_by(|a, b| a.id == b.id);
-    Ok(l)
-}
-
 fn write_atomic(to: &Path, b: &[u8]) -> Result<(), String> {
     let part = to.with_extension("part");
     std::fs::write(&part, b)
@@ -181,19 +62,17 @@ fn write_atomic(to: &Path, b: &[u8]) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// The list kept in `dir`; asked for again when it is a day old and `net` is given. What was kept stands in while the site
+/// The list kept in `dir`; asked for again when it is a day old and `asker` is given. What was kept stands in while the site
 /// cannot be reached.
-pub fn catalogue(dir: &Path, net: Option<&Net>) -> Result<Vec<Post>, String> {
+pub fn catalogue(dir: &Path, asker: Option<&Asker>) -> Result<Vec<Post>, String> {
+    let set = Set::current();
     let file = dir.join(KEPT);
     let kept = || -> Option<Vec<Post>> {
         let t = std::fs::read(&file).ok()?;
         serde_json::from_slice::<Vec<Post>>(&t).ok().map(|l| {
             // it is checked as if it came from the site
             l.into_iter()
-                .filter(|p| {
-                    id_ok(&p.id)
-                        && address(&Value::from(p.video.as_str()), VIDEOS, &["webm"]).is_some()
-                })
+                .filter(|p| from_there(p, &set.intros))
                 .collect()
         })
     };
@@ -201,16 +80,17 @@ pub fn catalogue(dir: &Path, net: Option<&Net>) -> Result<Vec<Post>, String> {
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| SystemTime::now().duration_since(t).ok());
-    let Some(net) = net.filter(|_| age.is_none_or(|a| a > FRESH)) else {
+    let Some(asker) = asker.filter(|_| age.is_none_or(|a| a > FRESH)) else {
         return kept().ok_or_else(|| "the list is not here yet".into());
     };
-    let got = net
-        .bytes(LIST, LIST_MAX)
-        .map_err(|e| format!("{e:?}"))
-        .and_then(|b| parse(&b));
-    match got {
+    let got = asker.ask::<Vec<Post>>("intros", &Value::Null);
+    match got.map_err(|e| format!("{e:?}")) {
         Ok(l) => {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            let l: Vec<Post> = l
+                .into_iter()
+                .filter(|p| from_there(p, &set.intros))
+                .collect();
             let t = serde_json::to_vec(&l).map_err(|e| e.to_string())?;
             write_atomic(&file, &t)?;
             Ok(l)
@@ -367,7 +247,7 @@ fn sound_of(video: &Path, to: &Path) -> bool {
 /// Takes an intro in: its video into a folder of its own, checked, with its sound and picture beside it. Nothing of it is in
 /// `root` until all of it is there.
 pub fn take(root: &Path, net: &Net, p: &Post) -> Result<Intro, String> {
-    if !id_ok(&p.id) || address(&Value::from(p.video.as_str()), VIDEOS, &["webm"]).is_none() {
+    if !from_there(p, &Set::current().intros) {
         return Err("not an intro of the catalogue".into());
     }
     let to = root.join(&p.id);

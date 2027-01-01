@@ -129,13 +129,13 @@ mod tests {
     #[test]
     fn reads_a_run() {
         let steps = parse(
-            "# a note\npage Steam add-on\npage in-game overlay\nrun sh:(exit 3)\nwait-idle 5\ntype ls\\n\\x03\npress Run\nentry art abc def\nsize 1000x640\nquit\n",
+            "# a note\npage Extensions\npage in-game overlay\nrun sh:(exit 3)\nwait-idle 5\ntype ls\\n\\x03\npress Run\nentry art abc def\nsize 1000x640\nquit\n",
         )
         .unwrap();
         assert_eq!(
             steps,
             [
-                Step::Page(PageId::SteamAddon),
+                Step::Page(PageId::Extensions),
                 Step::Page(PageId::Overlay),
                 Step::Run("sh:(exit 3)".into()),
                 Step::WaitIdle(5),

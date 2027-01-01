@@ -5,6 +5,7 @@
 import _guard  # noqa: F401  (first: refuses to run on a real home, spec 4.9)
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -37,9 +38,9 @@ def fake(folder, where):
 
 
 class ImportTest(unittest.TestCase):
-    def found(self, system_dir, extra=""):
+    def found(self, system_dir, extra="", helper=HELPER):
         out = subprocess.run(
-            [sys.executable, "-I", "-c", PROBE, HELPER, system_dir, extra],
+            [sys.executable, "-I", "-c", PROBE, helper, system_dir, extra],
             capture_output=True, text=True, timeout=30,
         )
         self.assertEqual(out.returncode, 0, out.stderr)
@@ -49,6 +50,15 @@ class ImportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fake(tmp, "package")
             self.assertEqual(self.found(tmp), "package")
+
+    def test_the_lutris_beside_it_comes_first(self):
+        # as in a version of the part: helper/ and lib/lutris/ in one folder
+        with tempfile.TemporaryDirectory() as tmp:
+            system, tree = os.path.join(tmp, "system"), os.path.join(tmp, "tree")
+            fake(system, "package")
+            fake(os.path.join(tree, "lib", "lutris"), "beside")
+            shutil.copytree(os.path.join(HELPER, "lco_helper"), os.path.join(tree, "helper", "lco_helper"))
+            self.assertEqual(self.found(system, helper=os.path.join(tree, "helper")), "beside")
 
     def test_the_tests_own_path_comes_first(self):
         with tempfile.TemporaryDirectory() as tmp:

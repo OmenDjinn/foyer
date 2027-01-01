@@ -95,6 +95,8 @@ impl Told {
             head: self.head.clone(),
             picture: self.picture.clone(),
             charge: self.charge,
+            action: self.action.clone(),
+            key: self.key.clone(),
             ..guide::Notice::new(&self.text, "", &self.kind, ms)
         }
     }

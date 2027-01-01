@@ -3,6 +3,7 @@
 //! table has a list of them (`Toasts.history`, the words are `lco_core::notices`'), pop-ups with a head and a picture that wait for each
 //! other, over a running game too when it asks for that, and Do not disturb. SPDX-License-Identifier: GPL-3.0-only
 use super::*;
+use lco_core::friend_notes::MESSAGE;
 use lco_core::guide_pictures::Shape;
 use lco_core::notices::{self as nt, Ask, Book, Told};
 use std::collections::VecDeque;
@@ -13,6 +14,8 @@ const BETWEEN: Duration = Duration::from_millis(400);
 const LOOK: Duration = Duration::from_millis(700);
 /// So many wait for their turn; what comes on top of them is in the list only.
 const WAIT_MOST: usize = 4;
+/// The same where there is no list.
+const WAIT_ALL: usize = 20;
 /// The sound of a theme for a thing that was earned; without one it is the sound of every notice.
 const AWARD: &str = "award";
 
@@ -49,6 +52,11 @@ impl Live {
 
     fn notices_flag(&self, k: &str) -> bool {
         self.notices_on() && self.table("notices").get(k).and_then(|v| v.as_bool()) == Some(true)
+    }
+
+    /// A notice comes over a running game, too, when an overlay is there for it.
+    pub(super) fn notices_over(&self) -> bool {
+        self.notices_flag("over_games") || !self.notices_on()
     }
 
     /// The theme tells of things that were earned.
@@ -113,10 +121,30 @@ impl Live {
         if matches!(how, Comes::News | Comes::Passing) && self.notices_quiet() {
             return;
         }
+        self.notice_queue(t);
+    }
+
+    /// It pops up when its turn comes. What NXE tells about a friend comes here directly: it has no list, but two messages wait for each
+    /// other there, too.
+    pub(super) fn notice_queue(self: &Rc<Live>, t: Told) {
         {
             let mut w = self.notices.waiting.borrow_mut();
-            if w.len() >= WAIT_MOST {
-                tracing::debug!("notices: {:?} is in the list only", t.text);
+            // of one friend the newest message waits, the others are in the chat it leads to
+            if t.kind == MESSAGE
+                && !t.key.is_empty()
+                && let Some(x) = w.iter_mut().find(|x| x.kind == t.kind && x.key == t.key)
+            {
+                *x = t;
+                return;
+            }
+            // (NXE has no list: there more of them wait)
+            let most = match self.notices_on() {
+                true => WAIT_MOST,
+                false => WAIT_ALL,
+            };
+            if w.len() >= most {
+                // (no words: the log may be shown to somebody)
+                tracing::debug!("notices: one of the kind {:?} is in the list only", t.kind);
                 return;
             }
             w.push_back(t);
@@ -144,7 +172,7 @@ impl Live {
     }
 
     /// The next one pops up, when nothing else stands there: another notice, or one with an Undo on it.
-    fn notice_next(self: &Rc<Live>) {
+    pub(super) fn notice_next(self: &Rc<Live>) {
         let n = &self.notices;
         if n.waiting.borrow().is_empty() {
             return;
@@ -198,7 +226,7 @@ impl Live {
     fn notice_show(self: &Rc<Live>, t: &Told) {
         let ms = self.over_ms(self.ms("toast_ms", 5000));
         let over = !self.focused.get()
-            && self.notices_flag("over_games")
+            && self.notices_over()
             && self.notice_standing(&t.notice(ms as u32));
         if over {
             let until = Instant::now() + Duration::from_millis(ms);
@@ -210,6 +238,10 @@ impl Live {
             }
         } else {
             self.toast_told(t, "");
+            // 1.60: a message, or something else about a friend: the guide button opens it while it stands
+            if t.action.starts_with("friends.") {
+                self.notice_leads(&t.action, &t.key);
+            }
         }
         self.notice_next();
     }

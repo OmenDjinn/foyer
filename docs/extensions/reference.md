@@ -1,6 +1,6 @@
 # Extension host reference
 
-Facts as implemented in `crates/lco-ext` (host version 0.2.4, protocol 1.3). When this page and
+Facts as implemented in `crates/lco-ext` (host version 0.3.0, protocol 1.3). When this page and
 [protocol.md](protocol.md) disagree about a number, the code and its test win and the difference
 is listed in section 9.
 
@@ -233,7 +233,7 @@ the keyring), `shutdown` and `ExtHost::new`. `info`, `list`, `is_running`, `cons
 ## 12. Protocol 1.1 (phase 4): status of each part
 
 Facts about the **code after phase 4, M1** (branch `phase4-ext`). The text is [protocol.md](protocol.md) sections
-2.1 to 2.4, 9.1 and 13. The table tells what the host reads, checks and hands on. The console of 0.2.4 does not show fields, groups and badges
+2.1 to 2.4, 9.1 and 13. The table tells what the host reads, checks and hands on. The console of 0.3.0 does not show fields, groups and badges
 of extensions yet ([README.md](README.md) lists what it uses).
 
 | Part | Host (phase 4, M1) |
@@ -273,4 +273,4 @@ The text is [protocol.md](protocol.md) sections 3a, 5.8, 9 and 13.
 | the game folders in the sandbox | `game_files::find` reads Steam's library list and the game's manifest; `common` and the prefix are bound read-write, the other games are covered by empty read-only folders. `steamapps/common` is bound as a whole because a hard link cannot cross two bind mounts |
 | `mods.list`, `mods.act`, `mods.install` | `ExtHost::mods_manager`, `mods_dir`, `mods_list` (cleaned by `mods_list_clean`), `mods_act`, `mods_install`; the two changes are never retried after a crash |
 | `host.progress` during a change | also handed to `WorkBridge::progress`, which the console draws as the bar on the list |
-| Extension that uses 1.3 | `extensions/cyberpunk-mods` (installed by `scripts/install.sh`, off until the user agrees; not part of the downloads) |
+| Extension that uses 1.3 | `extensions/cyberpunk-mods` (it does not come with Foyer: `scripts/cyberpunk-mods.sh` puts it into the user's extensions folder; off until the user agrees) |

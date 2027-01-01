@@ -450,4 +450,16 @@ fn an_appimage_renews_the_program_steam_starts_games_through() {
     renew_steam_env(&pc.p, &bin);
     assert_eq!(std::fs::metadata(&at).unwrap().ino(), m.ino());
     assert_eq!(std::fs::read_dir(&pc.p.bin).unwrap().count(), 1);
+    // the add-on goes, and comes again as an extension
+    drop_steam_env(&pc.p);
+    assert!(now().is_none() && !mark.exists());
+    add_steam_env(&home, &bin);
+    assert_eq!(now(), None, "a home install brings its own");
+    add_steam_env(&pc.p, &bin);
+    assert_eq!(now().as_deref(), Some("new"));
+    drop_steam_env(&pc.p);
+    put(&at, "theirs", "bin/lco-steam-env");
+    add_steam_env(&pc.p, &bin);
+    drop_steam_env(&pc.p);
+    assert_eq!(now().as_deref(), Some("theirs"));
 }

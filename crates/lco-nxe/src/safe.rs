@@ -23,6 +23,8 @@ pub enum SafeAct {
     Nxe,
     /// put NXE's settings file aside, then start NXE again
     Reset,
+    /// use the parts that came with Foyer instead of their updates (docs/components.md), then start the same theme again
+    Parts,
     /// show the end of the log on the screen (the screen stays)
     Log,
     Quit,
@@ -44,9 +46,25 @@ pub const ROWS_OTHER: [(SafeAct, &str); 4] = [
     (SafeAct::Quit, "Quit"),
 ];
 
-/// The rows of the screen for this theme (`None`: NXE).
-pub fn rows_for(theme: Option<&str>) -> &'static [(SafeAct, &'static str)] {
-    if theme.is_some() { &ROWS_OTHER } else { &ROWS }
+const PARTS: (SafeAct, &str) = (SafeAct::Parts, "Use the parts that came with Foyer");
+/// The same two with a row for the parts, before the log: only where one of them was updated.
+const WITH_PARTS: [(SafeAct, &str); 5] = [ROWS[0], ROWS[1], PARTS, ROWS[2], ROWS[3]];
+const OTHER_WITH_PARTS: [(SafeAct, &str); 5] = [
+    ROWS_OTHER[0],
+    ROWS_OTHER[1],
+    PARTS,
+    ROWS_OTHER[2],
+    ROWS_OTHER[3],
+];
+
+/// The rows of the screen for this theme (`None`: NXE). `parts`: one of the parts is not the one that came with Foyer.
+pub fn rows_for(theme: Option<&str>, parts: bool) -> &'static [(SafeAct, &'static str)] {
+    match (theme.is_some(), parts) {
+        (false, false) => &ROWS,
+        (true, false) => &ROWS_OTHER,
+        (false, true) => &WITH_PARTS,
+        (true, true) => &OTHER_WITH_PARTS,
+    }
 }
 
 /// The title: NXE's own, or the name of the other theme, which either could not start or was left (the chord).
@@ -155,6 +173,8 @@ pub struct Safe {
     pub theme: Option<String>,
     /// why the theme is not shown (one line)
     pub reason: String,
+    /// one of the parts of Foyer is not the one that came with it
+    pub parts: bool,
     /// the log file, whose end "Show the log" shows
     pub log: PathBuf,
     /// window instead of fullscreen
@@ -388,7 +408,7 @@ pub fn show(s: &Safe) -> Result<SafeAct, String> {
     let set = |k: &str, v: Value| {
         let _ = c.set_property(k, v);
     };
-    let rows = rows_for(s.theme.as_deref());
+    let rows = rows_for(s.theme.as_deref(), s.parts);
     set("heading", Value::String(heading(s).into()));
     set(
         "intro",
@@ -582,6 +602,7 @@ mod tests {
         Safe {
             theme: theme.map(String::from),
             reason: reason.into(),
+            parts: false,
             log: PathBuf::new(),
             windowed: true,
             output: String::new(),
@@ -590,8 +611,14 @@ mod tests {
 
     #[test]
     fn a_theme_that_is_not_nxe_gets_the_way_back_first_and_its_name() {
-        assert_eq!(rows_for(None)[0].0, SafeAct::Retry);
-        let r = rows_for(Some("Silver"));
+        assert_eq!(rows_for(None, false)[0].0, SafeAct::Retry);
+        // the row for the parts comes and goes, and the others keep their order
+        for theme in [None, Some("Silver")] {
+            let mut with: Vec<_> = rows_for(theme, true).to_vec();
+            assert_eq!(with.remove(2).0, SafeAct::Parts);
+            assert_eq!(with, rows_for(theme, false));
+        }
+        let r = rows_for(Some("Silver"), false);
         assert_eq!((r[0].0, r[0].1), (SafeAct::Nxe, "Go back to NXE"));
         assert_eq!((r[1].0, r[1].1), (SafeAct::Retry, "Try again"));
         assert!(

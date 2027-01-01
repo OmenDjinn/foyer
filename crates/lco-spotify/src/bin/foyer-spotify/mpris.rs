@@ -1,0 +1,454 @@
+//! The players over MPRIS: Spotify's own program, or the Soloist bridge, which also knows the user's playlists.
+
+use futures_util::{Stream, StreamExt};
+use lco_spotify::{Again, ENV_BUS, List, News, Now, Said, Song, Tell};
+use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use zbus::zvariant::{OwnedValue, Value};
+use zbus::{Connection, Proxy};
+
+const PATH: &str = "/org/mpris/MediaPlayer2";
+const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+/// The bridge first: it has the lists.
+const NAMES: [&str; 2] = [SOLOIST, "org.mpris.MediaPlayer2.spotify"];
+const SOLOIST: &str = "org.mpris.MediaPlayer2.soloist";
+const BRIDGE: &str = "org.chorus.Soloist";
+/// Limit for one call on the bus: this only bounds a dead one.
+const CALL_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Begins to listen, on the bus that is named or the user's own.
+pub fn start(said: Said) -> Real {
+    let own = std::env::var(ENV_BUS).ok().filter(|a| !a.is_empty());
+    let c = Arc::new(tokio::sync::OnceCell::new());
+    let me = Real {
+        said: said.clone(),
+        conn: c.clone(),
+        own: own.clone(),
+        name: Arc::default(),
+    };
+    let name = me.name.clone();
+    tokio::spawn(async move {
+        if let Err(e) = watch(&c, own, &name, &said).await {
+            eprintln!("foyer-spotify: no music player is heard: {e}");
+        }
+    });
+    me
+}
+
+type Cell = Arc<tokio::sync::OnceCell<Connection>>;
+
+async fn connection(c: &Cell, own: Option<String>) -> zbus::Result<Connection> {
+    c.get_or_try_init(|| async {
+        match own {
+            Some(a) => {
+                zbus::connection::Builder::address(a.as_str())?
+                    .build()
+                    .await
+            }
+            None => Connection::session().await,
+        }
+    })
+    .await
+    .cloned()
+}
+
+pub struct Real {
+    said: Said,
+    conn: Cell,
+    own: Option<String>,
+    /// the player that was last read
+    name: Arc<Mutex<&'static str>>,
+}
+
+impl Real {
+    fn run<F>(&self, f: impl FnOnce(Connection, &'static str, Said) -> F + Send + 'static)
+    where
+        F: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        self.run_within(CALL_TIMEOUT, f);
+    }
+    fn run_within<F>(
+        &self,
+        limit: Duration,
+        f: impl FnOnce(Connection, &'static str, Said) -> F + Send + 'static,
+    ) where
+        F: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        let (c, own, said) = (self.conn.clone(), self.own.clone(), self.said.clone());
+        let name = *self.name.lock().unwrap_or_else(|e| e.into_inner());
+        tokio::spawn(async move {
+            let r = match connection(&c, own).await {
+                Ok(c) if !name.is_empty() => tokio::time::timeout(limit, f(c, name, said.clone()))
+                    .await
+                    .unwrap_or_else(|_| Err("it does not answer".into())),
+                Ok(_) => Err("no player is running".into()),
+                Err(e) => Err(e.to_string()),
+            };
+            if let Err(e) = r {
+                said(News::Failed(e));
+            }
+        });
+    }
+}
+
+impl Real {
+    pub fn tell(&self, t: Tell) {
+        self.run(move |c, name, said| async move {
+            tell(&c, name, t).await.map_err(|e| e.to_string())?;
+            // what it changes it does not always say
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            let now = read(&c, name).await.map_err(|e| e.to_string())?;
+            said(News::Now(Some(Box::new(now))));
+            Ok(())
+        });
+    }
+    pub fn lists(&self) {
+        self.run(|c, name, said| async move {
+            let l = match name {
+                SOLOIST => {
+                    let p = proxy(&c, name, BRIDGE).await.map_err(|e| e.to_string())?;
+                    let t: String = p
+                        .call("GetPlaylists", &())
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    lists_of(&t)
+                }
+                _ => vec![],
+            };
+            said(News::Lists(l));
+            Ok(())
+        });
+    }
+    pub fn songs(&self, list: String) {
+        // a long playlist comes in pages of a hundred
+        self.run_within(SONGS_TIMEOUT, |c, name, said| async move {
+            let songs = match name {
+                SOLOIST if uri_ok(&list) => {
+                    let p = proxy(&c, name, BRIDGE).await.map_err(|e| e.to_string())?;
+                    let t: String = p
+                        .call("GetTracks", &(list.as_str(),))
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    songs_of(&t)
+                }
+                _ => None,
+            };
+            said(News::Songs(list, songs));
+            Ok(())
+        });
+    }
+}
+
+const SONGS_TIMEOUT: Duration = Duration::from_secs(45);
+
+async fn proxy<'a>(c: &'a Connection, name: &'a str, face: &'a str) -> zbus::Result<Proxy<'a>> {
+    zbus::proxy::Builder::new(c)
+        .destination(name)?
+        .path(PATH)?
+        .interface(face)?
+        .cache_properties(zbus::proxy::CacheProperties::No)
+        .build()
+        .await
+}
+
+async fn tell(c: &Connection, name: &str, t: Tell) -> zbus::Result<()> {
+    let p = proxy(c, name, PLAYER).await?;
+    match t {
+        Tell::Toggle => p.call::<_, _, ()>("PlayPause", &()).await,
+        Tell::Next => p.call::<_, _, ()>("Next", &()).await,
+        Tell::Previous => p.call::<_, _, ()>("Previous", &()).await,
+        Tell::Seek(to) => {
+            let now = read(c, name).await?;
+            let by = to.as_micros() as i64 - now.position.as_micros() as i64;
+            p.call::<_, _, ()>("Seek", &(by,)).await
+        }
+        Tell::Shuffle(on) => Ok(p.set_property("Shuffle", on).await?),
+        Tell::Repeat(a) => {
+            let w = match a {
+                Again::None => "None",
+                Again::Track => "Track",
+                Again::List => "Playlist",
+            };
+            Ok(p.set_property("LoopStatus", w).await?)
+        }
+        Tell::Volume(v) => Ok(p.set_property("Volume", v.clamp(0.0, 1.0)).await?),
+        Tell::Play(uri) if !uri_ok(&uri) => {
+            Err(zbus::Error::Failure("not a Spotify address".into()))
+        }
+        Tell::Play(uri) if name == SOLOIST => {
+            let p = proxy(c, name, BRIDGE).await?;
+            p.call::<_, _, ()>("PlayUri", &(uri,)).await
+        }
+        Tell::Play(uri) => p.call::<_, _, ()>("OpenUri", &(uri,)).await,
+        Tell::PlayAt(list, song) if !uri_ok(&list) || !uri_ok(&song) => {
+            Err(zbus::Error::Failure("not a Spotify address".into()))
+        }
+        Tell::PlayAt(list, song) if name == SOLOIST => {
+            let p = proxy(c, name, BRIDGE).await?;
+            p.call::<_, _, ()>("PlayAt", &(list, song)).await
+        }
+        // others can only be given the song
+        Tell::PlayAt(_, song) => p.call::<_, _, ()>("OpenUri", &(song,)).await,
+    }
+}
+
+fn uri_ok(u: &str) -> bool {
+    u.strip_prefix("spotify:").is_some_and(|r| {
+        !r.is_empty()
+            && r.chars()
+                .all(|c| c.is_ascii_alphanumeric() || ":._-".contains(c))
+    })
+}
+
+async fn read(c: &Connection, name: &str) -> zbus::Result<Now> {
+    let p = proxy(c, name, "org.freedesktop.DBus.Properties").await?;
+    let all: HashMap<String, OwnedValue> = p.call("GetAll", &(PLAYER,)).await?;
+    Ok(now_of(&all, name == SOLOIST))
+}
+
+fn plain<'a>(v: &'a Value<'a>) -> &'a Value<'a> {
+    match v {
+        Value::Value(v) => plain(v),
+        v => v,
+    }
+}
+fn text(v: &Value) -> String {
+    match plain(v) {
+        Value::Str(s) => s.to_string(),
+        Value::ObjectPath(p) => p.to_string(),
+        // several people play it
+        Value::Array(a) => a
+            .iter()
+            .map(text)
+            .filter(|t| !t.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+        _ => String::new(),
+    }
+}
+/// Programs do not agree on the kind of these numbers.
+fn micros(v: &Value) -> Duration {
+    Duration::from_micros(match plain(v) {
+        Value::I64(n) => (*n).max(0) as u64,
+        Value::U64(n) => *n,
+        Value::I32(n) => (*n).max(0) as u64,
+        Value::U32(n) => u64::from(*n),
+        Value::F64(n) => n.max(0.0) as u64,
+        _ => 0,
+    })
+}
+
+fn now_of(all: &HashMap<String, OwnedValue>, lists: bool) -> Now {
+    let get = |k: &str| all.get(k).map(|v| &**v);
+    let mut n = Now {
+        playing: get("PlaybackStatus").is_some_and(|v| text(v) == "Playing"),
+        position: get("Position").map(micros).unwrap_or_default(),
+        seen: Some(Instant::now()),
+        shuffle: matches!(get("Shuffle").map(plain), Some(Value::Bool(true))),
+        again: match get("LoopStatus").map(text).as_deref() {
+            Some("Track") => Again::Track,
+            Some("Playlist") => Again::List,
+            _ => Again::None,
+        },
+        lists,
+        volume: match get("Volume").map(plain) {
+            Some(Value::F64(v)) if v.is_finite() => Some(v.clamp(0.0, 1.0)),
+            _ => None,
+        },
+        ..Now::default()
+    };
+    if let Some(Value::Dict(d)) = get("Metadata").map(plain) {
+        for (k, v) in d.iter() {
+            match text(k).as_str() {
+                "mpris:trackid" => n.track = text(v),
+                "xesam:title" => n.title = text(v),
+                "xesam:artist" => n.artist = text(v),
+                "xesam:album" => n.album = text(v),
+                "mpris:artUrl" => n.art = text(v),
+                "mpris:length" => n.length = micros(v),
+                _ => {}
+            }
+        }
+    }
+    if n.title.is_empty() || n.track.ends_with("/NoTrack") {
+        n.track = String::new();
+    } else if n.track.is_empty() {
+        n.track = format!("{} {}", n.title, n.artist);
+    }
+    n
+}
+
+/// The lists in the bridge's words. A line that is not understood is left out.
+fn lists_of(t: &str) -> Vec<List> {
+    let Ok(serde_json::Value::Array(l)) = serde_json::from_str(t) else {
+        return vec![];
+    };
+    l.iter()
+        .filter_map(|v| {
+            let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+            let uri = s("uri");
+            (uri_ok(&uri) && !s("name").is_empty()).then(|| List {
+                uri,
+                name: s("name"),
+                owner: s("owner"),
+                tracks: v["tracks"].as_u64().unwrap_or(0) as u32,
+                image: s("image"),
+                liked: v["liked"].as_bool().unwrap_or(false),
+            })
+        })
+        .collect()
+}
+
+/// The songs in the bridge's words; `None` when it says Spotify keeps them back.
+fn songs_of(t: &str) -> Option<Vec<Song>> {
+    let serde_json::Value::Array(l) = serde_json::from_str(t).ok()? else {
+        return None;
+    };
+    Some(
+        l.iter()
+            .filter_map(|v| {
+                let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+                let uri = s("uri");
+                (uri_ok(&uri) && !s("name").is_empty()).then(|| Song {
+                    uri,
+                    name: s("name"),
+                    artist: s("artists"),
+                    length: Duration::from_millis(v["duration_ms"].as_u64().unwrap_or(0)),
+                    image: s("image"),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// Sleeps until a player says something, comes or goes.
+async fn watch(
+    c: &Cell,
+    own: Option<String>,
+    current: &Mutex<&'static str>,
+    said: &Said,
+) -> zbus::Result<()> {
+    let c = connection(c, own).await?;
+    let dbus = zbus::fdo::DBusProxy::new(&c).await?;
+    let woke = Arc::new(tokio::sync::Notify::new());
+    let hear = |s: Pin<Box<dyn Stream<Item = ()> + Send>>| {
+        let woke = woke.clone();
+        tokio::spawn(s.for_each(move |()| {
+            woke.notify_one();
+            std::future::ready(())
+        }));
+    };
+    for name in NAMES {
+        let p = proxy(&c, name, "org.freedesktop.DBus.Properties").await?;
+        hear(Box::pin(
+            p.receive_signal("PropertiesChanged").await?.map(|_| ()),
+        ));
+        let p = proxy(&c, name, PLAYER).await?;
+        hear(Box::pin(p.receive_signal("Seeked").await?.map(|_| ())));
+        let owner = dbus
+            .receive_name_owner_changed_with_args(&[(0, name)])
+            .await?;
+        hear(Box::pin(owner.map(|_| ())));
+    }
+    let mut last = None;
+    loop {
+        let mut found: Option<(&'static str, Now)> = None;
+        for name in NAMES {
+            let there = dbus.name_has_owner(name.try_into()?).await.unwrap_or(false);
+            // one that does not answer is as good as none
+            let read = tokio::time::timeout(Duration::from_secs(3), read(&c, name));
+            if there
+                && let Ok(Ok(n)) = read.await
+                && found.as_ref().is_none_or(|f| n.playing && !f.1.playing)
+            {
+                found = Some((name, n));
+            }
+        }
+        *current.lock().unwrap_or_else(|e| e.into_inner()) = found.as_ref().map_or("", |f| f.0);
+        let now = found.map(|f| Box::new(f.1));
+        if last.as_ref() != Some(&now) {
+            said(News::Now(now.clone()));
+            last = Some(now);
+        }
+        woke.notified().await;
+        // several things are said at once
+        tokio::time::sleep(Duration::from_millis(80)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_player_says() {
+        let mut meta: HashMap<&str, Value> = HashMap::new();
+        meta.insert("mpris:trackid", Value::from("/com/spotify/track/1"));
+        meta.insert("xesam:title", Value::from("A song"));
+        meta.insert("xesam:artist", Value::from(vec!["One", "Two"]));
+        // the Spotify program says it unsigned
+        meta.insert("mpris:length", Value::from(200_000_000_u64));
+        let mut all: HashMap<String, OwnedValue> = HashMap::new();
+        let mut put = |k: &str, v: Value| {
+            all.insert(k.into(), v.try_to_owned().expect("a value"));
+        };
+        put("PlaybackStatus", Value::from("Paused"));
+        put("Position", Value::from(30_000_000_i64));
+        put("LoopStatus", Value::from("Playlist"));
+        put("Shuffle", Value::from(true));
+        put("Volume", Value::from(1.4));
+        put("Metadata", Value::from(meta));
+        let n = now_of(&all, true);
+        assert_eq!(
+            (n.title.as_str(), n.artist.as_str()),
+            ("A song", "One, Two")
+        );
+        assert_eq!(n.length, Duration::from_secs(200));
+        assert_eq!(n.at(), Duration::from_secs(30));
+        assert_eq!((n.playing, n.shuffle, n.again), (false, true, Again::List));
+        assert_eq!(n.volume, Some(1.0));
+        assert_eq!(now_of(&HashMap::new(), false).track, "");
+    }
+    #[test]
+    fn only_spotify_addresses_are_played() {
+        assert!(uri_ok("spotify:playlist:37i9dQZF1DX0"));
+        for bad in [
+            "",
+            "spotify:",
+            "file:///etc/passwd",
+            "spotify:a b",
+            "https://x.y",
+        ] {
+            assert!(!uri_ok(bad), "{bad}");
+        }
+    }
+    #[test]
+    fn the_playlists_of_the_bridge() {
+        let l = lists_of(
+            r#"[{"uri":"spotify:collection","name":"Liked Songs","tracks":7,"liked":true},
+                {"uri":"http://x","name":"no"},{"uri":"spotify:playlist:1"}, 5]"#,
+        );
+        assert_eq!(l.len(), 1);
+        assert!(l[0].liked && l[0].tracks == 7);
+        assert!(lists_of("not a list").is_empty());
+    }
+    #[test]
+    fn the_songs_of_a_playlist() {
+        let l = songs_of(
+            r#"[{"uri":"spotify:track:1","name":"One","artists":"A, B","duration_ms":61000,"image":"https://i/1"},
+                {"uri":"spotify:local:x y","name":"no"},{"uri":"spotify:track:2"}, 5]"#,
+        )
+        .expect("songs");
+        assert_eq!(l.len(), 1);
+        assert_eq!(
+            (l[0].artist.as_str(), l[0].length),
+            ("A, B", Duration::from_secs(61))
+        );
+        // Spotify keeps them back
+        assert_eq!(songs_of("null"), None);
+        assert_eq!(songs_of("[]"), Some(vec![]));
+    }
+}

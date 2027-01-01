@@ -30,6 +30,8 @@ pub enum Entry {
     IdentityProbe,
     /// `--helper-path`: the one path of the installed helper (spec 4.4).
     HelperPath,
+    /// `--components ...` (the first argument): the parts that are updated on their own (docs/components.md).
+    Components,
 }
 
 /// Which entry `args` (without the program name) asks for, if any. `cats` counts only as the first
@@ -38,6 +40,9 @@ pub enum Entry {
 pub fn entry_of(args: &[String]) -> Option<Entry> {
     if args.first().is_some_and(|a| a == "cats") {
         return Some(Entry::Cats);
+    }
+    if args.first().is_some_and(|a| a == "--components") {
+        return Some(Entry::Components);
     }
     args.iter().find_map(|a| match a.as_str() {
         "--check-helper" => Some(Entry::CheckHelper),
@@ -60,6 +65,7 @@ fn run(entry: Entry, args: &[String]) -> i32 {
             println!("{}", lco_core::lutris_helper::helper_path().display());
             0
         }
+        Entry::Components => crate::parts::cli(&args[1..]),
         Entry::CheckHelper => match python_arg(args) {
             Ok(python) => {
                 // a test run outside a fixture starts no helper (spec 4.9): the cause line, exit 1

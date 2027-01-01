@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 lco-base.workspace = true
 lco-core.workspace = true
+lco-details.workspace = true
 lco-ext.workspace = true
 slint.workspace = true
 serde.workspace = true

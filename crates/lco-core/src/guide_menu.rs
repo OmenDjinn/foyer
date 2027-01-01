@@ -384,6 +384,8 @@ pub fn sign(id: &str) -> &'static str {
             "pad"
         }
         "nav.downloads" => "download",
+        crate::guide::FRIENDS => "friends",
+        crate::guide::MESSAGES => "message",
         // the Power place opens the rows that turn the computer off
         "nav.power" | POWER_MENU | "power.shutdown" => "off",
         SLEEP => "sleep",

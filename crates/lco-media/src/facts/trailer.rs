@@ -2,6 +2,7 @@
 //! YouTube by yt-dlp. Of each a short piece without sound is kept.
 //! SPDX-License-Identifier: GPL-3.0-only
 use super::{files, net::Net, tube};
+use lco_details::{Film, Set};
 use std::io::BufRead;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -10,15 +11,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
-const TUBE: &str = "https://www.youtube.com/watch?v=";
-/// Steam's trailers, as streams of several sizes
-const STEAM: &str = "https://video.akamai.steamstatic.com/store_trailers/";
-/// the Xbox store's, of the same kind
-const XBOX: &str = "https://cdn.trailers.xboxservices.com/trailers/";
-/// where the catalog still says its older ones are, and where they went
-const XBOX_OLD: &str = "https://cdn-dynmedia-1.microsoft.com/";
-const XBOX_MOVED: &str =
-    "https://cdn.trailers.xboxservices.com/trailers/00000000-0000-0000-0000-000000000000/";
 /// no taller one is kept: it is drawn on a screen of 1440 at most, and a larger one is twice the file
 const TALLEST: u32 = 1080;
 /// where the piece starts, behind the names of those who made it, and how long it is
@@ -29,40 +21,24 @@ const LARGEST: u64 = 40 << 20;
 const LEAST: u64 = 50 << 10;
 const WAIT: Duration = Duration::from_secs(120);
 
-pub fn tube_page(id: &str) -> Option<String> {
-    let ok = id.len() == 11
-        && id
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c));
-    ok.then(|| format!("{TUBE}{id}"))
+/// The store it lies in, as the part `details` lists them.
+fn store(url: &str) -> Option<Film> {
+    Set::current().film(url).cloned()
 }
 
 /// A list of the sizes of a trailer: Steam's, or the Xbox store's.
 pub fn streamed(url: &str) -> bool {
     let p = url.split('?').next().unwrap_or("");
-    (url.starts_with(STEAM) || url.starts_with(XBOX)) && !p.contains("..") && p.ends_with(".m3u8")
-}
-
-/// The list the Xbox store names, at the address it is really at.
-pub fn xbox_stream(url: &str) -> Option<String> {
-    let u = match url.strip_prefix(XBOX_OLD) {
-        Some(rest) => format!("{XBOX_MOVED}{rest}"),
-        None => url.to_string(),
-    };
-    (u.starts_with(XBOX) && u.len() < 1000 && streamed(&u)).then_some(u)
+    !p.contains("..") && p.ends_with(".m3u8") && store(url).is_some_and(|s| !s.tube)
 }
 
 /// Which is tried before which: a file that is a trailer already, or Steam's stream, the Xbox store's, then YouTube.
 pub fn rank(url: &str) -> u8 {
-    match url {
-        u if u.starts_with(TUBE) => 2,
-        u if u.starts_with(XBOX) => 1,
-        _ => 0,
-    }
+    store(url).map_or(0, |s| s.rank)
 }
 /// Is it one of YouTube's?
 pub fn of_tube(url: &str) -> bool {
-    url.starts_with(TUBE)
+    store(url).is_some_and(|s| s.tube)
 }
 
 /// Whether trailers still come from there: what was kept of a game may name a store that is no longer asked.
@@ -73,12 +49,11 @@ pub fn asked(url: &str) -> bool {
 /// The address of something a list of sizes names: beside the list, or in full in the same store.
 fn beside(name: &str, of: &str) -> Option<String> {
     let base = of.split('?').next()?.rsplit_once('/')?.0;
-    let store = if of.starts_with(XBOX) { XBOX } else { STEAM };
     let u = match name.starts_with("https:") {
         true => name.to_string(),
         false => format!("{base}/{name}"),
     };
-    let rest = u.strip_prefix(store)?;
+    let rest = u.strip_prefix(&store(of)?.at)?;
     let ok = name.ends_with(".m3u8")
         && !name.contains("..")
         && rest
@@ -257,14 +232,10 @@ pub(super) fn tube_command() -> Result<Command, String> {
 
 fn from_tube(d: &Path, url: &str, start: u32, stop: &AtomicBool) -> Result<(), String> {
     let mut c = tube_command()?;
-    c.args(["--ignore-config", "--no-playlist", "--no-warnings"])
-        .args(["--no-mtime", "--no-part", "--quiet"])
-        .args(["--socket-timeout", "15", "--retries", "2"])
-        .args(["--match-filters", "!is_live"])
-        .args([
-            "-f",
-            "bv*[height<=1080][vcodec^=avc1]/bv*[height<=1080]/b[height<=1080]",
-        ])
+    let told = Set::current();
+    c.arg("--ignore-config")
+        .args(&told.tube.args)
+        .args(&told.tube.film)
         .arg("--download-sections")
         .arg(format!("*{start}-{}", start + LONG))
         .arg("-o")
@@ -320,13 +291,14 @@ pub fn get(
 mod tests {
     use super::*;
 
-    #[test]
-    fn only_numbers_of_a_video_become_addresses() {
-        assert!(tube_page("WShCN-AYHqA").is_some());
-        for bad in ["", "WShCN-AYHq", "WShCN-AYHq&", "WShCN-AYHqAA"] {
-            assert_eq!(tube_page(bad), None, "{bad}");
-        }
-    }
+    use lco_details::films::{tube_page, xbox_stream};
+    const TUBE: &str = "https://www.youtube.com/watch?v=";
+    const STEAM: &str = "https://video.akamai.steamstatic.com/store_trailers/";
+    const XBOX: &str = "https://cdn.trailers.xboxservices.com/trailers/";
+    const XBOX_OLD: &str = "https://cdn-dynmedia-1.microsoft.com/";
+    const XBOX_MOVED: &str =
+        "https://cdn.trailers.xboxservices.com/trailers/00000000-0000-0000-0000-000000000000/";
+
     #[test]
     fn steam_is_asked_before_the_xbox_store_and_youtube_last() {
         let mut l = [
@@ -370,14 +342,6 @@ mod tests {
             format!("{XBOX_MOVED}is/content/microsoftassets/4d-AVS.m3u8?packagedStreaming=true")
         );
         assert!(streamed(&old) && rank(&old) == 1 && asked(&old));
-        for bad in [
-            "https://example.com/a.m3u8",
-            "https://cdn.trailers.xboxservices.com/trailers/a.mpd",
-            "https://cdn.trailers.xboxservices.com/trailers/../a.m3u8",
-            "",
-        ] {
-            assert_eq!(xbox_stream(bad), None, "{bad}");
-        }
         // the smallest comes first there
         let list = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,URI=\"Audio/0/manifest.m3u8\",GROUP-ID=\"audio\"\n\
             #EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=320x180\nVideo/0/manifest.m3u8\n\

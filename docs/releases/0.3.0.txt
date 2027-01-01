@@ -1,0 +1,8 @@
+- The parts of Foyer are updated one by one now, without a new Foyer: Settings › Updates.
+- Optional parts are official extensions: PresentMon, SCSKiller, Ludusavi, Spotify and the Steam add-on. Settings › Extensions, tab Official.
+- Your friends on Steam in Foyer: chat with them and invite them into your game, while you play too. It needs the Steam add-on 0.4.0.
+- A new download engine: unfinished downloads go on where they stopped, and a speed limit is steady.
+- Lumen: a button in the library leads to your collections.
+- When nobody touches the controller, Foyer shows your games one after another. There is an OLED mode.
+- Foyer records again after a system update that brought another gpu-screen-recorder.
+- Foyer Setup has ten pages in place of thirteen, and one button installs all of a page.

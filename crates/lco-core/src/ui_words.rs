@@ -1008,6 +1008,14 @@ pub fn extension_state_text(state: &str) -> String {
     }
 }
 
+/// `ExtensionInfo.action-text` of an extension that is switched on and off (1.62).
+pub fn extension_action_text(enabled: bool) -> String {
+    match enabled {
+        true => tr("Turn off"),
+        false => tr("Turn on"),
+    }
+}
+
 /// `ExtensionInfo.second-line`: the state's text, a comma and what needs attention when something does.
 pub fn extension_second_line(state: &str, attention: &str) -> String {
     let t = extension_state_text(state);

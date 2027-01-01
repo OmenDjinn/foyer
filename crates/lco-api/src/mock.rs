@@ -1361,18 +1361,24 @@ impl crate::services::Services for MockServices {
     }
     fn attract(&self) -> AttractState {
         let g = game(Case::Normal, 0);
+        let media = MediaSet {
+            tile: g.tile.clone(),
+            cover: g.cover.clone(),
+            has_cover: true,
+            cover_aspect: 0.667,
+            ..Default::default()
+        };
         AttractState {
             active: true,
             mode: "slideshow".into(),
+            lower: AttractLayer {
+                key: g.key.clone(),
+                film: false,
+                media: media.clone(),
+            },
             item: GameDetail {
                 game: g.clone(),
-                media: MediaSet {
-                    tile: g.tile.clone(),
-                    cover: g.cover.clone(),
-                    has_cover: true,
-                    cover_aspect: 0.667,
-                    ..Default::default()
-                },
+                media,
                 fields: vec![Field {
                     key: "runner".into(),
                     label: "Runner".into(),
@@ -1385,6 +1391,7 @@ impl crate::services::Services for MockServices {
             },
             clock_text: "21:05".into(),
             elapsed_s: 7,
+            ..Default::default()
         }
     }
     fn music(&self) -> MusicState {
@@ -1846,6 +1853,7 @@ impl crate::services::Services for MockServices {
             type_grid: vec![OskRow {
                 keys: vec![key("q", 1)],
             }],
+            done_label: "Send".into(),
         }
     }
     fn achievements_words(&self) -> crate::services::AchievementsWords {

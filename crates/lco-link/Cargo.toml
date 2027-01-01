@@ -1,0 +1,13 @@
+[package]
+name = "lco-link"
+description = "How Foyer talks with the parts of it that are small programs of their own: one JSON value per line over stdin and stdout, a greeting first (docs/components.md). No UI code, no lco-* crate."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true

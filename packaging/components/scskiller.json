@@ -1,0 +1,19 @@
+{
+  "id": "scskiller",
+  "name": "SCSKiller",
+  "section": "extension",
+  "summary": "Prepares a game's shaders before you play, so that it stutters less the first time.",
+  "licence": "GPL-3.0-or-later with an exception for Oodle and graphics drivers",
+  "version": "1.4.10-1",
+  "based_on": "SCSKiller",
+  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/scskiller-1.4.10-1/scskiller-1.4.10-1-source.tar.gz",
+  "notes": "- The first version that is installed and updated from within Foyer. It is the same one that Foyer Setup installed before.",
+  "needs": {
+    "api": "scskiller 1.0"
+  },
+  "system": {
+    "programs": [
+      "fusermount3|fusermount"
+    ]
+  }
+}

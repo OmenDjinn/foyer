@@ -94,49 +94,12 @@ fn all_text(view: &PageView) -> String {
 }
 
 #[test]
-fn a_test_measurement_ends_by_itself() {
-    let pc = demo::done();
-    pc.delete(".cache/foyer-setup/presentmon.csv");
-    let row = Walk::new(pc).row(PageId::PresentMon, "pm.test");
-    let line = row.command.clone().unwrap_or_default();
-    assert!(
-        line.contains("--terminate_after_timed --terminate_on_proc_exit"),
-        "{row:?}"
-    );
-}
-
-#[test]
 fn a_kept_copy_is_never_written_over() {
-    let pc = demo::half();
-    pc.file(".local/bin/SCSKiller-x86_64.AppImage", "my own build of it");
-    let mut walk = Walk::new(pc);
-    let line = walk.line(PageId::ScsKiller, "scsk.ours");
-    assert!(line.contains("mv --backup=numbered"), "{line}");
     let pc = demo::done();
     pc.file(".local/bin/lutris", "#!/bin/sh");
     let row = Walk::new(pc).row(PageId::Lutris, "lutris.hidden");
     let line = row.command.unwrap_or_default();
     assert!(line.starts_with("mv --backup=numbered "), "{line}");
-}
-
-#[test]
-fn a_copy_elsewhere_still_keeps_the_one_in_the_way() {
-    let pc = demo::fresh();
-    pc.file("Applications/SCSKiller-1.0.AppImage", "someone's own");
-    let line = Walk::new(pc).line(PageId::ScsKiller, "scsk.ours");
-    assert!(
-        line.starts_with("test ! -e ~/.local/bin/SCSKiller"),
-        "{line}"
-    );
-}
-
-#[test]
-fn nothing_is_offered_that_another_scskiller_would_hide() {
-    let pc = demo::fresh();
-    pc.program(&["scskiller"]);
-    let row = Walk::new(pc).row(PageId::ScsKiller, "scsk.ours");
-    assert_eq!(row.command, None, "{row:?}");
-    assert!(row.why.contains("is used first"), "{}", row.why);
 }
 
 #[test]
@@ -151,16 +114,14 @@ fn drivers_built_here_come_with_the_kernel_headers() {
 }
 
 #[test]
-fn a_newer_lutris_is_not_offered_our_artwork() {
+fn a_newer_lutris_keeps_its_library_to_itself() {
     let pc = demo::half();
     pc.delete("/var/lib/pacman/local/lutris-0.5.22-1");
     pc.package(&["lutris 0.5.99-1"]);
     let mut walk = Walk::new(pc);
-    let row = walk.row(PageId::Extras, "x.covers");
+    let row = walk.row(PageId::Lutris, "lutris.ours");
     assert_eq!(row.command, None, "{row:?}");
-    assert!(row.word.contains("Needs our Lutris"), "{row:?}");
-    let page = walk.page(PageId::Lutris);
-    assert!(note(&page, "To undo").is_empty());
+    assert_eq!(row.word, "Newer Lutris here", "{row:?}");
 }
 
 #[test]
@@ -241,13 +202,13 @@ fn a_file_that_cannot_be_read_is_left_alone_and_modes_are_kept() {
 }
 
 #[test]
-fn the_add_on_is_not_installed_under_a_game() {
+fn the_controller_service_is_not_installed_under_a_game() {
     let pc = demo::half();
     pc.up_to_date();
     let mut walk = Walk::new(pc);
     walk.page(PageId::Controllers);
     let Some(line) = walk
-        .find(PageId::Controllers, "pads.inputplumber")
+        .find(PageId::Lutris, "pads.inputplumber")
         .and_then(|r| r.command)
     else {
         panic!("no line");
@@ -336,16 +297,6 @@ fn another_arch_like_system_is_not_arch() {
 }
 
 #[test]
-fn the_appimage_can_be_told_how_to_undo_lutris() {
-    let page = Walk::new(demo::half()).page(PageId::Lutris);
-    let undo = note(&page, "To undo");
-    assert!(undo.contains("sudo pacman -S lutris"), "{undo}");
-    let page = Walk::new(demo::done()).page(PageId::Lutris);
-    let undo = note(&page, "To undo");
-    assert!(undo.contains("sudo pacman -R foyer-steamgrid"), "{undo}");
-}
-
-#[test]
 fn the_recording_switch_says_what_it_will_cost() {
     let pc = demo::done();
     pc.file(CONFIG, "share_recording = true\nshare_keep_minutes = 15\n");
@@ -358,9 +309,9 @@ fn the_recording_switch_says_what_it_will_cost() {
 fn ready_is_said_once_and_missing_things_are_named() {
     let mut walk = Walk::new(demo::done());
     for (page, id) in [
-        (PageId::Saves, "saves.ludusavi"),
+        (PageId::Extensions, "ludusavi"),
         (PageId::Extras, "x.brave"),
-        (PageId::Extras, "x.aria2"),
+        (PageId::Lutris, "lutris.downloads"),
     ] {
         assert_ne!(walk.row(page, id).why, "Ready", "{id}");
     }
@@ -376,8 +327,8 @@ fn the_controllers_page_does_not_claim_a_controller() {
 
 #[test]
 fn what_the_add_on_changes_is_said_truly() {
-    let page = Walk::new(demo::half()).page(PageId::SteamAddon);
-    let changes = note(&page, "What changes");
+    let page = Walk::new(demo::half()).page(PageId::Extensions);
+    let changes = note(&page, "The Steam add-on");
     assert!(changes.contains("global_launch_options"), "{changes}");
 }
 
@@ -487,12 +438,7 @@ fn a_screen_unplugged_since_is_not_written() {
 fn a_part_that_is_there_cannot_be_skipped() {
     // "Foyer will not record anything" and the like would not be true then
     let mut t = Walk::new(demo::done());
-    for id in [
-        PageId::Recording,
-        PageId::PresentMon,
-        PageId::ScsKiller,
-        PageId::SteamAddon,
-    ] {
+    for id in PAGES {
         assert!(!t.page(id).footer.skip, "{id:?}");
     }
     assert!(Walk::new(demo::fresh()).page(PageId::Recording).footer.skip);
@@ -526,19 +472,6 @@ fn the_terminal_names_the_button_that_is_there() {
             }
         }
     }
-}
-
-#[test]
-fn the_last_page_tells_presentmon_from_the_add_on() {
-    let mut t = Walk::new(demo::fresh());
-    assert!(t.find(PageId::Finish, "end.pm").is_some());
-    let mut facts = Facts::gather(t.pc.as_ref());
-    facts.programs.presentmon = true;
-    facts.programs.presentmon_layer = true;
-    t.w.facts(facts);
-    assert_eq!(t.row(PageId::PresentMon, "pm.ours").state, State::Ready);
-    assert!(t.find(PageId::Finish, "end.pm").is_none());
-    assert!(t.find(PageId::Finish, "end.addon").is_some());
 }
 
 #[test]
@@ -576,7 +509,6 @@ fn a_restart_is_only_asked_for_after_an_update() {
 fn the_artwork_add_on_hides_no_lutris() {
     let mut walk = Walk::new(demo::done());
     assert!(walk.find(PageId::Lutris, "lutris.hidden").is_none());
-    assert_eq!(walk.row(PageId::Extras, "x.covers").state, State::Ready);
     // what its uninstaller leaves behind
     walk.pc.file(
         ".local/bin/lutris",
@@ -584,7 +516,6 @@ fn the_artwork_add_on_hides_no_lutris() {
     );
     walk.look();
     assert!(walk.find(PageId::Lutris, "lutris.hidden").is_none());
-    assert_ne!(walk.row(PageId::Extras, "x.covers").state, State::Ready);
 }
 
 #[test]
@@ -633,7 +564,7 @@ fn a_left_over_lock_is_a_row_and_a_busy_one_is_not() {
     );
     // nothing is installed over it, the update included
     assert_eq!(walk.row(PageId::YourPc, "pc.updates").state, State::Waiting);
-    assert_eq!(walk.row(PageId::Lutris, "lutris.ours").command, None);
+    assert_eq!(walk.row(PageId::Lutris, "lutris.umu").command, None);
     let fx = walk.w.act(Action::Go(PageId::YourPc));
     assert!(fx.is_empty(), "{fx:?}");
     let fx = walk.w.act(Action::RunAll);
@@ -692,7 +623,7 @@ fn nothing_is_installed_on_a_pc_nobody_knows_to_be_up_to_date() {
         (row.state, row.word.as_str()),
         (State::Missing, "Not checked")
     );
-    let lutris = walk.row(PageId::Lutris, "lutris.ours");
+    let lutris = walk.row(PageId::Lutris, "lutris.umu");
     assert_eq!(
         (lutris.state, lutris.word.as_str()),
         (State::Waiting, "Waiting for System updates")
@@ -704,8 +635,8 @@ fn nothing_is_installed_on_a_pc_nobody_knows_to_be_up_to_date() {
     walk.look();
     assert_eq!(walk.row(PageId::YourPc, "pc.updates").state, State::Ready);
     assert!(
-        walk.line(PageId::Lutris, "lutris.ours")
-            .starts_with("sudo pacman -U")
+        walk.line(PageId::Lutris, "lutris.umu")
+            .starts_with("sudo pacman -S")
     );
 }
 

@@ -1,7 +1,7 @@
 use super::*;
 
 fn name() -> Name {
-    Name::new(Named::New(None), "")
+    Name::new(For::Profile(Named::New(None)), "")
 }
 
 #[test]
@@ -34,7 +34,23 @@ fn the_name_stops_at_the_most() {
 
 #[test]
 fn a_rename_starts_on_the_old_name() {
-    let n = Name::new(Named::Rename(lco_desktop::layout::SlotRef::Default), "Old");
+    let old = Named::Rename(lco_desktop::layout::SlotRef::Default);
+    let n = Name::new(For::Profile(old), "Old");
     assert_eq!(n.entry.text(), "Old");
     assert_eq!(n.entry.cursor, 3);
+}
+
+#[test]
+fn a_message_is_longer_than_a_name_and_may_be_empty() {
+    let what = For::Message {
+        who: "7".into(),
+        name: "Ann".into(),
+    };
+    let mut n = Name::new(what, "Hel");
+    assert_eq!(n.entry.owner, "chat:7");
+    n.typed(&"o".repeat(NAME_MAX * 3));
+    assert_eq!(n.entry.value.len(), NAME_MAX * 3 + 3);
+    n.key("clear");
+    // nothing is sent then: who has it says so
+    assert_eq!(n.key("done"), Step::Done(String::new()));
 }

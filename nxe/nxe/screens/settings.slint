@@ -42,7 +42,8 @@ export component FormPage inherits Page {
     property <bool> aside: false;
     property <bool> at-side: root.aside && root.listed && !root.on-pages && !root.on-sub;
     property <int> lefts: root.pages.length + (Forms.current.save-label != "" ? 1 : 0);
-    zone: !root.props ? "rows" : root.on-pages || root.on-sub || root.at-side ? "props-pages" : "props-rows";
+    // (the page of an official extension has nothing that X could reset)
+    zone: !root.props ? "rows" : root.on-pages || root.on-sub || root.at-side || Forms.current.id.starts-with("properties:ext:official:") ? "props-pages" : "props-rows";
     own-shoulder: true;
     own-search: true;
     own-back: Forms.current.own-back;
@@ -307,6 +308,7 @@ export component FormPage inherits Page {
         }
         else if (root.on-pages) { if (side.count > 0) { root.press(side.current); } }
         else if (root.on-sub) { if (drop.count > 0) { root.press(drop.current); } }
+        else if (root.now.opens == "page" && list.count > 0) { root.new-a = false; root.press(list.current); }
         else if (root.leads(root.at-page) && root.now.kind == "info") { root.new-a = false; root.follow(root.at-page); }
         else if (list.count > 0) { root.press(list.current); }
     }

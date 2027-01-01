@@ -46,10 +46,21 @@ impl Live {
         f.as_ref()
             .is_some_and(|v| params.strip_prefix("ext:") == Some(v.id.as_str()))
     }
+    /// The same for the page of an official extension, which is there without the host.
+    pub(super) fn ext_page_ready(&self, params: &str) -> bool {
+        self.ext_form_ready(params) || Live::parts_ext_ready(params)
+    }
     /// Is the page of an extension's settings the one in front?
     pub(super) fn on_ext(&self) -> bool {
         let t = self.top();
-        t.route == "properties" && self.ext_form_ready(&t.params)
+        t.route == "properties" && self.ext_page_ready(&t.params)
+    }
+    /// The page is asked for: its place is not on top yet.
+    pub(super) fn ext_form_open(&self, params: &str) {
+        match super::parts::ext_params(params) {
+            Some(id) => self.parts_ext_form(id),
+            None => self.ext_form_show(),
+        }
     }
     /// The route changed: a page that B cannot come back to is forgotten.
     pub(super) fn ext_form_off(&self) {
@@ -65,6 +76,10 @@ impl Live {
     }
 
     pub(super) fn ext_form_show(&self) {
+        if let Some(id) = self.on_part_ext() {
+            self.parts_ext_form(id);
+            return;
+        }
         let form = {
             let f = self.ext.form.borrow();
             let Some(v) = f.as_ref() else { return };
@@ -258,6 +273,10 @@ impl Live {
 
     /// A row was pressed: a button runs, a text opens the keyboard, a toggle or a choice turns.
     pub(super) fn ext_press(self: &Rc<Live>, id: &str) {
+        if self.on_part_ext().is_some() {
+            self.parts_press(id);
+            return;
+        }
         let Some(x) = self.ext_form_id() else { return };
         if id == KEYS_ROW {
             let on = self

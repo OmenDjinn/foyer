@@ -58,7 +58,7 @@ The checker finds the first five. The others you have to test (skill `test-foyer
    `lco-clear-focus()`, and has the line `export * from "@lco/api.slint";`.
 2. The folder has the name of the `id` in `theme.toml`: small letters, digits and single dashes. `nxe`, `lumen` and `iris` are taken.
 3. Import only from `@lco/...` and from inside the theme's folder. No links, no `..`.
-4. `api = "1.N"` names a version that has everything the theme uses. It is 1.59 now (`api-minor` in `themes/lco/api.slint`).
+4. `api = "1.N"` names a version that has everything the theme uses. It is 1.63 now (`api-minor` in `themes/lco/api.slint`).
 5. Every font file has a `[[font]]` entry with its licence. Use only pictures, fonts and sounds you may pass on.
 6. Write every page and layer out with its id (`route: "library"`). Never bind `route: Nav.route` or `layer: Nav.layer`: the screen that
    goes away then keeps the keys and no button works any more.

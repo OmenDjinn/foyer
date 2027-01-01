@@ -1,0 +1,19 @@
+{
+  "id": "lutris",
+  "name": "Lutris",
+  "section": "core",
+  "summary": "Keeps your library and starts your games. Foyer's helper for the settings of a game comes with it.",
+  "licence": "GPL-3.0-only",
+  "version": "0.5.23-3",
+  "based_on": "Lutris",
+  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/lutris-0.5.23-3/lutris-0.5.23-3-source.tar.gz",
+  "notes": "- Takes much less memory while a game runs.\n- Foyer's helper for the settings of a game now comes with it, so the two always fit.",
+  "needs": {
+    "api": "lutris 1.0"
+  },
+  "system": {
+    "programs": [
+      "python3"
+    ]
+  }
+}

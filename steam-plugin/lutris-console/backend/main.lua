@@ -16,6 +16,10 @@
 -- Which way to start: SaveStart keeps what the frontend learned about a game with more than one launch option (the
 -- options, and the one Steam remembers) in starts.json, for the console's menu. When the user changes the remembered
 -- one there, the console writes start-wishes.json; Report hands that over, DoneWishes says Steam has it.
+--
+-- Friends, chat and pop-ups (docs/steam-friends.md): Social(payload) writes social.json when the frontend has
+-- something new (an empty payload: nothing new) and hands back what Foyer asks, {"console":..,"overlay":..}. Chats
+-- are private: without the user's own runtime directory it does nothing and says "null".
 
 local logger = require("logger")
 local millennium = require("millennium")
@@ -25,10 +29,12 @@ local ok_http, http = pcall(require, "http")
 if not ok_fs then fs = nil end
 if not ok_http then http = nil end
 
-local VERSION = "0.2.0"
+local VERSION = "0.4.0"
 local MAX_STATE_BYTES = 1024 * 1024
 local MAX_TEXT_BYTES = 200 * 1024
 local MAX_ANSWER_AGE_MS = 15000
+local MAX_SOCIAL_BYTES = 4 * 1024 * 1024
+local MAX_ASK_BYTES = 256 * 1024
 
 local function log_warn(msg)
   pcall(function() logger:warn(msg) end)
@@ -65,6 +71,12 @@ local function state_dir()
     return rt .. "/lutris-console/steam"
   end
   return "/tmp/lutris-console-" .. current_uid() .. "/steam"
+end
+
+-- Whether that directory is the user's own (not the shared /tmp fallback).
+local function is_private()
+  local rt = os.getenv("XDG_RUNTIME_DIR")
+  return rt ~= nil and rt ~= ""
 end
 
 local function ensure_dir(path)
@@ -164,6 +176,40 @@ function Report(payload)
     return "null"
   end
   return res
+end
+
+-- The text of a small JSON file whose content is an object, or "null".
+local function read_ask(path)
+  local f = io.open(path, "rb")
+  if not f then return "null" end
+  local text = f:read(MAX_ASK_BYTES + 1) or ""
+  f:close()
+  if #text > MAX_ASK_BYTES then return "null" end
+  local ok, v = pcall(json.decode, text)
+  if not ok or type(v) ~= "table" or not text:match("^%s*{") then return "null" end
+  return text
+end
+
+-- What Foyer's console and its overlay over a game ask, spliced as text (each has one writer, nothing is taken away:
+-- an order is repeated until the frontend has answered it in social.json).
+local function social(payload, dir)
+  if not dir then
+    if not is_private() then return "null" end
+    dir = state_dir()
+  end
+  if type(payload) == "string" and payload ~= "" then
+    if #payload > MAX_SOCIAL_BYTES then
+      log_warn("Social: too much to write")
+      return "null"
+    end
+    ensure_dir(dir)
+    local ok, err = write_atomic(dir .. "/social.json", payload)
+    if not ok then
+      log_warn("Social: could not write social.json: " .. tostring(err))
+      return "null"
+    end
+  end
+  return '{"console":' .. read_ask(dir .. "/ask-console.json") .. ',"overlay":' .. read_ask(dir .. "/ask-overlay.json") .. "}"
 end
 
 -- Text of an HTML page: scripts and styles dropped, block ends as line breaks, tags removed, the usual
@@ -509,6 +555,7 @@ SaveOriginal = guarded("SaveOriginal", "false", function(payload) return save_or
 TakeOriginal = guarded("TakeOriginal", "null", function(payload) return take_original(payload) end)
 ListOriginals = guarded("ListOriginals", "{}", function() return list_originals() end)
 SaveStart = guarded("SaveStart", "false", function(payload) return save_start(payload) end)
+Social = guarded("Social", "null", function(payload) return social(payload) end)
 DoneWishes = guarded("DoneWishes", "false", function() return done_wishes() end)
 -- Launcher(payload): payload is {"appid":..}; the wrapper's words or "". Never raises.
 Launcher = guarded("Launcher", "", function(payload)
@@ -520,6 +567,7 @@ end)
 local function clear_answers(dir)
   os.remove(dir .. "/answer.json")
   os.remove(dir .. "/answer.json.taken")
+  os.remove(dir .. "/social.json") -- another Steam's: its chats and its numbers are not this one's
 end
 
 local function on_load()
@@ -540,6 +588,7 @@ return {
   on_frontend_loaded = on_frontend_loaded,
   -- for the tests
   _report = report,
+  _social = social,
   _html_to_text = html_to_text,
   _state_dir = state_dir,
   _clear_answers = clear_answers,

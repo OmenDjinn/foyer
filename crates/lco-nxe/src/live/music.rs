@@ -544,6 +544,7 @@ impl Live {
             }
             "sound-music" => format!("{}, volume {} %", on(self.music_on()), self.music_volume()),
             "sound-themes" => THEMES[self.themes_mode()].1.into(),
+            "sound-spotify" if !self.spotify_there() => "Not installed".into(),
             "sound-spotify" => {
                 let w = self.song_notice();
                 let n = SONG.iter().find(|x| x.0 == w).map_or("", |x| x.1);
@@ -682,6 +683,15 @@ impl Live {
                     ),
                 ]
             }
+            "sound-spotify" if !self.spotify_there() => vec![self.row(
+                parts::NEEDS_SPOTIFY,
+                "button",
+                "Spotify in Foyer",
+                &[
+                    ("text", s("Extensions")),
+                    ("help", s("It is an extension: the song that plays, your playlists, and the player on your controller.")),
+                ],
+            )],
             "sound-spotify" => {
                 let w = self.song_notice();
                 let at = SONG.iter().position(|x| x.0 == w).unwrap_or(0);

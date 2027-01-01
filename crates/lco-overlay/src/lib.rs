@@ -22,6 +22,7 @@
 mod batteries;
 mod cards;
 mod foot;
+mod friends;
 pub mod gallery;
 mod globals;
 mod hot;
@@ -48,6 +49,7 @@ mod words_cache;
 pub use lco_core::pad_combo::EXIT_TO_CONSOLE;
 pub use preview::{PreviewPage, preview_profile_pages};
 
+use lco_core::guide::{FRIENDS, FriendsBrief, MESSAGES};
 use lco_core::guide_params;
 use lco_core::guide_sound::CAPTURE;
 use lco_core::notices::Ask;
@@ -572,6 +574,10 @@ fn finish_naming(
     step: name::Step,
     current: &mut usize,
 ) {
+    let profile = match naming.as_ref().map(|n| n.what()) {
+        Some(name::For::Profile(w)) => Some(w.clone()),
+        _ => None,
+    };
     let status = match step {
         name::Step::Nothing => return,
         name::Step::Cancel => {
@@ -584,8 +590,7 @@ fn finish_naming(
                 menu::Page::Profiles(s) | menu::Page::Template(s) => s,
                 _ => 0,
             };
-            let what = naming.as_ref().map(|n| n.what().clone());
-            match what {
+            match profile {
                 Some(w) => {
                     let (ops, text) = menu.name_done(w, slot, &text);
                     for o in ops {
@@ -606,6 +611,62 @@ fn finish_naming(
     }
     *current = menu.rebuild(None, *current);
     show(ui, menu, &status);
+}
+
+/// A step of the keyboard while a message is written: what is typed is kept, "Send" sends it, and both end the keyboard.
+fn message_step(
+    ui: &Style,
+    chat: &mut friends::Chat,
+    naming: &mut Option<name::NameBar>,
+    step: name::Step,
+) {
+    let Some((who, text)) = naming.as_ref().and_then(name::NameBar::message) else {
+        return;
+    };
+    match step {
+        name::Step::Nothing => return chat.typing(who, &text),
+        name::Step::Cancel => {
+            sound::play("back");
+            chat.typing(who, &text);
+        }
+        name::Step::Done(t) => chat.send(who, &t),
+    }
+    if let Some(nb) = naming.take() {
+        nb.close(ui);
+    }
+}
+
+/// What a key or a click on the friends asks of the loop.
+fn friends_out(
+    ui: &Style,
+    out: friends::Out,
+    naming: &mut Option<name::NameBar>,
+    leave: &mut Option<i32>,
+) {
+    match out {
+        friends::Out::Nothing | friends::Out::Closed => {}
+        friends::Out::Back => *leave = Some(0),
+        friends::Out::Write { who, name, text } => {
+            let what = name::For::Message { who, name };
+            *naming = Some(name::NameBar::open(ui, what, &text));
+        }
+        friends::Out::Join { who, here } => {
+            let code = if here {
+                route::EXIT_QUIET
+            } else {
+                route::EXIT_RAISE
+            };
+            *leave = write_or_close(code, lco_core::guide::GuideRequest::JoinFriend { who });
+        }
+        friends::Out::Console => {
+            *leave = write_or_close(
+                route::EXIT_RAISE,
+                lco_core::guide::GuideRequest::OpenPage {
+                    page: lco_core::guide::FRIENDS.to_string(),
+                },
+            );
+        }
+    }
 }
 
 /// Home was held: the console comes, with the sound of that.
@@ -1085,6 +1146,7 @@ fn run(a: Args) -> anyhow::Result<i32> {
     let mut asked = Asked::Quit;
     let mut rep: Option<(Act, Instant)> = None;
     let mut was_top = false;
+    let mut was_ask = false;
     // the row the prompts were last written for (the id of `cur-id`)
     let mut hint_row = String::new();
     let (repeat_delay, repeat_every) = ui.theme().map_or(
@@ -1106,11 +1168,46 @@ fn run(a: Args) -> anyhow::Result<i32> {
             web::Bar::open(&ui, lco_core::browser::bar::state_path(), keys)
         });
 
+    // 1.60: the user's friends on Steam, where the console has them (its rows say so) and the theme's guide draws them
+    let mut chat = snap
+        .as_ref()
+        .filter(|s| s.user_rows.iter().any(|r| r.id == FRIENDS))
+        .and_then(|s| {
+            let hint = |id: &str| {
+                let row = s.user_rows.iter().find(|r| r.id == id);
+                row.map(|r| r.hint.as_str())
+            };
+            let c = friends::Chat::new(&ui, &pics.sizes)?;
+            let brief = FriendsBrief::read(hint(FRIENDS).unwrap_or_default(), hint(MESSAGES));
+            friends::say_brief(&ui, brief);
+            Some(c)
+        });
+    // a notice about a friend stood when the guide was asked for: it opens on that
+    if web.is_none()
+        && let Some(c) = &mut chat
+        && let Ok(n) = lco_core::guide::Notice::read(&lco_core::guide::notice_path())
+        && n.stands(lco_core::guide::unix_ms())
+        && let Some(what) = friends::leads(&n.action, &n.key)
+    {
+        c.open(&what, true);
+        notice_waits = false;
+    }
+
     let code = loop {
         if surf.state.closed {
             break 0;
         }
         let now = Instant::now();
+        if let Some(c) = &mut chat {
+            c.tick(now, false);
+            let wrong = c.wrong().into_iter().map(|w| (w, "error"));
+            let told = c.told().into_iter().map(|w| (w, "friend"));
+            for (w, kind) in wrong.chain(told) {
+                let n = lco_core::guide::Notice::new(&w, "", kind, 4000);
+                ui.set_notice(Some(&n), &pics);
+                notice_end = Some(now + Duration::from_millis(4000) + NOTICE_TAIL);
+            }
+        }
         if let Some(sh) = &mut share {
             let (mut done, _) = sh.tick(now);
             if done.is_some()
@@ -1205,7 +1302,10 @@ fn run(a: Args) -> anyhow::Result<i32> {
             && now >= *at
         {
             let share_busy = share.as_ref().is_some_and(|s| s.busy());
-            let saved = share::may_exit(share_busy, now.saturating_duration_since(*at));
+            let gone = now.saturating_duration_since(*at);
+            // (a message sent just before: Steam hears of it)
+            let said = chat.as_ref().is_none_or(|c| !c.busy(gone));
+            let saved = said && share::may_exit(share_busy, gone);
             if *code == EXIT_TO_CONSOLE && !console_told {
                 // the console makes the screen dark at that word and comes when this process has ended: it is said once
                 // nothing is worked on here any more
@@ -1281,6 +1381,7 @@ fn run(a: Args) -> anyhow::Result<i32> {
         {
             wake.push(t.wake(now));
         }
+        wake.extend(chat.as_ref().and_then(|c| c.wake(now)));
         // (a hidden surface draws nothing: no wake for its animations)
         if surf.state.window.has_active_animations()
             && !matches!(phase, Phase::Closing { hidden: true, .. })
@@ -1493,9 +1594,12 @@ fn run(a: Args) -> anyhow::Result<i32> {
                     rep = None;
                 } else if Instant::now() >= at {
                     if pads.held_dir() == Some(held) {
-                        match web.as_mut() {
-                            Some(w) => leave = w.act(&ui, held, true),
-                            None => ui.key(key_name(held), true),
+                        match (web.as_mut(), chat.as_mut().filter(|c| c.on())) {
+                            (Some(w), _) => leave = w.act(&ui, held, true),
+                            (_, Some(c)) => {
+                                c.key(key_name(held));
+                            }
+                            _ => ui.key(key_name(held), true),
                         }
                         rep = Some((held, Instant::now() + repeat_every));
                     } else {
@@ -1533,6 +1637,12 @@ fn run(a: Args) -> anyhow::Result<i32> {
                     match act {
                         Act::ComboTap => leave = Some(0),
                         Act::ComboHold => leave = Some(held_home()),
+                        _ if nb.message().is_some() => {
+                            let step = nb.act(&ui, act, false);
+                            if let Some(c) = &mut chat {
+                                message_step(&ui, c, &mut naming, step);
+                            }
+                        }
                         _ => {
                             let step = nb.act(&ui, act, false);
                             finish_naming(&ui, &mut menu, &saver, &mut naming, step, &mut current);
@@ -1546,6 +1656,24 @@ fn run(a: Args) -> anyhow::Result<i32> {
                     leave = w.act(&ui, act, false);
                     rep = matches!(act, Act::Up | Act::Down | Act::Left | Act::Right)
                         .then(|| (act, Instant::now() + repeat_delay));
+                    continue;
+                }
+                if ask.is_none()
+                    && let Some(c) = chat.as_mut().filter(|c| c.on())
+                {
+                    match act {
+                        Act::ComboTap => leave = Some(0),
+                        Act::ComboHold => leave = Some(held_home()),
+                        _ => {
+                            let k = match act {
+                                Act::Back => "back",
+                                _ => key_name(act),
+                            };
+                            friends_out(&ui, c.key(k), &mut naming, &mut leave);
+                            rep = matches!(act, Act::Up | Act::Down | Act::Left | Act::Right)
+                                .then(|| (act, Instant::now() + repeat_delay));
+                        }
+                    }
                     continue;
                 }
                 let top = guide && menu.page == menu::Page::Main;
@@ -1701,6 +1829,7 @@ fn run(a: Args) -> anyhow::Result<i32> {
                                     }
                                     menu::Named::New(_) => String::new(),
                                 };
+                                let what = name::For::Profile(what);
                                 naming = Some(name::NameBar::open(&ui, what, &start));
                             }
                             Do::EditProfile { scope, id, slot } => {
@@ -1801,7 +1930,12 @@ fn run(a: Args) -> anyhow::Result<i32> {
                     && leave.is_none()
                 {
                     let step = nb.events(&ui);
-                    finish_naming(&ui, &mut menu, &saver, &mut naming, step, &mut current);
+                    match chat.as_mut().filter(|_| nb.message().is_some()) {
+                        Some(c) => message_step(&ui, c, &mut naming, step),
+                        None => {
+                            finish_naming(&ui, &mut menu, &saver, &mut naming, step, &mut current)
+                        }
+                    }
                 }
                 // the browser's bar: its clicks and keyboard, and the browser's state read again
                 if let Some(w) = web.as_mut()
@@ -1828,6 +1962,18 @@ fn run(a: Args) -> anyhow::Result<i32> {
                                 globals::menu_close(&ui.ui);
                             }
                             _ => {}
+                        }
+                    }
+                }
+                // 1.60: the pointer on a friend, a tab or the chat
+                if let Some(c) = chat.as_mut().filter(|c| c.on())
+                    && ask.is_none()
+                    && naming.is_none()
+                    && leave.is_none()
+                {
+                    for e in &evs {
+                        if let globals::Ev::Friends(a) = e {
+                            friends_out(&ui, c.asked(a), &mut naming, &mut leave);
                         }
                     }
                 }
@@ -1923,6 +2069,15 @@ fn run(a: Args) -> anyhow::Result<i32> {
                         route::Route::Stay => {}
                         route::Route::Back => leave = Some(0),
                         route::Route::Request(req, code) => leave = write_or_close(code, req),
+                        route::Route::Friends(what) => {
+                            if let Some(c) = &mut chat {
+                                if let Some(g) = gallery.as_mut() {
+                                    g.row_runs();
+                                }
+                                c.open(what, false);
+                                rep = None;
+                            }
+                        }
                         route::Route::ConfirmQuit => {
                             // no clip plays on under a question
                             if let Some(g) = gallery.as_mut() {
@@ -2087,7 +2242,9 @@ fn run(a: Args) -> anyhow::Result<i32> {
                         }
                     }
                 }
-                let top_now = menu.page == menu::Page::Main && ask.is_none() && web.is_none();
+                let on_friends = chat.as_ref().is_some_and(|c| c.on());
+                let top_now =
+                    menu.page == menu::Page::Main && ask.is_none() && web.is_none() && !on_friends;
                 // 1.35: a hot row has prompts of its own (left and right step it), so they follow the bar
                 let row_now = if top_now { ui.cur_id() } else { String::new() };
                 if top_now && (!was_top || row_now != hint_row) {
@@ -2100,6 +2257,9 @@ fn run(a: Args) -> anyhow::Result<i32> {
             if let Some(code) = leave {
                 if let Some(g) = gallery.as_mut() {
                     g.away();
+                }
+                if let Some(c) = chat.as_mut().filter(|c| c.on()) {
+                    c.close();
                 }
                 if code == 0 {
                     sound::play("close");
@@ -2252,6 +2412,22 @@ fn run(a: Args) -> anyhow::Result<i32> {
             let rows = share.as_ref().map(|s| s.menu(ui.draws_captures()));
             g.write(&ui.ui, rows.as_ref());
         }
+        if let Some(c) = &mut chat {
+            // (a list that goes with the guide stays drawn until that is gone)
+            if matches!(phase, Phase::Open) && menu.page == menu::Page::Main {
+                let sub = if c.on() { friends::SUB } else { "" };
+                if ui.sub() != sub {
+                    ui.set_sub(sub);
+                    ui.set_str("heading", &lco_core::ui_words::tr("Friends"));
+                    was_top = false;
+                }
+            }
+            let hints = c.write(&ui);
+            if hints || (c.on() && ask.is_none() && was_ask) {
+                globals::set_hints(&ui.ui, &c.hints());
+            }
+        }
+        was_ask = ask.is_some();
         // the right stick steps too in a small menu
         pads.set_menu(guide && ui.small_menu());
         slint::platform::update_timers_and_animations();

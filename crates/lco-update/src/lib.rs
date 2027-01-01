@@ -5,7 +5,7 @@
 //! How it is done was taken from PS5 Upload and Lantern Engine (`research/update-options.md`); no code of theirs is in here.
 
 pub mod fetch;
-mod flush;
+pub mod flush;
 pub mod index;
 pub mod job;
 pub mod place;
@@ -13,7 +13,7 @@ pub mod release;
 pub mod set;
 pub mod start;
 pub mod state;
-mod sums;
+pub mod sums;
 pub mod swap;
 #[cfg(test)]
 mod testing;

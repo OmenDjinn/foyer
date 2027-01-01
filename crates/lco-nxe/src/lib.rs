@@ -55,6 +55,8 @@ pub type IdentityScan = Arc<dyn Fn(lco_org::query::SharedState) -> Option<usize>
 pub struct Options {
     /// the theme's files: `scene.slint`, `lib/`, `nxe/`
     pub files: PathBuf,
+    /// the folder of NXE itself when it was updated on its own; `None`: `nxe/` in `files`
+    pub nxe: Option<PathBuf>,
     /// what is the user's: `settings.toml`, `avatars/`, `my-files/`
     pub home: PathBuf,
     /// the screen to fill; empty: where the desktop puts the window
@@ -114,13 +116,14 @@ pub fn release_pads() {
 /// Compile the theme, show it and stay until it is closed. The backend must be selected and the app id set.
 pub fn run(o: Options) -> anyhow::Result<Ended> {
     let home = o.files.clone();
+    let nxe = o.nxe.clone().unwrap_or_else(|| home.join("nxe"));
     let t = std::time::Instant::now();
     let (c, entry, root) = match &o.theme {
         None => {
             let mut c = Compiler::default();
             c.set_library_paths(HashMap::from([
                 ("lco".to_string(), home.join("lib/lco")),
-                ("nxe".to_string(), home.join("nxe")),
+                ("nxe".to_string(), nxe.clone()),
             ]));
             (c, home.join("scene.slint"), "Scene")
         }
@@ -168,6 +171,7 @@ pub fn run(o: Options) -> anyhow::Result<Ended> {
         &live::Start {
             home: o.home.clone(),
             files: home.clone(),
+            nxe: Some(nxe),
             themes: o.themes.clone(),
             theme_id: o
                 .theme
@@ -550,6 +554,7 @@ pub fn run(o: Options) -> anyhow::Result<Ended> {
         {
             f();
             proved.update_runs();
+            proved.theme_worked();
         }
     });
     if let Some(n) = o.notice.clone() {
@@ -567,6 +572,7 @@ pub fn run(o: Options) -> anyhow::Result<Ended> {
     }
     live.captures_stop();
     live.gallery_stop();
+    live.friends_stop();
     live.steam_stop();
     live.presentmon_stop_all();
     live.shaders_stop_all();
@@ -734,6 +740,8 @@ fn steps(live: &Rc<Live>, c: &slint_interpreter::ComponentInstance, file: PathBu
                 ("notice", t) => l.step_notice(t),
                 // the Updates page as it is while something happens: "updates fetching" (see `step_updates`)
                 ("updates", what) => l.step_updates(what.trim()),
+                // the parts and the official extensions the same way: "parts new" (see `step_parts`)
+                ("parts", what) => l.step_parts(what.trim()),
                 // the question about the regular Brave: "brave replace", "brave own" or "brave remove"
                 ("brave", what) => l.step_brave(what.trim()),
                 // the dashboard again behind a trial game (its splash never goes by itself)

@@ -9,6 +9,7 @@ use lco_media::save_rule::{self, BY_HAND, Rule, games_of, platform, platform_nam
 use lco_media::saves::{
     Cfg, Found, Game, Job, Said, Saves as Asker, Settings, find_dir, folder_of,
 };
+use lco_parts::parts::LUDUSAVI;
 use lco_services::saves::Ask;
 pub(super) use lco_services::saves::*;
 use lco_services::saves_page::count;
@@ -58,10 +59,26 @@ fn named_by(l: &mut Vec<String>, name: &str, titles: &[&String], stays: bool) {
     }
 }
 
+/// Which Ludusavi is asked, and where its settings are. It changes when the extension is installed or removed, which is so seldom that the
+/// one before may stay in memory: whoever is reading it then goes on with it.
+#[derive(Default)]
+pub(super) struct Source(Cell<Option<&'static Cfg>>);
+
+impl Source {
+    pub(super) fn get(&self) -> Option<&'static Cfg> {
+        self.0.get()
+    }
+    pub(super) fn set(&self, c: Cfg) {
+        self.0.set(Some(Box::leak(Box::new(c))));
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Saves {
-    pub(super) cfg: OnceCell<Cfg>,
-    asker: OnceCell<Asker>,
+    pub(super) cfg: Source,
+    pub(super) asker: RefCell<Option<Asker>>,
+    /// the console's data folder, for when Ludusavi is looked for again
+    data: RefCell<PathBuf>,
     /// how many backups are still to be made or put back
     pub(super) left: Cell<usize>,
     /// the game whose saves are being put back; "": none
@@ -143,11 +160,21 @@ impl Live {
             }),
             None if test => None,
             None => std::env::var_os("HOME").and_then(|home| {
+                // the extension, when that is the one in use (docs/components.md)
+                let k = lco_parts::parts::known(LUDUSAVI)?;
+                if let Some(path) = lco_base::parts::file(LUDUSAVI, k.program) {
+                    let first = vec![];
+                    return Some(lco_media::saves::Program { path, first });
+                }
                 let path = std::env::var("PATH").unwrap_or_default();
                 lco_media::saves::find_program(&path, Path::new(&home))
             }),
         };
-        let Some(mut program) = program else { return };
+        *self.saves.data.borrow_mut() = data.into();
+        let Some(mut program) = program else {
+            self.saves.cfg.0.set(None);
+            return;
+        };
         // where Ludusavi's own settings are: a test gives a folder of its own, which Ludusavi is told of too
         let ludu = match std::env::var_os("LCO_LUDUSAVI_CONFIG") {
             Some(d) => {
@@ -181,7 +208,34 @@ impl Live {
             }
             *self.saves.runtime.borrow_mut() = runtime;
         }
-        let _ = self.saves.cfg.set(cfg);
+        self.saves.cfg.set(cfg);
+    }
+    /// The extension was installed, updated or removed: the pages come, go, or ask the new one.
+    pub(super) fn saves_look_again(self: &Rc<Live>) {
+        let of = |l: &Live| {
+            l.saves_cfg()
+                .map(|c| (c.program.path.clone(), c.ludu.clone()))
+        };
+        let before = of(self);
+        let data = self.saves.data.borrow().clone();
+        self.saves_set(&data, self.trial);
+        if before == of(self) {
+            // (a new version lies behind the same path)
+            return;
+        }
+        // the one that was asked goes with its thread. Nothing is under way: the update waited for that (`saves_at_work`)
+        self.saves.asker.take();
+        self.saves.found.take();
+        self.saves.key.take();
+        self.saves.told.take();
+        self.saves.told_asked.set(false);
+        self.saves.titled.set(false);
+        self.saves_recount();
+        self.saves_fill();
+    }
+    /// A backup is made or put back, or its window is open: no other version of it now.
+    pub(super) fn saves_at_work(&self) -> bool {
+        self.saves.left.get() > 0 || self.saves_window()
     }
     /// Where this game is from. For one that Steam starts a small file may have to be read, so it is kept in mind.
     pub(super) fn saves_from(&self, g: &Game) -> String {
@@ -240,13 +294,14 @@ impl Live {
         self.saves.jobs.borrow_mut().push(j.clone());
         self.saves
             .asker
-            .get_or_init(|| Asker::new(cfg.clone(), |s| post(move |h| h.saves_said(s))))
+            .borrow_mut()
+            .get_or_insert_with(|| Asker::new(cfg.clone(), |s| post(move |h| h.saves_said(s))))
             .ask(j);
         self.saves_fill();
     }
     /// Of several games that are backed up no other one is begun.
     pub(super) fn saves_stop(&self) {
-        if let Some(a) = self.saves.asker.get() {
+        if let Some(a) = &*self.saves.asker.borrow() {
             a.stop();
         }
     }
@@ -301,6 +356,12 @@ impl Live {
                 Err(e) => self.toast(&e),
             },
             Said::Done(j, out) => {
+                match &out {
+                    Ok(_) => self.parts_worked(LUDUSAVI),
+                    // (a game without saves says nothing about the program)
+                    Err(e) if e.contains("could not be started") => self.parts_failed(LUDUSAVI, e),
+                    Err(_) => {}
+                }
                 let left = self.saves.left.get();
                 self.saves.left.set(left.saturating_sub(1));
                 if matches!(j, Job::Restore(..) | Job::Undo(..)) {
@@ -926,12 +987,12 @@ impl Live {
         });
     }
     pub(super) fn saves_none(&self) -> Vec<Value> {
-        let help = "Ludusavi makes the backups, and it is not on this computer. Foyer Setup installs it, on its page Save backups; the one from Flathub works too. Then start the console again.";
+        let help = "Ludusavi makes the backups, and it is not on this computer. It is an official extension: press A to see it.";
         vec![self.row(
             "saves-none",
-            "info",
-            "Ludusavi is not here",
-            &[("text", s(help))],
+            "button",
+            "Ludusavi is not installed",
+            &[("text", s("Extensions")), ("help", s(help))],
         )]
     }
     fn saves_mode(set: &Settings) -> usize {
@@ -2170,6 +2231,7 @@ impl Live {
     /// A button of the pages. False: it is none of them.
     pub(super) fn saves_press(self: &Rc<Live>, id: &str) -> bool {
         match id {
+            "saves-none" => self.parts_point_to(LUDUSAVI),
             "saves-all" => self.saves_ask(self.saves_all()),
             "saves-update" => self.saves_ask(Job::Update),
             "saves-open" => {

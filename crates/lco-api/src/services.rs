@@ -87,11 +87,12 @@ use crate::fill::{
 use crate::host::ApiHost;
 use crate::logo::LogoView;
 use crate::mirror::{
-    ActionItem, AvatarCard, AvatarEditCard, AvatarPreset, BackupCopy, BackupDay, BackupFact,
-    BackupPart, BackupRow, CaptureItem, Channel, DownloadItem, Field, FormFact, FrameCompareRow,
-    FrameGame, FrameSession, FrameTick, FrameTile, Game, GameDetail, GraphicsMode, GuideRow, Hint,
-    IntroItem, ModItem, ModsRow, MusicItem, NexusFact, NexusFile, NexusMod, PadItem, ShaderCard,
-    ShaderChip, ShaderJob, ShaderMark, ShaderRow, ShaderSegment, ShaderSwitch,
+    ActionItem, AttractLayer, AvatarCard, AvatarEditCard, AvatarPreset, BackupCopy, BackupDay,
+    BackupFact, BackupPart, BackupRow, CaptureItem, Channel, ChatLine, Choice, DownloadItem, Field,
+    FormFact, FrameCompareRow, FrameGame, FrameSession, FrameTick, FrameTile, Friend, Game,
+    GameDetail, GraphicsMode, GuideRow, Hint, IntroItem, ModItem, ModsRow, MusicItem, NexusFact,
+    NexusFile, NexusMod, PadItem, ShaderCard, ShaderChip, ShaderJob, ShaderMark, ShaderRow,
+    ShaderSegment, ShaderSwitch,
 };
 use slint::Image;
 
@@ -332,6 +333,89 @@ impl Default for CapturesState {
             trim: TrimState::default(),
             preview_at_start: false,
             preview_at_end: false,
+        }
+    }
+}
+
+/// `Friends` (1.60): Steam's friends, chats and requests.
+#[derive(Clone, PartialEq)]
+pub struct FriendsState {
+    pub available: bool,
+    pub place: String,
+    pub state: String,
+    pub state_text: String,
+    pub state_action: String,
+    pub me: Friend,
+    pub online: i32,
+    pub online_text: String,
+    pub unread: i32,
+    pub requests: i32,
+    pub tabs: Vec<String>,
+    pub tab_notes: Vec<String>,
+    pub tab_kinds: Vec<String>,
+    pub tab: i32,
+    pub items: Vec<Friend>,
+    pub cursor: i32,
+    pub columns: i32,
+    pub position_text: String,
+    pub empty_text: String,
+    pub chat_open: bool,
+    pub chat: Friend,
+    pub lines: Vec<ChatLine>,
+    pub chat_state: String,
+    pub chat_empty: String,
+    pub chat_more: bool,
+    pub chat_note: String,
+    pub chat_scroll: i32,
+    pub draft: String,
+    pub write_text: String,
+    pub hints: Vec<Hint>,
+    /// 1.63: the card about playing with a friend.
+    pub asking: bool,
+    pub ask_title: String,
+    pub ask_text: String,
+    pub ask_rows: Vec<Choice>,
+    pub ask_cursor: i32,
+}
+
+impl Default for FriendsState {
+    fn default() -> Self {
+        FriendsState {
+            available: false,
+            place: String::new(),
+            state: String::new(),
+            state_text: String::new(),
+            state_action: String::new(),
+            me: Friend::default(),
+            online: 0,
+            online_text: String::new(),
+            unread: 0,
+            requests: 0,
+            tabs: vec![],
+            tab_notes: vec![],
+            tab_kinds: vec![],
+            tab: 0,
+            items: vec![],
+            cursor: -1,
+            columns: 1,
+            position_text: String::new(),
+            empty_text: String::new(),
+            chat_open: false,
+            chat: Friend::default(),
+            lines: vec![],
+            chat_state: String::new(),
+            chat_empty: String::new(),
+            chat_more: false,
+            chat_note: String::new(),
+            chat_scroll: 0,
+            draft: String::new(),
+            write_text: String::new(),
+            hints: vec![],
+            asking: false,
+            ask_title: String::new(),
+            ask_text: String::new(),
+            ask_rows: vec![],
+            ask_cursor: 0,
         }
     }
 }
@@ -1479,6 +1563,24 @@ pub enum AttractPart {
     Item(Box<GameDetail>),
     ClockText(String),
     ElapsedS(i32),
+    // 1.61
+    Lower(Box<AttractLayer>),
+    Upper(Box<AttractLayer>),
+    LowerFrame(Image),
+    UpperFrame(Image),
+    UpperShown(bool),
+    BlendMs(i32),
+    Covered(bool),
+    NameShown(bool),
+    NameMs(i32),
+    ClockShown(bool),
+    ShadeShown(bool),
+    KeysShown(bool),
+    Swapped(bool),
+    Light(f32),
+    DriftX(f32),
+    DriftY(f32),
+    DriftMs(i32),
 }
 
 impl AttractState {
@@ -1490,6 +1592,23 @@ impl AttractState {
             AttractPart::Item(v) => self.item = (**v).clone(),
             AttractPart::ClockText(v) => self.clock_text = v.clone(),
             AttractPart::ElapsedS(v) => self.elapsed_s = *v,
+            AttractPart::Lower(v) => self.lower = (**v).clone(),
+            AttractPart::Upper(v) => self.upper = (**v).clone(),
+            AttractPart::LowerFrame(v) => self.lower_frame = v.clone(),
+            AttractPart::UpperFrame(v) => self.upper_frame = v.clone(),
+            AttractPart::UpperShown(v) => self.upper_shown = *v,
+            AttractPart::BlendMs(v) => self.blend_ms = *v,
+            AttractPart::Covered(v) => self.covered = *v,
+            AttractPart::NameShown(v) => self.name_shown = *v,
+            AttractPart::NameMs(v) => self.name_ms = *v,
+            AttractPart::ClockShown(v) => self.clock_shown = *v,
+            AttractPart::ShadeShown(v) => self.shade_shown = *v,
+            AttractPart::KeysShown(v) => self.keys_shown = *v,
+            AttractPart::Swapped(v) => self.swapped = *v,
+            AttractPart::Light(v) => self.light = *v,
+            AttractPart::DriftX(v) => self.drift_x = *v,
+            AttractPart::DriftY(v) => self.drift_y = *v,
+            AttractPart::DriftMs(v) => self.drift_ms = *v,
         }
     }
 }
@@ -1612,6 +1731,10 @@ pub trait Services {
     /// 1.42: the Captures page (a default body: a host that has none keeps the empty state)
     fn gallery(&self) -> GalleryState {
         GalleryState::default()
+    }
+    /// 1.60: Steam's friends (a default body: a host that has none keeps the empty state)
+    fn friends(&self) -> FriendsState {
+        FriendsState::default()
     }
     /// 1.54: the page "saves" (a default body: a host that has none keeps the empty state)
     fn backups(&self) -> BackupsState {
@@ -1990,6 +2113,46 @@ pub fn push_gallery(h: &mut ApiHost, g: &GalleryState) {
     h.set("Gallery", "trim-state", &g.trim.state);
 }
 
+/// All 35 members of `Friends` (1.60, the last five 1.63).
+pub fn push_friends(h: &mut ApiHost, f: &FriendsState) {
+    h.set("Friends", "available", &f.available);
+    h.set("Friends", "state", &f.state);
+    h.set("Friends", "state-text", &f.state_text);
+    h.set("Friends", "state-action", &f.state_action);
+    h.set("Friends", "me", &f.me);
+    h.set("Friends", "online", &f.online);
+    h.set("Friends", "online-text", &f.online_text);
+    h.set("Friends", "unread", &f.unread);
+    h.set("Friends", "requests", &f.requests);
+    h.set_list("Friends", "tabs", &f.tabs);
+    h.set_list("Friends", "tab-notes", &f.tab_notes);
+    h.set_list("Friends", "tab-kinds", &f.tab_kinds);
+    h.set("Friends", "tab", &f.tab);
+    h.set_list_fresh("Friends", "items", &f.items);
+    h.set("Friends", "cursor", &f.cursor);
+    h.set("Friends", "columns", &f.columns);
+    h.set("Friends", "position-text", &f.position_text);
+    h.set("Friends", "empty-text", &f.empty_text);
+    h.set("Friends", "chat", &f.chat);
+    h.set_list_fresh("Friends", "lines", &f.lines);
+    h.set("Friends", "chat-state", &f.chat_state);
+    h.set("Friends", "chat-empty", &f.chat_empty);
+    h.set("Friends", "chat-more", &f.chat_more);
+    h.set("Friends", "chat-note", &f.chat_note);
+    h.set("Friends", "chat-scroll", &f.chat_scroll);
+    h.set("Friends", "draft", &f.draft);
+    h.set("Friends", "write-text", &f.write_text);
+    h.set_list_fresh("Friends", "hints", &f.hints);
+    h.set("Friends", "ask-title", &f.ask_title);
+    h.set("Friends", "ask-text", &f.ask_text);
+    h.set_list_fresh("Friends", "ask-rows", &f.ask_rows);
+    h.set("Friends", "ask-cursor", &f.ask_cursor);
+    // last: a theme that watches them finds all of the page there
+    h.set("Friends", "asking", &f.asking);
+    h.set("Friends", "chat-open", &f.chat_open);
+    h.set("Friends", "place", &f.place);
+}
+
 /// All 45 members of `Backups` (1.54).
 pub fn push_backups(h: &mut ApiHost, b: &BackupsState) {
     h.set("Backups", "available", &b.available);
@@ -2210,6 +2373,7 @@ pub fn push_all(h: &mut ApiHost, s: &dyn Services) {
     push_gallery_latest(h, &s.gallery_latest());
     push_nexus(h, &s.nexus());
     push_backups(h, &s.backups());
+    push_friends(h, &s.friends());
 }
 
 /// All 52 members of `Frames`.
@@ -2449,13 +2613,30 @@ pub fn push_avatar_edit(h: &mut ApiHost, cards: &[AvatarEditCard], start: i32) {
     h.set("Avatar", "edit-start", &start);
 }
 
-/// All 5 members of `Attract` (E3-5a; the Hub's push, in its order).
+/// All 22 members of `Attract` (E3-5a: the first five; 1.61: the two layers and what is seen of the words).
 pub fn push_attract(h: &mut ApiHost, t: &AttractState) {
     h.set("Attract", "active", &t.active);
     h.set("Attract", "mode", &t.mode);
     h.set("Attract", "item", &t.item);
     h.set("Attract", "clock-text", &t.clock_text);
     h.set("Attract", "elapsed-s", &t.elapsed_s);
+    h.set("Attract", "lower", &t.lower);
+    h.set("Attract", "upper", &t.upper);
+    h.set("Attract", "lower-frame", &t.lower_frame);
+    h.set("Attract", "upper-frame", &t.upper_frame);
+    h.set("Attract", "upper-shown", &t.upper_shown);
+    h.set("Attract", "blend-ms", &t.blend_ms);
+    h.set("Attract", "covered", &t.covered);
+    h.set("Attract", "name-shown", &t.name_shown);
+    h.set("Attract", "name-ms", &t.name_ms);
+    h.set("Attract", "clock-shown", &t.clock_shown);
+    h.set("Attract", "shade-shown", &t.shade_shown);
+    h.set("Attract", "keys-shown", &t.keys_shown);
+    h.set("Attract", "swapped", &t.swapped);
+    h.set("Attract", "light", &t.light);
+    h.set("Attract", "drift-x", &t.drift_x);
+    h.set("Attract", "drift-y", &t.drift_y);
+    h.set("Attract", "drift-ms", &t.drift_ms);
 }
 
 /// One member of `Attract`.
@@ -2466,6 +2647,23 @@ pub fn push_attract_part(h: &mut ApiHost, p: &AttractPart) {
         AttractPart::Item(v) => h.set("Attract", "item", &**v),
         AttractPart::ClockText(v) => h.set("Attract", "clock-text", v),
         AttractPart::ElapsedS(v) => h.set("Attract", "elapsed-s", v),
+        AttractPart::Lower(v) => h.set("Attract", "lower", &**v),
+        AttractPart::Upper(v) => h.set("Attract", "upper", &**v),
+        AttractPart::LowerFrame(v) => h.set("Attract", "lower-frame", v),
+        AttractPart::UpperFrame(v) => h.set("Attract", "upper-frame", v),
+        AttractPart::UpperShown(v) => h.set("Attract", "upper-shown", v),
+        AttractPart::BlendMs(v) => h.set("Attract", "blend-ms", v),
+        AttractPart::Covered(v) => h.set("Attract", "covered", v),
+        AttractPart::NameShown(v) => h.set("Attract", "name-shown", v),
+        AttractPart::NameMs(v) => h.set("Attract", "name-ms", v),
+        AttractPart::ClockShown(v) => h.set("Attract", "clock-shown", v),
+        AttractPart::ShadeShown(v) => h.set("Attract", "shade-shown", v),
+        AttractPart::KeysShown(v) => h.set("Attract", "keys-shown", v),
+        AttractPart::Swapped(v) => h.set("Attract", "swapped", v),
+        AttractPart::Light(v) => h.set("Attract", "light", v),
+        AttractPart::DriftX(v) => h.set("Attract", "drift-x", v),
+        AttractPart::DriftY(v) => h.set("Attract", "drift-y", v),
+        AttractPart::DriftMs(v) => h.set("Attract", "drift-ms", v),
     }
 }
 

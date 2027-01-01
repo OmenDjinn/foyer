@@ -65,6 +65,7 @@ pub(in crate::live) fn rig_with(
             home: d("home"),
             files: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nxe"),
             themes: vec![],
+            nxe: None,
             theme_id: Some(golden.into()),
             theme_dir: Some(
                 Path::new(env!("CARGO_MANIFEST_DIR"))

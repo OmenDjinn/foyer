@@ -63,8 +63,11 @@ impl Paths {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Notes {
-    /// Pages the user skipped, by number.
-    pub skipped: BTreeSet<usize>,
+    /// Pages the user skipped, by number, as they were noted until Foyer 0.2.4. Only read.
+    #[serde(rename = "skipped", skip_serializing)]
+    old: BTreeSet<usize>,
+    /// The same by key.
+    skips: BTreeSet<String>,
     /// What the wizard installed.
     pub installed: BTreeSet<String>,
     /// When the system was last updated from here, in seconds since 1970; 0 = never.
@@ -77,7 +80,21 @@ impl Notes {
     pub fn load(host: &dyn Host) -> Notes {
         host.read(&Paths::of(host).notes())
             .and_then(|t| serde_json::from_str(&t).ok())
+            .map(Notes::translated)
             .unwrap_or_default()
+    }
+
+    /// The pages of then in the names of now.
+    fn translated(mut self) -> Notes {
+        let old = std::mem::take(&mut self.old);
+        self.skips.extend(
+            old.iter()
+                .filter_map(|n| PageId::noted(&n.to_string()))
+                // each of its extensions has a switch now: there is nothing to skip
+                .filter(|p| *p != PageId::Extensions)
+                .map(|p| p.key().to_owned()),
+        );
+        self
     }
 
     pub fn save(&self, host: &dyn Host) -> std::io::Result<()> {
@@ -92,7 +109,14 @@ impl Notes {
     }
 
     pub fn skips(&self, page: PageId) -> bool {
-        self.skipped.contains(&page.number())
+        self.skips.contains(page.key())
+    }
+
+    pub fn skip(&mut self, page: PageId, skip: bool) {
+        match skip {
+            true => self.skips.insert(page.key().into()),
+            false => self.skips.remove(page.key()),
+        };
     }
 }
 

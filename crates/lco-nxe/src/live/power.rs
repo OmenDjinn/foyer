@@ -124,6 +124,7 @@ impl Live {
             id: id_of(a).into(),
             label: a.label().into(),
             enabled,
+            hint: String::new(),
         };
         self.power_offers().into_iter().map(row).collect()
     }

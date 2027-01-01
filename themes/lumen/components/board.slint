@@ -1,6 +1,6 @@
 // What lies under a tile of Home that is no game: the cards of Welcome, the short library, or a door with a word about what is behind it.
 // Each takes the keys through move() and activate(), as the page of a game does.
-import { Actions, CaptureItem, Channel, ChannelItem, Channels, DownloadItem, Downloads, Gallery, Lco, Motion, Music, Nav, PadItem, Pads, Params, Profile, Shaders, System, Themes } from "@lco/api.slint";
+import { Actions, CaptureItem, Channel, ChannelItem, Channels, DownloadItem, Downloads, Friends, Gallery, Lco, Motion, Music, Nav, PadItem, Pads, Params, Profile, Shaders, System, Themes } from "@lco/api.slint";
 import { Look } from "look.slint";
 import { T, Lines } from "type.slint";
 import { Icon } from "icon.slint";
@@ -257,6 +257,7 @@ component Short inherits Rectangle {
         : loads ? load.name
         : what == "downloads" ? (item.detail != "" ? item.detail : Lco.tr("Nothing is downloading."))
         : what == "music" ? Lco.tr("Nothing is playing.")
+        : what == "friends" && Friends.state == "ready" ? Friends.online-text
         : what == "pads" ? (Pads.items.length > 0 ? pad.name : Lco.tr("No controller connected."))
         : what == "you" ? Profile.games-line
         : item.id == "themes" && Themes.installed.length > 0 ? Themes.installed[Themes.active-index].name + " " + Lco.tr("in use")
@@ -269,6 +270,7 @@ component Short inherits Rectangle {
         : what == "downloads" ? Downloads.summary-line
         : brews ? Shaders.now-percent-text + (Shaders.now-percent-text != "" && Shaders.now-left-text != "" ? "  ·  " : "") + Shaders.now-left-text
         : what == "shaders" ? Shaders.blade-detail
+        : what == "friends" ? (Friends.unread > 0 ? Lco.tr("New messages") + ": " + Friends.unread : Friends.requests > 0 ? Lco.tr("Friend requests") + ": " + Friends.requests : "")
         : what == "you" && played != "" ? played + " " + Lco.tr("played")
         : shot ? Gallery.latest[0].when-text
         : "";
@@ -331,8 +333,8 @@ component Card inherits Rectangle {
     in property <[ChannelItem]> games;
     callback pressed();
     property <string> what: item.kind == "last" ? "last" : item.id == "page:gallery" ? "captures" : item.id == "page:downloads" ? "downloads"
-        : item.id == "spotify" || item.id == "page:spotify" ? "music" : item.id == "tip:pads" ? "pads" : item.kind == "profile" ? "you" : item.id == "page:library" ? "library" : item.id == "page:shaders" ? "shaders" : "door";
-    property <string> sign: what == "last" ? "play" : what == "captures" ? "images" : what == "downloads" ? "download" : what == "music" ? "music" : what == "pads" ? "gamepad" : what == "you" ? "stats" : what == "library" ? "library"
+        : item.id == "spotify" || item.id == "page:spotify" ? "music" : item.id == "tip:pads" ? "pads" : item.kind == "profile" ? "you" : item.id == "page:library" ? "library" : item.id == "page:shaders" ? "shaders" : item.id == "page:friends" ? "friends" : "door";
+    property <string> sign: what == "last" ? "play" : what == "captures" ? "images" : what == "downloads" ? "download" : what == "music" ? "music" : what == "pads" ? "gamepad" : what == "you" ? "stats" : what == "library" ? "library" : what == "friends" ? "friends"
         : item.id == "tip:find" ? "search" : item.id == "tip:center" ? "layers" : item.id == "tip:away" ? "pause" : item.id == "tip:files" ? "folder" : item.id == "tip:launch" ? "sliders"
         : item.id == "group:categories" ? "categories" : item.icon != "" ? item.icon : item.sign;
     border-radius: Look.corner * Look.u;
@@ -361,6 +363,11 @@ component Card inherits Rectangle {
         if root.large && root.what == "shaders" : DoorBig {
             item: root.item; sign: root.sign; part: Shaders.blade-progress;
             words: Shaders.blade-line == "" ? root.item.detail : Shaders.blade-line + (Shaders.blade-detail != "" ? "\n" + Shaders.blade-detail : "");
+        }
+        // (what waits stands under how many are there; without a list why there is none)
+        if root.large && root.what == "friends" : DoorBig {
+            item: root.item; sign: root.sign;
+            words: Friends.state != "ready" ? root.item.detail : Friends.online-text + (Friends.unread > 0 ? "\n" + Lco.tr("New messages") + ": " + Friends.unread : Friends.requests > 0 ? "\n" + Lco.tr("Friend requests") + ": " + Friends.requests : "");
         }
         if !root.large : Short { x: 0px; y: (parent.height - self.height) / 2; item: root.item; what: root.what; sign: root.sign; games: root.games; }
     }

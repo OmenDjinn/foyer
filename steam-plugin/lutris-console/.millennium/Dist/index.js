@@ -12,7 +12,7 @@ const MILLENNIUM_IS_CLIENT_MODULE=!0,pluginName="lutris-console";function Initia
  * the user gave by pressing Accept. Every SteamClient call is wrapped, so a Steam update that renames
  * something only makes this plugin quiet, it never breaks Steam.
  */
-const LCO_VERSION = "0.2.0";
+const LCO_VERSION = "0.4.0";
 const LCO_EULA_REQUEST = "ShowEula";
 const LCO_START_REQUEST = "ShowLaunchOption"; /* a game with more than one way to start: which one? */
 const LCO_SHADER_TASK = "ProcessingShaderCache";
@@ -1054,11 +1054,14 @@ function lcoCreateBridge(deps) {
   }
 
   function buildState() {
-    return {
+    const state = {
       v: 1, at: deps.now(), ack: lastAck,
       actions: [...actions.values()].map(publishable),
       running: [...running].sort((a, b) => a - b),
     };
+    const social = deps.social ? deps.social() : undefined;
+    if (social !== undefined) state.social = social; /* friends and chat work: the number of their newest file */
+    return state;
   }
 
   /* what the console answered: do it once */
@@ -1264,12 +1267,877 @@ function lcoCallBackend(method, args) {
   );
 }
 
+/* ---- friends, chat and pop-ups ----
+ * The second job of this add-on (docs/steam-friends.md): Foyer shows Steam's friends and chats, and draws Steam's
+ * pop-ups itself while it is on screen. This part reads Steam's own stores, does what Foyer's user asked for, and
+ * holds a pop-up back while Foyer says it draws that kind. It never sends, answers or marks anything by itself. */
+
+const LCO_ASK_ALIVE_MS = 6000; /* an ask older than this counts as not there: Steam's pop-ups are back */
+const LCO_CMD_ALIVE_MS = 15000;
+const LCO_FRIENDS_EVERY_MS = 900; /* the friends list is built this often, chats at every beat */
+const LCO_NOTES_KEEP = 30;
+const LCO_ACKS_KEEP = 20;
+const LCO_CHATS_MAX = 40;
+const LCO_CHATS_PEEK = 12;
+const LCO_LINES = 60;
+const LCO_LINES_MORE = 50;
+const LCO_LINES_MAX = 400;
+const LCO_TEXT_MAX = 4000;
+const LCO_STEAM64_BASE = 0x0110000100000000n;
+const LCO_FLUSH_MS = 60; /* several events at once are one report */
+const LCO_MESSAGE_SOUND = "ui_steam_message";
+const LCO_PLAY_EVERY_MS = 3000; /* whether friends can be asked into the game is looked up so often */
+const LCO_JOIN_WAIT_MS = 6000; /* a friend's game that says later how it is joined */
+
+/* Steam's pop-up numbers and what Foyer calls them. A number that is not here stays Steam's own. */
+const LCO_KINDS = {
+  1: "download", 2: "request", 3: "playing", 4: "online", 5: "achievement", 6: "system", 7: "system", 8: "message", 9: "message",
+  10: "request", 12: "family", 14: "capture", 15: "cloud", 16: "cloud", 17: "voice", 18: "gift", 19: "gift", 20: "quiet",
+  21: "quiet", 22: "system", 27: "community", 28: "quiet", 29: "trade", 30: "community", 31: "community", 32: "community",
+  34: "quiet", 35: "quiet", 36: "system", 37: "quiet", 38: "system", 39: "community", 40: "ours", 41: "quiet", 42: "quiet",
+  43: "quiet", 44: "family", 45: "family", 46: "family", 47: "family", 48: "family", 49: "family", 50: "quiet", 51: "family",
+  52: "family", 53: "family", 54: "download", 55: "quiet", 56: "capture", 57: "quiet", 58: "capture", 59: "quiet", 60: "trade",
+  61: "system", 62: "ours", 63: "ours", 64: "ours", 65: "quiet", 66: "system", 67: "quiet",
+};
+/* the kinds that are stopped without a word to Foyer: Steam's list has them, or Foyer shows its own */
+const LCO_SILENT = { quiet: true, ours: true };
+
+const LCO_PERSONA = { 0: "offline", 1: "online", 2: "busy", 3: "away", 4: "snooze", 5: "online", 6: "online", 7: "invisible" };
+const LCO_STATUS = { online: 1, away: 3, invisible: 7, offline: 0 };
+
+/* Steam's own test pop-ups, for the row "Show a test" and for trying this part: nobody else sees them */
+const LCO_TRIES = {
+  message: (s) => s.TestFriendMessage(null, "Ready to play?"),
+  group: (s) => s.TestGroupChatMessage(null, "Ready to play?"),
+  playing: (s) => s.TestFriendIngame("Portal 2"),
+  online: (s) => s.TestFriendOnline(),
+  request: (s, me) => lcoServerTry(s, 2, 5, { requestor_id: me, state: 1 }),
+  voice: (s) => s.TestIncomingVoiceChat(),
+  achievement: (s) => s.TestAchievement(550),
+  download: (s) => s.TestDownloadComplete(570),
+  gift: (s, me) => lcoServerTry(s, 19, 2, { gifter_account: String(lcoAccount(me)) }),
+  trade: (s, me) => lcoServerTry(s, 29, 9, { sender: String(lcoAccount(me)) }),
+  cloud: (s) => s.TestCloudSyncConflict(570),
+  comment: (s) => lcoServerTry(s, 31, 10, { title: "A test", body: "This is what a pop-up looks like." }),
+  sale: (s) => lcoServerTry(s, 37, 6, { title: "A test sale", body: "Nothing is on sale." }),
+  survey: (s) => s.TestHardwareSurvey(),
+};
+
+/* A pop-up of the kind Steam's servers send. Steam's own tests of these do nothing outside its workshop, so it goes
+ * through the same door here: `ProcessNotification`, not in Steam's list (no fnTray). */
+function lcoServerTry(store, type, serverType, body) {
+  const at = Math.floor(Date.now() / 1000);
+  const item = { notification_id: "Foyer_" + at + type, notification_targets: 9, notification_type: serverType, body_data: JSON.stringify(body), read: false, viewed: 0, timestamp: at };
+  store.ProcessNotification(
+    { showToast: true, eFeature: 0 },
+    { notificationID: item.notification_id, rtCreated: at, eType: type, eSource: 2, data: { type: serverType, item, rollup_count: 1 }, bNewIndicator: true },
+    0,
+  );
+}
+
+/* "7656.." or an account number, as text or number, to the account number (0: not one) */
+function lcoAccount(id) {
+  if (id === undefined || id === null || id === "") return 0;
+  try {
+    const n = BigInt(typeof id === "number" ? Math.trunc(id) : String(id));
+    return n <= 0n ? 0 : Number(n & 0xffffffffn);
+  } catch (err) {
+    return 0;
+  }
+}
+
+function lcoSteam64(account) {
+  return account > 0 ? String(LCO_STEAM64_BASE + BigInt(account)) : "";
+}
+
+/* what the user typed, as Steam's own text box hands it on: square brackets are not codes */
+function lcoTyped(text) {
+  return String(text).replace(/[\[\\]/g, "\\$&");
+}
+
+const lcoWords = (v, max) => {
+  const s = typeof v === "string" ? v : v === undefined || v === null ? "" : String(v);
+  return s.length > (max || LCO_TEXT_MAX) ? s.slice(0, max || LCO_TEXT_MAX) : s;
+};
+
+/* a field of one of Steam's messages: a method on its protobuf objects */
+function lcoField(data, name) {
+  if (!data) return undefined;
+  const v = data[name];
+  return typeof v === "function" ? v.call(data) : v;
+}
+
+function lcoCreateSocial(deps) {
+  const log = deps.log || (() => {});
+  const app = () => deps.app() || null;
+  const store = () => deps.store() || null;
+  const boot = deps.boot || Math.random().toString(36).slice(2, 10);
+  const since = deps.now();
+
+  let rev = 0;
+  let lastText = "";
+  let asks = { console: null, overlay: null };
+  let notes = [];
+  let noteNo = 0;
+  let acks = [];
+  const doneCmds = new Map(); /* nonce -> when */
+  let friends = [];
+  let requests = [];
+  let friendsAt = 0;
+  const peeked = new Set();
+  const older = new Map(); /* account -> how many times older lines were loaded */
+  const typed = new Map();
+  let held = new WeakSet(); /* the pop-ups that were stopped: no sound for them either */
+  let wraps = [];
+  let timer = null;
+  let ticking = false;
+  let again = false;
+  let stopped = false;
+  let play = null; /* the game the user is in, and how a friend can come into it */
+  let playKey = "";
+  let playAt = 0;
+  let playing = false; /* it is being looked up */
+  const asked = new Map(); /* account -> the game's own invitation the user sent for the game that runs now */
+  let works = false; /* a report has reached the backend */
+  let idle = false; /* social.json says that nobody asks */
+
+  const fresh = (ask) => (ask && typeof ask === "object" && Math.abs(deps.now() - ask.at) < LCO_ASK_ALIVE_MS ? ask : null);
+  const live = () => [fresh(asks.console), fresh(asks.overlay)].filter(Boolean);
+  const takes = (kind) => {
+    const ask = fresh(asks.console);
+    return !!ask && Array.isArray(ask.takes) && ask.takes.includes(kind);
+  };
+  const openAccounts = () => [...new Set(live().map((a) => lcoAccount(a.open)).filter(Boolean))];
+
+  /* ---- holding pop-ups back ---- */
+
+  /* Replaces a method of a Steam object by `make(original)`, once per object. */
+  function wrap(name, obj, method, make) {
+    if (!obj || typeof obj[method] !== "function") return;
+    const had = wraps.find((w) => w.name === name);
+    if (had) {
+      if (had.obj === obj) return;
+      undo(had);
+      wraps = wraps.filter((w) => w !== had);
+    }
+    const own = Object.prototype.hasOwnProperty.call(obj, method);
+    const original = obj[method];
+    const wrapper = make(original);
+    try {
+      obj[method] = wrapper;
+    } catch (err) {
+      log("not wrapped", name, String(err));
+    }
+    if (obj[method] !== wrapper) {
+      log("Steam does not let", name, "be replaced");
+      return;
+    }
+    wraps.push({ name, obj, method, original, wrapper, own });
+  }
+
+  function undo(w) {
+    if (w.obj[w.method] !== w.wrapper) return;
+    if (w.own) w.obj[w.method] = w.original;
+    else delete w.obj[w.method];
+  }
+
+  function hold() {
+    const s = store();
+    /* the one gate of all pop-ups: desktop, Big Picture and the overlay in a game */
+    wrap("BShowToast", s, "BShowToast", (original) => function (info, toast, ...rest) {
+      const show = original.call(this, info, toast, ...rest);
+      try {
+        if (show && stop(toast)) return false;
+      } catch (err) {
+        log("a pop-up was not read", String(err));
+      }
+      return show;
+    });
+    wrap("ChooseSound", s, "ChooseSound", (original) => function (info, toast, ...rest) {
+      try {
+        if (toast && typeof toast === "object" && (held.has(toast) || takes(kindOf(toast)))) return null;
+      } catch (err) {
+        /* Steam's own sound then */
+      }
+      return original.call(this, info, toast, ...rest);
+    });
+    const a = app();
+    /* the sound of a message on the desktop does not go through the gate */
+    wrap("PlayAudioURL", a && a.AudioPlaybackManager, "PlayAudioURL", (original) => function (url, ...rest) {
+      if (typeof url === "string" && url.includes(LCO_MESSAGE_SOUND) && takes("message")) return undefined;
+      return original.call(this, url, ...rest);
+    });
+    /* Steam opens its chat window for every new message; "do not raise" (false) is only used for that */
+    wrap("ShowAndOrActivateChat", a && a.UIStore, "ShowAndOrActivateChat", (original) => function (context, chat, raise, ...rest) {
+      if (raise === false && takes("message")) return null;
+      return original.call(this, context, chat, raise, ...rest);
+    });
+  }
+
+  function release() {
+    for (const w of wraps) undo(w);
+    wraps = [];
+  }
+
+  function kindOf(toast) {
+    const type = Number(toast && toast.eType);
+    if (type === 8 && inviteOf(lcoAccount(lcoField(toast.data, "steamid")), 10)) return "invite";
+    return LCO_KINDS[type] || "";
+  }
+
+  /* True when Foyer draws this pop-up instead of Steam. */
+  function stop(toast) {
+    if (!toast || typeof toast !== "object") return false;
+    const kind = kindOf(toast);
+    if (!kind || !takes(kind)) return false;
+    held.add(toast);
+    if (LCO_SILENT[kind]) return true;
+    const note = noteOf(toast, kind);
+    /* the chat is on Foyer's screen: the message is seen there */
+    if (kind === "message" && !note.group && openAccounts().includes(lcoAccount(note.who))) return true;
+    noteNo += 1;
+    note.n = noteNo;
+    notes.push(note);
+    if (notes.length > LCO_NOTES_KEEP) notes = notes.slice(-LCO_NOTES_KEEP);
+    flushSoon();
+    return true;
+  }
+
+  /* what a pop-up says, as plain fields */
+  function noteOf(toast, kind) {
+    const type = Number(toast.eType);
+    const out = { n: 0, type, kind, at: deps.now(), who: "", name: "", app: 0, game: "", title: "", text: "", pic: "" };
+    let who = 0;
+    if (toast.eSource === 2) {
+      /* one that Steam's servers keep: its words are a JSON text */
+      let body = {};
+      try {
+        const item = toast.data && toast.data.item;
+        body = JSON.parse((item && item.body_data) || "{}") || {};
+      } catch (err) {
+        body = {};
+      }
+      who = lcoAccount(body.requestor_id || body.gifter_account || body.sender || body.account_id || body.steamid || body.inviter_steamid);
+      out.app = Number(body.appid || body.app_id) || 0;
+      out.title = lcoWords(body.title, 300);
+      out.text = lcoWords(body.body || body.text, 1000);
+    } else {
+      const f = (name) => lcoField(toast.data, name);
+      who = lcoAccount(f("steamid") || f("steamid_sender") || f("accountid_owner"));
+      out.app = Number(f("appid")) || Number(BigInt(f("game_id") || 0) & 0xffffffn) || 0;
+      out.game = lcoWords(f("game_name"), 300);
+      out.title = lcoWords(f("title"), 300);
+      out.text = lcoWords(f("body") || f("description"), 1000);
+      if (type === 9) out.group = true;
+      if (type === 5) {
+        out.title = lcoWords(f("name"), 300);
+        out.pic = lcoWords(f("image_url"), 500);
+        const max = Number(f("max_progress")) || 0;
+        if (!f("achieved") && max > 0) out.progress = [Number(f("current_progress")) || 0, max];
+      }
+      if (type === 14) out.pic = lcoWords(f("local_url"), 500);
+      const count = f("new_invite_count") || f("new_item_count") || f("seconds_remaining") || f("playtime_remaining") || f("pct_remaining");
+      if (count) out.count = Number(count) || 0;
+    }
+    if (kind === "invite") {
+      const inv = inviteOf(who, 10);
+      if (inv) out.app = Number(inv.appID) || out.app;
+      if (inv && inv.remoteplayString) out.stream = true;
+    }
+    if (who) {
+      out.who = lcoSteam64(who);
+      const a = app();
+      const p = a && a.FriendStore && a.FriendStore.GetPlayerIfCached(who);
+      if (p) {
+        out.name = lcoWords(p.display_name, 200);
+        out.face = lcoWords(p.persona.m_strAvatarHash, 64);
+      }
+    }
+    if (out.app && !out.game) out.game = lcoWords(deps.appName ? deps.appName(out.app) : "", 300);
+    return out;
+  }
+
+  /* the game invite of a friend that still stands; `within`: only one from the last seconds */
+  function inviteOf(account, within) {
+    const a = app();
+    const all = a && a.ChatStore && a.ChatStore.GameInviteStore;
+    if (!account || !all || typeof all.GetPendingInvite !== "function") return null;
+    try {
+      const inv = all.GetPendingInvite(account);
+      if (!inv) return null;
+      if (within && deps.now() / 1000 - Number(inv.rtTimestamp) > within) return null;
+      return inv;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /* ---- what Foyer sees ---- */
+
+  function stateWord(a) {
+    try {
+      if (a.ParentalStore && a.ParentalStore.BIsFriendsBlocked()) return "blocked";
+      if (a.SettingsStore && a.SettingsStore.IsSteamInTournamentMode()) return "blocked";
+      if (a.CMInterface && a.CMInterface.logged_on === false) return "offline";
+      if (a.FriendStore.BIsOfflineMode()) return "signed-out";
+      return a.FriendStore.friends_list_ready && a.FriendStore.self ? "ready" : "loading";
+    } catch (err) {
+      return "loading";
+    }
+  }
+
+  function personOf(p) {
+    const persona = p.persona;
+    const out = {
+      id: String(p.steamid64), name: lcoWords(persona.m_strPlayerName, 200), nick: lcoWords(p.nickname, 200),
+      pic: lcoWords(persona.m_strAvatarHash, 64), is: LCO_PERSONA[persona.m_ePersonaState] || "offline",
+    };
+    if (persona.is_ingame) {
+      out.app = Number(persona.m_unGamePlayedAppID) || 0;
+      out.game = lcoWords(persona.GetCurrentGameName(), 300);
+      out.line = lcoWords(persona.GetCurrentGameStatus(), 300);
+      out.join = !!persona.is_in_joinable_game;
+    }
+    return out;
+  }
+
+  function buildFriends(a) {
+    const s = a.FriendStore;
+    const liked = new Set();
+    try {
+      for (const f of s.FavoritesStore.favorites) if (f && f.friend) liked.add(f.friend.accountid);
+    } catch (err) {
+      /* without the stars then */
+    }
+    const list = [];
+    for (const p of s.all_friends) {
+      if (!p) continue;
+      try {
+        const one = personOf(p);
+        if (one.is === "invisible") one.is = "offline";
+        if (one.is === "offline") one.seen = Number(p.persona.last_seen_online) || 0;
+        if (liked.has(p.accountid)) one.fav = true;
+        list.push(one);
+      } catch (err) {
+        log("a friend was not read", String(err));
+      }
+    }
+    list.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)); /* Foyer sorts; here only: no change without one */
+    friends = list;
+    try {
+      requests = s.FriendGroupStore.incoming_invites_group.member_list_unsorted
+        .filter(Boolean)
+        .map((p) => ({ id: String(p.steamid64), name: lcoWords(p.display_name, 200), pic: lcoWords(p.persona.m_strAvatarHash, 64) }));
+    } catch (err) {
+      requests = [];
+    }
+  }
+
+  function buildChats(a) {
+    const self = a.FriendStore.self.accountid;
+    const out = [];
+    for (const c of a.ChatStore.FriendChatStore.GetAllChats()) {
+      const at = Number(c.time_last_message) || 0;
+      const unread = Number(c.unread_message_count) || 0;
+      const typing = !!c.is_friend_typing;
+      if (c.is_blocked_friend || (!at && !unread && !typing)) continue;
+      out.push({
+        id: lcoSteam64(c.accountid_partner), unread, at, typing,
+        said: lcoWords(c.m_strLastMessage, 300), mine: !!c.m_accountIDLastMessage && c.m_accountIDLastMessage === self,
+      });
+    }
+    out.sort((x, y) => y.at - x.at);
+    return out.slice(0, LCO_CHATS_MAX);
+  }
+
+  /* The last words of the newest conversations: Steam loads them when they are asked for, once each. */
+  function peek(a) {
+    const all = a.ChatStore.FriendChatStore.GetAllChats()
+      .filter((c) => Number(c.time_last_message) > 0)
+      .sort((x, y) => y.time_last_message - x.time_last_message)
+      .slice(0, LCO_CHATS_PEEK);
+    for (const c of all) {
+      if (peeked.has(c.accountid_partner)) continue;
+      peeked.add(c.accountid_partner);
+      if (!c.m_strLastMessage) c.GetLastMessage();
+    }
+  }
+
+  function lineOf(m, self) {
+    const own = m.m_iLocalEchoID !== undefined;
+    const failed = Number(m.eErrorSending) || 0;
+    const sent = typeof m.BHasServerAcknowledged === "function" ? m.BHasServerAcknowledged() : true;
+    return {
+      id: own ? "e" + m.m_iLocalEchoID : String(m.UniqueKey()),
+      mine: m.unAccountID === self, at: Number(m.rtTimestamp) || 0, text: lcoWords(m.strMessage),
+      is: failed ? "failed" : sent ? "sent" : "sending",
+    };
+  }
+
+  /* A conversation on Foyer's screen: loaded, its lines passed on, and read by the user. */
+  function buildOpen(a, account) {
+    const c = a.ChatStore.GetFriendChat(account);
+    if (!c) return null;
+    if (!c.m_bChatLogsLoaded) Promise.resolve(c.LoadChatLogs()).then(flushSoon, (err) => log("a chat did not load", String(err)));
+    const wanted = Math.max(0, ...live().filter((x) => lcoAccount(x.open) === account).map((x) => Number(x.older) || 0));
+    const had = older.get(account) || 0;
+    const loading = Number(c.m_nLoadingHistoryInProgressCount) > 0;
+    const all = c.chat_messages.filter((m) => !(typeof m.BIsServerMessage === "function" && m.BIsServerMessage()) && m.strMessage);
+    const show = Math.min(LCO_LINES_MAX, LCO_LINES + wanted * LCO_LINES_MORE);
+    if (wanted > had && !loading) {
+      older.set(account, wanted);
+      if (all.length < show && c.IsMoreHistoryAvailable()) c.LoadMoreHistory().then(flushSoon, () => {});
+    }
+    const ready = !!c.m_bReceivedChatLogs;
+    if (ready && Number(c.m_cUnreadChatMessages) > 0) c.OnActivate(); /* the user has it open: read */
+    const self = a.FriendStore.self.accountid;
+    return {
+      id: lcoSteam64(account), ready, loading,
+      more: show < LCO_LINES_MAX && (all.length > show || !!c.IsMoreHistoryAvailable()),
+      lines: all.slice(-show).map((m) => lineOf(m, self)),
+    };
+  }
+
+  /* ---- playing together ---- */
+
+  /* The game the user is in, as Steam knows it. Steam's friends list forgets the game of somebody it counts as offline, an invisible user
+   * too: then the one that runs on this PC. */
+  function gameNow(a) {
+    const p = a.FriendStore.self && a.FriendStore.self.persona;
+    const app = Number(p && p.m_unGamePlayedAppID) || 0;
+    const id = p && p.m_gameid ? String(p.m_gameid) : "0";
+    if (app || id !== "0") {
+      const lobby = p.m_game_lobby_id ? String(p.m_game_lobby_id) : "0";
+      return { app, id: id !== "0" ? id : String(app), lobby: lobby !== "0" ? lobby : "", connect: p.connect_string || "" };
+    }
+    const r = deps.running ? deps.running() : null;
+    return r && r.id ? { app: Number(r.app) || 0, id: String(r.id), lobby: "", connect: "" } : null;
+  }
+
+  /* Steam's group for playing the user's own game over the internet (Remote Play Together) */
+  function hosted(a, id) {
+    const s = a.RemotePlayStore;
+    return s && typeof s.GetGroupForHostedGameID === "function" ? s.GetGroupForHostedGameID(id) || null : null;
+  }
+
+  /* The ways into this game, in the order of Steam's own friend menu: its lobby, the words it wants to be joined with, and the stream. */
+  async function waysOf(a, g) {
+    const out = { id: g.id, app: g.app, how: "", word: "", stream: false };
+    if (g.app && g.lobby) {
+      out.how = "lobby";
+      out.word = g.lobby;
+    } else if (g.app) {
+      let own = "";
+      try {
+        own = (deps.connectString && (await deps.connectString(g.app))) || "";
+      } catch (err) {
+        /* an older Steam: what the friends list says of it then */
+      }
+      out.word = own || g.connect;
+      out.how = out.word ? "game" : "";
+    }
+    try {
+      out.stream = !!(a.RemotePlayStore && (await a.RemotePlayStore.BCanCreateInviteForGame(g.id, false)) && hosted(a, g.id));
+    } catch (err) {
+      /* not over the internet then */
+    }
+    return out;
+  }
+
+  /* keeps `play` up to date; what is asked of Steam is answered later, and reported then */
+  function lookPlay(a) {
+    const g = gameNow(a);
+    if (!g) {
+      play = null;
+      playKey = "";
+      asked.clear();
+      return;
+    }
+    if (!play || play.id !== g.id) {
+      play = { id: g.id, app: g.app, how: "", word: "", stream: false };
+      playKey = "";
+      asked.clear();
+    }
+    const key = [g.id, g.lobby, g.connect].join(" ");
+    if (playing || (key === playKey && deps.now() - playAt < LCO_PLAY_EVERY_MS)) return;
+    playing = true;
+    playKey = key;
+    playAt = deps.now();
+    waysOf(a, g).then(
+      (w) => {
+        playing = false;
+        if (!play || play.id !== w.id) return;
+        const other = play.how !== w.how || play.stream !== w.stream;
+        play = w;
+        if (other) flushSoon();
+      },
+      (err) => {
+        playing = false;
+        log("the game was not looked at", String(err));
+      },
+    );
+  }
+
+  /* who was asked into the game that runs now: by the game's own invitation, and over the internet (what Steam's own windows did counts) */
+  function buildAsked(a) {
+    const out = [...asked].map(([account, x]) => ({ id: lcoSteam64(account), how: "invite", at: x.at, in: false }));
+    const group = play && hosted(a, play.id);
+    for (const s of group && typeof group.GetAllSessions === "function" ? group.GetAllSessions() : []) {
+      const account = s && s.bSession && s.playerID && !s.bGuest ? lcoAccount(s.playerID.steamid) : 0;
+      if (account) out.push({ id: lcoSteam64(account), how: "stream", at: 0, in: !!s.bJoined });
+    }
+    return out;
+  }
+
+  const pause = (ms) => new Promise((done) => deps.schedule(done, ms));
+
+  /* The user asks a friend into the game they saw on the screen (`cmd.text`, its app id). */
+  async function invite(a, cmd, account) {
+    const f = a.FriendStore.GetFriendIfCached(account);
+    if (!f) return "not-friends";
+    if (!f.persona.is_online) return "offline";
+    const g = gameNow(a);
+    if (!g || (cmd.text !== undefined && cmd.text !== "" && String(cmd.text) !== String(g.app))) return "no-game";
+    const w = await waysOf(a, g);
+    if (cmd.do === "invite") {
+      if (!w.how) return "no-invites";
+      if (w.how === "lobby") a.FriendStore.InviteToLobby(f, g.app, w.word);
+      else a.FriendStore.InviteToGame(f, g.app, w.word);
+      asked.set(account, { at: Math.floor(deps.now() / 1000) });
+      return "";
+    }
+    if (!w.stream) return "no-stream";
+    const s = a.RemotePlayStore;
+    if (s.HasInviteAndSession(account)) return ""; /* they were asked already */
+    /* Steam's own menu wants those ended first: nobody is thrown out of a game by asking somebody else */
+    if (s.HasInviteAndSessionForGameIDOtherThan(g.id)) return "elsewhere";
+    return resultOf(await hosted(a, g.id).CreateInviteAndSession(account, a.GetDefaultBrowserContext()));
+  }
+
+  /* one of Steam's result numbers, 1 is fine; some calls give none */
+  const resultOf = (r) => (typeof r === "number" && r !== 1 ? "refused" : "");
+
+  /* Into the game of a friend: by their invitation, or because it is open to friends. */
+  async function join(a, account) {
+    const inv = inviteOf(account);
+    if (inv) {
+      if (inv.remoteplayString) {
+        /* it runs on their PC; some games may not be streamed into some countries */
+        const words = String(inv.remoteplayString).split("&").find((x) => x.startsWith("restricted_countries="));
+        const s = a.RemotePlayStore;
+        if (s && !(await s.BCanAcceptInviteForGame(String(inv.appID), words ? words.slice(21) : ""))) return "country";
+      } else if (!deps.installed(Number(inv.appID) || 0)) {
+        return "not-installed";
+      }
+      inv.AcceptGameInvite();
+      return "";
+    }
+    const p = a.FriendStore.GetFriendIfCached(account);
+    const persona = p && p.persona;
+    if (!persona || !persona.is_in_joinable_game) return "not-open";
+    const game = persona.m_unGamePlayedAppID;
+    if (!deps.installed(game)) return "not-installed";
+    /* some games say only after a moment how they are joined; Steam has a window "Joining..." for that */
+    const until = deps.now() + LCO_JOIN_WAIT_MS;
+    const lobby = () => persona.is_in_valid_lobby && persona.m_game_lobby_id;
+    while (persona.has_joinable_game_flag && !lobby() && !persona.connect_string) {
+      if (deps.now() >= until) return "ask";
+      await pause(250);
+      if (persona.m_unGamePlayedAppID !== game) return "not-open";
+    }
+    const id = lcoSteam64(account);
+    const connect = persona.connect_string;
+    deps.openUrl(lobby() ? `steam://joinlobby/${game}/${lobby()}/${id}` : `steam://rungame/${game}/${id}` + (connect !== undefined ? "/" + encodeURIComponent(connect) : ""));
+    return "";
+  }
+
+  function build() {
+    const out = { v: 1, boot, state: "loading", me: null, friends: [], requests: [], chats: [], open: [], invites: [], play: null, asked: [], notes, acks };
+    const a = app();
+    if (!a || !a.FriendStore || !a.ChatStore) return out;
+    out.state = stateWord(a);
+    const self = a.FriendStore.self;
+    if (self) {
+      out.me = personOf(self);
+      if (a.FriendStore.BIsInvisibleMode()) out.me.is = "invisible";
+    }
+    if (out.state !== "ready") return out;
+    if (deps.now() - friendsAt >= LCO_FRIENDS_EVERY_MS) {
+      friendsAt = deps.now();
+      buildFriends(a);
+    }
+    out.friends = friends;
+    out.requests = requests;
+    lookPlay(a);
+    if (play) out.play = { app: play.app, game: deps.appName ? deps.appName(play.app) : "", invite: !!play.how, stream: play.stream };
+    try {
+      out.asked = buildAsked(a);
+    } catch (err) {
+      /* nobody then */
+    }
+    if (live().some((x) => x.chats === true)) peek(a);
+    for (const account of openAccounts()) {
+      const one = buildOpen(a, account);
+      if (one) out.open.push(one);
+    }
+    out.chats = buildChats(a); /* after the open one: it may just have been read */
+    try {
+      out.invites = a.ChatStore.GameInviteStore.GetPendingInvites(() => true)
+        .map((i) => ({ id: lcoSteam64(i.unAccountIDInviter), app: Number(i.appID) || 0, at: Number(i.rtTimestamp) || 0, game: deps.appName ? deps.appName(Number(i.appID)) : "", stream: !!i.remoteplayString }));
+    } catch (err) {
+      /* none then */
+    }
+    return out;
+  }
+
+  /* ---- what Foyer asks ---- */
+
+  function typing(a) {
+    for (const ask of live()) {
+      const account = lcoAccount(ask.open);
+      const at = Number(ask.typing) || 0;
+      if (!account || !at || deps.now() - at > LCO_ASK_ALIVE_MS || typed.get(account) === at) continue;
+      typed.set(account, at);
+      const c = a.ChatStore.GetFriendChat(account);
+      if (c) c.OnTyping(); /* Steam itself says it at most every ten seconds */
+    }
+  }
+
+  function obey() {
+    for (const ask of live()) {
+      for (const cmd of Array.isArray(ask.cmds) ? ask.cmds : []) {
+        if (!cmd || typeof cmd.n !== "string" || typeof cmd.do !== "string" || doneCmds.has(cmd.n)) continue;
+        doneCmds.set(cmd.n, deps.now()); /* before it runs: whatever happens, never twice */
+        /* one from before this script began: whether it was done then is not known any more */
+        if (!(Math.abs(deps.now() - Number(cmd.at)) < LCO_CMD_ALIVE_MS) || Number(cmd.at) < since) {
+          answer(cmd.n, false, "late");
+          continue;
+        }
+        Promise.resolve()
+          .then(() => perform(cmd))
+          .then(
+            (why) => answer(cmd.n, !why, why || ""),
+            (err) => {
+              log("order failed", cmd.do, String(err));
+              answer(cmd.n, false, "failed");
+            },
+          );
+      }
+    }
+    for (const [n, at] of doneCmds) if (deps.now() - at > LCO_CMD_ALIVE_MS * 8) doneCmds.delete(n);
+  }
+
+  function answer(n, ok, why) {
+    acks = [...acks, { n, ok, why }].slice(-LCO_ACKS_KEEP);
+    friendsAt = 0;
+    flushSoon();
+  }
+
+  /* does one order; the answer is "" or why not */
+  async function perform(cmd) {
+    if (cmd.do === "try") {
+      const s = store();
+      const run = Object.prototype.hasOwnProperty.call(LCO_TRIES, cmd.text) ? LCO_TRIES[cmd.text] : null;
+      if (!s || !run) return "unknown";
+      const a = app();
+      run(s, a && a.FriendStore && a.FriendStore.self ? String(a.FriendStore.self.steamid64) : lcoSteam64(1));
+      return "";
+    }
+    const a = app();
+    if (!a || !a.FriendStore || !a.ChatStore || !a.FriendStore.self) return "not-ready";
+    if (cmd.do === "status") {
+      if (!Object.prototype.hasOwnProperty.call(LCO_STATUS, cmd.text)) return "unknown";
+      a.FriendStore.SetUserPersonaState(LCO_STATUS[cmd.text]);
+      return "";
+    }
+    const account = lcoAccount(cmd.who);
+    if (!account) return "nobody";
+    switch (cmd.do) {
+      case "send": {
+        const text = typeof cmd.text === "string" ? cmd.text.trim() : "";
+        if (!text) return "empty";
+        /* only to a friend: Foyer has no way to write to anyone else */
+        if (!a.FriendStore.GetFriendIfCached(account)) return "not-friends";
+        const c = a.ChatStore.GetFriendChat(account);
+        if (!c) return "nobody";
+        const sent = c.SendChatMessage(lcoTyped(text));
+        if (sent && typeof sent.then === "function") sent.then(flushSoon, flushSoon); /* the line itself says how it went */
+        return "";
+      }
+      case "join":
+        return join(a, account);
+      case "invite":
+      case "stream":
+        return invite(a, cmd, account);
+      case "unstream": {
+        /* only for the game that runs: who plays along is out of it */
+        const g = gameNow(a);
+        if (!g || !a.RemotePlayStore) return "no-game";
+        return resultOf(await a.RemotePlayStore.CancelInviteAndSession(g.id, account));
+      }
+      case "accept": {
+        const got = await a.FriendStore.SendFriendInviteBySteamID(lcoSteam64(account));
+        return got && got.eResult !== undefined && got.eResult !== 1 ? "refused" : "";
+      }
+      case "ignore":
+        /* Steam's own "Ignore" of a request: it is dropped, nobody is blocked. Never for a friend. */
+        if (a.FriendStore.GetFriendIfCached(account)) return "friends";
+        await a.FriendStore.RemoveFriendBySteamID(lcoSteam64(account));
+        return "";
+      case "steam-chat":
+        a.UIStore.ShowFriendChatDialog(a.GetDefaultBrowserContext(), account, true, true);
+        return "";
+      default:
+        return "unknown";
+    }
+  }
+
+  /* ---- the beat ---- */
+
+  async function tick() {
+    if (stopped) return;
+    if (ticking) {
+      again = true;
+      return;
+    }
+    ticking = true;
+    try {
+      let text = "";
+      if (live().length) {
+        hold();
+        const body = JSON.stringify(build());
+        if (body !== lastText) {
+          rev += 1;
+          lastText = body;
+          text = `{"rev":${rev},"at":${deps.now()},` + body.slice(1);
+        }
+        idle = false;
+      } else if (!idle) {
+        /* nobody asks any more: Steam is as it was, and no chat is left lying in the file */
+        release();
+        rev += 1;
+        lastText = "";
+        text = JSON.stringify({ rev, at: deps.now(), v: 1, boot, state: "idle" });
+      }
+      const out = await deps.callBackend("Social", { payload: text });
+      const got = typeof out === "string" ? JSON.parse(out) : out;
+      if (got && typeof got === "object") {
+        works = true;
+        if (text && !live().length) idle = true;
+        const was = live().length;
+        asks = { console: got.console || null, overlay: got.overlay || null };
+        if (live().length) {
+          if (!was) {
+            friendsAt = 0;
+            idle = false;
+            hold(); /* from now on, not from the next beat */
+            again = true;
+          }
+          const a = app();
+          if (a && a.FriendStore && a.FriendStore.self && a.ChatStore) typing(a);
+          obey();
+        }
+      } else {
+        works = false; /* the backend has no private place for this: the whole part stays off */
+        lastText = "";
+      }
+    } catch (err) {
+      works = false;
+      lastText = "";
+      log("social beat failed", String(err && err.stack ? err.stack : err));
+    }
+    ticking = false;
+  }
+
+  function delay() {
+    const now = live();
+    if (!works || !now.length) return LCO_IDLE_MS;
+    return now.some((x) => x.watch === true || x.open) ? LCO_FAST_MS : LCO_IDLE_MS / 2;
+  }
+
+  function loop() {
+    if (stopped) return;
+    tick()
+      .catch((err) => log("social beat failed", String(err)))
+      .then(() => {
+        arm(again ? LCO_FLUSH_MS : delay());
+        again = false;
+      });
+  }
+
+  function arm(ms) {
+    if (stopped) return;
+    if (timer !== null) deps.cancel(timer);
+    timer = deps.schedule(loop, ms);
+  }
+
+  function flushSoon() {
+    if (stopped) return;
+    if (ticking) {
+      again = true;
+      return;
+    }
+    arm(LCO_FLUSH_MS);
+  }
+
+  return {
+    start: loop,
+    stop() {
+      stopped = true;
+      if (timer !== null) deps.cancel(timer);
+      release();
+    },
+    tick,
+    delay,
+    rev: () => (works ? rev : undefined),
+  };
+}
+
 /* start once; wait for SteamClient when Steam is still coming up */
 function lcoStartBridge() {
   try {
     if (window.__lutrisConsoleBridge) window.__lutrisConsoleBridge.stop();
+    if (window.__lutrisConsoleSocial) window.__lutrisConsoleSocial.stop();
+    const log = (...a) => console.log("[lutris-console]", ...a);
+    const client = () => (typeof SteamClient !== "undefined" ? SteamClient : undefined);
+    const social = lcoCreateSocial({
+      app: () => window.g_FriendsUIApp,
+      store: () => window.NotificationStore,
+      callBackend: lcoCallBackend,
+      now: () => Date.now(),
+      appName: (id) => {
+        try {
+          const app = window.appStore && window.appStore.GetAppOverviewByAppID(id);
+          return (app && app.display_name) || "";
+        } catch (err) {
+          return "";
+        }
+      },
+      openUrl: (url) => client().URL.ExecuteSteamURL(url),
+      /* the game that runs on this PC, whoever started it in Steam */
+      running: () => {
+        const ui = window.SteamUIStore;
+        const app = ui && ui.MainRunningAppID;
+        if (!app) return null;
+        const o = window.appStore && window.appStore.GetAppOverviewByAppID(app);
+        return { app: app < 0x80000000 ? app : 0, id: String((o && o.gameid) || app) };
+      },
+      /* what a friend's game needs to hear to join this one; the games keep it from everybody else */
+      connectString: (app) => {
+        const w = client().WebChat;
+        return w && typeof w.GetPrivateConnectString === "function" ? w.GetPrivateConnectString(app) : "";
+      },
+      installed: (id) => {
+        const o = window.appStore && window.appStore.GetAppOverviewByAppID(id);
+        return !!(o && o.installed);
+      },
+      schedule: (fn, ms) => setTimeout(fn, ms),
+      cancel: (h) => clearTimeout(h),
+      log,
+    });
     const bridge = lcoCreateBridge({
-      steam: () => (typeof SteamClient !== "undefined" ? SteamClient : undefined),
+      steam: client,
+      social: social.rev,
       callBackend: lcoCallBackend,
       now: () => Date.now(),
       fetch: typeof fetch === "function" ? (u) => fetch(u, { credentials: "include" }) : undefined,
@@ -1277,17 +2145,19 @@ function lcoStartBridge() {
       localize: (token) => (window.LocalizationManager ? window.LocalizationManager.LocalizeString(token, true) : undefined),
       schedule: (fn, ms) => setTimeout(fn, ms),
       cancel: (h) => clearTimeout(h),
-      log: (...a) => console.log("[lutris-console]", ...a),
+      log,
     });
     window.__lutrisConsoleBridge = bridge;
+    window.__lutrisConsoleSocial = social;
     bridge.start();
+    social.start();
   } catch (e) {
     console.warn("[lutris-console] bridge did not start", e);
   }
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { lcoStripOwn, lcoPlainCommand, lcoComposeOptions, lcoRestoreTarget, lcoLauncherWords, lcoCreateBridge, lcoHtmlToText, lcoAppIdOf, lcoPickTask, lcoPickRequest, lcoStrayCancel, lcoStartKey, lcoStartOf, lcoStartBridge };
+  module.exports = { lcoStripOwn, lcoPlainCommand, lcoComposeOptions, lcoRestoreTarget, lcoLauncherWords, lcoCreateBridge, lcoHtmlToText, lcoAppIdOf, lcoPickTask, lcoPickRequest, lcoStrayCancel, lcoStartKey, lcoStartOf, lcoStartBridge, lcoCreateSocial, lcoAccount, lcoSteam64, lcoTyped, LCO_KINDS, LCO_SILENT };
 }
 
 /* the bridge does not depend on Millennium's panel code below working */
@@ -1305,7 +2175,7 @@ let PluginEntryPointMain = function () {
           {
             label: "Foyer",
             description:
-              "Bridges Steam's launch prompts (agreement, which way to start, shader processing) to Foyer. Nothing to set.",
+              "Bridges Steam's launch prompts (agreement, which way to start, shader processing), friends, chat and pop-ups to Foyer. Set in Foyer.",
             focusable: false,
           },
         ),

@@ -47,7 +47,6 @@ pub mod layout_profile;
 pub mod layout_sets;
 pub mod lutris;
 pub mod machine;
-pub mod music;
 pub mod notify;
 pub mod pad_actions;
 pub mod pad_battery;

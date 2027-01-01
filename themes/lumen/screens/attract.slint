@@ -1,39 +1,50 @@
 // Nobody is there: the screen dims, goes black, or shows the user's own games, one after another. The host picks the mode,
-// the game and the time, and any key leaves; this only draws, and only while Attract.active.
-import { Attract, Gallery, GameDetail, Motion, Video, Lco } from "@lco/api.slint";
+// the game, the time and how one game gives way to the next, and any key leaves; this only draws, and only while Attract.active.
+import { Attract, AttractLayer, GameDetail, Motion, Lco } from "@lco/api.slint";
 import { Look } from "../components/look.slint";
 import { Prompts } from "../components/parts.slint";
 import { T } from "../components/type.slint";
 
-/// One game's wide picture, drifting slowly to one side as it draws nearer; a game without one has its cover, whole, right of
-/// the middle.
-component Scene inherits Rectangle {
-    in property <GameDetail> item;
-    in property <bool> on;
-    in property <float> near;
-    in property <float> way;
-    opacity: root.on ? 1 : 0;
-    visible: self.opacity > 0;
-    animate opacity { duration: Motion.reduced ? 0ms : 1200ms; easing: ease-in-out; }
+/// One of the two layers: a trailer as large as the screen, or a game's wide picture, drifting slowly to one side as it draws nearer;
+/// a game without one has its cover, whole, right of the middle.
+component Layer inherits Rectangle {
+    in property <AttractLayer> of;
+    in property <image> frame;
+    property <string> art: root.of.film ? "" : root.of.key;
+    // it begins far, and goes the other way with every game
+    property <bool> goes: false;
+    property <int> way: 1;
+    property <float> near: root.goes && !Motion.reduced ? 1 : 0;
+    animate near { duration: root.goes ? 22s : 0ms; easing: linear; }
+    changed art => {
+        if (root.art != "") { root.goes = false; root.way = -root.way; push.start(); push.restart(); }
+    }
+    init => { root.goes = true; }
+    push := Timer {
+        interval: 30ms;
+        running: false;
+        triggered => { self.stop(); root.goes = true; }
+    }
     background: #04060c;
     clip: true;
-    if root.item.media.has-hero : Image {
+    if root.of.film : Image { width: root.width; height: root.height; source: root.frame; image-fit: cover; }
+    if !root.of.film && root.of.media.has-hero : Image {
         width: root.width * (1.1 + 0.06 * root.near);
         height: root.height * (1.1 + 0.06 * root.near);
         x: (root.width - self.width) / 2 + root.way * (root.near - 0.5) * 0.08 * root.width;
         y: (root.height - self.height) / 2;
-        source: root.item.media.hero;
+        source: root.of.media.hero;
         image-fit: cover;
     }
-    if !root.item.media.has-hero && root.item.media.has-cover : Image {
-        width: root.width; height: root.height; source: root.item.media.cover; image-fit: cover; opacity: 0.18;
+    if !root.of.film && !root.of.media.has-hero && root.of.media.has-cover : Image {
+        width: root.width; height: root.height; source: root.of.media.cover; image-fit: cover; opacity: 0.18;
     }
-    if !root.item.media.has-hero && root.item.media.has-cover : Image {
+    if !root.of.film && !root.of.media.has-hero && root.of.media.has-cover : Image {
         height: root.height * (0.64 + 0.03 * root.near);
         width: root.width * 0.4;
         x: (root.width - self.width) / 2 + root.width * 0.18;
         y: (root.height - self.height) / 2;
-        source: root.item.media.cover;
+        source: root.of.media.cover;
         image-fit: contain;
     }
 }
@@ -41,59 +52,26 @@ component Scene inherits Rectangle {
 export component Screen inherits Rectangle {
     property <bool> on: Attract.active;
     property <bool> games: Attract.mode == "slideshow" || Attract.mode == "video";
-    property <GameDetail> a;
-    property <GameDetail> b;
-    property <bool> first: true;
-    property <bool> slow-a: false;
-    property <bool> slow-b: false;
-    property <string> key: Attract.item.game.key;
-    property <bool> wide: Attract.item.media.has-hero;
     property <length> u: Look.u;
-    property <GameDetail> shown: root.first ? root.a : root.b;
+    // burn-in: nothing bright keeps its place. How far the words are from it is the host's to say, and with OLED mode they also
+    // change sides. (Only the way is moved along, not the change of sides: nothing is seen of the words then.)
+    property <length> dx: root.width * Attract.drift-x;
+    property <length> dy: root.height * Attract.drift-y;
+    animate dx, dy { duration: Attract.drift-ms * 1ms; easing: linear; }
+    // the words, the clock and the dark behind them come and go as the host has it
+    property <float> name: Attract.name-shown ? Attract.light : 0;
+    property <float> clock: Attract.clock-shown ? Attract.light : 0;
+    property <float> shade: Attract.shade-shown ? Attract.light : 0;
+    animate name, clock, shade { duration: Motion.reduced ? 0ms : Attract.name-ms * 1ms; easing: ease-in-out; }
 
-    // burn-in: nothing bright keeps its place. The clock and the name move a little with every game, and every 20 s besides.
-    property <int> walk: 0;
-    property <int> beat: 0;
-    property <int> spot: Math.mod(root.walk + root.beat, 4);
-    property <length> dx: (root.spot == 0 ? 0 : root.spot == 1 ? 36 : root.spot == 2 ? 12 : 48) * root.u;
-    property <length> dy: (root.spot == 0 ? 0 : root.spot == 1 ? 24 : root.spot == 2 ? 44 : 12) * root.u;
-    Timer {
-        interval: 20s;
-        running: root.on;
-        triggered => { root.beat += 1; }
-    }
-    // every third game, one of the newest captures is laid beside it
-    property <int> captures: Gallery.latest.length;
-    property <int> which: root.captures > 0 ? Math.mod(Math.floor(root.walk / 3), root.captures) : 0;
-    property <bool> capture: root.captures > 0 && Math.mod(root.walk, 3) == 2 && root.shown.media.has-hero
-        && Gallery.latest[root.which].has-thumb;
+    property <GameDetail> shown: Attract.item;
     property <image> logo: root.shown.media.logo;
     property <float> aspect: root.shown.media.has-logo && root.logo.height > 0 ? root.logo.width / root.logo.height : 3;
     property <length> logo-width: Math.min(380 * root.u, 140 * root.u * root.aspect);
     property <length> logo-height: root.logo-width / root.aspect;
-
-    function take() {
-        if (!root.games || root.key == "") { return; }
-        let shown = root.first ? root.a.game.key : root.b.game.key;
-        if (shown == root.key) {
-            if (root.first) { root.a = Attract.item; } else { root.b = Attract.item; }
-            return;
-        }
-        if (root.first) { root.b = Attract.item; root.slow-b = false; } else { root.a = Attract.item; root.slow-a = false; }
-        root.first = !root.first;
-        root.walk += 1;
-        push.start();
-        push.restart();
-    }
-    changed key => { root.take(); }
-    changed wide => { root.take(); }
-    changed games => { root.take(); }
-    changed on => { if (root.on) { root.take(); } }
-    init => { root.take(); }
-    push := Timer {
-        interval: 30ms;
-        running: false;
-        triggered => { self.stop(); if (root.first) { root.slow-a = true; } else { root.slow-b = true; } }
+    /// where something of this width begins, on the side of the name
+    pure function side(wide: length) -> length {
+        return Attract.swapped ? root.width - Look.ox - 148 * root.u - root.dx - wide : Look.ox + 148 * root.u + root.dx;
     }
 
     // in 600 ms, out 220
@@ -103,39 +81,50 @@ export component Screen inherits Rectangle {
 
     Rectangle { background: Attract.mode == "dim" ? #000000b8 : #000000; }
     if root.games : Rectangle {
-        sa := Scene {
-            item: root.a;
-            on: root.first;
-            way: 1;
-            near: root.slow-a && !Motion.reduced ? 1 : 0;
-            animate near { duration: root.slow-a ? 22s : 0ms; easing: linear; }
-        }
-        sb := Scene {
-            item: root.b;
-            on: !root.first;
-            way: -1;
-            near: root.slow-b && !Motion.reduced ? 1 : 0;
-            animate near { duration: root.slow-b ? 22s : 0ms; easing: linear; }
-        }
-        if Attract.mode == "video" && Video.active && Video.ready && Video.slot == "attract" && Video.game-key == root.key : Image {
-            width: parent.width;
-            height: parent.height;
-            source: Video.frame;
-            image-fit: cover;
-            opacity: Video.fade;
+        Layer { width: 100%; height: 100%; of: Attract.lower; frame: Attract.lower-frame; }
+        // the host counts on this time: the speed of the theme's own movements (Motion.scale) is not in it
+        Layer {
+            width: 100%; height: 100%;
+            of: Attract.upper;
+            frame: Attract.upper-frame;
+            opacity: Attract.upper-shown ? 1 : 0;
+            visible: self.opacity > 0;
+            animate opacity { duration: Motion.reduced ? 0ms : Attract.blend-ms * 1ms; easing: ease-in-out; }
         }
         Rectangle {
-            y: parent.height - self.height;
-            height: parent.height * 0.4;
-            background: @linear-gradient(0deg, #04060cd9 0%, #04060c73 45%, #04060c00 100%);
+            width: 100%; height: 100%;
+            background: #000000;
+            opacity: Attract.covered ? 1 : 0;
+            visible: self.opacity > 0;
+            animate opacity { duration: Motion.reduced ? 0ms : Attract.covered ? 600ms : 800ms; easing: ease-in-out; }
         }
-        Rectangle {
-            x: 0; y: 0;
-            height: parent.height * 0.24;
-            background: @linear-gradient(180deg, #04060c8c 0%, #04060c00 100%);
+        if root.shade > 0 : Rectangle {
+            width: 100%; height: 100%;
+            opacity: root.shade;
+            Rectangle {
+                y: parent.height - self.height;
+                height: parent.height * 0.4;
+                background: @linear-gradient(0deg, #04060cd9 0%, #04060c73 45%, #04060c00 100%);
+            }
+            Rectangle {
+                x: 0; y: 0;
+                height: parent.height * 0.24;
+                background: @linear-gradient(180deg, #04060c8c 0%, #04060c00 100%);
+            }
+            // a soft shade of their own under the name and the facts: the picture may be busy or light just there
+            Image {
+                x: Attract.swapped ? root.width - Look.ox + 420 * root.u - self.width - root.dx : Look.ox - 420 * root.u + root.dx;
+                y: Look.oy + 790 * root.u - root.dy;
+                width: 1900 * root.u;
+                height: 340 * root.u;
+                source: @image-url("../assets/art/mote.png");
+                colorize: #04060c;
+                image-fit: fill;
+                opacity: 0.85;
+            }
         }
         T {
-            x: root.width - Look.ox - 144 * root.u - self.width + root.dx;
+            x: Attract.swapped ? Look.ox + 148 * root.u + root.dx : root.width - Look.ox - 144 * root.u - self.width - root.dx;
             y: Look.oy + 64 * root.u + root.dy;
             width: self.preferred-width;
             height: 72 * root.u;
@@ -143,91 +132,49 @@ export component Screen inherits Rectangle {
             size: 54;
             bold: 200;
             color: Look.ink-2;
-            animate x, y { duration: Motion.dur(2000); easing: ease-in-out; }
+            opacity: root.clock;
+            visible: self.opacity > 0;
         }
-        // a soft shade of their own under the name and the facts: the picture may be busy or light just there
-        Image {
-            x: Look.ox - 420 * root.u;
-            y: Look.oy + 790 * root.u - root.dy;
-            width: 1900 * root.u;
-            height: 340 * root.u;
-            source: @image-url("../assets/art/mote.png");
-            colorize: #04060c;
-            image-fit: fill;
-            opacity: 0.85;
-        }
-        // the game at the lower left: its logo, or its name, and under it what is known of it
-        if root.shown.media.has-logo : Image {
-            x: Look.ox + 148 * root.u + root.dx;
+        // the game at one side below: its logo, or its name, and under it what is known of it
+        if root.name > 0 && root.shown.media.has-logo : Image {
+            x: root.side(self.width);
             y: Look.oy + 924 * root.u - root.dy - self.height;
             width: root.logo-width;
             height: root.logo-height;
             source: root.logo;
             image-fit: contain;
-            opacity: 0.86;
-            animate x, y { duration: Motion.dur(2000); easing: ease-in-out; }
+            opacity: 0.86 * root.name;
         }
-        if !root.shown.media.has-logo : T {
-            x: Look.ox + 148 * root.u + root.dx;
+        if root.name > 0 && !root.shown.media.has-logo : T {
+            x: root.side(self.width);
             y: Look.oy + 864 * root.u - root.dy;
             width: Math.min(self.preferred-width, root.width * 0.55);
             height: 60 * root.u;
             text: root.shown.game.name;
             size: 40;
             color: Look.ink-2;
-            animate x, y { duration: Motion.dur(2000); easing: ease-in-out; }
+            opacity: root.name;
         }
         HorizontalLayout {
-            x: Look.ox + 148 * root.u + root.dx;
+            x: root.side(self.width);
             y: Look.oy + 940 * root.u - root.dy;
             width: Math.min(self.preferred-width, root.width * 0.55);
             height: 34 * root.u;
             spacing: 36 * root.u;
             alignment: start;
-            animate x, y { duration: Motion.dur(2000); easing: ease-in-out; }
+            opacity: root.name;
+            visible: self.opacity > 0;
             for f in root.shown.fields : HorizontalLayout {
                 spacing: 10 * root.u;
                 T { text: f.label; size: 24; color: Look.ink-2; height: 34 * root.u; }
                 T { text: f.text; size: 24; height: 34 * root.u; }
             }
         }
-        // now and then, a capture of the user's own
-        Rectangle {
-            x: root.width - Look.ox - 144 * root.u - self.width + root.dx;
-            y: Look.oy + 640 * root.u - root.dy;
-            width: 440 * root.u;
-            height: 288 * root.u;
-            opacity: root.capture ? 1 : 0;
-            visible: self.opacity > 0;
-            animate opacity { duration: Motion.dur(900); easing: ease-in-out; }
-            Rectangle {
-                x: 0; y: 0;
-                width: parent.width;
-                height: 248 * root.u;
-                border-radius: 12 * root.u;
-                clip: true;
-                if root.captures > 0 : Image {
-                    width: parent.width;
-                    height: parent.height;
-                    source: Gallery.latest[root.which].thumb;
-                    image-fit: cover;
-                    opacity: 0.9;
-                }
-            }
-            T {
-                x: 0; y: 256 * root.u;
-                width: parent.width;
-                height: 32 * root.u;
-                text: Lco.tr("From your captures");
-                size: 22;
-                color: Look.ink-3;
-            }
-        }
-        // the host takes these keys itself; they are shown for the first seconds only
+        // the host takes these keys itself; it also says how long they are shown
         Prompts {
             width: root.width;
             height: root.height;
-            strength: Attract.elapsed-s < 8 ? 1 : 0;
+            strength: Attract.keys-shown ? Attract.light : 0;
             animate strength { duration: Motion.reduced ? 0ms : 600ms; }
             hints: [
                 { glyph: "a", label: Lco.tr("Open game"), enabled: true },

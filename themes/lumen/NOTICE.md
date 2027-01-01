@@ -102,6 +102,7 @@ was taken from an icon set.
 * `icons/folder-plus.svg`
 * `icons/folder.svg`
 * `icons/forward.svg`
+* `icons/friends.svg`
 * `icons/game-music.svg`
 * `icons/game-page.svg`
 * `icons/game.svg`
@@ -140,6 +141,7 @@ was taken from an icon set.
 * `icons/medal.svg`
 * `icons/media.svg`
 * `icons/memory.svg`
+* `icons/message.svg`
 * `icons/mic-off.svg`
 * `icons/mic.svg`
 * `icons/minimize.svg`

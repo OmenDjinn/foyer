@@ -1,0 +1,14 @@
+{
+  "id": "ludusavi",
+  "name": "Ludusavi",
+  "section": "extension",
+  "summary": "Backs up the saves of your games, puts them back, and keeps them the same on several computers.",
+  "licence": "MIT",
+  "version": "0.32.2-1",
+  "based_on": "Ludusavi",
+  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/ludusavi-0.32.2-1/ludusavi-0.32.2-1-source.tar.gz",
+  "notes": "- The first version that is installed and updated from within Foyer. It is the same one that Foyer Setup installed before.",
+  "needs": {
+    "api": "ludusavi 1.0"
+  }
+}

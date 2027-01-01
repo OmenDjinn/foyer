@@ -43,6 +43,7 @@ fn start(d: &Path, text: &str) -> (Chooser, mpsc::Receiver<(u64, String)>) {
         dirs,
         Program {
             path,
+            follow: false,
             cache: None,
             look: None,
         },

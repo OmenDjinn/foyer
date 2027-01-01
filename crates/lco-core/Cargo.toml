@@ -11,6 +11,8 @@ publish.workspace = true
 
 [dependencies]
 lco-base.workspace = true
+# the add-on, the addresses and the options of the web browser
+lco-web.workspace = true
 # NFC for the category name rules (D19); the same crate lco-base's fold uses
 icu_normalizer.workspace = true
 rusqlite.workspace = true

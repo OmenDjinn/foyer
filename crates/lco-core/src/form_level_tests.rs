@@ -448,3 +448,32 @@ fn a_new_screen_or_form_stands_on_its_list_and_a_new_page_closes_the_choices() {
     // on the list of pages a new page under the cursor keeps the list
     assert_eq!(at(false, -1).after(page), at(false, -1));
 }
+
+#[test]
+fn a_row_that_stands_for_a_page_opens_it_and_one_that_only_tells_does_not() {
+    let page = Row {
+        opens: "page",
+        ..row("sound-music", "info")
+    };
+    let s = Shape {
+        rows: vec![row("says", "info"), page],
+        pages: 3,
+        page: 1,
+        page_ids: vec!["p0", "sound", "p2"],
+        page_icons: vec!["", "group", ""],
+        direct: true,
+        ..Shape::default()
+    };
+    let mut st = State::default();
+    assert_eq!(press(&s, &mut st, 0), Outcome::none());
+    assert_eq!(
+        press(&s, &mut st, 1),
+        Outcome::act(Act::Activate("sound-music".into()))
+    );
+    // in the list of pages A goes into the page that holds it, wherever its rows lead
+    let listed = Shape { direct: false, ..s };
+    assert_eq!(
+        press(&listed, &mut st, 1).act,
+        Some(Act::SetPageId("sound/".into()))
+    );
+}

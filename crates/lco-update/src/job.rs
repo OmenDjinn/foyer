@@ -84,7 +84,7 @@ pub(crate) fn drop_parts(p: &Places, but: Option<&str>) {
 }
 
 /// The bytes that can still be written to the filesystem of `dir`.
-fn room(dir: &Path) -> Option<u64> {
+pub fn room(dir: &Path) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
     let dir = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
     // SAFETY: a zeroed struct of numbers that the call fills
@@ -120,15 +120,20 @@ pub fn probe(program: &Path, version: &Version, p: &Places) -> Result<(), String
 
 /// What the program prints for this argument, within ten seconds; an AppImage that has to unpack itself first gets a minute.
 fn ask(program: &Path, arg: &str, p: &Places) -> Result<String, String> {
-    let failed = |e: &dyn std::fmt::Display| format!("{} {arg}: {e}", program.display());
     let unpack = p.image.as_ref().and_then(|i| i.unpack());
     let mut c = Command::new(program);
-    c.args(unpack)
-        .arg(arg)
-        .stdin(Stdio::null())
+    c.args(unpack).arg(arg).env("XDG_DATA_HOME", &p.data);
+    let most = if unpack.is_some() { 60 } else { 10 };
+    answer(&mut c, Duration::from_secs(most)).map_err(|e| format!("{} {arg}: {e}", program.display()))
+}
+
+/// Run a program and take what it prints (at most 4 KiB). An error: it did not start, did not end well, or took longer than `most`.
+/// It gets none of our own variables.
+pub fn answer(c: &mut Command, most: Duration) -> Result<String, String> {
+    let failed = |e: &dyn std::fmt::Display| e.to_string();
+    c.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .env("XDG_DATA_HOME", &p.data)
         // the log goes to stdout
         .env_remove("RUST_LOG");
     for (k, _) in std::env::vars_os() {
@@ -136,8 +141,7 @@ fn ask(program: &Path, arg: &str, p: &Places) -> Result<String, String> {
             c.env_remove(k);
         }
     }
-    let most = if unpack.is_some() { 60 } else { 10 };
-    let end = Instant::now() + Duration::from_secs(most);
+    let end = Instant::now() + most;
     let mut child = loop {
         match c.spawn() {
             // a program somebody else started while the file was written still holds it for a moment

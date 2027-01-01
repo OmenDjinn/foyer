@@ -16,6 +16,7 @@ pub fn rows(v: &[(&str, &str)]) -> Vec<SnapRow> {
             id: i.to_string(),
             label: l.to_string(),
             enabled: true,
+            hint: String::new(),
         })
         .collect()
 }

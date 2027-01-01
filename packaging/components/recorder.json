@@ -1,0 +1,21 @@
+{
+  "id": "recorder",
+  "name": "Recorder",
+  "section": "core",
+  "summary": "Records your clips and screenshots.",
+  "licence": "GPL-3.0-only",
+  "version": "6.2.2-5",
+  "based_on": "gpu-screen-recorder",
+  "source": "https://github.com/OmenDjinn/foyer-components/releases/download/recorder-6.2.2-5/recorder-6.2.2-5-source.tar.gz",
+  "notes": "- Records again after a system update that brought another gpu-screen-recorder (6.2.3 to 6.2.5).\n- One that hangs no longer stops the next one.",
+  "needs": {
+    "api": "recorder 1.0"
+  },
+  "system": {
+    "kms": [
+      6,
+      7,
+      8
+    ]
+  }
+}

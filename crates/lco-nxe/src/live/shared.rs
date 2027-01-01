@@ -38,6 +38,11 @@ pub(super) struct Shared {
     steam_lean: Cell<bool>,
     /// what is hidden in Steam is hidden here too (`config.toml` `steam_hidden`)
     steam_hidden: Cell<bool>,
+    /// Steam's friends are here too (`config.toml` `steam_friends`)
+    steam_friends: Cell<bool>,
+    /// Foyer says what Steam would pop up (`steam_notices`), without these groups (`steam_notices_off`)
+    steam_notices: Cell<bool>,
+    steam_notices_off: RefCell<Vec<String>>,
     /// Share's view of the settings file, read once and refreshed on each edit (`reload` drops it). A run that does not
     /// write (a hidden test run) keeps its edits only here.
     mem: RefCell<Option<Config>>,
@@ -68,6 +73,9 @@ impl Shared {
             steam_reclaim: Cell::new(c.steam_reclaim),
             steam_lean: Cell::new(c.steam_lean),
             steam_hidden: Cell::new(c.steam_hidden),
+            steam_friends: Cell::new(c.steam_friends),
+            steam_notices: Cell::new(c.steam_notices),
+            steam_notices_off: RefCell::new(c.steam_notices_off.clone()),
             overlay: RefCell::new(c.overlay_buttons),
             in_game: Cell::new(c.in_game_overlay),
             home_first: Cell::new(c.home_button == "home"),
@@ -89,6 +97,9 @@ impl Shared {
             self.steam_reclaim.set(c.steam_reclaim);
             self.steam_lean.set(c.steam_lean);
             self.steam_hidden.set(c.steam_hidden);
+            self.steam_friends.set(c.steam_friends);
+            self.steam_notices.set(c.steam_notices);
+            *self.steam_notices_off.borrow_mut() = c.steam_notices_off.clone();
             *self.overlay.borrow_mut() = c.overlay_buttons;
             self.in_game.set(c.in_game_overlay);
             self.home_first.set(c.home_button == "home");
@@ -165,6 +176,61 @@ impl Shared {
         }
         self.steam_lean.set(on);
         true
+    }
+    /// Changes the settings file. False: it could not be saved. (A run that does not write says yes.)
+    fn edit(&self, change: impl FnOnce(&mut Config)) -> bool {
+        if !self.write {
+            return true;
+        }
+        let saved = Config::load_from(&self.path).and_then(|mut c| {
+            change(&mut c);
+            c.save_to(&self.path)
+        });
+        if let Err(e) = &saved {
+            tracing::warn!("the console's settings are not changed: {e}");
+        }
+        saved.is_ok()
+    }
+    /// Steam's friends are here too.
+    pub(super) fn steam_friends(&self) -> bool {
+        self.steam_friends.get()
+    }
+    /// Change it. False: it could not be saved.
+    pub(super) fn set_steam_friends(&self, on: bool) -> bool {
+        let saved = self.edit(|c| c.steam_friends = on);
+        if saved {
+            self.steam_friends.set(on);
+        }
+        saved
+    }
+    /// Foyer says itself what Steam would pop up.
+    pub(super) fn steam_notices(&self) -> bool {
+        self.steam_notices.get()
+    }
+    /// Change it. False: it could not be saved.
+    pub(super) fn set_steam_notices(&self, on: bool) -> bool {
+        let saved = self.edit(|c| c.steam_notices = on);
+        if saved {
+            self.steam_notices.set(on);
+        }
+        saved
+    }
+    /// It says this group of them.
+    pub(super) fn steam_says(&self, g: lco_core::friend_notes::Group) -> bool {
+        !self.steam_notices_off.borrow().iter().any(|n| n == g.name())
+    }
+    /// Change it. False: it could not be saved.
+    pub(super) fn set_steam_says(&self, g: lco_core::friend_notes::Group, on: bool) -> bool {
+        let mut l = self.steam_notices_off.borrow().clone();
+        l.retain(|n| n != g.name());
+        if !on {
+            l.push(g.name().into());
+        }
+        let saved = self.edit(|c| c.steam_notices_off = l.clone());
+        if saved {
+            *self.steam_notices_off.borrow_mut() = l;
+        }
+        saved
     }
     /// What is hidden in Steam is hidden here too.
     pub(super) fn steam_hidden(&self) -> bool {

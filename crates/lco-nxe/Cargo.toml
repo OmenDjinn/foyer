@@ -11,6 +11,9 @@ publish.workspace = true
 
 [dependencies]
 lco-core.workspace = true
+lco-web.workspace = true
+lco-details.workspace = true
+lco-spotify.workspace = true
 lco-api.workspace = true
 lco-themes.workspace = true
 lco-desktop.workspace = true
@@ -24,6 +27,7 @@ lco-org.workspace = true
 lco-services.workspace = true
 lco-state.workspace = true
 lco-rules.workspace = true
+lco-parts.workspace = true
 lco-update.workspace = true
 slint.workspace = true
 slint-interpreter.workspace = true

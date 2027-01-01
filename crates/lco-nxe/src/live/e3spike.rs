@@ -13,18 +13,19 @@ use lco_api::events::ApiEvent;
 use lco_api::fill::{AttractState, MusicState, OnlineState, SavesState};
 use lco_api::host::{ApiHost, Callback, Sink};
 use lco_api::mirror::{
-    ActionItem, AvatarCard, AvatarEditCard, AvatarPreset, Badge, CaptureItem, Channel, ChannelItem,
-    Choice, DownloadItem, Field, FormFact, FrameCompareRow, FrameGame, FrameSession, FrameTick,
-    FrameTile, Game, GameDetail, GraphicsMode, GuideRow, IntroItem, MediaItem, MediaSet, ModItem,
-    ModsRow, MusicItem, NewsItem, NexusFact, NexusFile, NexusMod, PadItem, SaveBackup, ShaderCard,
-    ShaderChip, ShaderJob, ShaderMark, ShaderRow, ShaderSegment, ShaderSwitch,
+    ActionItem, AttractLayer, AvatarCard, AvatarEditCard, AvatarPreset, Badge, CaptureItem,
+    Channel, ChannelItem, Choice, DownloadItem, Field, FormFact, FrameCompareRow, FrameGame,
+    FrameSession, FrameTick, FrameTile, Game, GameDetail, GraphicsMode, GuideRow, IntroItem,
+    MediaItem, MediaSet, ModItem, ModsRow, MusicItem, NewsItem, NexusFact, NexusFile, NexusMod,
+    PadItem, SaveBackup, ShaderCard, ShaderChip, ShaderJob, ShaderMark, ShaderRow, ShaderSegment,
+    ShaderSwitch,
 };
 use lco_api::services::{
     AttractPart, AvatarPagesState, BackupsState, CalibrationState, CapturesState,
     ChannelGroupState, CreationsState, DownloadsState, FRAMES_MEMBERS, FormsFactsState, FramesPart,
-    FramesState, GalleryState, GuidePagesState, IntroState, IntrosState, MUSIC_MEMBERS,
-    ModListState, ModesState, ModsMenuState, MusicPart, NexusState, PADTEST_MEMBERS, PadTestPart,
-    PadTestState, PadsState, ProfileState, Services, ShadersState,
+    FramesState, FriendsState, GalleryState, GuidePagesState, IntroState, IntrosState,
+    MUSIC_MEMBERS, ModListState, ModesState, ModsMenuState, MusicPart, NexusState, PADTEST_MEMBERS,
+    PadTestPart, PadTestState, PadsState, ProfileState, Services, ShadersState,
 };
 use lco_media::page::PageView;
 use slint::{Brush, Color, Image};
@@ -54,6 +55,8 @@ struct Held {
     gallery: GalleryState,
     /// 1.54: the page of the save backups
     backups: BackupsState,
+    /// 1.60: Steam's friends
+    friends: FriendsState,
     /// 1.49: `Gallery.latest`, which stays when the page is left
     gallery_latest: Vec<CaptureItem>,
     intros: IntrosState,
@@ -176,6 +179,7 @@ enum Work {
     CapturesFrame(Image),
     Gallery(Box<GalleryState>),
     Backups(Box<BackupsState>),
+    Friends(Box<FriendsState>),
     GalleryFrame(Image),
     /// 1.49: `Gallery.latest`
     GalleryLatest(Vec<CaptureItem>),
@@ -255,6 +259,9 @@ impl Services for Spike {
     }
     fn captures(&self) -> CapturesState {
         self.held.borrow().captures.clone()
+    }
+    fn friends(&self) -> FriendsState {
+        self.held.borrow().friends.clone()
     }
 
     fn modes(&self) -> ModesState {
@@ -1176,6 +1183,14 @@ fn avatar_presets(v: &Value) -> Vec<AvatarPreset> {
         })
         .collect()
 }
+/// A layer of attract mode as Live holds it (1.61).
+fn attract_layer(r: &Value) -> AttractLayer {
+    AttractLayer {
+        key: tx(r, "key"),
+        film: fl(r, "film"),
+        media: media_set(&field(r, "media")),
+    }
+}
 /// Live's put of `Attract.<p>` as the one typed member it is. `None`: no such member.
 fn attract_part(p: &str, v: &Value) -> Option<AttractPart> {
     Some(match p {
@@ -1184,6 +1199,23 @@ fn attract_part(p: &str, v: &Value) -> Option<AttractPart> {
         "item" => AttractPart::Item(Box::new(detail_val(v))),
         "clock-text" => AttractPart::ClockText(text(v)),
         "elapsed-s" => AttractPart::ElapsedS(num(v) as i32),
+        "lower" => AttractPart::Lower(Box::new(attract_layer(v))),
+        "upper" => AttractPart::Upper(Box::new(attract_layer(v))),
+        "lower-frame" => AttractPart::LowerFrame(img(v.clone())),
+        "upper-frame" => AttractPart::UpperFrame(img(v.clone())),
+        "upper-shown" => AttractPart::UpperShown(flag(v.clone())),
+        "blend-ms" => AttractPart::BlendMs(num(v) as i32),
+        "covered" => AttractPart::Covered(flag(v.clone())),
+        "name-shown" => AttractPart::NameShown(flag(v.clone())),
+        "name-ms" => AttractPart::NameMs(num(v) as i32),
+        "clock-shown" => AttractPart::ClockShown(flag(v.clone())),
+        "shade-shown" => AttractPart::ShadeShown(flag(v.clone())),
+        "keys-shown" => AttractPart::KeysShown(flag(v.clone())),
+        "swapped" => AttractPart::Swapped(flag(v.clone())),
+        "light" => AttractPart::Light(num(v) as f32),
+        "drift-x" => AttractPart::DriftX(num(v) as f32),
+        "drift-y" => AttractPart::DriftY(num(v) as f32),
+        "drift-ms" => AttractPart::DriftMs(num(v) as i32),
         _ => return None,
     })
 }
@@ -2160,6 +2192,12 @@ impl Spike {
         self.submit(Work::Backups(Box::new(s)));
     }
 
+    /// All of `Friends` (1.60) as `live/friends.rs` has it now.
+    pub(super) fn friends_state(&self, s: FriendsState) {
+        self.held.borrow_mut().friends = s.clone();
+        self.submit(Work::Friends(Box::new(s)));
+    }
+
     /// 1.49: `Gallery.latest`, the newest captures of all.
     pub(super) fn gallery_latest(&self, l: Vec<CaptureItem>) {
         self.held.borrow_mut().gallery_latest = l.clone();
@@ -2201,6 +2239,7 @@ impl Spike {
                 Work::CapturesFrame(i) => h.set("Captures", "preview-image", &i),
                 Work::Gallery(s) => lco_api::services::push_gallery(&mut h, &s),
                 Work::Backups(s) => lco_api::services::push_backups(&mut h, &s),
+                Work::Friends(s) => lco_api::services::push_friends(&mut h, &s),
                 Work::GalleryFrame(i) => h.set("Gallery", "preview-image", &i),
                 Work::GalleryLatest(l) => lco_api::services::push_gallery_latest(&mut h, &l),
                 Work::PanelsPage(p) => {
@@ -3164,6 +3203,17 @@ mod tests {
             ("Extensions", "last-error", s("")),
             (
                 "Extensions",
+                "tabs",
+                rows(vec![s("Official"), s("Community")]),
+            ),
+            ("Extensions", "tab", n(1.0)),
+            (
+                "Extensions",
+                "shown",
+                rows(vec![st(&[("id", s("a.b")), ("name", s("A"))])]),
+            ),
+            (
+                "Extensions",
                 "installed",
                 rows(vec![st(&[("id", s("a.b")), ("name", s("A"))])]),
             ),
@@ -3247,6 +3297,7 @@ mod tests {
             ),
             ("TextEntry", "title", s("Search")),
             ("TextEntry", "hint", s("type")),
+            ("TextEntry", "done-label", s("Send")),
             ("TextEntry", "active", b(true)),
         ];
         v.shrink_to_fit();
@@ -3481,6 +3532,35 @@ mod tests {
             ("Attract", "clock-text", s("21:05")),
             ("Attract", "elapsed-s", n(7.0)),
         ];
+        let layer = |k: &str, film: bool| {
+            st(&[
+                ("key", s(k)),
+                ("film", b(film)),
+                (
+                    "media",
+                    st(&[("hero", Value::Image(pic())), ("has-hero", b(true))]),
+                ),
+            ])
+        };
+        v.extend([
+            ("Attract", "lower", layer("g1", false)),
+            ("Attract", "upper", layer("g2", true)),
+            ("Attract", "lower-frame", Value::Image(pic())),
+            ("Attract", "upper-frame", Value::Image(pic())),
+            ("Attract", "upper-shown", b(true)),
+            ("Attract", "blend-ms", n(400.0)),
+            ("Attract", "covered", b(true)),
+            ("Attract", "name-shown", b(false)),
+            ("Attract", "name-ms", n(450.0)),
+            ("Attract", "clock-shown", b(false)),
+            ("Attract", "shade-shown", b(false)),
+            ("Attract", "keys-shown", b(false)),
+            ("Attract", "swapped", b(true)),
+            ("Attract", "light", n(0.5)),
+            ("Attract", "drift-x", n(0.125)),
+            ("Attract", "drift-y", n(0.25)),
+            ("Attract", "drift-ms", n(1000.0)),
+        ]);
         for m in [
             "there",
             "playing",
@@ -4132,10 +4212,10 @@ mod tests {
         }
         assert_eq!(
             got.len(),
-            466,
-            "the groups have 23 members, Frames 52, E3-4c 40, E3-5a 67, E3-5b.1 77 more, E3-5b.2 16 Library leftovers, E3-5b.2b part 1 23 (Nav 13, Lco 10), part 2 30 (Motion 13, System 10, Session 4, Dialog 2, Toasts 1), part 3 22 (Input 9, Themes 8, five tokens) and the guide's tabs from `push_profile`, E3-5b.2c part 1 39 more (Actions 9, GuideMenu 7, TextEntry 16, seven leftovers), part 2 Avatar 12 more, 1.25 Share 3 more (GuideMenu share, share-name, all-tabs), 2c.2b Forms.current 1 more, 2c.2c Channels list, current and start 3 more, E3-5f.5 Extensions installed, host-state and host-note 3 more, E3-5f.6 last-error 1 more, 1.26 PadTest.highlight 1 and Calibration 18 more, 1.27 GuideMenu tab-list, tab-kinds and tab-empty 3 more, 1.29 GuideMenu tab-start 1 more, 1.33 GamePage mods-state, mods-text, mods-detail and mods-id 4 more, 1.37 Calibration.written and written-text 2 more, 1.40 GamePage.mods-button 1 more, 1.41 Profile fact-line and card 2 more, 1.43 Input pad-battery-bars, pad-battery-text and pad-charging 3 more, 1.49 Library tabs and active-tab, GuideMenu.cards, Toasts history, unseen and quiet, Themes and Params font-scale, GamePage.play-label and TextEntry.type-grid 10 more, 1.51 Lco.arriving 1 more, 1.53 GuideMenu.foot and Library.side 2 more, 1.54 Lco.entering 1 more, 1.56 Scenery cover, has-cover and cover-key 3 more"
+            487,
+            "the groups have 23 members, Frames 52, E3-4c 40, E3-5a 67, E3-5b.1 77 more, E3-5b.2 16 Library leftovers, E3-5b.2b part 1 23 (Nav 13, Lco 10), part 2 30 (Motion 13, System 10, Session 4, Dialog 2, Toasts 1), part 3 22 (Input 9, Themes 8, five tokens) and the guide's tabs from `push_profile`, E3-5b.2c part 1 39 more (Actions 9, GuideMenu 7, TextEntry 16, seven leftovers), part 2 Avatar 12 more, 1.25 Share 3 more (GuideMenu share, share-name, all-tabs), 2c.2b Forms.current 1 more, 2c.2c Channels list, current and start 3 more, E3-5f.5 Extensions installed, host-state and host-note 3 more, E3-5f.6 last-error 1 more, 1.26 PadTest.highlight 1 and Calibration 18 more, 1.27 GuideMenu tab-list, tab-kinds and tab-empty 3 more, 1.29 GuideMenu tab-start 1 more, 1.33 GamePage mods-state, mods-text, mods-detail and mods-id 4 more, 1.37 Calibration.written and written-text 2 more, 1.40 GamePage.mods-button 1 more, 1.41 Profile fact-line and card 2 more, 1.43 Input pad-battery-bars, pad-battery-text and pad-charging 3 more, 1.49 Library tabs and active-tab, GuideMenu.cards, Toasts history, unseen and quiet, Themes and Params font-scale, GamePage.play-label and TextEntry.type-grid 10 more, 1.51 Lco.arriving 1 more, 1.53 GuideMenu.foot and Library.side 2 more, 1.54 Lco.entering 1 more, 1.56 Scenery cover, has-cover and cover-key 3 more, 1.60 TextEntry.done-label 1 more, 1.61 Attract the two layers and their frames, how they change, and the words, 17 more, 1.62 Extensions tabs, tab and shown 3 more"
         );
-        assert_eq!(puts.len(), 466);
+        assert_eq!(puts.len(), 487);
         assert!(sp.pending.borrow().is_empty());
         // what `Services` hands over is what Live put
         assert_eq!(sp.pads().items[1].battery, 40);
@@ -4577,7 +4657,8 @@ mod tests {
         // the members Live puts through a variable (`put("Frames", k, ..)`): lco-api's `DYNAMIC` list, in the same checks
         // (all of `Backups`, 1.54, is given over at once, typed: `backups_state`. No put by name is left there to have a route)
         let by_name = lco_api::dynamic_members::DYNAMIC.iter();
-        for (g, ms) in by_name.filter(|(g, _)| *g != "Backups") {
+        // (`Friends`, 1.60, too)
+        for (g, ms) in by_name.filter(|(g, _)| !matches!(*g, "Backups" | "Friends")) {
             scanned.extend(ms.iter().map(|m| format!("{g}.{m}")));
         }
         assert!(scanned.len() > 200, "the scan found {}", scanned.len());
@@ -5220,7 +5301,12 @@ mod tests {
         // 1.29 added GuideMenu.tab-start (1)
         // 1.49 added GuideMenu.cards and TextEntry.type-grid (2)
         // 1.53 added GuideMenu.foot (1)
-        assert_eq!(put, 9 + 8 + 16 + 2 + 1 + 4 + 15 + 4 + 3 + 3 + 1 + 2 + 1);
+        // 1.60 types TextEntry.done-label (1)
+        // 1.62 types Extensions.tabs, tab and shown (3)
+        assert_eq!(
+            put,
+            9 + 8 + 16 + 2 + 1 + 4 + 15 + 4 + 3 + 3 + 1 + 2 + 1 + 1 + 3
+        );
     }
 
     /// E3-5b.2c.2b: with `all` every member of `Forms` and `Library` that Live puts is taken.

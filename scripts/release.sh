@@ -7,12 +7,12 @@
 #   --notes FILE   what is new, in plain text ("- one thing" per line): Foyer shows it in its question and on its page
 #   --page FILE    the text of the release's page on GitHub (default: the notes)
 #   --appimage FILE   the AppImage of this version (packaging/appimage/build.sh); without it no AppImage is offered this version
-#   --packages DIR the Arch packages the AppImage was built with (its PARTS): the recorder and aria2c of the package are
-#                  taken out of them, so every download has the same ones, and the AppImage is compared with them
+#   --packages DIR what the AppImage was built with (its PARTS): the Arch packages and components/. The recorder and aria2c of the
+#                  package are taken out of them, so every download has the same ones, and the AppImage is compared with them
 #   --sources DIR  the source archives of the changed programs (scripts/source-archives.py)
 #   --out DIR      where the files go (default target/release-<version>)
 #   --url ADDRESS  the folder the package will lie in (default: this version's release on GitHub; "" = beside the index)
-#   --binary PATH  a program that is built already, with lco-theme and lco-steam-env beside it. Without it one is built in a
+#   --binary PATH  a program that is built already, with lco-theme, lco-steam-env and foyer-spotify beside it. Without it one is built in a
 #                  room of its own (bubblewrap) that has no home folder, so that no path of this PC gets into it
 #   --pretend      for a test: what a real release must not have is named, but does not stop the script
 # Without --packages the recorder and aria2c come from $LCO_GSR_BUILD and $LCO_ARIA2_BUILD, as in scripts/install.sh.
@@ -33,12 +33,13 @@ PAGE=${PAGE:-$NOTES}
 [[ -z $APPIMAGE || -f $APPIMAGE ]] || { echo "release.sh: no such file: $APPIMAGE" >&2; exit 2; }
 ARCH=$ROOT/packaging/arch
 # the changed programs: the name of the source archive, and the package it is built from
-PROGRAMS=(aria2:aria2 gpu-screen-recorder:recorder inputplumber:inputplumber ludusavi:ludusavi lutris:lutris lutris-steamgrid:steamgrid
-  presentmon-linux:presentmon steaminput-shim:steaminput scskiller:)
+# (the official extensions are releases of their own, with their own sources: docs/components.md)
+PROGRAMS=(aria2-next:aria2 gpu-screen-recorder:recorder inputplumber:inputplumber lutris:lutris lutris-steamgrid:steamgrid
+  steaminput-shim:steaminput)
 packages=()
 if [[ -n $PACKAGES ]]; then
   for p in "${PROGRAMS[@]}"; do
-    p=${p#*:}; [[ -n $p ]] || continue
+    p=${p#*:}
     v=$(sed -n 's/^pkgver=//p;s/^pkgrel=/-/p' "$ARCH/foyer-$p/PKGBUILD" | tr -d '\n')
     a=("$PACKAGES/foyer-$p"-[0-9]*.pkg.tar.zst)
     [[ ${#a[@]} == 1 && -f ${a[0]} && ${a[0]##*/} == "foyer-$p-$v"-* ]] ||
@@ -53,8 +54,7 @@ if [[ -n $SOURCES ]]; then
     a=("$SOURCES/foyer-source-$n"-[0-9]*.tar.gz)
     [[ ${#a[@]} == 1 && -f ${a[0]} ]] || { echo "release.sh: not one source archive of $n in $SOURCES" >&2; exit 2; }
     # it names the commit and holds the build file: with another build file than today's it is of another package
-    if [[ -n $p ]]; then of=PKGBUILD now=$ARCH/foyer-$p/PKGBUILD
-    else of=scskiller-image.sh now=$ROOT/packaging/appimage/scskiller-image.sh; fi
+    of=PKGBUILD now=$ARCH/foyer-$p/PKGBUILD
     top=${a[0]##*/}; top=${top%.tar.gz}
     tar -xzOf "${a[0]}" "$top/foyer-packaging/$of" 2>/dev/null | cmp -s - "$now" ||
       { echo "release.sh: ${a[0]##*/} is older than $of: make it again (scripts/source-archives.py)" >&2; exit 2; }
@@ -90,11 +90,12 @@ if [[ -z $BINARY ]]; then
     room+=(--setenv SKIA_BINARIES_URL "file:///build/foyer/target/publish/skia-binaries-{key}.tar.gz")
   else room+=(--share-net --ro-bind-try /run/systemd/resolve /run/systemd/resolve); fi
   nice -n 15 bwrap "${room[@]}" --chdir /build/foyer cargo build --release --locked --offline --target-dir target/publish \
-    -p lco-ui -p lco-themes -p lco-core -j "${JOBS:-4}"
+    -p lco-ui -p lco-themes -p lco-core -p lco-parts -p lco-spotify -j "${JOBS:-4}"
   BINARY=$ROOT/target/publish/release/lutris-console
 fi
 TOOL=$ROOT/target/release/lco-release
-(cd "$ROOT" && cargo build --release --locked --quiet -p lco-update --bin lco-release -j "${JOBS:-4}")
+(cd "$ROOT" && cargo build --release --locked --quiet -p lco-update -p lco-parts --bin lco-release --bin foyer-parts -j "${JOBS:-4}")
+export FOYER_PARTS=$ROOT/target/release/foyer-parts # it writes which versions the recorder and aria2c are; beside a built program it may be missing
 
 SAYS=$("$BINARY" --version); VERSION=${SAYS#lutris-console }
 [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "release.sh: \"$SAYS\" is not a version to publish" >&2; exit 1; }
@@ -115,6 +116,12 @@ if [[ -n $PACKAGES ]]; then
   for f in "${packages[@]}"; do
     case ${f##*/} in foyer-recorder-*|foyer-aria2-*) tar -xf "$f" -C "$WORK/parts";; esac
   done
+  # what is written about the two has to be about these
+  for part in recorder:recorder aria2:downloads; do
+    is=$(tar -xOf "$(printf '%s\n' "${packages[@]}" | grep "/foyer-${part%:*}-")" .PKGINFO | sed -n 's/^pkgver = //p')
+    grep -qF "\"version\": \"$is\"" "$ROOT/packaging/components/${part#*:}.json" ||
+      { echo "release.sh: foyer-${part%:*} is $is, packaging/components/${part#*:}.json says another version" >&2; exit 1; }
+  done
   export LCO_GSR_BUILD=$WORK/parts/usr/lib/lutris-console/gsr/gpu-screen-recorder
   export LCO_ARIA2_BUILD=$WORK/parts/usr/lib/lutris-console/aria2c/aria2c
 fi
@@ -123,11 +130,11 @@ env -u XDG_CONFIG_HOME HOME="$WORK/home" XDG_DATA_HOME="$WORK/home/.local/share"
 while IFS= read -r line; do
   rel=${line:66}; rel=${rel#"$WORK/home/.local/"}
   [[ $rel != /* ]] || { echo "release.sh: $rel is not below ~/.local" >&2; exit 1; }
-  # the Cyberpunk mods extension is not part of a release
-  [[ $rel != share/lutris-console/shipped-extensions/* ]] || continue
   mkdir -p "$WORK/tree/$(dirname "$rel")"; cp -p "$WORK/home/.local/$rel" "$WORK/tree/$rel"
 done < "$WORK/home/.local/share/lutris-console/manifest"
-for f in lib/lutris-console/gsr/gpu-screen-recorder lib/lutris-console/aria2c/aria2c bin/lco-steam-env; do
+# with the list that says which versions of their own the recorder and aria2c are (docs/components.md)
+for f in lib/lutris-console/gsr/gpu-screen-recorder lib/lutris-console/aria2c/aria2c lib/lutris-console/spotify/foyer-spotify bin/lco-steam-env \
+  share/lutris-console/shipped-components/components.json; do
   [[ -f $WORK/tree/$f ]] || { grep -i 'warning\|note' "$WORK/install.log" >&2; echo "release.sh: $f is missing" >&2; exit 1; }
 done
 
@@ -160,8 +167,12 @@ if [[ -n $APPIMAGE ]]; then
     { rm -f "$OUT/$name"; echo "release.sh: $APPIMAGE is not version $VERSION (it says '$says')" >&2; exit 1; }
   if [[ -n $PACKAGES ]]; then
     mkdir "$WORK/image"
-    (cd "$WORK/image" && "$OUT/$name" --appimage-extract 'usr/share/foyer-setup/packages/*' > /dev/null)
+    (cd "$WORK/image" && "$OUT/$name" --appimage-extract 'usr/share/foyer-setup/packages/*' > /dev/null &&
+      "$OUT/$name" --appimage-extract 'usr/share/lutris-console/components/*' > /dev/null)
+    diff -rq "$PACKAGES/components" "$WORK/image/squashfs-root/usr/share/lutris-console/components" >&2 ||
+      { rm -f "$OUT/$name"; echo "release.sh: $APPIMAGE was not built with $PACKAGES/components" >&2; exit 1; }
     for f in "${packages[@]}"; do
+      [[ ${f##*/} == foyer-inputplumber-* || ${f##*/} == foyer-recorder-* ]] || continue
       cmp -s "$f" "$WORK/image/squashfs-root/usr/share/foyer-setup/packages/${f##*/}" ||
         { rm -f "$OUT/$name"; echo "release.sh: $APPIMAGE was not built with ${f##*/}" >&2; exit 1; }
     done

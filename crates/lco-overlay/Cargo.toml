@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 lco-core.workspace = true
+lco-web.workspace = true
 lco-themes.workspace = true
 lco-desktop.workspace = true
 # the software renderer draws into wl_shm: no GPU context next to a running game

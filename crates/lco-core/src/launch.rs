@@ -137,13 +137,18 @@ impl Launcher {
         }
     }
 
-    /// Find the executable: `configured` (config key) if non-empty, then `PATH`, then
+    /// Find the executable: `configured` (config key) if non-empty, then the part "lutris" when one of ours is in use
+    /// (docs/components.md), then `PATH`, then
     /// `~/.local/bin/lutris`, then `/usr/bin/lutris`. Launches get their own scope when
     /// [`Scope::detect`] finds a user manager.
     pub fn resolve(configured: &str) -> Result<Launcher> {
         let path = std::env::var_os("PATH").unwrap_or_default();
         let home = std::env::var_os("HOME").map(PathBuf::from);
-        let mut l = Self::resolve_with(configured, &path, home.as_deref())?;
+        let part = lco_base::parts::file("lutris", "bin/lutris").filter(|p| is_executable(p));
+        let mut l = match part.filter(|_| configured.trim().is_empty()) {
+            Some(p) => Launcher::new(p),
+            None => Self::resolve_with(configured, &path, home.as_deref())?,
+        };
         l.scope = Scope::detect();
         tracing::info!(scope = ?l.scope, "game launches");
         Ok(l)

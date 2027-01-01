@@ -13,6 +13,7 @@ fn game(can_stop: bool) -> GuideFacts {
         layout_managed: true,
         controllers: ControllerFact::Unknown,
         cards: false,
+        friends: None,
     }
 }
 fn ids(r: &GuideRows) -> Vec<&str> {
@@ -347,11 +348,13 @@ fn snapshot() -> GuideSnapshot {
             id: "nav.home".into(),
             label: "Home".into(),
             enabled: true,
+            hint: String::new(),
         }],
         settings_rows: vec![SnapRow {
             id: "nav.settings".into(),
             label: "Settings".into(),
             enabled: true,
+            hint: String::new(),
         }],
         favourites: vec![SnapGame {
             id: "3".into(),
@@ -541,4 +544,34 @@ fn a_strip_goes_through_its_file() {
     }
     std::fs::write(&p, r#"{"version":0,"on":true,"held":false}"#).unwrap();
     assert!(Strip::read(&p).is_err());
+}
+
+#[test]
+fn the_overlay_reads_what_the_rows_of_the_friends_say() {
+    for (online, waiting) in [(None, 0), (Some(4), 0), (Some(13), 3)] {
+        let b = FriendsBrief {
+            online,
+            waiting,
+            alone: false,
+        };
+        let l = b.rows();
+        assert_eq!(FriendsBrief::read(&l[0].3, Some(&l[1].3)), b);
+    }
+    // one row for both: what waits is said first
+    for (online, waiting, says) in [(None, 0, ""), (Some(4), 0, "4 online"), (None, 3, "3 new")] {
+        let b = FriendsBrief {
+            online,
+            waiting,
+            alone: true,
+        };
+        let l = b.rows();
+        assert_eq!((l.len(), l[0].0, l[0].3.as_str()), (1, FRIENDS, says));
+        assert_eq!(FriendsBrief::read(&l[0].3, None), b);
+    }
+    let both = FriendsBrief {
+        online: Some(4),
+        waiting: 3,
+        alone: true,
+    };
+    assert_eq!(both.rows()[0].3, "3 new");
 }

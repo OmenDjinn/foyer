@@ -37,13 +37,18 @@ TEXT_TYPES = ("choice_with_entry", "choice_with_search", "string", "file", "dire
 
 # The foyer-lutris package keeps Lutris here, so that it outlives a new Python (packaging/arch/foyer-lutris).
 SYSTEM_DIR = "/usr/lib/lutris"
+# In a version of the part "lutris" (docs/components.md) this helper lies beside the Lutris it belongs to.
+BESIDE = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "lib", "lutris"))
 
 
-def import_lutris(extra_path=None, system_dir=SYSTEM_DIR):
+def import_lutris(extra_path=None, system_dir=SYSTEM_DIR, beside=BESIDE):
     """Import Lutris the way the research found to work. Returns (lutris module, lutris.settings).
     `extra_path` (tests only, see places.hooks_allowed) goes on sys.path before site-packages, but after
     sys.path[0], which Lutris reads to find its data folder (`L/util/datapath.py`)."""
-    if os.path.isdir(os.path.join(system_dir, "lutris")):
+    if os.path.isdir(os.path.join(beside, "lutris")):
+        # first, not second: from there Lutris finds its data folder, `../../share/lutris`
+        sys.path.insert(0, beside)
+    elif os.path.isdir(os.path.join(system_dir, "lutris")):
         sys.path.insert(1, system_dir)
     if extra_path:
         sys.path.insert(1, extra_path)

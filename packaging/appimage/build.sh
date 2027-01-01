@@ -4,8 +4,9 @@
 # more stops at the end.
 #   packaging/appimage/build.sh OUT_DIR      the work goes to OUT_DIR/work, the AppImage to OUT_DIR
 #   packaging/appimage/build.sh --deps       install the Ubuntu packages the build needs (as root)
-# PARTS=DIR puts the parts the setup wizard installs into the image: the foyer-*.pkg.tar.zst packages of DIR and,
-# when it is there, DIR/SCSKiller-x86_64.AppImage.
+# PARTS=DIR puts into the image what the setup wizard installs without a network: the two packages of DIR that need rights of the
+# system, foyer-inputplumber and foyer-recorder, and DIR/components, the parts of Foyer that `scripts/component.sh image` put there.
+# The official extensions are in neither: the wizard and Foyer fetch them.
 # CHECK_WORDS="NAME ..." names what must be in no file of the image: the login and the name of the PC of whoever builds it
 # (a container does not know them).
 # JOBS sets how many jobs run at a time (default: one per 2 GB of memory). See README.md beside this file.
@@ -45,7 +46,7 @@ packages=()
 if [[ -n $PARTS ]]; then
   shopt -s nullglob
   declare -A names
-  for f in "$PARTS"/foyer-*.pkg.tar.zst; do
+  for f in "$PARTS"/foyer-{inputplumber,recorder}-[0-9]*.pkg.tar.zst; do
     zstd -tq "$f" || { echo "broken package: $f" >&2; exit 1; }
     info=$(tar -xOf "$f" .PKGINFO)
     field() { sed -n "s/^$1 = //p" <<<"$info" | head -1; }
@@ -61,7 +62,21 @@ if [[ -n $PARTS ]]; then
     packages+=("$f")
   done
   shopt -u nullglob
-  (( ${#packages[@]} )) || { echo "no foyer-*.pkg.tar.zst in $PARTS" >&2; exit 1; }
+  (( ${#packages[@]} == 2 )) || { echo "foyer-inputplumber and foyer-recorder are not both in $PARTS" >&2; exit 1; }
+  # what Foyer cannot do without on a new PC, and every file with the checksum its list names
+  python3 -I - "$PARTS/components" lutris downloads pictures steaminput recorder <<'P'
+import hashlib, json, os, sys
+at, need = sys.argv[1], set(sys.argv[2:])
+have = json.load(open(os.path.join(at, "components.json")))["components"]
+named = {"components.json"}
+for part in have.values():
+    for b in (b for r in part["releases"] for b in r["builds"]):
+        name = b["url"].rsplit("/", 1)[-1]
+        named.add(name)
+        if hashlib.sha256(open(os.path.join(at, name), "rb").read()).hexdigest() != b["sha256"]: sys.exit(f"{name} is not the file the list names")
+if need - set(have): sys.exit(f"missing in {at}: {', '.join(sorted(need - set(have)))}")
+if set(os.listdir(at)) - named: sys.exit(f"{at} holds more than its list names: {sorted(set(os.listdir(at)) - named)}")
+P
 fi
 
 get() { # FILE URL SUM
@@ -88,7 +103,7 @@ echo "== Foyer ($JOBS jobs)"
 export CARGO_TARGET_DIR=$W/target PKG_CONFIG_PATH=$W/sdl/lib/pkgconfig LD_LIBRARY_PATH=$W/sdl/lib
 # no path of the building PC in the program
 export RUSTFLAGS="--remap-path-prefix=$ROOT=/build --remap-path-prefix=$W=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
-(cd "$ROOT" && cargo build --release --locked -j "$JOBS" -p lco-ui -p lco-themes -p lco-core)
+(cd "$ROOT" && cargo build --release --locked -j "$JOBS" -p lco-ui -p lco-themes -p lco-core -p lco-spotify)
 # the setup wizard, in a run of its own so that it changes nothing in how Foyer's programs are built
 (cd "$ROOT" && cargo build --release --locked -j "$JOBS" -p lco-setup --features gui)
 VERSION=$("$CARGO_TARGET_DIR/release/lutris-console" --version)
@@ -100,6 +115,8 @@ echo "== the image"
 A=$W/AppDir; S=$A/usr/share/lutris-console
 rm -rf "$A"; mkdir -p "$S"/{themes,helper,scripts,steam-plugin/lutris-console/.millennium}
 install -Dm755 -t "$A/usr/bin" "$CARGO_TARGET_DIR"/release/{lutris-console,lco-theme,lco-steam-env}
+# the official extension Spotify: used only where the user has it
+install -Dm755 -t "$A/usr/lib/lutris-console/spotify" "$CARGO_TARGET_DIR/release/foyer-spotify"
 install -Dm755 "$(readlink -f "$W/sdl/lib/libSDL3.so.0")" "$A/usr/lib/libSDL3.so.0"
 strip --strip-unneeded "$A/usr/lib/libSDL3.so.0"
 # the one library in the image is found by the program itself: a variable would reach the games too
@@ -135,21 +152,10 @@ install -Dm644 "$ROOT/packaging/$WIZ.desktop" "$A/usr/share/applications/$WIZ.de
 install -Dm644 "$ROOT/packaging/$WIZ.svg" "$A/usr/share/icons/hicolor/scalable/apps/$WIZ.svg"
 if [[ -n $PARTS ]]; then
   install -Dm644 -t "$A/usr/share/foyer-setup/packages" "${packages[@]}"
-  echo "  packages: ${#packages[@]}"
-  if [[ -f $PARTS/SCSKiller-x86_64.AppImage ]]; then
-    install -m755 "$PARTS/SCSKiller-x86_64.AppImage" "$A/usr/share/foyer-setup/SCSKiller-x86_64.AppImage"
-    echo "  SCSKiller: in the image"
-    # its own updater would replace our build with its makers' release (README.md)
-    x=$(mktemp -d)
-    (cd "$x" && "$(realpath "$PARTS/SCSKiller-x86_64.AppImage")" --appimage-extract >/dev/null)
-    bash "$ROOT/packaging/check-clean.sh" SCSKiller "$x/squashfs-root" "${words[@]}"
-    [[ -f $x/squashfs-root/usr/bin/.scskiller-package ]] || echo "  SCSKiller: WARNING, this one updates itself"
-    rm -r --one-file-system "$x"
-  else
-    echo "  SCSKiller: NOT in the image (no $PARTS/SCSKiller-x86_64.AppImage)"
-  fi
+  mkdir -p "$S/components"; cp "$PARTS"/components/* "$S/components/"
+  echo "  packages: ${#packages[@]}, parts: $(find "$S/components" -name '*.zip' | wc -l) files"
 else
-  echo "  NOT in the image: the fork packages and SCSKiller (no PARTS)"
+  echo "  NOT in the image: what the wizard installs without a network (no PARTS)"
 fi
 find "$A" -type d -name __pycache__ -prune -exec rm -r {} +
 find "$A" -type d -exec chmod 755 {} +

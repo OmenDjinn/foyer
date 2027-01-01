@@ -1,0 +1,107 @@
+// The friends on Steam: the user's own page of such a console, with its list at the left (Friend list and under it how many are there, Messages,
+// Requests) and the people at the right; a chat takes their place. The app keeps the part, the cursor and the chat (the global `Friends`).
+import { Friends, Lco, Nav, Profile } from "@lco/api.slint";
+import { Look, Taps } from "../components/look.slint";
+import { Sheet } from "../components/sheet.slint";
+import { T } from "../components/type.slint";
+import { Line, RowList } from "../components/list.slint";
+import { Face } from "../components/topbar.slint";
+import { Here } from "../components/state.slint";
+import { Chat, NoList, People, Person, Together } from "../components/friend.slint";
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "friends";
+    // (the app says what the keys do on the people and in a chat, and for the list at the left what they do on tabs)
+    zone: root.aside ? "tabs" : "grid";
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+    head-rule: Look.head-y;
+    property <bool> ready: Friends.state == "ready";
+    /// the keys are with the list at the left
+    property <bool> at-side: true;
+    property <bool> aside: root.ready && root.at-side && !root.taken;
+    /// a chat, or the card about playing together, stands where the people stood
+    property <bool> taken: Friends.chat-open || Friends.asking;
+
+    function no() { if (!root.repeating) { Lco.sound("bump"); } }
+    function enter() {
+        if (Friends.items.length == 0) { root.no(); return; }
+        root.at-side = false;
+        Taps.step("move");
+    }
+    function leave() {
+        root.at-side = true;
+        parts.jump(Friends.tab);
+        Lco.sound("back");
+    }
+    up => { if (root.aside) { parts.step(-1, root.repeating); } else { Friends.key("up"); } }
+    down => { if (root.aside) { parts.step(1, root.repeating); } else { Friends.key("down"); } }
+    left => { if (root.ready && !root.aside && !root.taken) { if (!root.repeating) { root.leave(); } } else { root.no(); } }
+    right => { if (root.aside) { if (!root.repeating) { root.enter(); } } else { root.no(); } }
+    shoulder(d) => { Friends.key(d < 0 ? "lb" : "rb"); }
+    wheel(d) => { if (root.taken) { Friends.key(d < 0 ? "up" : "down"); } else if (Friends.items.length > 0) { root.at-side = false; Friends.select(Math.clamp(Friends.cursor + d, 0, Friends.items.length - 1)); } }
+    activate => { if (root.aside) { root.enter(); } else { Friends.key("activate"); } }
+    secondary => { if (root.aside) { root.no(); } else { Friends.key("secondary"); } }
+    tertiary => { if (root.aside) { root.no(); } else { Friends.key("tertiary"); } }
+    options => { if (root.aside) { root.no(); } else { root.menu(); } }
+    back => { if (root.ready && !root.aside && !root.taken) { root.leave(); } else { Friends.key("back"); } }
+    function menu() {
+        if (Friends.chat-open) { Here.ask(560, 1748, 160); } else { Here.ask(560, 1200, 146 + people-at); }
+        Friends.key("start");
+    }
+    property <float> people-at;
+
+    // the app may turn the part (LB, RB, a notice that leads here), and there may be nobody left to be on
+    property <int> part: Friends.tab;
+    property <int> n: Friends.items.length;
+    changed part => { if (parts.current != root.part) { parts.jump(root.part); } }
+    changed n => { if (root.n == 0) { root.at-side = true; } }
+    focused => { parts.jump(Friends.tab); }
+
+    // ---- the head: whose page it is
+    Face { x: Look.ox + 99 * Look.u; y: Look.oy + 44 * Look.u; size: 60; }
+    T { x: Look.ox + 180 * Look.u; y: Look.oy + 40 * Look.u; width: 1000 * Look.u; height: 68 * Look.u; text: Profile.name != "" ? Profile.name : Friends.me.name; size: 44.5; }
+    if root.ready && !root.taken && root.n > 0 : T { x: Look.ox + 1348 * Look.u; y: Look.oy + 44 * Look.u; width: 400 * Look.u; height: 64 * Look.u; text: Friends.position-text; size: 26; color: Look.ink-3; horizontal-alignment: right; }
+
+    // ---- the parts
+    parts := RowList {
+        x: Look.ox + 100 * Look.u; y: Look.oy + 160 * Look.u; width: 400 * Look.u; height: 3 * 104 * Look.u;
+        visible: root.ready;
+        side: true; pitch: 104; rules: false;
+        count: Friends.tabs.length;
+        line(i) => {
+            return Friends.tab-kinds[i] == "friends" ? { text: Lco.tr("Friend list"), under: Friends.online-text }
+                : { text: Friends.tabs[i], value: Friends.tab-notes[i] };
+        }
+        on: root.aside && root.on-top;
+        moved(i) => { if (i != Friends.tab) { Friends.set-tab(i); } }
+        chosen => { root.at-side = true; if (self.current != Friends.tab) { Friends.set-tab(self.current); } }
+    }
+    if root.ready : Rectangle { x: Look.ox + 528 * Look.u; y: Look.oy + (Look.head-y + 1) * Look.u; width: Look.hair; height: (Look.foot-y - Look.head-y - 1) * Look.u; background: Look.line; }
+
+    // ---- the people
+    if root.ready && !root.taken : People {
+        x: Look.ox + 560 * Look.u; y: Look.oy + 146 * Look.u; width: 1188 * Look.u; height: 806 * Look.u;
+        pitch: 110; picture: 76;
+        on: !root.aside && root.on-top;
+        changed at => { root.people-at = self.at; }
+        init => { root.people-at = self.at; }
+        pressed => { root.at-side = false; Friends.act("open"); }
+        options => { root.at-side = false; root.menu(); }
+    }
+    // ---- a chat
+    if root.ready && Friends.asking : Together {
+        x: Look.ox + 560 * Look.u; y: Look.oy + 146 * Look.u; width: 1188 * Look.u; height: 806 * Look.u; on: root.on-top;
+    }
+    if root.ready && Friends.chat-open && !Friends.asking : Rectangle {
+        x: Look.ox + 560 * Look.u; y: Look.oy + 146 * Look.u; width: 1188 * Look.u; height: 806 * Look.u;
+        Person { x: 6 * Look.u; y: 4 * Look.u; size: 72; who: Friends.chat; }
+        T { x: 102 * Look.u; y: 0px; width: parent.width - self.x; height: 44 * Look.u; text: Friends.chat.name; size: 32; }
+        T { x: 102 * Look.u; y: 44 * Look.u; width: parent.width - self.x; height: 34 * Look.u; text: Friends.chat.line + (Friends.chat.asked != "" ? " \u{b7} " + Friends.chat.asked : ""); size: 24; color: Friends.chat.state == "offline" ? Look.ink-3 : Look.accent; }
+        Rectangle { y: 92 * Look.u; height: Look.hair; background: Look.line; }
+        Chat { y: 98 * Look.u; height: parent.height - self.y; on: root.on-top; }
+    }
+    if !root.ready : NoList { x: Look.ox + 460 * Look.u; y: Look.oy + 340 * Look.u; width: 1000 * Look.u; on: root.on-top; }
+}

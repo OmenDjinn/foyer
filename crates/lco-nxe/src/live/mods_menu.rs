@@ -693,7 +693,8 @@ impl Live {
             }
             ("act", "Open Extensions", _) => {
                 self.accept();
-                self.go("extensions", "", "");
+                let name = mm.off.borrow().clone().unwrap_or_default();
+                self.go("extensions", &name, "");
             }
             ("act" | "x", ..) if mm.sub.get() == DOWNLOADS => {
                 self.mods_menu_file(if what == "x" { face.x } else { face.act })

@@ -1,0 +1,52 @@
+{
+  "version": "1.0.0",
+  "interface": "1.0",
+  "hosts": [
+    ["store.steampowered.com", 0.7, 12],
+    ["api.steampowered.com", 2, 12],
+    ["www.protondb.com", 1, 6],
+    ["lutris.net", 1, 6],
+    ["query.wikidata.org", 0.5, 4],
+    ["raw.githubusercontent.com", 0.2, 2],
+    ["api.igdb.com", 3, 4],
+    ["images.igdb.com", 6, 24],
+    ["video.akamai.steamstatic.com", 2, 6],
+    ["shared.akamai.steamstatic.com", 6, 40],
+    ["clan.akamai.steamstatic.com", 6, 40],
+    ["cdn.akamai.steamstatic.com", 6, 40],
+    ["displaycatalog.mp.microsoft.com", 1, 4],
+    ["cdn.trailers.xboxservices.com", 2, 6],
+    ["www.siliconera.com", 0.5, 12],
+    ["gamingbolt.com", 0.5, 12],
+    ["www.gematsu.com", 0.1, 1],
+    ["steamdeckrepo.com", 0.1, 2],
+    ["cdn.steamdeckrepo.com", 4, 16]
+  ],
+  "sources": [
+    {"id": "steam", "priority": 80, "ttl_s": 86400, "fields": ["short_description", "developer", "publisher", "franchise", "release_date", "genre", "game_modes", "controller_support", "x.steam.review", "x.steam.deck", "x.steam.metacritic", "x.steam.achievements"], "needs": ["steam"], "match": ["steam_appid"], "media": ["screenshot", "trailer"]},
+    {"id": "protondb", "priority": 70, "ttl_s": 172800, "fields": ["protondb_tier"], "needs": ["steam", "pc"], "match": ["steam_appid"]},
+    {"id": "anticheat", "priority": 70, "ttl_s": 604800, "fields": ["x.anticheat.status"], "needs": ["steam", "pc"], "match": ["steam_appid"]},
+    {"id": "igdb", "priority": 60, "ttl_s": 604800, "fields": ["short_description", "developer", "publisher", "franchise", "release_date", "genre", "hltb_main", "hltb_plus", "hltb_complete", "game_modes", "x.igdb.rating", "x.igdb.trailer"], "needs": ["name", "key:igdb"], "ids": ["steam_appid"], "media": ["screenshot", "trailer"]},
+    {"id": "wikidata", "priority": 50, "ttl_s": 604800, "fields": ["developer", "publisher", "franchise", "release_date", "x.wikidata.trailer"], "needs": ["slug"], "ids": ["steam_appid"], "match": ["steam_appid"], "slow": true},
+    {"id": "lutris", "priority": 40, "ttl_s": 604800, "fields": ["short_description", "genre", "release_date"], "needs": ["slug"], "ids": ["steam_appid"]},
+    {"id": "storename", "priority": 30, "ttl_s": 604800, "fields": [], "needs": ["no-steam", "pc", "name"], "ids": ["steam_appid"], "slow": true},
+    {"id": "xbox", "priority": 20, "ttl_s": 604800, "fields": [], "needs": ["allowed:xbox", "no-steam", "pc", "name"], "media": ["trailer"], "slow": true}
+  ],
+  "films": [
+    {"at": "https://video.akamai.steamstatic.com/store_trailers/", "rank": 0},
+    {"at": "https://cdn.trailers.xboxservices.com/trailers/", "rank": 1},
+    {"at": "https://www.youtube.com/watch?v=", "rank": 2, "tube": true}
+  ],
+  "intros": {
+    "videos": "https://cdn.steamdeckrepo.com/videos/",
+    "pictures": "https://cdn.steamdeckrepo.com/thumbnails/",
+    "pages": "https://steamdeckrepo.com/post/"
+  },
+  "tube": {
+    "args": ["--no-playlist", "--no-warnings", "--no-mtime", "--no-part", "--quiet", "--socket-timeout", "15", "--retries", "2"],
+    "film": ["--match-filters", "!is_live", "-f", "bv*[height<=1080][vcodec^=avc1]/bv*[height<=1080]/b[height<=1080]"],
+    "theme": ["--match-filters", "!is_live & duration>45 & duration<1200", "--max-downloads", "1", "-f", "ba[abr<=160]/ba/b[height<=360]"],
+    "search": "ytsearch5:{game} game main theme soundtrack",
+    "refusals": ["not a bot", "http error 429", "too many requests"]
+  }
+}

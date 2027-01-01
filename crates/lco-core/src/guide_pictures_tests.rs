@@ -265,3 +265,37 @@ fn a_small_logo_keeps_its_transparency() {
     assert_eq!(small.dimensions(), (30, 10));
     assert_eq!(s.make_logo(&src, (20, 20), || Err("broken".into())), None);
 }
+
+/// 1.60: the pictures of friends, for a theme that draws people as circles.
+#[test]
+fn a_theme_says_how_the_pictures_of_people_come() {
+    let t = |s: &str| Sizes::of_theme(&s.parse::<toml::Table>().unwrap());
+    let s = t(
+        "[friends]\nround = true\n[overlay.pictures]\nface = [40, 40]\n[overlay]\nround_notice = \"people\"",
+    );
+    assert_eq!((s.face, s.round_faces), (Some((40, 40)), true));
+    let at = s.at(1.5);
+    assert_eq!((at.face, at.round_faces), (Some((60, 60)), true));
+    assert_eq!(at.round_notices, s.round_notices);
+    assert!(!t("[friends]\ncolumns = 1").round_faces);
+}
+
+#[test]
+fn a_circle_has_no_corners_and_a_smooth_edge() {
+    let c = circle(&RgbImage::from_pixel(40, 40, Rgb([10, 200, 30])));
+    let a = |x: u32, y: u32| c.get_pixel(x, y).0[3];
+    assert_eq!((a(0, 0), a(39, 0), a(0, 39), a(39, 39)), (0, 0, 0, 0));
+    assert_eq!((a(20, 20), a(20, 1), a(1, 20)), (255, 255, 255));
+    assert_eq!(c.get_pixel(20, 20).0[..3], [10, 200, 30]);
+    let half = c.pixels().filter(|p| (1..255).contains(&p.0[3])).count();
+    assert!(
+        (40..200).contains(&half),
+        "{half} pixels of the edge are in between"
+    );
+    // of a picture that is no square, the middle
+    let c = circle(&RgbImage::from_pixel(60, 20, Rgb([1, 2, 3])));
+    assert_eq!(
+        (c.get_pixel(5, 10).0[3], c.get_pixel(30, 10).0[3]),
+        (0, 255)
+    );
+}

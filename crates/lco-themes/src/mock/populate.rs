@@ -517,10 +517,37 @@ impl MockApp {
                     .build(),
             ]),
         );
+        let official = self
+            .sc("ExtensionInfo")
+            .set("id", "official:mock")
+            .set("name", "Mock monitor")
+            .set("state", "disabled")
+            .set("state-text", "Not installed")
+            .set("second-line", "Not installed")
+            .set("details", "Shows the frame rate over a game.")
+            .set("title-text", "Mock monitor")
+            .set("has-settings", true)
+            .set("official", true)
+            .set("action", "open")
+            .set("action-text", "Open")
+            .build();
+        // 1.62: the tabs of the page, and the extensions of the one in front
+        sg(
+            "Extensions",
+            "tabs",
+            ApiSchema::model(vec![s("Official"), s("Community")]),
+        );
+        sg("Extensions", "tab", n(0.0));
+        sg(
+            "Extensions",
+            "shown",
+            ApiSchema::model(vec![official.clone()]),
+        );
         sg(
             "Extensions",
             "installed",
             ApiSchema::model(vec![
+                official,
                 self.sc("ExtensionInfo")
                     .set("id", "mock-ext")
                     .set("name", "Mock extension")
@@ -533,6 +560,8 @@ impl MockApp {
                     .set("details", "Running")
                     .set("title-text", "Mock extension  0.1.0")
                     .set("removable", true)
+                    .set("action", "toggle")
+                    .set("action-text", "Turn off")
                     .build(),
             ]),
         );
@@ -840,6 +869,7 @@ impl MockApp {
         self.populate_shaders(inst);
         self.populate_downloads(inst);
         self.populate_backups(inst);
+        self.populate_friends(inst);
         self.populate_captures(inst);
         self.populate_nexus(inst);
         self.populate_mod_list(inst);
@@ -1091,8 +1121,55 @@ impl MockApp {
         if !self.is_empty() {
             sg("Attract", "mode", s("video"));
         }
+        self.populate_attract(inst);
         self.populate_more(inst);
         self.populate_organize(inst);
+    }
+
+    /// API 1.61: attract mode in the middle of a trailer of the first game, with the artwork of the second waiting unseen over it,
+    /// and OLED mode at "dim and moving"
+    fn populate_attract(&self, inst: &ComponentInstance) {
+        let sg = |p: &str, v: Value| self.set(inst, "Attract", p, v);
+        let films = !self.is_empty() && self.case != MockCase::NoTrailer;
+        let layer = |i: usize, film: bool| {
+            let l = self.sc("AttractLayer").set("film", film);
+            if self.is_empty() {
+                return l.build();
+            }
+            l.set("key", format!("g{}-0000000000000001", i + 1).as_str())
+                .set("media", self.media(i))
+                .build()
+        };
+        sg("lower", layer(0, films));
+        sg("upper", layer(1, false));
+        let frame = if films {
+            px(3, 320, 180)
+        } else {
+            Image::default()
+        };
+        sg("lower-frame", Value::Image(frame));
+        sg("upper-frame", Value::Image(Image::default()));
+        for (p, on) in [
+            ("upper-shown", false),
+            ("covered", false),
+            ("name-shown", true),
+            ("clock-shown", true),
+            ("shade-shown", true),
+            ("keys-shown", true),
+            ("swapped", false),
+        ] {
+            sg(p, b(on));
+        }
+        for (p, v) in [
+            ("blend-ms", 1200.0),
+            ("name-ms", 500.0),
+            ("light", 0.45),
+            ("drift-x", 0.3),
+            ("drift-y", -0.2),
+            ("drift-ms", 20_000.0),
+        ] {
+            sg(p, n(v));
+        }
     }
 
     /// The 1.8 globals: channels (a row of recent games, one of categories, a mixed one with the

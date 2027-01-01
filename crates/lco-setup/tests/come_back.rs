@@ -168,15 +168,15 @@ fn the_box_goes_when_something_is_installed() {
 #[test]
 fn the_count_is_of_what_is_missing_now() {
     let pc = Arc::new(demo::done());
-    pc.delete("/var/lib/pacman/local/foyer-lutris-0.5.23-3");
-    pc.delete("/var/lib/pacman/local/foyer-inputplumber-0.85.0-3");
+    pc.delete("/var/lib/pacman/local/foyer-lutris-0.5.23-4");
+    pc.delete("/var/lib/pacman/local/foyer-inputplumber-0.85.0-5");
     pc.delete("/usr/lib32/libGLX_nvidia.so.0");
     closed_on(&pc, PageId::Lutris);
     let mut w = start(&pc, true);
     let before = w.view().welcome.expect("the box");
     let before = said(&before).to_owned();
     // installed by hand in a terminal, then "Check again"
-    pc.package(&["foyer-lutris 0.5.23-3", "foyer-inputplumber 0.85.0-3"]);
+    pc.package(&["foyer-lutris 0.5.23-4", "foyer-inputplumber 0.85.0-5"]);
     w.act(Action::Check);
     look(&pc, &mut w);
     let after = w.view().welcome.expect("still the box");
@@ -195,16 +195,31 @@ fn all_of_it_done_meanwhile_gives_the_box_without_a_count() {
 
 #[test]
 fn an_odd_mark_starts_on_page_one() {
-    for odd in ["", "0", "14", "-4", "Recording", "{\"page\":3}", "\u{fffd}"] {
+    for odd in ["", "0", "14", "-4", "somewhere", "{\"page\":3}", "\u{fffd}"] {
         let pc = Arc::new(demo::fresh());
         pc.file(MARK, odd);
         let w = start(&pc, true);
         assert_eq!(w.view().id, PageId::YourPc, "{odd:?}");
         assert!(w.view().welcome.is_some(), "{odd:?}");
     }
-    let pc = Arc::new(demo::fresh());
-    pc.file(MARK, "7\n");
-    assert_eq!(start(&pc, true).view().id.number(), 7);
+}
+
+/// Until 0.2.4 the mark was the number of one of thirteen pages.
+#[test]
+fn a_mark_of_an_earlier_version_opens_the_page_it_meant() {
+    for (then, now) in [
+        ("1", PageId::YourPc),
+        ("4\n", PageId::Extensions),
+        ("5", PageId::Overlay),
+        ("7\n", PageId::Recording),
+        ("10", PageId::Extensions),
+        ("11", PageId::Extras),
+        ("13", PageId::Finish),
+    ] {
+        let pc = Arc::new(demo::fresh());
+        pc.file(MARK, then);
+        assert_eq!(start(&pc, true).view().id, now, "{then:?}");
+    }
 }
 
 #[test]

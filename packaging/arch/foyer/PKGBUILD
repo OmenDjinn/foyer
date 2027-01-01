@@ -2,7 +2,7 @@
 # Foyer: the console, its themes NXE, Lumen and Iris, the theme checker, the Steam launch wrapper and the Steam add-on.
 # The program finds these files by where it runs from (crates/lco-base/src/installed.rs).
 pkgname=foyer
-pkgver=0.2.4
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Console-style dashboard for your Lutris and Steam games, driven by a controller'
 arch=(x86_64)
@@ -68,7 +68,7 @@ build() {
   # no path of the building PC in the program
   RUSTFLAGS+=" --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
   export RUSTFLAGS
-  cargo build --release --locked -p lco-ui -p lco-themes -p lco-core
+  cargo build --release --locked -p lco-ui -p lco-themes -p lco-core -p lco-spotify
 }
 
 check() {
@@ -81,6 +81,8 @@ package() {
   cd "$pkgname-$pkgver"
   local share="$pkgdir/usr/share/lutris-console" f
   install -Dm755 -t "$pkgdir/usr/bin" target/release/{lutris-console,lco-theme,lco-steam-env}
+  # the official extension Spotify: used only where the user has it
+  install -Dm755 -t "$pkgdir/usr/lib/lutris-console/spotify" target/release/foyer-spotify
   install -d "$share"/{themes,scripts,steam-plugin/lutris-console/.millennium}
   cp -rL nxe "$share/nxe"
   cp -r themes/lco "$share/themes/lco"

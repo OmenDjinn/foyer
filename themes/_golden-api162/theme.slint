@@ -1,0 +1,34 @@
+// Golden theme for the members theme API 1.62 added (the official extensions: `ExtensionInfo.official`, `action` and `action-text`,
+// `Extensions.tabs`, `tab`, `shown`, `set-tab` and `activate`). Like _golden-api161 it is not a design: the part below the marker is generated and reads
+// every member added after 1.61.
+
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { ExtensionInfo as T_ExtensionInfo, Extensions as G_Extensions } from "@lco/api.slint";
+component GoldenMembers162 inherits Rectangle {
+    property <T_ExtensionInfo> s-ExtensionInfo;
+    property <bool> f0: s-ExtensionInfo.official;
+    property <string> f1: s-ExtensionInfo.action;
+    property <string> f2: s-ExtensionInfo.action-text;
+    property <[string]> p4: G_Extensions.tabs;
+    property <int> p5: G_Extensions.tab;
+    property <[T_ExtensionInfo]> p6: G_Extensions.shown;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Extensions.activate("");
+        G_Extensions.set-tab(0);
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Lco, Nav } from "@lco/api.slint";
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api162";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers162 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

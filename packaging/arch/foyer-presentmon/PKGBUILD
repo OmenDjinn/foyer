@@ -3,7 +3,7 @@
 # recorder and its window. Optional: Foyer hides its frame pages without it. The layer sleeps in every program until a game is
 # started with PRESENTMON_LAYER=1, which Foyer does only for games that ask for it.
 pkgname=foyer-presentmon
-pkgver=0.2.1
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Frame limits, frame time recordings and the readout over games for Foyer (presentmon-linux)'
 arch=(x86_64)
@@ -18,11 +18,9 @@ makedepends=(cmake extra-cmake-modules glslang libdrm lld ninja)
 # !lto: the layer hides everything but its entry point through its own link options
 options=(!lto !debug)
 # The working tree of a clone on this PC, packed by build.sh (FOYER_PRESENTMON_CLONE), which has the submodules the build reads: the public
-# tag v0.2.1 (commit 4b378dd). Its overlay starts hidden (Foyer's page and guide count on that), and since 0.2.1 the layer does not crash
-# a game any more when Mesa's device-select layer comes after it, as it can with every AMD and Intel driver.
-# Cousine-OFL.txt: the licence of the font Dear ImGui carries in the layer, which its source only names
-source=("$pkgname-$pkgver.tar.gz" Cousine-OFL.txt)
-sha256sums=('SKIP' 'SKIP')
+# tag v0.3.0 (commit ad73b04). Its overlay starts hidden (Foyer's page and guide count on that).
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
 
 build() {
   export CXXFLAGS+=" -ffile-prefix-map=$srcdir=/build" CFLAGS+=" -ffile-prefix-map=$srcdir=/build"
@@ -40,7 +38,8 @@ package() {
   install -Dm644 "$from/PresentMon/THIRD_PARTY.txt" "$lic/Intel-PresentMon-third-party.txt"
   install -Dm644 "$from/imgui/LICENSE.txt" "$lic/Dear-ImGui.txt"
   install -Dm644 "$from/pyrofling/LICENSE" "$lic/PyroFling.txt"
-  install -Dm644 "$srcdir/Cousine-OFL.txt" "$lic/Cousine-font-OFL.txt"
+  # the font in the readout
+  install -Dm644 "$pkgname-$pkgver/src/layer/overlay/LICENSE-Roboto.txt" "$lic/Roboto-font-Apache-2.0.txt"
   install -Dm644 "$from/pyrofling/Granite/third_party/stb/stb/LICENSE" "$lic/stb.txt"
   install -Dm644 -t "$lic/Vulkan-headers" "$from/pyrofling/Granite/third_party/khronos/vulkan-headers"/{LICENSE.md,LICENSES/*}
 }

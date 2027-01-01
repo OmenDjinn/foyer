@@ -9,7 +9,7 @@ const KEPT: usize = 5;
 #[derive(Default)]
 pub(super) struct FrontCover {
     /// gets them one by one, as high as the theme draws them
-    from: OnceCell<Heroes>,
+    pub(super) from: OnceCell<Heroes>,
     /// how high that is in this window, in pixels; 0 until it has its size
     high: Cell<u32>,
     /// the game whose cover is wanted; 0: none

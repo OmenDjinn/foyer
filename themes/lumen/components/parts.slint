@@ -79,6 +79,15 @@ export component Round inherits Rectangle {
 export component Switch inherits Rectangle {
     in property <bool> on;
     in property <bool> enabled: true;
+    /// whose it is: the name of its row. The rows of a list pass through the same few elements, and what comes with another row is no change
+    /// of this one: it is there at once, and nothing moves
+    in property <string> owner;
+    property <{of: string, on: bool}> now: { of: root.owner, on: root.on };
+    property <string> was;
+    property <bool> there;
+    property <bool> same;
+    init => { root.was = root.owner; root.there = root.on; }
+    changed now => { root.same = root.was == root.owner; root.was = root.owner; root.there = root.on; }
     accessible-role: switch;
     accessible-checked: root.on;
     width: 64 * Look.u;
@@ -86,24 +95,24 @@ export component Switch inherits Rectangle {
     border-radius: self.height / 2;
     // as measured: a pale grey track, a filled white knob at the right when on and a hollow ring at the left when off, so
     // that the state never hangs on colour alone. "check-marks" (Accessibility) adds a check or a cross in the free end
-    background: root.on ? (Look.contrast ? #ffffff99 : #ffffff73) : Look.track;
+    background: root.there ? (Look.contrast ? #ffffff99 : #ffffff73) : Look.track;
     opacity: root.enabled ? 1 : 0.4;
-    animate background { duration: Motion.dur(150); }
+    animate background { duration: root.same ? Motion.dur(150) : 0ms; }
     property <bool> marked: Params.flag("check-marks");
     if root.marked : Icon {
-        x: (root.on ? 10 : 37) * Look.u; y: (parent.height - self.height) / 2;
-        name: root.on ? "check" : "close"; size: 18; ink: root.on && Look.contrast ? Look.dark : #ffffff;
+        x: (root.there ? 10 : 37) * Look.u; y: (parent.height - self.height) / 2;
+        name: root.there ? "check" : "close"; size: 18; ink: root.there && Look.contrast ? Look.dark : #ffffff;
     }
     Rectangle {
-        x: (root.on ? 36 : 4) * Look.u;
+        x: (root.there ? 36 : 4) * Look.u;
         y: 4 * Look.u;
         width: 24 * Look.u;
         height: self.width;
         border-radius: self.width / 2;
-        background: root.on ? #ffffff : transparent;
-        border-width: root.on ? 0px : 3 * Look.u;
+        background: root.there ? #ffffff : transparent;
+        border-width: root.there ? 0px : 3 * Look.u;
         border-color: #ffffffcc;
-        animate x { duration: Motion.dur(150); easing: ease-out; }
+        animate x { duration: root.same ? Motion.dur(150) : 0ms; easing: ease-out; }
     }
 }
 
@@ -120,8 +129,16 @@ export component Bar inherits Rectangle {
     accessible-role: progress-indicator;
     accessible-value: root.value < 0 ? "" : Math.round(root.there * 100) + " %";
     clip: !root.knob;
-    property <float> there: Math.clamp(root.value, 0, 1);
-    animate there { duration: Motion.dur(200); easing: ease-out; }
+    /// whose it is: the name of its row. The rows of a list pass through the same few elements, and what comes with another row is no change
+    /// of this one: it is there at once, and nothing moves
+    in property <string> owner;
+    property <{of: string, to: float}> now: { of: root.owner, to: Math.clamp(root.value, 0, 1) };
+    property <string> was;
+    property <bool> same;
+    property <float> there;
+    animate there { duration: root.same ? Motion.dur(200) : 0ms; easing: ease-out; }
+    init => { root.was = root.owner; root.there = root.now.to; }
+    changed now => { root.same = root.was == root.owner; root.was = root.owner; root.there = root.now.to; }
     Rectangle {
         property <float> run: Math.mod(Clock.t / 1.6, 1);
         x: root.value < 0 ? root.width * (1.3 * self.run - 0.3) : 0px;

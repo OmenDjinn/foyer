@@ -12,6 +12,8 @@ pub(super) struct Under {
     forms: RefCell<Vec<(usize, usize)>>,
     /// (depth, what the page of the controller layouts was opened for)
     bound: RefCell<Vec<(usize, layout::Bound)>>,
+    /// (depth, the page that holds others and its row that was pressed)
+    rows: RefCell<Vec<(usize, (&'static str, String))>>,
 }
 
 /// Keeps `v` for the place at `at`; what was kept for it and for places above it is forgotten.
@@ -50,9 +52,27 @@ impl Live {
         let len = self.stack.borrow().len();
         prune(&mut self.under.forms.borrow_mut(), len);
         prune(&mut self.under.bound.borrow_mut(), len);
+        prune(&mut self.under.rows.borrow_mut(), len);
         if len <= 1 {
             self.pads.mem.borrow_mut().clear();
         }
+    }
+    /// A on a row of `group`, a page that holds others and was opened by itself: the page of that row opens on top.
+    pub(super) fn under_row_left(&self, group: &'static str, row: &str) {
+        let at = self.stack.borrow().len();
+        keep(
+            &mut self.under.rows.borrow_mut(),
+            at,
+            Some((group, row.to_owned())),
+        );
+    }
+    /// The row of `group` that B comes back to.
+    pub(super) fn under_row(&self, group: &str) -> Option<String> {
+        let at = self.stack.borrow().len();
+        let l = self.under.rows.borrow();
+        l.iter()
+            .find(|(d, (g, _))| *d == at && *g == group)
+            .map(|(_, (_, r))| r.clone())
     }
     /// B came back to the settings: the form they were left on, else the one their place names.
     pub(super) fn under_form(&self) -> Option<usize> {

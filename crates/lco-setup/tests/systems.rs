@@ -82,7 +82,7 @@ fn the_three_get_the_same_rows_and_buttons_as_arch() {
     let mut arch = walk(on("arch", "Arch Linux"));
     for (id, name) in THREE {
         let mut w = walk(on(id, name));
-        for p in [PageId::Lutris, PageId::Recording, PageId::PresentMon] {
+        for p in [PageId::Lutris, PageId::Recording, PageId::Extensions] {
             let (theirs, ours) = (page(&mut arch, p), page(&mut w, p));
             let ids = |v: &PageView| rows(v).iter().map(|r| r.id.clone()).collect::<Vec<_>>();
             assert_eq!(ids(&theirs), ids(&ours), "{name} {p:?}");
@@ -327,31 +327,22 @@ fn our_lutris_is_recommended_and_a_normal_one_will_do() {
         "Foyer needs nothing more"
     );
 
-    // none at all: one of the two is needed, ours by the button for all
+    // none at all: the one of the system comes first, and ours goes beside it
     let pc = demo::fresh();
     pc.up_to_date();
     let mut w = walk(pc);
-    let r = row(&mut w, PageId::Lutris, "lutris.ours");
+    let r = row(&mut w, PageId::Lutris, "lutris.system");
     assert_eq!((r.state, r.word.as_str()), (State::Missing, "Missing"));
-    assert!(r.why.starts_with("Recommended."), "{}", r.why);
-    let r = row(&mut w, PageId::Lutris, "lutris.normal");
-    assert_eq!(r.state, State::Optional);
     assert_eq!(r.command.as_deref(), Some("sudo pacman -S --needed lutris"));
+    let r = row(&mut w, PageId::Lutris, "lutris.ours");
+    assert_eq!(r.word, "Waiting for Lutris");
     assert!(!page(&mut w, PageId::Lutris).footer.skip);
-
-    // the normal one was taken: that is enough, and ours is still offered
-    let pc = demo::fresh();
-    pc.up_to_date();
-    pc.package(&["lutris 0.5.23-2"]);
-    pc.program(&["lutris"]);
-    let r = row(&mut walk(pc), PageId::Lutris, "lutris.ours");
-    assert_eq!(r.word, "Recommended");
 
     // too old for Foyer
     let pc = demo::half();
     pc.up_to_date();
     pc.delete("/var/lib/pacman/local/lutris-0.5.22-1");
     pc.package(&["lutris 0.5.14-1"]);
-    let r = row(&mut walk(pc), PageId::Lutris, "lutris.ours");
+    let r = row(&mut walk(pc), PageId::Lutris, "lutris.system");
     assert_eq!(r.state, State::Missing);
 }

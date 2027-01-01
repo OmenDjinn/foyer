@@ -85,6 +85,7 @@ fn rig(games: Vec<Row>, rules: &'static [Rule], earned: Option<&str>) -> Rig {
             home: d("home"),
             files: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nxe"),
             themes: vec![],
+            nxe: None,
             theme_id: Some("_golden-api134".into()),
             theme_dir: Some(
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/_golden-api134"),

@@ -950,3 +950,30 @@ fn core_helper_test_run_starts_nothing() {
     let e = fixture_env_with(&home_only, passwd.as_deref()).unwrap_err();
     assert!(e.starts_with("HOME/.cache is not inside"), "{e}");
 }
+
+/// The part "lutris" can be exchanged while the console runs: the next call goes to the helper of the version in use.
+#[test]
+fn the_helper_of_the_lutris_in_use_is_asked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("data");
+    let put = |p: &Path, name: &str| {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(
+            p,
+            format!("print('LCO1 {{\"ok\": true, \"who\": \"{name}\"}}')\n"),
+        )
+        .unwrap();
+    };
+    let first = tmp.path().join("first.py");
+    put(&first, "first");
+    let mut cmd = HelperCmd::new("/usr/bin/python3".into(), first, home.clone());
+    let who = |c: &HelperCmd| {
+        let r = c.run(&json!({"method": "info"})).unwrap();
+        r.reply.unwrap()["who"].as_str().unwrap().to_string()
+    };
+    put(&home.join(PART_REL), "part");
+    // one that a test or a developer names stays
+    assert_eq!(who(&cmd), "first");
+    cmd.follow = true;
+    assert_eq!(who(&cmd), "part");
+}

@@ -6,6 +6,7 @@
 
 mod again;
 pub mod engine;
+mod left;
 pub mod rpc;
 
 pub use again::Patience;
@@ -84,6 +85,8 @@ pub enum Cmd {
     Settings(Settings),
     /// look at the engine now (the page opened)
     Refresh,
+    /// another aria2c is used from now on. One that runs goes on until it has nothing to do
+    OtherEngine,
     Quit,
 }
 
@@ -109,6 +112,8 @@ pub struct Engine {
     pub shared: bool,
     /// the console started this one
     pub ours: bool,
+    /// the file of the one this run started, or tried to; `None`: it was there already
+    pub program: Option<PathBuf>,
     /// why it is not ok, in words; "" when it is
     pub note: String,
 }
@@ -296,9 +301,9 @@ pub fn apply_status(r: &mut Record, st: &Value) -> bool {
     *r != before
 }
 
-/// The options of an `addUri`. The other five hold for whatever engine it goes to, Varia's too: a file that is there is
-/// never written into (without `continue`, only aria2's own notes make it go on with one), and the engine gives up on a
-/// server after five tries. The waiting is the manager's (`again`): left to try for ever, aria2 1.37 asks a server that
+/// The options of an `addUri`. The others hold for whatever engine it goes to, Varia's too: a file that is there is
+/// never written into (without `continue`, only its own notes make the engine go on with one), one that is not whole yet
+/// says so in its name (`left`), and the engine gives up on a server after five tries. The waiting is the manager's (`again`): left to try for ever, aria2 1.37 asks a server that
 /// refuses it without any pause, a whole processor core long.
 pub fn add_options(req: &AddRequest, folder: &Path) -> (PathBuf, Value) {
     let dir = if req.dir.is_absolute() {
@@ -315,6 +320,7 @@ pub fn add_options(req: &AddRequest, folder: &Path) -> (PathBuf, Value) {
         "auto-file-renaming": "true",
         "retry-wait": "3",
         "max-tries": "5",
+        "incomplete-suffix": left::PART,
     });
     if !req.file_name.is_empty() {
         o["out"] = json!(dl::safe_name(&req.file_name));
@@ -344,6 +350,8 @@ struct Worker {
     others: Rpc,
     /// the file with the key of the console's own
     key: PathBuf,
+    /// where another program's engine said that it keeps its progress
+    their_state: Option<PathBuf>,
     /// the engine binary to start, when not the one the console finds
     bin: Option<PathBuf>,
     on_change: Box<dyn Fn(Snapshot) + Send>,
@@ -408,6 +416,7 @@ impl Worker {
         Worker {
             settings,
             key: key_beside(&registry, true),
+            their_state: None,
             registry,
             rpc: others.clone(),
             others,
@@ -510,28 +519,39 @@ impl Worker {
 
     /// Attach to an aria2 that already answers; nothing is started. The console's own comes first: one a run that ended
     /// has left (it is stopped once idle, as any of ours). One on Varia's port is Varia's and keeps its own limits,
-    /// unless its folder is the console's: before 0.2.0 the console's own listened there too.
+    /// unless its folder is the console's: before 0.2.0 the console's own listened there too. One that could not go on with
+    /// what is begun is passed by, unless the console has none (`any`).
     fn attach_only(&mut self) {
+        self.attach(false);
+    }
+
+    fn attach(&mut self, any: bool) {
         let own = Key::read(&self.key).map(|k| (k.rpc(), true));
         for (rpc, own) in own.into_iter().chain([(self.others.clone(), false)]) {
             let Some(version) = answers(&rpc) else {
                 continue;
             };
-            let ours = own
-                || rpc
-                    .clone()
-                    .with_timeout(Duration::from_millis(600))
-                    .call("aria2.getGlobalOption", vec![])
-                    .is_ok_and(|o| {
-                        o.get("dir").and_then(Value::as_str).map(Path::new)
-                            == Some(self.settings.folder.as_path())
-                    });
+            let mut ours = own;
+            if !own {
+                let quick = rpc.clone().with_timeout(Duration::from_millis(600));
+                let o = quick.call("aria2.getGlobalOption", vec![]);
+                let of = |k| {
+                    let v = o.as_ref().ok()?.get(k)?.as_str();
+                    v.filter(|v| !v.is_empty()).map(PathBuf::from)
+                };
+                ours = of("dir").as_ref() == Some(&self.settings.folder);
+                self.their_state = of("state-dir").or(self.their_state.take());
+                if !any && !self.others_go_on(&version) {
+                    continue;
+                }
+            }
             self.rpc = rpc;
             self.engine = Engine {
                 state: EngineState::Ok,
                 version,
                 shared: !ours,
                 ours,
+                program: None,
                 note: String::new(),
             };
             self.apply_settings();
@@ -553,15 +573,22 @@ impl Worker {
             return true;
         }
         let Some(bin) = self.binary() else {
+            self.attach(true);
+            if self.engine.state == EngineState::Ok {
+                return true;
+            }
             self.engine = Engine {
                 state: EngineState::NotFound,
-                note: "The download engine (aria2c) was not found. Install Foyer again, or put aria2c on the PATH.".into(),
+                note: engine::NOT_FOUND.into(),
                 ..Default::default()
             };
             return false;
         };
+        // (without the links on the way: after an update they lead to another file)
+        let program = bin.canonicalize().ok();
         self.engine = Engine {
             state: EngineState::Starting,
+            program: program.clone(),
             ..Default::default()
         };
         self.emit();
@@ -594,6 +621,7 @@ impl Worker {
                             version: v,
                             shared: !ours,
                             ours,
+                            program: program.filter(|_| ours),
                             note: String::new(),
                         };
                         // our own engine got the two settings as its flags; a shared one keeps its own
@@ -604,6 +632,7 @@ impl Worker {
                         self.engine = Engine {
                             state: EngineState::Failed,
                             note: "The download engine was started but did not answer.".into(),
+                            program,
                             ..Default::default()
                         };
                         false
@@ -614,6 +643,7 @@ impl Worker {
                 self.engine = Engine {
                     state: EngineState::Failed,
                     note: format!("The download engine could not be started: {e}."),
+                    program,
                     ..Default::default()
                 };
                 false
@@ -635,6 +665,7 @@ impl Worker {
         self.engine = Engine {
             state: EngineState::Failed,
             note: "The download engine went away.".into(),
+            program: self.engine.program.take(),
             ..Default::default()
         };
         self.engine_lost_them();
@@ -811,14 +842,27 @@ impl Worker {
                     self.attach_only();
                     if self.engine.state != EngineState::Ok && self.binary().is_none() {
                         self.engine.state = EngineState::NotFound;
-                        self.engine.note =
-                            "The download engine (aria2c) was not found. Install Foyer again, or put aria2c on the PATH."
-                                .into();
+                        self.engine.note = engine::NOT_FOUND.into();
                     } else if self.engine.state != EngineState::Ok {
                         // found, not running: it starts with the first download
                         self.engine = Engine::default();
                     }
                 }
+            }
+            Cmd::OtherEngine => {
+                // what failed for want of one, and nothing else, begins again
+                if matches!(
+                    self.engine.state,
+                    EngineState::NotFound | EngineState::Failed
+                ) {
+                    self.engine = Engine::default();
+                }
+                let all = self.records.iter();
+                let ids: Vec<String> = all
+                    .filter(|r| r.state == State::Failed && r.error == again::NO_ENGINE)
+                    .map(|r| r.id.clone())
+                    .collect();
+                ids.iter().for_each(|id| self.retry(id));
             }
             Cmd::Quit => {}
         }
@@ -987,6 +1031,7 @@ impl Worker {
                 _ => {
                     self.engine.ours = false;
                     self.engine.shared = true;
+                    self.engine.program = None;
                 }
             }
         }

@@ -219,6 +219,7 @@ def info(env, lutris=None, settings=None, cause=None):
         return out
     version = lutris_side.lutris_version(lutris)
     out.update(ok=True, lutris_version=version, tested=version in TESTED_LUTRIS)
+    out["lutris_from"] = os.path.dirname(os.path.realpath(lutris.__file__))
     custom = settings.read_setting("cache_dir") if settings is not None else ""
     if custom:
         out["cache_dir_custom"] = custom

@@ -1,7 +1,7 @@
 //! `extensions/cyberpunk-mods` through the real host and its sandbox, with the real mod engine, on a made-up game: what
 //! `extensions/tests/cyberpunk-mods/run.py` checks in depth, once with the console's own plan of folders. It is alone in
 //! this file because it sets `HOME`. Without the engine on this computer it is skipped: the engine is not part of the
-//! repository (`scripts/install.sh` links it).
+//! repository (`scripts/cyberpunk-mods.sh` links it).
 
 mod common;
 use common::*;
@@ -32,7 +32,7 @@ fn a_mod_goes_in_moves_and_comes_out_through_the_real_sandbox() {
         .tempdir_in(scratch())
         .unwrap();
     let top = t.path().canonicalize().unwrap();
-    // the links of scripts/install.sh, in a home of the test's own
+    // the links of scripts/cyberpunk-mods.sh, in a home of the test's own
     let lib = top.join("home/.local/lib/lutris-console");
     std::fs::create_dir_all(&lib).unwrap();
     std::os::unix::fs::symlink(engine, lib.join("amethyst")).unwrap();
@@ -77,8 +77,8 @@ fn a_mod_goes_in_moves_and_comes_out_through_the_real_sandbox() {
         // the console's own time limits: the engine really works here
         c.policy = lco_ext::host::Policy::default();
     });
-    // where install.sh puts it: a bundled folder named by the id
-    let to = e.paths.bundled[0].join(ID);
+    // where scripts/cyberpunk-mods.sh puts it: among the user's own extensions, in a folder named by the id
+    let to = e.paths.user.join(ID);
     std::fs::create_dir_all(&to).unwrap();
     for f in std::fs::read_dir(repo_root().join("extensions/cyberpunk-mods")).unwrap() {
         let f = f.unwrap();

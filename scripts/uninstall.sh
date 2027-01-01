@@ -4,7 +4,7 @@
 # config folder, state.db and extension data, the cache and the state folder (logs, theme
 # cache) are each listed with what --purge would delete; backups of Lutris's pga.db are listed too.
 # What Foyer's own updates keep (updates/: the version before, a download) goes with the program, except updates/changed:
-# files of Foyer that were edited by hand.
+# files of Foyer that were edited by hand. So do the parts that were updated or installed on their own (components/).
 # --purge only lists those folders and deletes nothing until --yes is added.
 # --purge --yes keeps backups/ (dated copies of Lutris's pga.db: after a purge they may be the only copy left);
 # add --backups to delete those too.
@@ -24,14 +24,38 @@ BIN_DIR=$HOME/.local/bin
 in_roots() {
   case $1 in /*) ;; *) return 1;; esac
   case $1 in */../*|*/..|*/./*|*/.) return 1;; esac
-  case $1 in "$BIN_DIR"/*|"$DATA/lutris-console/shipped-themes/"*|"$DATA/lutris-console/shipped-nxe/"*|"$DATA/lutris-console/shipped-extensions/"*|"$DATA/lutris-console/helper/"*|"$HOME/.local/lib/lutris-console/gsr/"*|"$HOME/.local/lib/lutris-console/aria2c/"*|"$DATA/lutris-console/manifest"|"$DATA/applications/"*|"$DATA/icons/"*) return 0;; esac
+  case $1 in "$HOME/.local/lib/lutris-console/amethyst/"*|"$HOME/.local/lib/lutris-console/msvc-runtime/"*) return 1;; esac  # links to folders of the user
+  case $1 in "$BIN_DIR"/*|"$DATA/lutris-console/shipped-themes/"*|"$DATA/lutris-console/shipped-nxe/"*|"$DATA/lutris-console/shipped-extensions/"*|"$DATA/lutris-console/shipped-components/"*|"$DATA/lutris-console/helper/"*|"$HOME/.local/lib/lutris-console/"*/*|"$DATA/lutris-console/manifest"|"$DATA/applications/"*|"$DATA/icons/"*) return 0;; esac
   return 1
 }
 # an update of Foyer's own that was stopped half way (docs/updates.md): the manifest does not know yet which of its files are
 # in, the lists of its two versions do
 UPDATES=$DATA/lutris-console/updates
 half() { [[ -f $UPDATES/swap.json ]] && grep -qsF "\"$(sha256sum "$1" | cut -d' ' -f1)\"" "$UPDATES"/sets/*/release.json; }
+# The parts that were updated or installed on their own (docs/components.md), unless another copy of Foyer goes on with them.
+# Foyer takes them out itself, so it has to be there still: some put files into the folders of games, into Steam or into the
+# settings of Vulkan.
+parts_go() {
+  local parts=$DATA/lutris-console/components layer=$DATA/vulkan/implicit_layer.d/VkLayer_presentmon.json rc=0
+  [[ -d $parts && ! -L $parts ]] || return 0
+  if [[ -e $HOME/Applications/Foyer.AppImage || -e ${LCO_SYSTEM_BIN:-/usr/bin}/lutris-console ]]; then
+    echo "kept, another Foyer uses it: $parts"
+    return 0
+  fi
+  [[ ! -x $BIN_DIR/lutris-console ]] || "$BIN_DIR/lutris-console" --components leave || rc=$?
+  if [[ $rc == 3 ]]; then echo "Foyer stays until that is done. Then run this again." >&2; exit 1; fi
+  [[ -d $parts ]] || return 0
+  # it does not start. Vulkan reads PresentMon's layer from there; a file of the user's own from before comes back
+  if grep -qsF "$parts/presentmon/" "$layer"; then
+    rm -- "$layer"; echo "removed: $layer"
+    if [[ -f $parts/presentmon/kept-VkLayer_presentmon.json ]]; then
+      cp -- "$parts/presentmon/kept-VkLayer_presentmon.json" "$layer"; echo "put back, it was yours: $layer"
+    fi
+  fi
+  rm -r -- "$parts"; echo "removed: $parts"
+}
 if [[ ! -f $MANIFEST ]]; then echo "nothing to uninstall: $MANIFEST does not exist"; else
+  parts_go
   while read -r sum path; do
     if ! in_roots "$path"; then echo "ignored (not an install path): $path" >&2
     elif [[ ! -e $path ]]; then echo "already gone: $path"
@@ -55,6 +79,7 @@ if [[ ! -f $MANIFEST ]]; then echo "nothing to uninstall: $MANIFEST does not exi
     find "$DATA/lutris-console/shipped-extensions" -depth -type d -name __pycache__ -exec rm -r -- {} + 2>/dev/null || true
     find "$DATA/lutris-console/shipped-extensions" -depth -type d -empty -delete 2>/dev/null || true
   fi
+  [[ ! -d $DATA/lutris-console/shipped-components ]] || rmdir "$DATA/lutris-console/shipped-components" 2>/dev/null || true
   # the updater's own files
   if [[ -d $UPDATES && ! -L $UPDATES ]]; then
     find "$UPDATES" -mindepth 1 -maxdepth 1 ! -name changed -exec rm -r -- {} +

@@ -5,7 +5,7 @@
 | `foyer` | The console, its theme, the theme checker, the Steam launch wrapper and the Steam add-on |
 | `foyer-lutris` | Lutris 0.5.23 with the low-memory changes. Takes the place of `lutris`; the library and settings stay |
 | `foyer-recorder` | The patched gpu-screen-recorder of the Share tab, with its own screen-reading helper. The distribution's one can stay |
-| `foyer-aria2` | The patched aria2 of the Downloads page. The distribution's one can stay |
+| `foyer-aria2` | The patched aria2-next of the Downloads page. The distribution's aria2 can stay. `FOYER_ARIA2_BUILT` packs the one built for every system (`docs/components.md`) |
 | `foyer-steamgrid` | lutris-steamgrid: wide art, logos, large covers and the picture chooser, from SteamGridDB with the user's own key |
 | `foyer-inputplumber` | Optional. The patched InputPlumber of the controller pages. Takes the place of `inputplumber` |
 | `foyer-presentmon` | Optional. presentmon-linux: frame limits, recordings of frame times, the readout over games |

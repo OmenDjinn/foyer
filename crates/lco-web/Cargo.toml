@@ -1,0 +1,19 @@
+[package]
+name = "lco-web"
+description = "What the web browser of Foyer is made of, apart from the browser itself: the add-on, the addresses, the start options and the settings of a new profile. Built in, and replaced by a newer version of the part `browser` (docs/components.md). No UI code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# where a newer version lies
+lco-base.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

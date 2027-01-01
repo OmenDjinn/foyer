@@ -1,0 +1,25 @@
+// The tabs over the panel of a page, with LB and RB at their ends (as the pages Shaders and Mods have them): the one in front is white and has a green line.
+import { Lco } from "@lco/api.slint";
+import { TextRow } from "text.slint";
+import { Look } from "look.slint";
+import { PromptIcons } from "icons.slint";
+
+export component PageTabs inherits Rectangle {
+    in property <[string]> names;
+    in property <int> current;
+    callback pressed(int);
+    x: Look.ox + 96 * Lco.px; y: 58 * Lco.px; width: 700 * Lco.px; height: 36 * Lco.px;
+    HorizontalLayout {
+        alignment: start; spacing: 30 * Lco.px;
+        Image { width: 40 * Lco.px; height: 32 * Lco.px; source: PromptIcons.source("lb"); image-fit: contain; }
+        for t[i] in root.names : TouchArea {
+            property <bool> lit: i == root.current;
+            width: word.width; height: 36 * Lco.px;
+            accessible-role: tab; accessible-label: t; accessible-item-selected: self.lit;
+            clicked => { root.pressed(i); }
+            word := TextRow { baseline: 25 * Lco.px; cap: 18.2 * Lco.px; spacing: 0.02; cast: true; text: t; color: parent.lit ? #ffffff : #a7b2b9; shadow: #00000099; width: self.text-width; }
+            if lit : Rectangle { y: 33 * Lco.px; height: 3 * Lco.px; background: #9be04a; }
+        }
+        Image { width: 40 * Lco.px; height: 32 * Lco.px; source: PromptIcons.source("rb"); image-fit: contain; }
+    }
+}

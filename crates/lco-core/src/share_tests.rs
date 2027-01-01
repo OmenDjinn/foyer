@@ -769,3 +769,51 @@ fn the_clip_wait_grows_with_the_length_and_stops_at_three_minutes() {
     assert_eq!(act::save_wait(300), Duration::from_secs(50));
     assert_eq!(act::save_wait(1800), Duration::from_secs(180));
 }
+
+#[test]
+fn a_helper_of_another_version_is_told_from_other_failures() {
+    let tail = "gsr info: replacing file-backed unix domain socket with socketpair | gsr error: \
+                gsr_kms_client_replace_connection: gsr-kms-server speaks no protocol version that is known here (6 to 8), \
+                it is from another version of gpu screen recorder";
+    assert!(helper_unknown(tail));
+    assert!(!helper_unknown(
+        "gsr info: using socketpair, gsr-kms-server speaks protocol version 7"
+    ));
+}
+
+/// 2026-12-31: a recorder that hung in its start took no calls. Its queue was full after a few polls, and the thread that
+/// was to end it waited in `connect` for ever, so Foyer never recorded again.
+#[test]
+fn a_call_to_a_recorder_that_hangs_comes_back() {
+    let sock = std::env::temp_dir().join(format!("lco-share-hang-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&sock);
+    let l = UnixListener::bind(&sock).unwrap();
+    // the recorder's own queue is this short; nobody ever accepts
+    // SAFETY: listen(2) again on an open socket only changes the length of its queue.
+    assert_eq!(
+        unsafe { libc::listen(std::os::fd::AsRawFd::as_raw_fd(&l), 2) },
+        0
+    );
+    let (tx, rx) = std::sync::mpsc::channel();
+    let s = sock.clone();
+    std::thread::spawn(move || {
+        let wait = Duration::from_millis(60);
+        let mut full = 0;
+        let mut waiting = Vec::new();
+        for _ in 0..8 {
+            // what waits in the queue stays there, as with the polls of a recorder that never looks
+            match connect(&s, wait) {
+                Ok(c) => waiting.push(c),
+                Err(_) => full += 1,
+            }
+        }
+        let _ = tx.send((full, call(&s, "stop", None, wait), status(&s, wait)));
+    });
+    let (full, stop, status) = rx
+        .recv_timeout(Duration::from_secs(20))
+        .expect("a call to a hung recorder never came back");
+    assert!(full > 0, "the queue never filled, so this proves nothing");
+    assert!(stop.is_err() && status.is_err());
+    drop(l);
+    let _ = std::fs::remove_file(&sock);
+}

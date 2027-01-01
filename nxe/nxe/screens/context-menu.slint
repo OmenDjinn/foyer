@@ -101,6 +101,7 @@ export component Screen inherits Page {
         count: root.rows.length;
         head: root.by ? "" : root.head;
         named: true;
+        signs: Actions.menu-target-kind == "friend";
         row-of(i) => { return PlateRow.of(root.rows[i]); }
         group-of(i) => { return root.rows[i].group; }
         empty: Lco.tr("Nothing here yet");

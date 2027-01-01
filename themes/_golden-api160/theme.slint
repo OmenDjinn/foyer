@@ -1,0 +1,89 @@
+// Golden theme for the members theme API 1.60 added (the global `Friends` with `Friend` and `ChatLine`). Like _golden-api159 it is not a
+// design: the part below the marker is generated and reads every member added after 1.59.
+
+// ---- GENERATED MEMBERS (do not edit; see crates/lco-api/src/golden_members.rs) ----
+import { Hint as T_Hint, Friend as T_Friend, ChatLine as T_ChatLine, Blanks as G_Blanks, Friends as G_Friends } from "@lco/api.slint";
+component GoldenMembers160 inherits Rectangle {
+    property <T_Friend> s-Friend;
+    property <string> f0: s-Friend.id;
+    property <string> f1: s-Friend.name;
+    property <string> f2: s-Friend.state;
+    property <string> f3: s-Friend.line;
+    property <string> f4: s-Friend.detail;
+    property <image> f5: s-Friend.picture;
+    property <bool> f6: s-Friend.has-picture;
+    property <string> f7: s-Friend.initial;
+    property <string> f8: s-Friend.figure-id;
+    property <int> f9: s-Friend.unread;
+    property <bool> f10: s-Friend.typing;
+    property <bool> f11: s-Friend.joins;
+    property <bool> f12: s-Friend.invites;
+    property <bool> f13: s-Friend.favourite;
+    property <string> f14: s-Friend.when-text;
+    property <string> f15: s-Friend.section;
+    property <string> f16: s-Friend.heading;
+    property <T_ChatLine> s-ChatLine;
+    property <string> f17: s-ChatLine.id;
+    property <bool> f18: s-ChatLine.mine;
+    property <string> f19: s-ChatLine.text;
+    property <string> f20: s-ChatLine.clock;
+    property <string> f21: s-ChatLine.when-text;
+    property <bool> f22: s-ChatLine.first;
+    property <string> f23: s-ChatLine.state;
+    property <T_Friend> p24: G_Blanks.friend;
+    property <T_ChatLine> p25: G_Blanks.chat-line;
+    property <bool> p26: G_Friends.available;
+    property <string> p27: G_Friends.place;
+    property <string> p28: G_Friends.state;
+    property <string> p29: G_Friends.state-text;
+    property <string> p30: G_Friends.state-action;
+    property <T_Friend> p31: G_Friends.me;
+    property <int> p32: G_Friends.online;
+    property <string> p33: G_Friends.online-text;
+    property <int> p34: G_Friends.unread;
+    property <int> p35: G_Friends.requests;
+    property <[string]> p36: G_Friends.tabs;
+    property <[string]> p37: G_Friends.tab-notes;
+    property <[string]> p38: G_Friends.tab-kinds;
+    property <int> p39: G_Friends.tab;
+    property <[T_Friend]> p40: G_Friends.items;
+    property <int> p41: G_Friends.cursor;
+    property <int> p42: G_Friends.columns;
+    property <string> p43: G_Friends.position-text;
+    property <string> p44: G_Friends.empty-text;
+    property <bool> p45: G_Friends.chat-open;
+    property <T_Friend> p46: G_Friends.chat;
+    property <[T_ChatLine]> p47: G_Friends.lines;
+    property <string> p48: G_Friends.chat-state;
+    property <string> p49: G_Friends.chat-empty;
+    property <bool> p50: G_Friends.chat-more;
+    property <string> p51: G_Friends.chat-note;
+    property <int> p52: G_Friends.chat-scroll;
+    property <string> p53: G_Friends.draft;
+    property <string> p54: G_Friends.write-text;
+    property <[T_Hint]> p55: G_Friends.hints;
+    // calling a callback makes sure it exists with these parameters; nothing runs it
+    public function call-all() {
+        G_Friends.key("");
+        G_Friends.select(0);
+        G_Friends.set-tab(0);
+        G_Friends.act("");
+        G_Friends.chat-room(0);
+    }
+}
+// ---- END OF GENERATED MEMBERS ----
+import { Nav } from "@lco/api.slint";
+export * from "@lco/api.slint";
+
+export component Theme inherits Window {
+    in property <string> theme-name: "golden-api160";
+    public function lco-focus() { scope.focus(); }
+    public function lco-clear-focus() { scope.clear-focus(); }
+    GoldenMembers160 { visible: false; }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { Nav.back(); return accept; }
+            return reject;
+        }
+    }
+}

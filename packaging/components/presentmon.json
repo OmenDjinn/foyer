@@ -1,0 +1,14 @@
+{
+  "id": "presentmon",
+  "name": "PresentMon",
+  "section": "extension",
+  "summary": "Limits and measures the frame rate of a game, and shows it over the game.",
+  "licence": "MIT",
+  "version": "0.3.0",
+  "based_on": "presentmon-linux",
+  "source": "https://github.com/OmenDjinn/presentmon-linux/tree/v0.3.0",
+  "notes": "- The readout over a game is clearer: the frame rate is large, with the 1% and 0.1% lows beside it, on a darker panel.\n- AMD: the graphics card's times are right in more games, and a frame limit goes through Anti-Lag where the game uses it.\n- A frame limit costs less delay with DXVK 3.2 while V-Sync is off.\n- Recordings are no longer empty with older Mesa drivers.\n- A game that is running keeps the old version until it is started again.",
+  "needs": {
+    "api": "presentmon 1.0"
+  }
+}

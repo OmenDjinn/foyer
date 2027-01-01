@@ -27,6 +27,14 @@ body:
       placeholder: 0.2.4
     validations:
       required: true
+  - type: textarea
+    id: parts
+    attributes:
+      label: Details
+      description: |
+        In Foyer: Settings › Updates › Copy details, then paste here. When Foyer does not start: `lutris-console --components details`, or with the AppImage `Foyer.AppImage --components details`.
+        It holds the versions of Foyer and its parts, and nothing about you or your games.
+      render: text
   - type: dropdown
     id: copy
     attributes:

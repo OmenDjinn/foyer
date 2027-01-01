@@ -348,8 +348,8 @@ export component LayoutPage inherits Sheet {
                         x: (r.glyph != "" ? 100 : 24) * Look.u; y: 54 * Look.u; width: parent.width - self.x - (420 + parent.sign) * Look.u; height: 32 * Look.u;
                         text: r.badge; size: 22; color: Look.ink-3;
                     }
-                    if r.kind == "toggle" && !r.unset : Switch { x: parent.width - self.width - 24 * Look.u; y: (parent.height - self.height) / 2; on: r.flag; enabled: r.enabled; }
-                    if r.kind == "slider" && !r.unset : Bar { x: parent.width - 344 * Look.u; y: (parent.height - self.height) / 2; width: 200 * Look.u; knob: true; value: (r.num - r.min) / Math.max(0.0001, r.max - r.min); }
+                    if r.kind == "toggle" && !r.unset : Switch { owner: r.id; x: parent.width - self.width - 24 * Look.u; y: (parent.height - self.height) / 2; on: r.flag; enabled: r.enabled; }
+                    if r.kind == "slider" && !r.unset : Bar { owner: r.id; x: parent.width - 344 * Look.u; y: (parent.height - self.height) / 2; width: 200 * Look.u; knob: true; value: (r.num - r.min) / Math.max(0.0001, r.max - r.min); }
                     // a long value takes a second line before it is cut; the words under the rows say all of it
                     if r.kind != "button" && (r.kind != "toggle" || r.unset) : Rectangle {
                         property <float> most: r.kind == "slider" ? 120 : r.kind == "info" ? 640 : 380;

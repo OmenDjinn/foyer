@@ -7,7 +7,7 @@ use crate::set::{Installed, Set, is, keep};
 use crate::state::{Next, Say, Store, follow};
 use crate::swap::{self, Fault, Found, Manifest};
 use semver::Version;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// A swap that ends the program is not begun more often than this.
 const TRIES: u32 = 3;
@@ -264,12 +264,42 @@ pub fn undo(p: &Places) -> Result<Version, String> {
     Ok(n.set.version)
 }
 
-/// Steam's launch options name `lco-steam-env` at a fixed place. With an AppImage that is a copy which `AppRun --steam-addon`
-/// made, and a mark says so. Once another version runs it is renewed from that image, whose programs lie in `bin`.
+const STEAM_ENV: &str = "lco-steam-env";
+
+/// It says that the copy of the program below is ours.
+fn steam_env_mark(p: &Places) -> PathBuf {
+    p.data.join("lutris-console/steam-env-from-appimage")
+}
+
+/// The add-on for Steam is used from now on: with an AppImage the program it names gets its copy. One that is there already is of
+/// somebody else, or is renewed below.
+pub fn add_steam_env(p: &Places, bin: &Path) {
+    if p.image.is_none() || !bin.join(STEAM_ENV).is_file() || p.bin.join(STEAM_ENV).exists() {
+        return;
+    }
+    let mark = steam_env_mark(p);
+    let done = std::fs::create_dir_all(mark.parent().unwrap_or(&p.data))
+        .and_then(|()| std::fs::write(&mark, ""));
+    match done {
+        Ok(()) => renew_steam_env(p, bin),
+        Err(e) => tracing::error!("updates: {}: {e}", mark.display()),
+    }
+}
+
+/// The add-on is gone: so is the copy, when it was ours.
+pub fn drop_steam_env(p: &Places) {
+    let mark = steam_env_mark(p);
+    if mark.is_file() {
+        let _ = std::fs::remove_file(p.bin.join(STEAM_ENV));
+        let _ = std::fs::remove_file(mark);
+    }
+}
+
+/// Steam's launch options name `lco-steam-env` at a fixed place. With an AppImage that is a copy which `AppRun --steam-addon` or
+/// [`add_steam_env`] made, and a mark says so. Once another version runs it is renewed from that image, whose programs lie in `bin`.
 pub fn renew_steam_env(p: &Places, bin: &Path) {
-    const NAME: &str = "lco-steam-env";
-    let mark = p.data.join("lutris-console/steam-env-from-appimage");
-    let (new, at) = (bin.join(NAME), p.bin.join(NAME));
+    let mark = steam_env_mark(p);
+    let (new, at) = (bin.join(STEAM_ENV), p.bin.join(STEAM_ENV));
     if p.image.is_none() || !mark.is_file() || !new.is_file() {
         return;
     }

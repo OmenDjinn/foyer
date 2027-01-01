@@ -29,6 +29,7 @@ fn script(d: &Path, text: &str) -> Program {
     std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).expect("runnable");
     Program {
         path: p,
+        follow: false,
         cache: None,
         look: None,
     }

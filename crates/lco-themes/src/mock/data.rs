@@ -607,12 +607,11 @@ impl MockApp {
         v
     }
 
-    pub(super) fn detail(&self, i: usize) -> Value {
-        let g = self.game_at(i);
+    /// the pictures of the game at this place
+    pub(super) fn media(&self, i: usize) -> Value {
         let tile = px(i as u32 % 6, 64, 36);
         let art = self.case != MockCase::NoArt;
-        let media = self
-            .sc("MediaSet")
+        self.sc("MediaSet")
             .set("tile", tile.clone())
             .set("cover", if art { tile.clone() } else { Image::default() })
             .set(
@@ -635,7 +634,12 @@ impl MockApp {
             .set("has-hero-blur", art)
             .set("tile-generated", !art)
             .set("has-video", self.case != MockCase::NoTrailer)
-            .build();
+            .build()
+    }
+
+    pub(super) fn detail(&self, i: usize) -> Value {
+        let g = self.game_at(i);
+        let media = self.media(i);
         self.sc("GameDetail")
             .set("game", g.unwrap_or_else(|| self.sc("Game").build()))
             // 1.22: the lines under the cover, with the source in place of how it is started

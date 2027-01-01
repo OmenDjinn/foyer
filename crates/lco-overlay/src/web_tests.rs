@@ -217,7 +217,7 @@ fn the_buttons_send_their_commands() {
             Cmd::Reload,
             Cmd::Stop,
             Cmd::Go {
-                url: BROWSER_HOME.into()
+                url: lco_web::Set::built_in().home().into()
             }
         ]
     );
@@ -299,7 +299,7 @@ fn tabs_are_selected_closed_and_opened_by_id() {
         m.out,
         vec![Cmd::TabClose {
             tab: Some(1),
-            home: Some(BROWSER_HOME.into())
+            home: Some(lco_web::Set::built_in().home().into())
         }]
     );
     assert_eq!(m.state.tabs.len(), 2);

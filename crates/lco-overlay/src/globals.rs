@@ -6,6 +6,8 @@
 //! only push an [`Ev`] on a list: the overlay's loop handles them after Slint is done with the key,
 //! never from inside it.
 
+use crate::friends::Asked;
+use lco_core::friends::TABS;
 use lco_core::guide::{self, GuideSnapshot, RunningFacts, SnapGame};
 use lco_core::guide_cards::{self, Card};
 use lco_core::guide_menu::{self as menu, CardRow, Fact, HotRows, Slot, Wishes};
@@ -50,6 +52,8 @@ pub enum Ev {
     MenuClose,
     /// `Toasts.seen()`, `forget()`, `set-quiet(on)`: the list of what came by itself (1.49).
     Notices(notices::Ask),
+    /// `Friends.key`, `select`, `set-tab`, `act`, `chat-room` (1.60).
+    Friends(crate::friends::Asked),
 }
 
 pub type Events = Rc<RefCell<Vec<Ev>>>;
@@ -83,6 +87,8 @@ pub struct ThemeCfg {
     pub wishes: Wishes,
     /// `[notices]` (1.49): the theme has a list for what came by itself.
     pub notices: bool,
+    /// `[friends]` (1.60): the guide draws the user's friends (`Friends`).
+    pub friends: bool,
 }
 
 /// How long a guide takes to go when its theme says nothing (`[overlay] close_ms`), and the longest it may take.
@@ -179,6 +185,10 @@ impl ThemeCfg {
             pictures: Sizes::of_theme(&t),
             wishes: Wishes::of_theme(&t),
             notices: t.get("notices").is_some_and(|v| v.is_table()),
+            friends: t
+                .get("friends")
+                .and_then(|v| v.as_table())
+                .is_some_and(|f| f.get("guide").and_then(|v| v.as_bool()) != Some(false)),
         })
     }
 
@@ -381,6 +391,11 @@ pub fn seed_static(ui: &ComponentInstance, cfg: &ThemeCfg, w: f32, h: f32) {
     set(ui, "Lco", "starting", Value::Bool(false));
     set(ui, "Lco", "revision", num(1.0));
     set(ui, "Lco", "preview", Value::Bool(false));
+    if cfg.friends {
+        // (their names are drawn turned, before anything else of them is there)
+        let names = TABS.iter().map(|t| s(&t.label())).collect();
+        set(ui, "Friends", "tabs", model(names));
+    }
 
     let family = cfg.family.clone();
     let _ = ui.set_global_callback("Lco", "tr", |a| a.first().cloned().unwrap_or(Value::Void));
@@ -567,6 +582,30 @@ pub fn hook(ui: &ComponentInstance, events: &Events) {
         e.borrow_mut().push(Ev::Notices(notices::Ask::Quiet(on)));
         Value::Void
     });
+    // 1.60
+    for (cb, ask) in [
+        ("key", Asked::Key as fn(String) -> Asked),
+        ("act", Asked::Act),
+    ] {
+        let e = events.clone();
+        let _ = ui.set_global_callback("Friends", cb, move |a| {
+            e.borrow_mut().push(Ev::Friends(ask(arg(a, 0))));
+            Value::Void
+        });
+    }
+    for (cb, ask) in [
+        ("select", Asked::Select as fn(i32) -> Asked),
+        ("set-tab", Asked::Tab),
+        ("chat-room", Asked::Room),
+    ] {
+        let e = events.clone();
+        let _ = ui.set_global_callback("Friends", cb, move |a| {
+            if let Some(Value::Number(n)) = a.first() {
+                e.borrow_mut().push(Ev::Friends(ask(*n as i32)));
+            }
+            Value::Void
+        });
+    }
     let _ = ui.set_global_callback("Nav", "recall", |_| num(0.0));
     for cb in ["back", "open-layer", "remember", "step-root", "open-page"] {
         let _ = ui.set_global_callback("Nav", cb, |_| Value::Void);
@@ -609,6 +648,8 @@ fn icon_of(id: &str) -> &'static str {
         "settings" => "settings",
         "extensions" => "extension",
         "controllers" | "controller-order" | "controller-settings" | "layout" => "pad",
+        "friends" => "friends",
+        "messages" => "message",
         _ => "",
     }
 }
@@ -631,6 +672,8 @@ pub fn build_rows(
         layout_managed: true,
         controllers,
         cards,
+        // (these rows come from the console, with the snapshot)
+        friends: None,
     };
     let g = guide::guide_rows(guide::GuideContext::InGame, &facts);
     let mut main = Vec::new();
@@ -655,7 +698,7 @@ pub fn build_rows(
                 icon: icon_of(&r.id).into(),
                 group: "main",
                 enabled: r.enabled && g.pages_enabled,
-                hint: String::new(),
+                hint: r.hint.clone(),
             });
         }
     }
@@ -830,6 +873,13 @@ impl Pictures {
                 }
             });
     }
+}
+
+/// The picture of a person, so large, as a circle: made now and kept nowhere.
+pub fn drawn_round(src: &Path, (w, h): Size) -> Option<Image> {
+    let i = guide_pictures::circle(&guide_pictures::draw(src, Shape::Fill(w, h)).ok()?);
+    let b = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(i.as_raw(), i.width(), i.height());
+    Some(Image::from_rgba8(b))
 }
 
 /// The picture in the file `src` in this shape, made now and kept nowhere.

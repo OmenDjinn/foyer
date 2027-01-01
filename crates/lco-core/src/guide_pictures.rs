@@ -20,6 +20,34 @@ use crate::{captures, guide};
 /// Width and height in pixels.
 pub type Size = (u32, u32);
 
+/// `[overlay] round_notice` (1.60): the renderer over a game cuts no circles, so such a picture comes as one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Round {
+    /// as they are
+    #[default]
+    No,
+    /// "people": of those about a friend
+    People,
+    /// "all"
+    All,
+}
+
+impl Round {
+    fn named(word: Option<&str>) -> Round {
+        match word {
+            Some("people") => Round::People,
+            Some("all") => Round::All,
+            _ => Round::No,
+        }
+    }
+
+    /// Is the picture of a notice of this kind (`ToastItem.kind`) a circle?
+    pub fn is(self, kind: &str) -> bool {
+        use crate::friend_notes::{FRIEND, MESSAGE};
+        self == Round::All || (self == Round::People && matches!(kind, FRIEND | MESSAGE))
+    }
+}
+
 /// How large a theme's guide draws its pictures. A kind the theme does not name comes in the size the host has it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Sizes {
@@ -40,6 +68,12 @@ pub struct Sizes {
     pub notice: Option<Size>,
     /// 1.53, `foot`: `GuideMenu.foot`: its wide picture; the square one is as high.
     pub foot: Option<Size>,
+    /// 1.60, `face`: the picture of a friend (`Friend.picture`).
+    pub face: Option<Size>,
+    /// 1.60, `[friends] round`: it comes as a circle, for a theme that draws people so (the renderer over a game cuts no circles).
+    pub round_faces: bool,
+    /// 1.60, `[overlay] round_notice`: which notices over a game have a round picture.
+    pub round_notices: Round,
     /// 1.50: the covers of the games are squares in this theme (`[covers] shape`), here as on its pages: see [`Sizes::game`].
     pub squares: bool,
 }
@@ -64,6 +98,9 @@ impl Sizes {
             ask: size("ask"),
             notice: size("notice"),
             foot: size("foot"),
+            face: size("face"),
+            round_faces: false,
+            round_notices: Round::named(overlay.get("round_notice").and_then(|v| v.as_str())),
             squares: false,
         }
     }
@@ -74,6 +111,11 @@ impl Sizes {
         let overlay = theme.get("overlay").and_then(|v| v.as_table());
         Sizes {
             squares: square_covers(theme),
+            round_faces: theme
+                .get("friends")
+                .and_then(|v| v.get("round"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
             ..Sizes::of(overlay.unwrap_or(&none))
         }
     }
@@ -108,6 +150,9 @@ impl Sizes {
             ask: size(self.ask),
             notice: size(self.notice),
             foot: size(self.foot),
+            face: size(self.face),
+            round_faces: self.round_faces,
+            round_notices: self.round_notices,
             squares: self.squares,
         }
     }
@@ -323,6 +368,19 @@ pub fn draw(src: &Path, shape: Shape) -> Result<RgbImage, String> {
     l.max_alloc = Some(256 << 20);
     r.limits(l);
     Ok(cut(r.decode().map_err(|e| e.to_string())?, shape))
+}
+
+/// What lies in the largest circle in the middle of a picture, its edge smooth.
+pub fn circle(i: &RgbImage) -> RgbaImage {
+    let (w, h) = i.dimensions();
+    let (mx, my) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
+    let r = mx.min(my);
+    RgbaImage::from_fn(w, h, |x, y| {
+        let [cr, cg, cb] = i.get_pixel(x, y).0;
+        let from = (f64::from(x) + 0.5 - mx).hypot(f64::from(y) + 0.5 - my);
+        let a = (r - from + 0.5).clamp(0.0, 1.0) * 255.0;
+        image::Rgba([cr, cg, cb, a.round() as u8])
+    })
 }
 
 /// The picture of a file as a jpeg in the file `to`; of a clip the one that stands for it.

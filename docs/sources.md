@@ -6,25 +6,31 @@ downloads lies, as far as its licence asks for it or we changed it. The licences
 
 ## Programs we build
 
-Their source is in the release of Foyer it came with, one archive per program, beside the downloads:
-<https://github.com/OmenDjinn/foyer/releases>. An archive is the commit that was built, without its history. In
+Their source is in the release it came with, one archive per program, beside the downloads. For what comes with Foyer that is
+<https://github.com/OmenDjinn/foyer/releases>; for the official extensions (SCSKiller, Ludusavi) and for every version that Foyer
+fetches on its own it is <https://github.com/OmenDjinn/foyer-components/releases>, and for PresentMon its own project.
+Until Foyer 0.2.4 all of them were in the release of Foyer. An archive is the commit that was built, without its history. In
 it, `FOYER-CHANGES.md` says what it is based on, when and how we changed it, and how to build it (and names a file in
 which a folder of the builder's PC was renamed); `foyer-packaging/`
-holds the build file (`PKGBUILD`) of the Arch package Foyer installs.
+holds the build file (`PKGBUILD`) of the Arch package it is made from.
 
 | Program | Based on | What we changed | Archive |
 |---|---|---|---|
-| gpu-screen-recorder 6.2.2 | <https://git.dec05eba.com/gpu-screen-recorder>, commit b8633f7 | the replay can be paused, with no trace of the pause in the clip; screenshots and state over IPC | `foyer-source-gpu-screen-recorder-6.2.2.tar.gz` |
-| aria2 1.37.0 | <https://github.com/aria2/aria2>, release 1.37.0 | a steadier speed limit; a pooled TLS connection is not used again for another host | `foyer-source-aria2-1.37.0.tar.gz` |
+| gpu-screen-recorder 6.2.2 | <https://git.dec05eba.com/gpu-screen-recorder>, commit b8633f7 | the replay can be paused, with no trace of the pause in the clip; screenshots and state over IPC; it works with the `gsr-kms-server` of 6.1.7 to 6.2.5 | `foyer-source-gpu-screen-recorder-6.2.2.tar.gz` |
+| aria2-next 3.1.5 | <https://github.com/AnInsomniacy/aria2-next>, release 3.1.5 | an even speed limit; a download from a server without ranges fails after its tries instead of hanging | `foyer-source-aria2-next-3.1.5.tar.gz` |
 | InputPlumber 0.85.0 | <https://github.com/ShadowBlip/InputPlumber>, commit 0f4b199 | input layers, gyro and trigger control, seats for players, Bluetooth DualSense | `foyer-source-inputplumber-0.85.0.tar.gz` |
 | Lutris 0.5.23 | <https://github.com/lutris/lutris>, commit b9320331c | much less memory while a game runs; the game's exit code is kept | `foyer-source-lutris-0.5.23.tar.gz` |
 | SCSKiller 1.4.10 | <https://github.com/BlueHeisenberg/SCSKiller>, commit 70aa79d | runs better under Proton, sync of recordings, output for other programs | `foyer-source-scskiller-1.4.10.tar.gz` |
-| presentmon-linux 0.2.1 | our own, <https://github.com/OmenDjinn/presentmon-linux>, around <https://github.com/GameTechDev/PresentMon> | (ours) | `foyer-source-presentmon-linux-0.2.1.tar.gz` |
+| presentmon-linux 0.3.0 | our own, <https://github.com/OmenDjinn/presentmon-linux>, around <https://github.com/GameTechDev/PresentMon> | (ours) | `foyer-source-presentmon-linux-0.3.0.tar.gz` |
 | lutris-steamgrid 0.3.0 | our own, a mod for Lutris | (ours) | `foyer-source-lutris-steamgrid-0.3.0.tar.gz` |
 | steaminput-shim 0.1.1 | our own | (ours) | `foyer-source-steaminput-shim-0.1.1.tar.gz` |
 | Ludusavi 0.32.2 | <https://github.com/mtkennerly/ludusavi>, commit b35d1a6 | smart sync between several PCs; backups can be deleted; the games of whole stores can be left out; finds the saves of games added to Steam by hand; takes over the settings of the Flatpak | `foyer-source-ludusavi-0.32.2.tar.gz` |
 
-The aria2 and the recorder in the update package are the ones of the two Arch packages.
+The aria2-next and the recorder in the update package are the ones of the two Arch packages.
+
+A program that Foyer updates on its own ([components.md](components.md)) has the source of exactly that version beside it, in the same
+release: <https://github.com/OmenDjinn/foyer-components/releases>, and for PresentMon in its own project. Its page in Foyer and the
+`source` of its entry in the list name the address.
 
 For SCSKiller, read `FOYER-CHANGES.md` before building: the program and four of its Windows libraries are our builds,
 the other tools beside them are its makers' own; the settings file of the cross compiler for those four libraries was

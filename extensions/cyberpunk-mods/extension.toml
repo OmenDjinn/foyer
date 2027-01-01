@@ -21,5 +21,5 @@ idle_exit_s = 90
 game_files = ["steam:1091500"]
 # the Mods slot is asked without the folders of game_files, so it needs the game's own
 game_paths = true
-# the engine and Microsoft's C++ runtime, both linked here by scripts/install.sh
+# the engine and Microsoft's C++ runtime, both linked here by scripts/cyberpunk-mods.sh
 fs_read = ["$HOME/.local/lib/lutris-console/amethyst", "$HOME/.local/lib/lutris-console/msvc-runtime"]

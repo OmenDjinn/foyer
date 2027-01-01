@@ -4,6 +4,7 @@
 
 pub mod bundle;
 mod distro;
+mod parts;
 mod programs;
 pub(crate) mod registry;
 mod system;
@@ -16,7 +17,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub use distro::Distro;
-pub use programs::{Addon, Lutris, Pads, Programs, Scsk, Steam};
+pub use parts::Parts;
+pub use programs::{Addon, Lutris, Pads, Programs, Steam};
 pub(crate) use programs::{controllers, game_running, processes};
 pub use system::{Gpu, Lock, Sudo, System, Updates};
 
@@ -32,10 +34,10 @@ pub struct Facts {
     pub installed: BTreeMap<String, String>,
     /// Programs Foyer uses that nothing installed provides.
     pub unmet: Vec<String>,
-    /// Our packages that came with the wizard.
+    /// Our packages that came with the wizard: what only the system's package manager can install.
     pub bundle: BTreeMap<String, bundle::Package>,
-    /// The SCSKiller AppImage that came with the wizard.
-    pub scskiller_image: Option<PathBuf>,
+    /// Foyer's own parts.
+    pub parts: Parts,
     /// The mounted AppImage and its file; both `None` when the wizard is from a package.
     pub image: Option<PathBuf>,
     pub appimage: Option<PathBuf>,
@@ -44,7 +46,6 @@ pub struct Facts {
     pub addon: Addon,
     pub pads: Pads,
     pub programs: Programs,
-    pub scsk: Scsk,
     /// A game runs: nothing that closes Steam or restarts the controller service is offered.
     pub game_running: bool,
     pub foyer_running: bool,
@@ -142,9 +143,9 @@ impl Facts {
             .map_or_else(|| PathBuf::from("/usr"), |i| i.join("usr"))
             .join("share");
         let brought = share.join("foyer-setup");
-        let scsk_image = brought.join("SCSKiller-x86_64.AppImage");
         let procs = programs::processes(host);
-        let (system, steam, pads) = std::thread::scope(|s| {
+        let (system, steam, pads, parts) = std::thread::scope(|s| {
+            let parts = s.spawn(|| Parts(host.parts()));
             let system = s.spawn(|| system::gather(host, &installed, &procs));
             let steam = s.spawn(|| programs::steam(host, &installed, &procs));
             let pads = s.spawn(|| programs::pads(host, &installed, &procs));
@@ -152,6 +153,7 @@ impl Facts {
                 system.join().unwrap_or_default(),
                 steam.join().unwrap_or_default(),
                 pads.join().unwrap_or_default(),
+                parts.join().unwrap_or_default(),
             )
         });
         let home = host.home();
@@ -161,12 +163,12 @@ impl Facts {
         } else {
             Vec::new()
         };
-        let mut lutris = programs::lutris(host, &installed, &procs);
+        let mut lutris = programs::lutris(host, &installed, &procs, &parts);
         if !system.arch {
             // no package database to read it from
             lutris.version = programs::lutris_version(host);
         }
-        let mut programs = programs::others(host, &installed);
+        let mut programs = programs::others(host, &parts);
         // by program, not by package: however it came onto the PC
         let has = |p: &str| host.which(p).is_some();
         programs.yt_dlp = has("yt-dlp") || host.exists(&home.join(".local/bin/yt-dlp"));
@@ -179,13 +181,12 @@ impl Facts {
             system,
             unmet,
             bundle: bundle::packages(host, &brought.join("packages")),
-            scsk: programs::scsk(host, Some(&scsk_image)),
-            scskiller_image: host.exists(&scsk_image).then_some(scsk_image),
             lutris,
-            addon: programs::addon(host, &installed, &share),
+            addon: programs::addon(host, &installed),
             programs,
             steam,
             pads,
+            parts,
             game_running: programs::game_running(&procs),
             foyer_running: host.locked(&paths.data.join("lutris-console/app.lock")),
             kept,
@@ -214,9 +215,13 @@ impl Facts {
         }
     }
 
-    /// The installed Lutris is a newer one than ours is built from: it is never replaced by an older one.
+    /// The installed Lutris is a newer one than ours is built from: an older one never gets to write its library.
     pub fn lutris_newer(&self) -> bool {
-        self.newer(&["lutris", "lutris-git"], "foyer-lutris")
+        let ours = (self.parts.view(lco_parts::parts::LUTRIS))
+            .filter(|_| !self.parts.ours(lco_parts::parts::LUTRIS))
+            .and_then(|v| Some(&v.offer.fits.as_ref()?.version));
+        let have = ["lutris", "lutris-git"].map(|p| self.installed.get(p));
+        ours.is_some_and(|o| have.into_iter().flatten().any(|h| past(h, o)))
     }
 
     /// A Lutris is there that Foyer works with, ours or not.
@@ -231,43 +236,33 @@ impl Facts {
     /// The installed InputPlumber and the one ours is made from, where the installed one is newer. Ours is offered all the same: the
     /// distributions are ahead of it most of the time, and no version of theirs has what ours adds.
     pub fn inputplumber_newer(&self) -> Option<(&str, &str)> {
-        let upstream = |v: &'_ str| v.rsplit_once('-').map_or(v.len(), |x| x.0.len());
         let have = self.installed.get("inputplumber")?;
         let ours = &self.bundle.get("foyer-inputplumber")?.version;
-        self.newer(&["inputplumber"], "foyer-inputplumber")
-            .then(|| (&have[..upstream(have)], &ours[..upstream(ours)]))
-    }
-
-    fn newer(&self, theirs: &[&str], ours: &str) -> bool {
-        let upstream = |v: &str| v.rsplit_once('-').map_or(v, |x| x.0).to_owned();
-        !self.ours_current(ours)
-            && theirs.iter().any(|name| {
-                self.installed.get(*name).is_some_and(|have| {
-                    self.bundle.get(ours).is_some_and(|b| {
-                        bundle::vercmp(&upstream(have), &upstream(&b.version))
-                            == std::cmp::Ordering::Greater
-                    })
-                })
-            })
+        past(have, ours).then(|| (upstream(have), upstream(ours)))
     }
 
     /// Is this package of ours installed, at least as new as the one that came with the wizard?
     pub fn ours_current(&self, name: &str) -> bool {
-        self.installed.get(name).is_some_and(|have| {
-            self.bundle
-                .get(name)
-                .is_none_or(|b| bundle::vercmp(have, &b.version) != std::cmp::Ordering::Less)
-        })
+        let have = self.installed.get(name);
+        have.is_some_and(|v| self.bundled(name, v))
     }
 
-    /// Is this program good as it is? Our package has to be as new as the one that came with the wizard: what is wrong with an older
-    /// one is repaired in it, and nothing else brings it. Without our package, one from anywhere else will do if it is there.
-    pub fn good(&self, ours: &str, there: bool) -> bool {
-        match self.has(ours) {
-            true => self.ours_current(ours),
-            false => there,
-        }
+    /// Is this version at least as new as the package of the wizard?
+    pub fn bundled(&self, name: &str, version: &str) -> bool {
+        self.bundle
+            .get(name)
+            .is_none_or(|b| bundle::vercmp(version, &b.version) != std::cmp::Ordering::Less)
     }
+}
+
+/// `0.5.23-3` is made from 0.5.23.
+fn upstream(v: &str) -> &str {
+    v.rsplit_once('-').map_or(v, |x| x.0)
+}
+
+/// Is what `have` is made from newer than what `ours` is?
+fn past(have: &str, ours: &str) -> bool {
+    bundle::vercmp(upstream(have), upstream(ours)) == std::cmp::Ordering::Greater
 }
 
 #[cfg(test)]

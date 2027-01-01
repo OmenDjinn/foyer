@@ -97,6 +97,15 @@ fn aria2_errors_in_words() {
         "the server refused the download"
     );
     assert_eq!(error_words("4", ""), "the file was not found on the server");
+    // aria2-next's own
+    assert_eq!(
+        error_words("22", "HTTP 403"),
+        "the server refused the download"
+    );
+    assert_eq!(
+        error_words("6", "Failed to connect to 127.0.0.1 port 1"),
+        "the server could not be reached"
+    );
     assert_eq!(error_words("9", "x"), "not enough room on the disk");
     assert_eq!(error_words("99", " Something odd "), "Something odd");
     assert_eq!(error_words("99", ""), "failed");
@@ -110,7 +119,7 @@ fn aria2_errors_in_words() {
     );
 }
 
-/// The messages are aria2 1.37's own.
+/// The messages are aria2 1.37's own, then aria2-next's.
 #[test]
 fn what_ends_a_download_and_what_only_holds_it_up() {
     let status = |n: u16| format!("The response status is not successful. status={n}");
@@ -136,6 +145,13 @@ fn what_ends_a_download_and_what_only_holds_it_up() {
         ("24", "Authorization failed.", Ending::Refused),
         ("1", "Download aborted.", Ending::Misfit),
         ("8", "Invalid range header.", Ending::Misfit),
+        ("22", "HTTP 403", Ending::Refused),
+        ("3", "HTTP 404", Ending::Refused),
+        ("24", "HTTP 401: authorization failed", Ending::Refused),
+        ("29", "HTTP 429", Ending::Passing),
+        ("6", "HTTP 500", Ending::Passing),
+        ("2", "Connection stalled", Ending::Passing),
+        ("8", "The remote file keeps changing (x)", Ending::Misfit),
         ("9", "Not enough disk space available", Ending::Final),
         ("17", "", Ending::Final),
         ("", "", Ending::Final),

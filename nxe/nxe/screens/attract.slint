@@ -1,6 +1,6 @@
 // Part "pages": attract mode. When nobody has pressed anything for a while the games show themselves, over whatever is open (the app decides when, and
-// which game: Attract). It is drawn like the "Cinema" game page. It moves although Motion.idle is set: that is what it is for.
-import { Attract, GameDetail, Nav, Lco, Motion, Video } from "@lco/api.slint";
+// which game, and how one gives way to the next: Attract). It is drawn like the "Cinema" game page. It moves although Motion.idle is set: that is what it is for.
+import { Attract, AttractLayer, GameDetail, Nav, Lco, Motion } from "@lco/api.slint";
 import { Page } from "@lco/page.slint";
 import { TextName, TextPrompt } from "../components/text.slint";
 import { Disc } from "../components/prompts.slint";
@@ -29,45 +29,54 @@ export component Screen inherits Page {
     trigger => { root.leave(); }
 }
 
-/// One game: its wide picture, drawing slowly nearer. A game without one has its cover at the right, over the same picture grown dark.
-component Scene inherits Rectangle {
-    in property <GameDetail> item;
-    in property <bool> on;
-    /// 0 to 1, and back with the next game
-    in property <float> near;
-    property <bool> wide: root.item.media.has-hero;
-    opacity: root.on ? 1 : 0;
-    visible: self.opacity > 0;
-    animate opacity { duration: 900ms * Motion.scale; easing: ease-in-out; }
+/// One of the two layers: a trailer as large as the screen, or a game's wide picture, drawing slowly nearer. A game without one has its cover at
+/// the right, over the same picture grown dark.
+component Layer inherits Rectangle {
+    in property <AttractLayer> of;
+    in property <image> frame;
+    property <string> art: root.of.film ? "" : root.of.key;
+    property <bool> wide: root.of.media.has-hero;
+    // from far to near, and the next one the other way
+    property <float> near: 0;
+    animate near { duration: 16s * Motion.scale; easing: linear; }
+    changed art => { if (root.art != "" && !Motion.reduced) { root.near = 1 - root.near; } }
+    init => { if (!Motion.reduced) { root.near = 1; } }
+    clip: true;
     background: #04080b;
-    if root.wide : Fill {
+    if root.of.film : Fill { width: root.width; height: root.height; source: root.frame; }
+    if !root.of.film && root.wide : Fill {
         property <float> k: 1 + 0.07 * root.near;
         width: root.width * self.k; height: root.height * self.k; x: (root.width - self.width) * 0.6; y: (root.height - self.height) * 0.3;
-        source: root.item.media.hero; cx: 0.5; cy: 0.2;
+        source: root.of.media.hero; cx: 0.5; cy: 0.2;
     }
-    if !root.wide && root.item.media.has-cover : Fill { width: root.width; height: root.height; source: root.item.media.cover; opacity: 0.16; }
-    if !root.wide && root.item.media.has-cover : Rectangle {
+    if !root.of.film && !root.wide && root.of.media.has-cover : Fill { width: root.width; height: root.height; source: root.of.media.cover; opacity: 0.16; }
+    if !root.of.film && !root.wide && root.of.media.has-cover : Rectangle {
         width: 330 * Lco.px; height: 495 * Lco.px; x: root.width - self.width - 128 * Lco.px; y: (root.height - self.height) / 2;
         drop-shadow-blur: 46 * Lco.px; drop-shadow-color: #000000; drop-shadow-offset-y: 14 * Lco.px; background: #04080b;
-        Fill { width: parent.width; height: parent.height; source: root.item.media.cover; }
+        Fill { width: parent.width; height: parent.height; source: root.of.media.cover; }
     }
 }
-/// Its name and what is known of it.
+/// The name of the game and what is known of it, at the left, or at the right while the console has them there (OLED mode).
 component Words inherits Rectangle {
     in property <GameDetail> item;
-    in property <bool> on;
-    opacity: root.on ? 1 : 0;
-    visible: self.opacity > 0;
-    animate opacity { duration: (root.on ? 700ms : 400ms) * Motion.scale; delay: root.on ? 450ms * Motion.scale : 0ms; easing: ease-out; }
+    /// from the side towards the middle, and up
+    in property <length> dx;
+    in property <length> dy;
+    pure function side(wide: length) -> length {
+        return Attract.swapped ? root.width - 98 * Lco.px - root.dx - wide : 98 * Lco.px + root.dx;
+    }
     if root.item.media.has-logo : Image {
         property <float> own: root.item.media.logo.height > 0 ? root.item.media.logo.width / root.item.media.logo.height : 2;
         width: Math.min(360 * Lco.px, 150 * Lco.px * self.own); height: self.width / self.own;
-        x: 98 * Lco.px; y: 530 * Lco.px - self.height;
+        x: root.side(self.width); y: 530 * Lco.px - self.height - root.dy;
         source: root.item.media.logo; image-fit: contain;
     }
-    if !root.item.media.has-logo : TextName { x: 98 * Lco.px; baseline: 524 * Lco.px; cap: 32 * Lco.px; color: #ffffff; shadow: #00000099; text: root.item.game.name; width: Math.min(self.text-width, 640 * Lco.px); }
+    if !root.item.media.has-logo : TextName {
+        x: root.side(self.width); baseline: 524 * Lco.px - root.dy; cap: 32 * Lco.px; color: #ffffff; shadow: #00000099; text: root.item.game.name; width: Math.min(self.text-width, 640 * Lco.px);
+    }
     HorizontalLayout {
-        x: 98 * Lco.px; y: 556 * Lco.px; height: 50 * Lco.px; alignment: start; spacing: 46 * Lco.px;
+        width: self.preferred-width;
+        x: root.side(self.width); y: 556 * Lco.px - root.dy; height: 50 * Lco.px; alignment: start; spacing: 46 * Lco.px;
         for f in root.item.fields : Rectangle {
             width: Math.max(l.width, v.width);
             l := Dim { x: 0px; baseline: 11 * Lco.px; px: 10.4; text: Lco.tr(f.label); }
@@ -84,43 +93,47 @@ component Prompt inherits Rectangle {
 }
 
 component Show inherits Rectangle {
-    /// which of the two scenes the game is in: the other one still has the game before
-    property <bool> second: false;
-    property <GameDetail> a;
-    property <GameDetail> b;
-    property <string> key: Attract.item.game.key;
-    property <float> near: 0;
-    animate near { duration: 16s * Motion.scale; easing: linear; }
-    function take() {
-        if (root.key != "") {
-            root.second = !root.second;
-            if (root.second) { root.b = Attract.item; } else { root.a = Attract.item; }
-            if (!Motion.reduced) { root.near = 1 - root.near; }
-        }
-    }
-    init => { root.take(); }
-    changed key => { root.take(); }
-    property <bool> film: Video.active && Video.ready && Video.slot == "attract" && Video.game-key == root.key;
+    // nothing bright keeps its place: how far the words are from theirs is the console's to say. Only that way is moved along; when they change sides,
+    // nothing is seen of them
+    property <length> dx: root.width * Attract.drift-x;
+    property <length> dy: root.height * Attract.drift-y;
+    animate dx, dy { duration: Attract.drift-ms * 1ms; easing: linear; }
+    property <float> name: Attract.name-shown ? Attract.light : 0;
+    property <float> clock: Attract.clock-shown ? Attract.light : 0;
+    property <float> shade: Attract.shade-shown ? Attract.light : 0;
+    animate name, clock, shade { duration: Motion.reduced ? 0ms : Attract.name-ms * 1ms; easing: ease-in-out; }
     clip: true;
     background: #04080b;
-    Scene { width: 100%; height: 100%; item: root.a; on: !root.second; near: root.near; }
-    Scene { width: 100%; height: 100%; item: root.b; on: root.second; near: root.near; }
-    Fill {
-        width: 100%; height: 100%; source: Video.frame;
-        opacity: root.film ? 1 : 0; visible: self.opacity > 0;
-        animate opacity { duration: 700ms * Motion.scale; easing: ease-in-out; }
+    Layer { width: 100%; height: 100%; of: Attract.lower; frame: Attract.lower-frame; }
+    // the console counts on this time: the speed of the theme's own movements (Motion.scale) is not in it
+    Layer {
+        width: 100%; height: 100%; of: Attract.upper; frame: Attract.upper-frame;
+        opacity: Attract.upper-shown ? 1 : 0; visible: self.opacity > 0;
+        animate opacity { duration: Motion.reduced ? 0ms : Attract.blend-ms * 1ms; easing: ease-in-out; }
     }
-    Rectangle { width: 100%; height: 100%; background: @linear-gradient(0deg, #04080bf4 0%, #04080bd8 16%, #04080b88 30%, transparent 52%); }
-    Rectangle { width: 100%; height: 100%; background: @linear-gradient(90deg, #04080b90 0%, #04080b40 26%, transparent 52%); }
-    Rectangle { width: 100%; height: 130 * Lco.px; y: 0px; background: @linear-gradient(180deg, #04080b90, transparent); }
+    Rectangle {
+        width: 100%; height: 100%; background: #000000;
+        opacity: Attract.covered ? 1 : 0; visible: self.opacity > 0;
+        animate opacity { duration: Motion.reduced ? 0ms : Attract.covered ? 600ms : 800ms; easing: ease-in-out; }
+    }
+    if root.shade > 0 : Rectangle {
+        width: 100%; height: 100%; opacity: root.shade;
+        Rectangle { width: 100%; height: 100%; background: @linear-gradient(0deg, #04080bf4 0%, #04080bd8 16%, #04080b88 30%, transparent 52%); }
+        if !Attract.swapped : Rectangle { width: 100%; height: 100%; background: @linear-gradient(90deg, #04080b90 0%, #04080b40 26%, transparent 52%); }
+        if Attract.swapped : Rectangle { width: 100%; height: 100%; background: @linear-gradient(270deg, #04080b90 0%, #04080b40 26%, transparent 52%); }
+        Rectangle { width: 100%; height: 130 * Lco.px; y: 0px; background: @linear-gradient(180deg, #04080b90, transparent); }
+    }
     Rectangle {
         y: Look.oy; width: root.width; height: 720 * Lco.px;
-        Words { width: 100%; height: 100%; item: root.a; on: !root.second; }
-        Words { width: 100%; height: 100%; item: root.b; on: root.second; }
-        T { x: root.width - 96 * Lco.px - self.width; baseline: 76 * Lco.px; px: 21; text: Attract.clock-text; }
+        Words { width: 100%; height: 100%; item: Attract.item; dx: root.dx; dy: root.dy; opacity: root.name; visible: self.opacity > 0; }
+        T {
+            x: Attract.swapped ? 98 * Lco.px + root.dx : root.width - 96 * Lco.px - self.width - root.dx;
+            baseline: 76 * Lco.px + root.dy; px: 21; text: Attract.clock-text;
+            opacity: root.clock; visible: self.opacity > 0;
+        }
         HorizontalLayout {
             x: 98 * Lco.px; y: 639.4 * Lco.px; height: 21.2 * Lco.px; alignment: start; spacing: 25.4 * Lco.px;
-            opacity: Attract.elapsed-s < 8 ? 1 : 0;
+            opacity: Attract.keys-shown ? Attract.light : 0; visible: self.opacity > 0;
             animate opacity { duration: 600ms * Motion.scale; }
             Prompt { glyph: "a"; text: Lco.tr("Open game"); }
             Prompt { glyph: "dpad-h"; text: Lco.tr("Another game"); }

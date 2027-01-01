@@ -3,23 +3,29 @@
 //! SPDX-License-Identifier: GPL-3.0-only
 
 mod end;
+pub(crate) mod extensions;
 mod first;
+mod lutris;
 mod rest;
 
 use crate::facts::{Facts, Lock, Updates};
 use crate::model::*;
 use crate::settings::Notes;
 use lco_core::config::Config;
-use std::collections::BTreeMap;
+use lco_parts::check::Word;
+use lco_parts::parts::STEAM_ADDON;
+use lco_parts::words;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Where our package is copied to before its command names it. No `$HOME` in any command.
 pub(crate) const CACHE: &str = "~/.cache/foyer-setup";
 
-const NOT_BY_FOYER: &str =
-    "This Foyer comes with a newer version. Updating Foyer itself does not install it.";
-
 /// What steaminput-shim is called here: by the game it is for.
 const STEAM_ONLY: &str = "Monster Hunter Wilds controller fix";
+
+/// Our controller service, the row and the package.
+pub(crate) const IP_ROW: &str = "pads.inputplumber";
+const IP: &str = "foyer-inputplumber";
 
 /// A row's command.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +38,8 @@ pub(crate) enum Cmd {
     Ours(Vec<String>),
     /// Community packages.
     Aur(&'static str, Vec<String>),
+    /// Foyer's own parts, by id: Foyer installs them itself, in the home folder and without a password. `run` starts it.
+    Parts { run: String, ids: Vec<&'static str> },
     /// Any other line. `stop`: Ctrl+C does no harm.
     Line { line: String, stop: bool },
 }
@@ -45,12 +53,27 @@ impl Cmd {
                 let paths: Vec<String> = files.iter().map(|f| format!("{CACHE}/{f}")).collect();
                 format!("sudo pacman -U {}", paths.join(" "))
             }
+            Cmd::Parts { run, ids } => {
+                let steam = match ids.contains(&STEAM_ADDON) {
+                    true => " --restart-steam",
+                    false => "",
+                };
+                format!("{run} --components install {}{steam}", ids.join(" "))
+            }
             Cmd::Aur(helper, p) => format!("{helper} -S --needed --sudoloop {}", p.join(" ")),
         }
     }
-    /// A package transaction is never interrupted.
+    /// A package transaction is never interrupted, nor is a restart of Steam.
     pub fn stoppable(&self) -> bool {
-        matches!(self, Cmd::Line { stop: true, .. })
+        match self {
+            Cmd::Line { stop, .. } => *stop,
+            Cmd::Parts { ids, .. } => !ids.contains(&STEAM_ADDON),
+            _ => false,
+        }
+    }
+    /// The system's package manager does it.
+    pub fn packaged(&self) -> bool {
+        !matches!(self, Cmd::Line { .. } | Cmd::Parts { .. })
     }
 }
 
@@ -75,8 +98,6 @@ pub(crate) struct Step {
     pub copy_only: bool,
     /// Its command cannot be copied: it only works while the window is open.
     pub no_copy: bool,
-    /// It is here and works, and a newer one came with this Foyer.
-    pub older: bool,
     /// Cannot be had here: the word that says why.
     pub unavailable: Option<String>,
     pub skipped: Option<String>,
@@ -141,10 +162,7 @@ impl Step {
     }
     /// Only looks whether what is there works: without it the part is still set up.
     pub fn is_test(&self) -> bool {
-        matches!(
-            self.id,
-            "addon.check" | "record.test" | "pm.test" | "pm.steam" | "scsk.check"
-        )
+        self.id == "record.test"
     }
     pub fn unavailable(mut self, word: &str) -> Self {
         self.unavailable = Some(word.into());
@@ -211,6 +229,8 @@ pub(crate) struct Page {
     pub footer_note: String,
     /// The word on the button that moves on.
     pub go_on: Option<&'static str>,
+    /// What stands on it was switched on there: the button does it.
+    pub wanted: bool,
 }
 
 impl Page {
@@ -268,12 +288,13 @@ pub(crate) struct Ctx<'a> {
     pub now: u64,
 }
 
-/// The next command of "Install all missing": the first kind that has something, all of that kind in one.
-pub(crate) fn batch(page: &Page) -> Option<(Cmd, Vec<&'static str>)> {
+/// The next command of "Install all missing": the first kind that has something, all of that kind in one. Without the rows `left`,
+/// which did not work a moment ago.
+pub(crate) fn batch(page: &Page, left: &BTreeSet<&str>) -> Option<(Cmd, Vec<&'static str>)> {
     let steps: Vec<&Step> = page
         .steps()
         .into_iter()
-        .filter(|s| s.all && s.runnable())
+        .filter(|s| s.all && s.runnable() && !left.contains(s.id))
         .collect();
     let ids = |want: fn(&Cmd) -> bool| -> Vec<(&'static str, &Cmd)> {
         steps
@@ -314,15 +335,20 @@ pub(crate) fn batch(page: &Page) -> Option<(Cmd, Vec<&'static str>)> {
         let (all, ids) = merge(&aur);
         return Some((Cmd::Aur(helper, all), ids));
     }
+    let parts = ids(|c| matches!(c, Cmd::Parts { .. }));
+    if let Some((_, Cmd::Parts { run, .. })) = parts.first() {
+        let mut all: Vec<&'static str> = Vec::new();
+        for (_, c) in &parts {
+            if let Cmd::Parts { ids, .. } = c {
+                all.extend(ids);
+            }
+        }
+        let rows = parts.iter().map(|(id, _)| *id).collect();
+        let run = run.clone();
+        return Some((Cmd::Parts { run, ids: all }, rows));
+    }
     let line = ids(|c| matches!(c, Cmd::Line { .. }));
     line.first().map(|(id, c)| ((*c).clone(), vec![*id]))
-}
-
-/// Are these rows nothing but updates of what is there?
-pub(crate) fn only_updates(page: &Page, ids: &[&str]) -> bool {
-    let steps = page.steps();
-    ids.iter()
-        .all(|id| steps.iter().any(|s| s.id == *id && s.older))
 }
 
 pub(crate) use end::{how_many_missing, nothing_required_missing};
@@ -347,15 +373,12 @@ pub(crate) fn quote(path: &str) -> Option<String> {
 pub(crate) fn page(ctx: &Ctx, id: PageId) -> Page {
     match id {
         PageId::YourPc => first::your_pc(ctx),
-        PageId::Lutris => first::lutris(ctx),
+        PageId::Lutris => lutris::lutris(ctx),
         PageId::Steam => first::steam(ctx),
-        PageId::SteamAddon => first::addon(ctx),
         PageId::Overlay => first::overlay(ctx),
         PageId::Controllers => first::controllers(ctx),
         PageId::Recording => rest::recording(ctx),
-        PageId::PresentMon => rest::presentmon(ctx),
-        PageId::ScsKiller => rest::scskiller(ctx),
-        PageId::Saves => rest::saves(ctx),
+        PageId::Extensions => extensions::extensions(ctx),
         PageId::Extras => rest::extras(ctx),
         PageId::Behave => rest::behave(ctx),
         PageId::Finish => end::finish(ctx),
@@ -391,46 +414,76 @@ impl Ctx<'_> {
         match self.facts.bundle.get(name) {
             _ if step.ready => step,
             Some(p) => {
-                let mut step = step.cmd(Cmd::Ours(vec![p.file.clone()]));
-                step.older = self.facts.has(name);
+                let step = step.cmd(Cmd::Ours(vec![p.file.clone()]));
                 self.after_the_basics(self.on_arch(step))
             }
             None => step.unavailable("Not in this version"),
         }
     }
 
-    /// The parts of ours that are here in an older version than the ones that came with this Foyer, all in one row. Foyer's own update
-    /// leaves them as they are. Lutris and InputPlumber are not among them: replacing those has conditions, which their pages see to.
-    fn newer_parts(&self) -> Option<Step> {
-        const PARTS: [(&str, &str); 6] = [
-            ("foyer-presentmon", "PresentMon"),
-            ("foyer-recorder", "Recorder"),
-            ("foyer-steamgrid", "Artwork inside Lutris"),
-            ("foyer-aria2", "aria2"),
-            ("foyer-ludusavi", "Ludusavi Smart Sync"),
-            ("foyer-steaminput", STEAM_ONLY),
-        ];
-        let f = self.facts;
-        let (names, files): (Vec<&str>, Vec<String>) = PARTS
-            .into_iter()
-            .filter(|(p, _)| f.has(p) && !f.ours_current(p))
-            .filter_map(|(p, name)| Some((name, f.bundle.get(p)?.file.clone())))
-            .unzip();
-        if names.is_empty() {
-            return None;
+    /// How Foyer is started from a terminal: out of the image, or as the installed program.
+    fn foyer(&self) -> Option<String> {
+        match &self.facts.image {
+            Some(image) => quote(image.join("AppRun").to_str()?),
+            None => Some("lutris-console".into()),
         }
-        let mut step =
-            Step::new("pc.parts", &names.join(", "), NOT_BY_FOYER, false).cmd(Cmd::Ours(files));
-        step.older = true;
-        Some(self.after_the_basics(step))
     }
 
-    /// What Foyer's own update left in an older version: a row each for its packages and for the add-on in Steam.
-    pub fn updates(&self) -> Vec<Step> {
-        self.newer_parts()
-            .into_iter()
-            .chain(first::newer_addon(self))
-            .collect()
+    /// One of Foyer's own parts, as Foyer's own check sees it. Foyer installs it itself: from what came with it, or from the internet.
+    pub fn part(&self, mut step: Step, id: &'static str) -> Step {
+        let Some(v) = self.facts.parts.view(id) else {
+            return step.unavailable("Not in this version");
+        };
+        let word = &v.report.word;
+        step.ready = matches!(
+            word,
+            Word::Ready | Word::Older(_) | Word::StillOld | Word::Own
+        );
+        if step.ready {
+            return step;
+        }
+        // Millennium is installed on the same page before it
+        let first = id == STEAM_ADDON && !self.facts.addon.millennium;
+        let to_come = v.offer.fits.is_some() || v.aside.is_some() || first;
+        match word {
+            Word::Later(_) => step.why = words::why(word),
+            Word::Damaged(_) | Word::Broken(_) => {
+                step.why = words::why(word);
+                // one of our packages that needs newer libraries than are here
+                if !to_come && v.report.origin.is_some() {
+                    step.why.push_str(if self.update_first() {
+                        " Install System updates, then check again."
+                    } else {
+                        " Foyer works without it. A newer one may start here."
+                    });
+                    return step.unavailable("Does not start");
+                }
+                step.why.push_str(" Run installs it again.");
+            }
+            _ => {
+                // the newest one is known, and that it cannot work here
+                if let (false, Some((r, why))) = (to_come, &v.offer.not) {
+                    step.why = words::unfit(&r.version, why);
+                    return step.unavailable("Does not run here");
+                }
+                let why = words::why(word);
+                if !why.is_empty() {
+                    step.why = format!("{} {why}", step.why);
+                }
+            }
+        }
+        if *word != Word::Missing {
+            step = step.word(words::state(word));
+        }
+        match self.foyer() {
+            Some(run) => {
+                let mut step = step.cmd(Cmd::Parts { run, ids: vec![id] });
+                // the image is gone once the window is closed
+                step.no_copy = self.facts.image.is_some();
+                step
+            }
+            None => step.unavailable("Not from this folder"),
+        }
     }
 
     /// Community packages: from the system's own lists where it has them all, else through the AUR helper.

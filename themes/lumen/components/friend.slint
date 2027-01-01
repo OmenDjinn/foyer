@@ -1,0 +1,184 @@
+// The user's friends on Steam: a person with their round picture, and a chat with one of them. The guide (also over a running game, where a plain
+// renderer draws: it cuts no circles, so the picture comes as one, exactly as large as it is drawn) and the page of the friends share it.
+import { ChatLine, Choice, Friend, Friends, Lco, Motion } from "@lco/api.slint";
+import { Look } from "look.slint";
+import { T, Lines } from "type.slint";
+import { Icon } from "icon.slint";
+import { Ring } from "ring.slint";
+import { Touch } from "parts.slint";
+
+/// Their picture, or the first letter of the name on a disc; at its edge the small light that says whether they are there.
+export component Person inherits Rectangle {
+    in property <Friend> who;
+    in property <float> size: 56;
+    /// what it stands on: the light is cut out of the picture with it
+    in property <brush> ground: #1a1e24;
+    property <bool> gone: root.who.state == "offline";
+    property <color> light: root.who.state == "busy" ? Look.danger : root.who.state == "away" ? Look.warn : Look.good;
+    property <float> dot: Math.max(13, 0.26 * root.size);
+    width: Math.round(root.size * Look.u / 1phx) * 1phx;
+    height: self.width;
+    Rectangle {
+        opacity: root.gone ? 0.5 : 1;
+        border-radius: self.width / 2;
+        background: root.who.has-picture ? #00000000 : #3d4a63;
+        clip: true;
+        if root.who.has-picture : Image { width: 100%; height: 100%; source: root.who.picture; image-fit: cover; }
+        if !root.who.has-picture : T { width: 100%; height: 100%; text: root.who.initial; bold: 500; horizontal-alignment: center; font-size: Math.max(Lco.min-text(), 0.44 * root.width); overflow: clip; }
+    }
+    if !root.gone && root.who.state != "" : Rectangle {
+        x: root.width - 0.86 * self.width; y: root.height - 0.86 * self.height;
+        width: (root.dot + 7) * Look.u; height: self.width; border-radius: self.width / 2; background: root.ground;
+        Rectangle { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: root.dot * Look.u; height: self.width; border-radius: self.width / 2; background: root.light; }
+    }
+}
+
+/// So many messages were not read.
+export component Unread inherits Rectangle {
+    in property <int> number;
+    width: Math.max(self.height, word.preferred-width + 16 * Look.u);
+    height: 30 * Look.u;
+    border-radius: self.height / 2;
+    background: Look.accent;
+    word := T { width: parent.width; height: parent.height; text: root.number > 99 ? "99" : root.number; size: 20; bold: 700; horizontal-alignment: center; color: Look.accent-id == "white" || Look.accent-id == "amber" || Look.accent-id == "mint" ? Look.dark : Look.ink; overflow: clip; }
+}
+
+/// Who a chat is with.
+export component ChatHead inherits Rectangle {
+    in property <brush> ground: #1a1e24;
+    height: 56 * Look.u;
+    Person { x: 0px; y: 0px; who: Friends.chat; ground: root.ground; }
+    T { x: 76 * Look.u; y: -5 * Look.u; width: parent.width - self.x; height: 38 * Look.u; text: Friends.chat.name; size: 28; bold: 500; }
+    T { x: 76 * Look.u; y: 30 * Look.u; width: parent.width - self.x; height: 32 * Look.u; text: Friends.chat.line + (Friends.chat.asked != "" ? " \u{b7} " + Friends.chat.asked : ""); size: 23; color: Look.ink-2; }
+}
+
+/// A way to play together: a card with its sign, its name and what comes of it.
+component Way inherits Rectangle {
+    in property <Choice> it;
+    in property <bool> on;
+    property <length> name: 40 * Math.max(1, Look.fs) * Look.u;
+    property <length> block: root.name + Math.min(detail.height, detail.preferred-height);
+    height: 138 * Math.max(1, Look.fs) * Look.u;
+    border-radius: 18 * Look.u;
+    background: root.on ? #ffffff2b : Look.glass;
+    accessible-role: button;
+    accessible-label: root.it.label + ". " + root.it.detail;
+    Rectangle {
+        x: 24 * Look.u; y: (parent.height - self.height) / 2; width: 68 * Look.u; height: self.width; border-radius: self.width / 2;
+        background: root.on ? Look.ink : #ffffff1f;
+        Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.it.icon; size: 36; ink: root.on ? Look.dark : Look.ink; }
+    }
+    T { x: 116 * Look.u; y: (root.height - root.block) / 2; width: parent.width - self.x - 20 * Look.u; height: root.name; text: root.it.label; size: 28; bold: 500; }
+    detail := Lines { x: 116 * Look.u; y: (root.height - root.block) / 2 + root.name; width: parent.width - self.x - 20 * Look.u; height: 64 * Math.max(1, Look.fs) * Look.u; text: root.it.detail; size: 23; color: Look.ink-2; }
+    Ring { on: root.on; corner: 18; }
+}
+
+/// The card about playing with one friend (1.63): who it is, the game the user is in, and the ways into it.
+export component Together inherits Rectangle {
+    in property <bool> on: true;
+    in property <brush> ground: #1a1e24;
+    property <float> pitch: 138 * Math.max(1, Look.fs) + 14;
+    out property <float> tall: 92 + root.pitch * Friends.ask-rows.length;
+    height: root.tall * Look.u;
+    Person { x: 0px; y: 0px; who: Friends.chat-open ? Friends.chat : Friends.items[Math.max(0, Friends.cursor)]; ground: root.ground; }
+    T { x: 76 * Look.u; y: -5 * Look.u; width: parent.width - self.x; height: 38 * Look.u; text: Friends.ask-title; size: 28; bold: 500; }
+    T { x: 76 * Look.u; y: 30 * Look.u; width: parent.width - self.x; height: 32 * Look.u; text: Friends.ask-text; size: 23; color: Look.ink-2; }
+    for w[i] in Friends.ask-rows : Way {
+        y: (92 + root.pitch * i) * Look.u;
+        it: w; on: root.on && i == Friends.ask-cursor;
+        Touch { clicked => { Friends.act("way:" + i); } }
+    }
+}
+
+/// One message: the user's own at the right, the friend's at the left; over the first one after a pause the time.
+component Message inherits Rectangle {
+    in property <ChatLine> it;
+    /// how wide it may be
+    in property <length> most;
+    /// room at the right for the signs of a chat that goes on
+    in property <length> edge;
+    property <length> gap: (root.it.first ? 14 : 5) * Look.u;
+    property <length> head: root.it.when-text == "" ? 0px : 54 * Look.u;
+    property <length> foot: root.it.state == "failed" ? 30 * Look.u : 0px;
+    height: root.head + root.gap + plate.height + root.foot;
+    accessible-role: text;
+    accessible-label: root.it.text;
+    if root.head > 0px : T { y: 16 * Look.u; height: 32 * Look.u; text: root.it.when-text; size: 22; color: Look.ink-3; horizontal-alignment: center; }
+    whole := T { visible: false; width: self.preferred-width; text: root.it.text; size: 26; }
+    plate := Rectangle {
+        x: root.it.mine ? parent.width - self.width - root.edge : 0px;
+        y: root.head + root.gap;
+        width: words.width + 44 * Look.u;
+        height: words.height + 24 * Look.u;
+        border-radius: 18 * Look.u;
+        background: root.it.mine ? (Look.contrast ? #174a8a : #1f5fae) : Look.glass;
+        opacity: root.it.state == "sending" ? 0.6 : 1;
+        words := Lines { x: 22 * Look.u; y: 11 * Look.u; width: Math.min(whole.preferred-width + 1px, root.most); height: self.preferred-height; text: root.it.text; size: 26; }
+    }
+    if root.foot > 0px : T { width: parent.width - root.edge; y: root.height - 30 * Look.u; height: 30 * Look.u; text: Lco.tr("Not sent"); size: 22; color: Look.danger; horizontal-alignment: right; }
+}
+
+/// There is more that way: a small sign on a disc, at the right edge beside the messages.
+component More inherits Rectangle {
+    in property <string> name;
+    width: 40 * Look.u; height: self.width; border-radius: self.width / 2;
+    background: #0a0d13d9;
+    Icon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: root.name; size: 24; }
+}
+
+/// The messages of the open chat, the newest at the bottom, and the field A writes in.
+export component Chat inherits Rectangle {
+    /// it has the keys: the field has the light
+    in property <bool> on: true;
+    property <length> step: 74 * Look.u;
+    property <length> rest: Math.max(0px, col.preferred-height - view.height);
+    // how many steps it can go up; the app moves it (`chat-scroll`)
+    property <int> steps: Math.ceil(root.rest / root.step);
+    changed steps => { Friends.chat-room(root.steps); }
+    init => { Friends.chat-room(root.steps); }
+    property <bool> noted: Friends.chat-note != "";
+    view := Rectangle {
+        y: 0px;
+        height: parent.height - (root.noted ? 128 : 84) * Look.u;
+        clip: true;
+        col := VerticalLayout {
+            property <length> up: Math.min(root.rest, Friends.chat-scroll * root.step);
+            animate up { duration: Motion.dur(120); easing: ease-out; }
+            y: parent.height - self.height + self.up;
+            height: self.preferred-height;
+            alignment: end;
+            for l in Friends.lines : Message { it: l; most: 0.7 * root.width; edge: root.rest > 0px ? 50 * Look.u : 0px; }
+        }
+        if Friends.lines.length == 0 : Lines { x: 0.1 * parent.width; y: 0.4 * parent.height; width: 0.8 * parent.width; text: Friends.chat-empty; size: 26; color: Look.ink-2; horizontal-alignment: center; }
+        // more above, more below
+        if root.rest > 0px && Friends.chat-scroll < root.steps : More { x: parent.width - self.width; y: 8 * Look.u; name: "chevron-up"; }
+        if Friends.chat-scroll > 0 : More { x: parent.width - self.width; y: parent.height - self.height - 8 * Look.u; name: "chevron-down"; }
+    }
+    if root.noted : T { x: 22 * Look.u; y: parent.height - 122 * Look.u; width: parent.width - 44 * Look.u; height: 36 * Look.u; text: Friends.chat-note; size: 23; color: Look.good; }
+    Rectangle {
+        y: parent.height - self.height;
+        height: 64 * Look.u;
+        border-radius: self.height / 2;
+        background: Look.glass;
+        Icon { x: 24 * Look.u; y: (parent.height - self.height) / 2; name: "edit"; size: 28; ink: Look.ink-2; }
+        T { x: 68 * Look.u; width: parent.width - 96 * Look.u; height: parent.height; text: Friends.draft != "" ? Friends.draft : Friends.write-text; size: 26; color: Friends.draft != "" ? Look.ink : Look.ink-2; }
+        Ring { on: root.on; corner: 32; }
+        Touch { clicked => { Friends.act("open"); } }
+    }
+}
+
+/// There is no list: why, and what A does about it.
+export component NoList inherits Rectangle {
+    in property <bool> on: true;
+    height: 230 * Look.u;
+    Icon { x: (parent.width - self.width) / 2; y: 14 * Look.u; name: "friends"; size: 64; ink: Look.ink-3; }
+    Lines { x: 34 * Look.u; y: 92 * Look.u; width: parent.width - 68 * Look.u; text: Friends.state-text; size: 26; color: Look.ink-2; horizontal-alignment: center; }
+    if Friends.state-action != "" : Rectangle {
+        x: (parent.width - self.width) / 2; y: parent.height - self.height - 4 * Look.u;
+        width: Math.max(334 * Look.u, word.preferred-width + 96 * Look.u); height: 64 * Look.u; border-radius: self.height / 2;
+        background: root.on ? Look.ink : Look.glass;
+        word := T { width: parent.width; height: parent.height; text: Friends.state-action; size: 28; bold: 500; horizontal-alignment: center; color: root.on ? Look.dark : Look.ink; }
+        Ring { on: root.on; corner: 32; }
+        Touch { clicked => { Friends.act("open"); } }
+    }
+}

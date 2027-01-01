@@ -13,6 +13,7 @@ mod alloc;
 mod cli_cats;
 mod identity;
 mod nxe;
+mod parts;
 mod paths;
 mod signals;
 mod ui_state;
@@ -194,12 +195,14 @@ const USAGE: &str = "\
 usage: lutris-console [--windowed] [--size <W>x<H>] [--test-mode]
        lutris-console --version | --help | --undo-update
        lutris-console --helper-path | --check-helper [--python <python>]
+       lutris-console --components [list | look | check | install NAME | update [NAME] | back NAME | remove NAME | reset | details]
        lutris-console cats restore <snapshot> [--category NAME] [--yes] [--state-db FILE]
 
   --windowed    a window instead of full screen
   --size        the window size with --windowed
   --test-mode   every desktop side effect is a fake (test runs)
-  --undo-update put the version of before the last update back";
+  --undo-update put the version of before the last update back
+  --components  the parts of Foyer that are updated on their own (docs/components.md)";
 
 /// The flags that were taken out with the Hub (9c): each one ends the start with its own line and exit 2, so a
 /// script that still passes one fails loudly instead of starting something else.
@@ -406,13 +409,16 @@ fn main() -> Result<()> {
     // 4.6: one console per data folder. The lock is taken before the library, the identity scan and any write, and kept
     // for the life of the process (the kernel drops it on a crash). A test run takes it in its own data folder (the
     // sandbox's, or a scratch folder).
+    let lock_dir = paths::app_lock_dir(
+        test,
+        lco_desktop::sandboxed(),
+        &scratch_dir(),
+        lco_ext::HostPaths::from_env,
+    );
+    // (the lock file says it from now on)
+    let had_foyer = lco_parts::store::had_foyer(&lock_dir);
     let app_lock = {
-        let dir = paths::app_lock_dir(
-            test,
-            lco_desktop::sandboxed(),
-            &scratch_dir(),
-            lco_ext::HostPaths::from_env,
-        );
+        let dir = lock_dir;
         match lco_state::applock::AppLock::take(&dir) {
             Ok(Some(lock)) => {
                 tracing::info!("app lock taken: {}", lock.path().display());
@@ -442,6 +448,7 @@ fn main() -> Result<()> {
     if app_lock.is_some() && !test {
         update::step(updated, safe_note.is_some(), theme_override.as_deref());
         update::renew_steam_env();
+        parts::settle(had_foyer);
     }
     // read only: nothing here rewrites a broken config.toml
     let cfg = Config::load_read_only(&Config::default_path()).config;

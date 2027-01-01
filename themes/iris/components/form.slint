@@ -14,7 +14,8 @@ component Facts inherits Rectangle {
     in property <[FormFact]> facts: Forms.facts;
     VerticalLayout {
         alignment: start;
-        spacing: 22 * Look.u;
+        // (many facts move closer together, so that the words under them still have room)
+        spacing: (root.facts.length > 5 ? 10 : 22) * Look.u;
         T { text: Forms.facts-title; size: 30; bold: 500; visible: self.text != ""; height: self.text != "" ? 44 * Look.u : 0px; }
         for f in root.facts : VerticalLayout {
             spacing: 2 * Look.u;
@@ -78,15 +79,15 @@ export component FormPage inherits Sheet {
     property <string> page-named: !root.listed && root.pages > 1 ? Forms.current.pages[Forms.current.page] : "";
     title: root.page-named != "" ? root.page-named : root.named;
     // the pages about controllers wear the controller sign; Settings itself, whatever page is open, the gear
-    sign: root.props && Here.ext-form != "" && Forms.current.id == "properties:ext:" + Here.ext-form ? "extensions" : root.props || (Forms.current.page-glyphs.length > 0 && Forms.current.page-glyphs[0] == "pad" && Forms.current.page-ids[0] != "controllers") || (Forms.current.page < Forms.current.page-glyphs.length && Forms.current.page-glyphs[Forms.current.page] == "pad" && Forms.current.page-ids[Forms.current.page] != "controllers") ? "gamepad" : "settings";
+    sign: root.props && Forms.current.id.starts-with("properties:ext:") ? "extensions" : root.props || (Forms.current.page-glyphs.length > 0 && Forms.current.page-glyphs[0] == "pad" && Forms.current.page-ids[0] != "controllers") || (Forms.current.page < Forms.current.page-glyphs.length && Forms.current.page-glyphs[Forms.current.page] == "pad" && Forms.current.page-ids[Forms.current.page] != "controllers") ? "gamepad" : "settings";
     line: Forms.current.subtitle != "" ? Forms.current.subtitle : root.page-named != "" && root.page-named != root.named ? root.named : "";
     // the prompts say what A, X and Left and Right do on the row in front
-    property <bool> still: root.rows.length == 0 || !root.now.enabled || root.now.kind == "info" || root.now.kind == "readonly" || root.now.kind == "section";
+    property <bool> still: root.rows.length == 0 || !root.now.enabled || (root.now.kind == "info" && root.now.opens != "page") || root.now.kind == "readonly" || root.now.kind == "section";
     // one page, and all its rows are in sight: LB and RB have nothing to turn
     property <bool> single: root.pages < 2 && root.rows.length <= right.fit;
     property <string> tail: root.props && root.now.can-reset ? "-reset" : root.single ? "-one" : "";
     zone: root.calib ? "calib" : root.on-drop ? "choices" : root.on-pages || root.at-side ? "pages" : root.still ? (root.single ? "still-one" : "still")
-        : (root.now.kind == "button" || root.now.kind == "link" ? "acts" : root.now.kind == "slider" ? "bar" : "rows") + root.tail;
+        : (root.now.kind == "button" || root.now.kind == "link" || root.now.opens == "page" ? "acts" : root.now.kind == "slider" ? "bar" : "rows") + root.tail;
     own-shoulder: true;
     own-search: true;
     own-back: Forms.current.own-back || root.calib;

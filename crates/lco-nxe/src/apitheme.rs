@@ -18,7 +18,7 @@ pub struct ApiTheme {
 }
 
 /// The `api` of a `theme.toml` as (major, minor); 1.0 when it names none.
-fn api_of(toml: &toml::Table) -> (u32, u32) {
+pub(crate) fn api_of(toml: &toml::Table) -> (u32, u32) {
     let api = toml.get("api").and_then(|v| v.as_str()).unwrap_or("1.0");
     let mut it = api.split('.').map(|x| x.parse::<u32>().unwrap_or(0));
     (it.next().unwrap_or(0), it.next().unwrap_or(0))
@@ -163,6 +163,7 @@ mod tests {
                         user: true,
                         preview: None,
                     }],
+                    nxe: None,
                     theme_id: Some(id.to_string()),
                     theme_dir: Some(
                         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -321,6 +322,7 @@ mod tests {
         let d = |n: &str| home.join(n);
         crate::Options {
             files: files.to_path_buf(),
+            nxe: None,
             home: d("home"),
             output: String::new(),
             windowed: Some((640, 360)),

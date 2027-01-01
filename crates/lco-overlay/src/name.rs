@@ -1,5 +1,5 @@
 //! The name of a layout profile, typed on the console's keyboard inside the overlay (a new profile or
-//! a rename). The keyboard is the theme's (`keyboard.slint` through the `TextEntry` global) as the
+//! a rename), and since 1.60 a message to a friend. The keyboard is the theme's (`keyboard.slint` through the `TextEntry` global) as the
 //! browser bar uses it ([`crate::web`]); here only the text and what its keys do are decided
 //! ([`Name`], testable without a window) and put in the window ([`NameBar`]).
 //! SPDX-License-Identifier: GPL-3.0-only
@@ -8,6 +8,7 @@ use crate::pad::Act;
 use crate::style::Style;
 use crate::web::{model, put, s, st};
 use lco_core::osk::{self, Entry};
+use lco_core::ui_words::tr;
 use lco_desktop::profile_rows::NAME_MAX;
 use slint_interpreter::Value;
 use std::cell::RefCell;
@@ -19,6 +20,56 @@ pub const OWNER: &str = "form:profile-name";
 pub const LAYER: &str = "text-entry";
 /// Said when the name is empty.
 pub const EMPTY: &str = "Give the profile a name.";
+
+/// What is typed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum For {
+    /// The name of a layout profile.
+    Profile(Named),
+    /// A message to a friend on Steam.
+    Message { who: String, name: String },
+}
+
+impl For {
+    fn owner(&self) -> String {
+        match self {
+            For::Profile(_) => OWNER.into(),
+            For::Message { who, .. } => format!("chat:{who}"),
+        }
+    }
+    /// So many letters fit.
+    fn most(&self) -> usize {
+        match self {
+            For::Profile(_) => NAME_MAX,
+            For::Message { .. } => lco_core::friends::MOST,
+        }
+    }
+    fn title(&self) -> String {
+        match self {
+            For::Profile(_) => String::new(),
+            For::Message { name, .. } => format!("{} {name}", tr("Message to")),
+        }
+    }
+    fn hint(&self) -> String {
+        match self {
+            For::Profile(_) => format!("Up to {NAME_MAX} letters."),
+            For::Message { .. } => tr("It is sent when you choose Send."),
+        }
+    }
+    fn placeholder(&self) -> String {
+        match self {
+            For::Profile(_) => "Profile name".into(),
+            For::Message { .. } => tr("Write a message"),
+        }
+    }
+    /// The word on the key that ends it, "" for the keyboard's own.
+    fn done(&self) -> String {
+        match self {
+            For::Profile(_) => String::new(),
+            For::Message { .. } => tr("Send"),
+        }
+    }
+}
 
 /// What a key or a callback did.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,8 +85,8 @@ pub enum Step {
 /// The text being typed and what it names.
 #[derive(Debug, Clone)]
 pub struct Name {
-    /// what the name is for
-    pub what: Named,
+    /// what the text is for
+    pub what: For,
     /// the keyboard's text
     pub entry: Entry,
     /// the line under the text, empty when the name is fine
@@ -44,10 +95,10 @@ pub struct Name {
 
 impl Name {
     /// A keyboard on `start` (the old name when renaming).
-    pub fn new(what: Named, start: &str) -> Name {
+    pub fn new(what: For, start: &str) -> Name {
         Name {
+            entry: Entry::new(&what.owner(), start),
             what,
-            entry: Entry::new(OWNER, start),
             error: String::new(),
         }
     }
@@ -58,14 +109,14 @@ impl Name {
             return self.commit();
         }
         self.error.clear();
-        self.entry.press(k, NAME_MAX);
+        self.entry.press(k, self.what.most());
         Step::Nothing
     }
 
     /// Text typed on a real keyboard.
     pub fn typed(&mut self, t: &str) {
         self.error.clear();
-        self.entry.type_text(t, NAME_MAX);
+        self.entry.type_text(t, self.what.most());
     }
 
     /// The cursor moves `d` chars.
@@ -73,8 +124,11 @@ impl Name {
         self.entry.move_by(d);
     }
 
-    /// Accept the text: an empty name is not one.
+    /// Accept the text: an empty name is not one (an empty message only ends the typing).
     pub fn commit(&mut self) -> Step {
+        if matches!(self.what, For::Message { .. }) {
+            return Step::Done(self.entry.text());
+        }
         let name = self.entry.text().trim().to_string();
         if name.is_empty() {
             self.error = EMPTY.into();
@@ -104,7 +158,7 @@ pub struct NameBar {
 
 impl NameBar {
     /// The keyboard up on `start`, its callbacks hooked.
-    pub fn open(ui: &Style, what: Named, start: &str) -> NameBar {
+    pub fn open(ui: &Style, what: For, start: &str) -> NameBar {
         let evs: Rc<RefCell<Vec<Ev>>> = Rc::default();
         let hook = |name: &str, f: fn(&[Value]) -> Option<Ev>| {
             let q = evs.clone();
@@ -132,12 +186,12 @@ impl NameBar {
         hook("cancel", |_| Some(Ev::Cancel));
         hook("pick-suggestion", |_| None);
         put(ui, "Input", "last-device", s("pad"));
-        put(ui, "TextEntry", "title", s(""));
+        put(ui, "TextEntry", "title", s(&what.title()));
         put(
             ui,
             "TextEntry",
             "max-length",
-            Value::Number(NAME_MAX as f64),
+            Value::Number(what.most() as f64),
         );
         put(ui, "TextEntry", "suggestions", model(vec![]));
         let mut b = NameBar {
@@ -249,9 +303,17 @@ impl NameBar {
         Step::Nothing
     }
 
-    /// What is being named.
-    pub fn what(&self) -> &Named {
+    /// What is being typed for.
+    pub fn what(&self) -> &For {
         &self.name.what
+    }
+
+    /// The friend a message is written to, and the message so far.
+    pub fn message(&self) -> Option<(&str, String)> {
+        match &self.name.what {
+            For::Message { who, .. } => Some((who, self.name.entry.text())),
+            For::Profile(_) => None,
+        }
     }
 
     /// Put the text and the keys in the window.
@@ -260,20 +322,21 @@ impl NameBar {
         put(ui, "Nav", "layer", s(LAYER));
         put(ui, "TextEntry", "owner", s(&e.owner));
         put(ui, "TextEntry", "layout", s("text"));
+        let done = self.name.what.done();
+        put(ui, "TextEntry", "hint", s(&self.name.what.hint()));
         put(
             ui,
             "TextEntry",
-            "hint",
-            s(&format!("Up to {NAME_MAX} letters.")),
+            "placeholder",
+            s(&self.name.what.placeholder()),
         );
-        put(ui, "TextEntry", "placeholder", s("Profile name"));
         put(ui, "TextEntry", "error", s(&self.name.error));
         put(ui, "TextEntry", "cursor", Value::Number(e.cursor as f64));
         put(ui, "TextEntry", "before-cursor", s(&e.before()));
         put(ui, "TextEntry", "value", s(&e.text()));
         put(ui, "TextEntry", "secret", Value::Bool(false));
         put(ui, "TextEntry", "multiline", Value::Bool(false));
-        put(ui, "TextEntry", "done-label", s(""));
+        put(ui, "TextEntry", "done-label", s(&done));
         put(ui, "TextEntry", "shift", Value::Bool(e.shift));
         let want = (e.page, e.shift);
         if self.rows != Some(want) {
@@ -288,7 +351,13 @@ impl NameBar {
                     ("active", Value::Bool(k.active)),
                 ])
             };
-            let rows: Vec<Value> = osk::rows(e.page, e.shift, false)
+            let mut all = osk::rows(e.page, e.shift, false);
+            if !done.is_empty() {
+                let keys = all.iter_mut().flatten();
+                keys.filter(|k| k.action == "done")
+                    .for_each(|k| k.label.clone_from(&done));
+            }
+            let rows: Vec<Value> = all
                 .iter()
                 .map(|r| st(vec![("keys", model(r.iter().map(key).collect()))]))
                 .collect();
@@ -303,7 +372,7 @@ impl NameBar {
             let typed = grid(crate::web::type_grid(e.page, e.shift, false));
             put(ui, "TextEntry", "type-grid", model(typed));
             put(ui, "TextEntry", "page", s(e.page));
-            let side = osk::side_keys("text", e.page, false, e.shift, false, "");
+            let side = osk::side_keys("text", e.page, false, e.shift, false, &done);
             put(
                 ui,
                 "TextEntry",

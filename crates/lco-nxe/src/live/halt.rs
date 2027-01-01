@@ -92,7 +92,11 @@ impl Live {
     /// An app of the Apps channel (Brave) keeps playing unless its own row says otherwise, and is
     /// never paused: a browser stopped whole loses its connections and its sound stream, so Pause
     /// mutes it.
-    fn halt_mode(&self) -> Mode {
+    pub(super) fn halt_mode(&self) -> Mode {
+        // a friend plays along in it: it goes on for them, with its sound
+        if self.friends_along() {
+            return Mode::Keep;
+        }
         let name = self.halt_game_name();
         let own = name.as_deref().and_then(|n| self.shared.while_away_for(n));
         let app = self

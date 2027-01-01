@@ -37,6 +37,8 @@ component Shape inherits Path {
 
 export component Bubble inherits Rectangle {
     in property <string> text;
+    /// a second, smaller line under it (what a friend is doing)
+    in property <string> second;
     /// the small one, with its tail at the lower left
     in property <bool> small: false;
     /// where the tail points, in the parent
@@ -55,7 +57,7 @@ export component Bubble inherits Rectangle {
     out property <length> left: root.tail-x - root.tip * root.size;
     visible: root.text != "" && root.shown > 0 && root.strength > 0;
     opacity: root.strength;
-    width: Math.max(120 * root.e, Math.min(340 * Lco.px, t.text-width + (root.small ? 49.7 : 62) * Lco.px));
+    width: Math.max(120 * root.e, Math.min(340 * Lco.px, Math.max(t.text-width, t-2.text-width) + (root.small ? 49.7 : 62) * Lco.px));
     height: 88 * root.e;
     x: root.tail-x - root.tip;
     y: root.tail-y - 86.5 * root.e;
@@ -71,7 +73,12 @@ export component Bubble inherits Rectangle {
                 : @linear-gradient(180deg, #ffffff 0%, #fbfbfb 10%, #f6f6f6 19%, #e6e6e7 38%, #d8d8da 46%, #cacacc 52%, #c4c4c7 64%, #c3c3c6 84%, #d2d2d4 100%); }
     }
     t := CapText {
-        x: (root.width - self.width) / 2; baseline: (root.small ? 35.3 : 43.4) * Lco.px; cap: (root.small ? 13.4 : 14.5) * Lco.px; text: root.text; color: root.small ? #0a0b0b : #23282a; font-family: Tokens.font-title; font-weight: Tokens.weight-title;
+        x: (root.width - self.width) / 2; baseline: (root.small ? (root.second == "" ? 35.3 : 27.6) : 43.4) * Lco.px; cap: (root.small ? 13.4 : 14.5) * Lco.px; text: root.text; color: root.small ? #0a0b0b : #23282a; font-family: Tokens.font-title; font-weight: Tokens.weight-title;
+        width: Math.min(self.text-width, root.width - 44 * root.e); overflow: elide; opacity: Math.clamp((root.f - 7) / 3, 0, 1);
+    }
+    t-2 := CapText {
+        visible: root.second != "";
+        x: (root.width - self.width) / 2; baseline: 45.4 * Lco.px; cap: 10.4 * Lco.px; text: root.second; color: #2f3435;
         width: Math.min(self.text-width, root.width - 44 * root.e); overflow: elide; opacity: Math.clamp((root.f - 7) / 3, 0, 1);
     }
 }
@@ -107,6 +114,7 @@ export component Talk inherits Rectangle {
 export component NameTag inherits Rectangle {
     in property <bool> on;
     in property <string> text;
+    in property <string> second;
     in property <length> middle;
     in property <length> head;
     in property <bool> gone: false;
@@ -118,6 +126,7 @@ export component NameTag inherits Rectangle {
     init => { if (root.stays) { grow.play(); root.was = true; } }
     Bubble {
         text: root.text;
+        second: root.second;
         small: true;
         tail-x: root.middle + 32.7 * Lco.px;
         tail-y: root.head + 15 * Lco.px;

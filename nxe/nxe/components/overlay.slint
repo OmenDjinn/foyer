@@ -39,6 +39,7 @@ export component Overlay inherits Rectangle {
     in property <[string]> tabs;
     /// over a game: the names on the side tabs turned, drawn by the host
     in property <[image]> side-words;
+    in property <int> side-first: 0;
     in property <int> tab;
     callback tab-pressed(int);
     /// a choice was made (call it before the app is told): the bar fades, and it goes 7 frames later than it does without one
@@ -141,7 +142,7 @@ export component Overlay inherits Rectangle {
         // the slab is laid out once, at its size; it grows and shrinks by a transform, so nothing is worked out while it moves.
         // The software renderer (over a game) ignores a transform: there it grows by its box, about its middle (`gx`, `gy`, `gw`, `gh`)
         Halo { visible: slab.visible; opacity: root.part-a; x: root.gx; y: root.gy; width: root.gw; height: root.gh; transform-scale-x: Lco.overlay ? 1 : root.part-w; transform-scale-y: Lco.overlay ? 1 : root.part-h; }
-        if root.tabs.length > 0 : Tabs { word-images: root.side-words; visible: root.standing; opacity: root.said; shown: root.standing; coming: root.coming; labels: root.tabs; current: root.tab; pressed(i) => { root.tab-pressed(i); } }
+        if root.tabs.length > 0 : Tabs { word-images: root.side-words; first-word: root.side-first; visible: root.standing; opacity: root.said; shown: root.standing; coming: root.coming; labels: root.tabs; current: root.tab; pressed(i) => { root.tab-pressed(i); } }
         slab := Slab {
             visible: root.part-h > 0;
             opacity: root.part-a;
@@ -485,7 +486,7 @@ export component OverRows inherits Rectangle {
                 visible: it.d.level > 0;
             }
         }
-        if it.switched : Switch { x: root.value-right - self.width; y: (root.bar-h - self.height) / 2; on: it.d.switch == 2; lit: it.on; dim: it.d.off; }
+        if it.switched : Switch { owner: it.d.text; x: root.value-right - self.width; y: (root.bar-h - self.height) / 2; on: it.d.switch == 2; lit: it.on; dim: it.d.off; }
         if it.d.opens > 0 : OpenSign { x: it.sign-x; y: (root.bar-h - self.height) / 2; up: it.d.opens == 2; fill: it.c; }
         ta := TouchArea {
             x: root.bar-x; width: root.bar-w;

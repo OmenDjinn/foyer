@@ -29,9 +29,12 @@ impl Live {
         if !installed {
             out.push(self.row(
                 "pm-missing",
-                "info",
-                "PresentMon for Linux is not installed: its Vulkan layer was not found.",
-                &[],
+                "button",
+                "Install PresentMon",
+                &[
+                    ("text", s("Extensions")),
+                    ("help", s("PresentMon limits and measures the frame rate of a game. It is an official extension that is not installed.")),
+                ],
             ));
         } else {
             let mut f = from(&[LAYER]);
@@ -259,6 +262,10 @@ impl Live {
     /// A on a row of the page. False: not one of its rows.
     pub(super) fn launch_pm_press(self: &Rc<Live>, id: &str) -> bool {
         match id {
+            "pm-missing" => {
+                self.parts_point_to(lco_parts::parts::PRESENTMON);
+                true
+            }
             "pm-fps" | "pm-gap" => {
                 let (title, hint, value) = {
                     let open = self.launching_with.open.borrow();

@@ -1,6 +1,6 @@
 # Theme authoring guide
 
-Status: theme API 1.59 (`themes/lco/api.slint`; 1.2 is the phase 4 contract, see section 3.1; 1.3 is phase perf, see section 3.2; 1.4 adds `Motion.idle` and `Params.aspect`, phase 6a, see section 3.3; 1.6 adds game details, pictures, decks and logo places, see section 3.4; 1.7 and 1.8 add music, launch options, channels and the avatar, see sections 3.5 and 3.6; 1.9 adds the look as data, drop-in slots, the guide over a running game and the rules for actions, dialogs and forms that every host follows, see sections 3.7 to 3.9; 1.10 makes the NXE host answer the public globals and adds `Intros` and `Pads`, see sections 3.10 and 3.11; 1.11 adds `Forms.choose-id` and `Forms.toggle-id`, see section 3.13; 1.12 adds `Frames`, PresentMon for Linux, see section 3.14; 1.13 adds `Modes`, the graphics modes of a game, see section 3.15; 1.14 adds `PadTest`, `GuidePages`, the Details panel of a form and the ranks of a game's facts, and NXE fills `Saves`, see section 3.16; 1.15 adds `DialogSpec.subject-kind`, see section 3.17; 1.16 is held for the API of the built-in web browser and adds nothing yet; 1.17 adds `GamePage`, `Scenery`, `WideCovers`, `LogoEditor` and `Blanks`, see section 3.18; 1.18 adds `Browser`, the built-in web browser and its bar, see section 3.19; 1.19 adds the keyboard of a clicked page field, zoom and download notices, see section 3.20; 1.20 adds the browser's tab strip, see section 3.21; 1.21 moves the words and small decisions a theme used to work out itself to the host, see section 3.22; 1.22 moves the leftover words (joins, counts with their noun, on and off words, which mode is next) to the host, see section 3.23; 1.23 adds `Shaders`, the shader pre-compiler SCSKiller, and `Avatar.notice` and `Avatar.gaze`, see section 3.24; 1.25 adds the guide's Share tab, see section 3.25; 1.30 adds `Downloads`, the download queue, see section 3.27; 1.31 and 1.32 add `Nexus`, see section 3.28; 1.33 adds the Mods slot of a game's page, see section 3.29; 1.34 adds the Share tab's Save gameplay dropdown and the strip and preview of the newest captures, see "Share tab and captures (1.34)"; 1.35 adds the guide's hot settings (volume, brightness, the game's own volume), see section 3.30; 1.37 adds `Calibration.written` and `written-text` (what the stick calibration wrote), see section 3.31; 1.38 adds the mods of a whole game (`ModList`), see section 3.32; 1.39 adds the small menu of a row of the guide (`GuideMenu.menu-id`, `menu-items` and `menu-close()`), see section 3.33; 1.40 adds the Mods menu of a game (`ModsMenu`, `GamePage.mods-button`); 1.41 adds the profile in words (`Profile.fact-line` and `card`), see section 3.34; 1.42 adds `Gallery`, the page of all captures, see section 3.34a; 1.43 adds the batteries of the controllers, see section 3.35; 1.44 adds the pictures of the controllers, see section 3.36; 1.45 adds skipping in a clip, see section 3.37; 1.46 adds trimming a clip, see section 3.38; 1.47 adds the Extensions panel, see section 3.39; 1.50 adds square covers, see section 3.48; 1.51 adds the way from a running game to the app, see section 3.49; 1.52 adds the switches of the overlays in a game, see section 3.50, and makes the small picture of a game its square cover, see section 3.51; 1.53 adds a game's own pictures for Home, beside a list and in the guide, see section 3.52; 1.54 adds the page of the save backups, see section 3.54, what the screen shows while the app starts again with a theme, see section 3.55, and switching off a part of the theme file, see section 3.56; 1.56 adds the upright cover of the game in front, see section 3.59; 1.57 adds sounds that are the whole sound of a press, see section 3.57, the network in words with a few more words of a theme.toml, see section 3.58, and a dark mode, see section 3.55; 1.58 adds deleting to the page of the save backups, see section 3.54; 1.59 adds a question with several answers and a box to tick, see section 3.60; there is no 1.5, see "Versions"). Verified by the repo's own tests: loading,
+Status: theme API 1.63 (`themes/lco/api.slint`; 1.2 is the phase 4 contract, see section 3.1; 1.3 is phase perf, see section 3.2; 1.4 adds `Motion.idle` and `Params.aspect`, phase 6a, see section 3.3; 1.6 adds game details, pictures, decks and logo places, see section 3.4; 1.7 and 1.8 add music, launch options, channels and the avatar, see sections 3.5 and 3.6; 1.9 adds the look as data, drop-in slots, the guide over a running game and the rules for actions, dialogs and forms that every host follows, see sections 3.7 to 3.9; 1.10 makes the NXE host answer the public globals and adds `Intros` and `Pads`, see sections 3.10 and 3.11; 1.11 adds `Forms.choose-id` and `Forms.toggle-id`, see section 3.13; 1.12 adds `Frames`, PresentMon for Linux, see section 3.14; 1.13 adds `Modes`, the graphics modes of a game, see section 3.15; 1.14 adds `PadTest`, `GuidePages`, the Details panel of a form and the ranks of a game's facts, and NXE fills `Saves`, see section 3.16; 1.15 adds `DialogSpec.subject-kind`, see section 3.17; 1.16 is held for the API of the built-in web browser and adds nothing yet; 1.17 adds `GamePage`, `Scenery`, `WideCovers`, `LogoEditor` and `Blanks`, see section 3.18; 1.18 adds `Browser`, the built-in web browser and its bar, see section 3.19; 1.19 adds the keyboard of a clicked page field, zoom and download notices, see section 3.20; 1.20 adds the browser's tab strip, see section 3.21; 1.21 moves the words and small decisions a theme used to work out itself to the host, see section 3.22; 1.22 moves the leftover words (joins, counts with their noun, on and off words, which mode is next) to the host, see section 3.23; 1.23 adds `Shaders`, the shader pre-compiler SCSKiller, and `Avatar.notice` and `Avatar.gaze`, see section 3.24; 1.25 adds the guide's Share tab, see section 3.25; 1.30 adds `Downloads`, the download queue, see section 3.27; 1.31 and 1.32 add `Nexus`, see section 3.28; 1.33 adds the Mods slot of a game's page, see section 3.29; 1.34 adds the Share tab's Save gameplay dropdown and the strip and preview of the newest captures, see "Share tab and captures (1.34)"; 1.35 adds the guide's hot settings (volume, brightness, the game's own volume), see section 3.30; 1.37 adds `Calibration.written` and `written-text` (what the stick calibration wrote), see section 3.31; 1.38 adds the mods of a whole game (`ModList`), see section 3.32; 1.39 adds the small menu of a row of the guide (`GuideMenu.menu-id`, `menu-items` and `menu-close()`), see section 3.33; 1.40 adds the Mods menu of a game (`ModsMenu`, `GamePage.mods-button`); 1.41 adds the profile in words (`Profile.fact-line` and `card`), see section 3.34; 1.42 adds `Gallery`, the page of all captures, see section 3.34a; 1.43 adds the batteries of the controllers, see section 3.35; 1.44 adds the pictures of the controllers, see section 3.36; 1.45 adds skipping in a clip, see section 3.37; 1.46 adds trimming a clip, see section 3.38; 1.47 adds the Extensions panel, see section 3.39; 1.50 adds square covers, see section 3.48; 1.51 adds the way from a running game to the app, see section 3.49; 1.52 adds the switches of the overlays in a game, see section 3.50, and makes the small picture of a game its square cover, see section 3.51; 1.53 adds a game's own pictures for Home, beside a list and in the guide, see section 3.52; 1.54 adds the page of the save backups, see section 3.54, what the screen shows while the app starts again with a theme, see section 3.55, and switching off a part of the theme file, see section 3.56; 1.56 adds the upright cover of the game in front, see section 3.59; 1.57 adds sounds that are the whole sound of a press, see section 3.57, the network in words with a few more words of a theme.toml, see section 3.58, and a dark mode, see section 3.55; 1.58 adds deleting to the page of the save backups, see section 3.54; 1.59 adds a question with several answers and a box to tick, see section 3.60; 1.60 adds the friends on Steam and their chats, see section 3.61; 1.61 adds the two layers of attract mode and OLED mode, see section 3.62; there is no 1.5, see "Versions"). Verified by the repo's own tests: loading,
 validation, fallback and the golden themes `_golden-api*`. The old Hub host, its live reload (`lco-theme dev`), the conformance driver and the shipped themes (`base` and the four looks) were deleted 2026-12-19; sections that describe them are history (copy in ~/Documents/Foyer-shelved-themes-reference). Not yet
 verified on a real GPU at 2560x1440@240 with HDR (a live round is planned).
 
@@ -940,7 +940,7 @@ A theme without channel rows opens the same page with `Nav.go("extensions", "")`
 
 ### 3.40 The Updates page (1.48): the console updates itself
 
-1.48 adds a word and no member: the Settings page id "updates". A theme that draws `Forms` has the page already; `Nav.go("settings", "updates")` opens it. The host makes the rows and their words, and they change while the page is open: first what can be done now ("Check for updates", "Update to 0.2.0", "Downloading 45 %" with a row to stop it, "Restart now", "Go back to 0.1.0"), then "What is new", then the switch "Check every day". `Forms.facts` says which version runs, which one is the newest, and when the last check was.
+1.48 adds a word and no member: the Settings page id "updates". A theme that draws `Forms` has the page already; `Nav.go("settings", "updates")` opens it. (Since 1.62 that page holds others, like "Sound" does, and what follows is about "updates-foyer" in it: see 3.63.) The host makes the rows and their words, and they change while the page is open: first what can be done now ("Check for updates", "Update to 0.2.0", "Downloading 45 %" with a row to stop it, "Restart now", "Go back to 0.1.0"), then "What is new", then the switch "Check every day". `Forms.facts` says which version runs, which one is the newest, and when the last check was.
 
 A new version is asked about once, with a `Dialog` like any other ("Update now", "Later"; the body holds what is new and can be long, so it has to scroll), and what came of it is told with `Toasts` or a `Dialog` with one button. A theme decides nothing here. A host before 1.48 has no such page.
 
@@ -1300,6 +1300,102 @@ A theme needs signs of its own for "gamepad", "vr", "shield", "users", "sliders"
 
 The new members are read by `themes/_golden-api159`.
 
+### 3.61 The friends on Steam, and their chats (1.60)
+
+`Friends` holds the user's friends on Steam: who is there and what they play, the conversations, and who asks to be a friend. The app does everything: it reads them through its add-on in Steam, sorts them, keeps the cursor, opens the chats and sends what the user wrote. A theme draws them and hands over the keys.
+
+A theme that has a table `[friends]` in its theme.toml has them. Without one there are none, and nothing of this asks for work.
+
+```toml
+[screens]
+pages = [..., "friends"]   # a page of Home for them: Nav.page == "friends"
+[friends]
+columns = 4                # so many beside each other on the page (1 to 8)
+# page = false             # there is no such page: everything opens in the guide
+# guide = false            # the guide has no place for them: everything opens the page
+round = true               # over a game the pictures of people come as circles
+[overlay]
+round_notice = "people"    # so do those of notices about a friend ("all": of every notice)
+[overlay.pictures]
+face = [40, 40]            # Friend.picture over a game
+```
+
+* **Two places.** `Friends.place` is "page" while the page stands in front, and "guide" while they stand in the guide: then `GuidePages.sub` is "friends" in the app, and the property `sub` of the `GuideView` over a game. Draw them in place of the guide's rows. Everything else is the same global in both, so one component does for both; only `columns` counts on the page alone.
+* **The keys.** Give every key to `Friends.key(...)` while they are shown, as the names in the comment of the callback. The app moves the cursor, changes the tab, opens and closes the chat, and on B leaves the place. `Friends.hints` says what the keys do now; draw them where the prompts of the guide are, unless `Frame` does.
+* **The list.** `items` is the list of the tab in front and `cursor` the place in it. Those who are there come first. The first one of a part has a `heading` ("Online: 4"); leave it out where the list is too narrow for one. Draw `state` as a sign of its own colour, never as colour alone: `line` says the same in words.
+* **There is none.** `state` is anything but "ready" while there is no list. Draw `state-text`, and `state-action` as a button when it is not "": A presses it. `empty-text` stands where a tab is empty.
+* **The chat.** While `chat-open` draw `chat` as its head and `lines` with the newest at the foot, over a field with `draft`, or with `write-text` while that is "". It is the only thing that can be pressed there, so it always has the cursor. A opens the keyboard (`TextEntry`), which sends when it is closed with Send. **How far it can be turned is yours to say**: call `chat-room(steps)` with how many steps of it do not fit, and move it by `chat-scroll` steps of the same size. Up at the oldest line fetches older ones while `chat-more`.
+* **The ways to them.** `Actions` rows `nav.friends` and `nav.messages` in the guide (their `hint` says "4 online" and "2 new", and is "" when there is nothing to say; with `[friends] messages = false`, 1.63, there is only the first, and it says "2 new" while something waits), the tile `page:friends` in a channel, the entry `friends` in `items` of a `[[channel]]` (a row of the friends themselves: `ChannelItem.kind` "friend", with `figure-id`, `state` and `count`), and `Actions.invoke("nav.friends", "")` from anywhere. Hide yours while `Friends.available` is false: the user can switch all of it off, and not every computer has Steam.
+* **Their menu** (Start on one, in the app only) is the usual `Actions.menu`, with `menu-target-kind` "friend". Its rows of the group "status" are how others see the user: draw a tick where `checked`.
+* **What Steam would pop up comes as notices** of `Toasts`, in the app and over a game: `kind` is "message", "friend" (they came online, play something, want to be a friend, invite the user) or "steam" (an achievement, a gift, a trade), and what the app has a kind for keeps that. `action` is "friends.chat" or "friends.requests" where there is something to open.
+
+The three themes that ship have them where the console they are drawn after has its own: NXE as a row of Home where the friends stand, and as pages of the guide; Lumen as a control of the bar with a panel, and a page with cards; Iris as "Friend list" at the left of the user's page. See `guide/friends.slint` of each, and `pages/friends.slint` of the last two.
+
+The new members are read by `themes/_golden-api160`.
+
+### 3.62 Attract mode without a cut, and OLED mode (1.61)
+
+In attract mode one game gives way to the next in one of three ways, which the user chooses in the settings (`attract-change`): one trailer runs over into the next, the next game's artwork comes first and then its trailer, or the screen is black for a moment. A theme does not have to know which one it is. It draws two layers, and the app fills them:
+
+* **`Attract.lower`** and **`Attract.upper`** are the layers, one over the other and both as large as the screen. An `AttractLayer` with `film` shows a trailer: draw `lower-frame` or `upper-frame`. One without it shows artwork: `media.hero`, or `media.cover` where `media.has-hero` is false. One with `key` "" is empty. Let the artwork move a little if you like; begin with that when `key` changes.
+* **`upper-shown`** turns, and `upper` comes or goes over `lower` in `blend-ms`. The app only ever fills the layer that is not seen. `lower` is always drawn whole; only the opacity of `upper` moves.
+* **`covered`** is the black between two games. It has to be full after 600 ms.
+* Do not multiply these times with `Motion.scale`: the app counts on them, and lets go of what was behind when they are over.
+
+```slint
+Layer { of: Attract.lower; frame: Attract.lower-frame; }
+Layer {
+    of: Attract.upper;
+    frame: Attract.upper-frame;
+    opacity: Attract.upper-shown ? 1 : 0;
+    animate opacity { duration: Attract.blend-ms * 1ms; easing: ease-in-out; }
+}
+Rectangle {
+    background: black;
+    opacity: Attract.covered ? 1 : 0;
+    animate opacity { duration: 600ms; }
+}
+```
+
+The words are `Attract.item` and `Attract.clock-text` as before. `item` changes while `name-shown` is false, so one name fades out and the next one in; you need no second copy of it.
+
+**OLED mode** (`attract-oled`) keeps the name and the clock from burning into the screen. The app decides what is seen and where; the theme follows:
+
+* **`name-shown`**, **`clock-shown`**, **`shade-shown`** (the dark behind the words) and **`keys-shown`** (the two prompts) say what is there, `name-ms` how long it takes to come or go.
+* **`light`** is how bright the words and the clock are: use it as their opacity.
+* **`swapped`**: the name and the clock change sides. It turns while nothing is seen of them, so do not animate that.
+* **`drift-x`** and **`drift-y`** say how far they are from their places, in parts of the screen's width and height, towards the middle. Animate that way in `drift-ms`, evenly (`linear`). With OLED mode off these are a few steps now and then, as every theme should take them.
+
+A theme that knows nothing of this goes on as it was: `Video` still has the newest trailer. Only it cuts between the games, and shows the clock as it always did.
+
+The new members are read by `themes/_golden-api161`.
+
+### 3.63 The official extensions, and the parts that are updated on their own (1.62)
+
+Some of what Foyer brings has versions of its own and is updated without a new Foyer (`docs/components.md`). A theme decides nothing about it.
+
+**What Foyer needs** stands in Settings: the page "updates" holds the page "updates-foyer" (what "updates" was until 1.61) and one for each part, such as "part-recorder". They are forms like any other: the rows say what can be done now ("Update to 6.2.2-5", "Go back to 6.2.2-4", "Check it"), `Forms.facts` says which version is there, and the rows change while the page is open. Under the pages stand rows of the list itself: "Check for updates", a switch, "Use the parts that came with Foyer", "Copy details".
+
+**What can be left out** stands on the page `extensions`, in two tabs: `Extensions.tabs` has their names, "Official" and "Community", `Extensions.tab` is the one in front and `Extensions.shown` holds its extensions. LB and RB, or a press on a name, call `Extensions.set-tab(i)`. The page opens with the official ones, and when the user comes back to it from the page of an extension it stands as it was left. The official ones that Foyer updates are always there, also when they are not installed; the other tab can be empty, and `empty-text` says why. `Extensions.installed` still holds all of them, the official ones first, for a theme without tabs.
+
+A on an entry is `Extensions.activate(id)`: `ExtensionInfo.action` says what that does, and `action-text` is the word for a button. It is "open" for an official one that is updated on its own: its page comes on the route `properties`, with a row to install it, the version, and the way back. It is "toggle" for the others, as before. `second-line`, `details`, `error` and `removable` are filled for both. A theme that still calls `set-enabled` opens the page of an official one with it, too, so an older theme works as it is.
+
+Whether an entry has a switch says `action`, not `official`: an extension that comes with Foyer is official too, and is switched on and off.
+
+A host before 1.62 has no `tabs`, and no `activate`.
+
+### 3.64 Asking a friend into the game (1.63)
+
+While the user is in a game of Steam they can ask a friend into it: to join from their own PC, or to play along in the user's game over the internet (Steam's Remote Play Together). X on a friend, or in their chat, opens a small card with the ways there are. The app knows which ones, words them, keeps the cursor and sends the invitation when A is pressed; nothing goes out on its own.
+
+* **The card.** While `Friends.asking` draw it in the place of the list or the chat, or over them: `ask-title` ("Play with Ann"), `ask-text` (the user's game) and `ask-rows`, one to three `Choice`s with a `label`, a `detail` that says what comes of it (up to two lines), an `icon` and an `id`. `ask-cursor` is the one in front. Whom it is about is `Friends.chat` while `chat-open`, else the friend at `cursor`. Give the keys to `Friends.key(...)` as before; a pointer calls `act("way:<n>")`. The rows, the title and the text stay as they were while the card goes.
+* **Who was asked.** `Friend.asked` is "Invited", "Asked to play along" or "Plays along", and "" for everybody else. Draw it as a few quiet words beside the friend.
+* **Joining** needs nothing of a theme: Y as before. A game of the library is started with its page (`Session.splash`) like any other, and leads into the friend's game.
+
+A theme without the card must not say it has 1.63 and hide it: X opens it in every theme with `[friends]`, and the keys belong to it until B. Themes for an older version get no card: X tells in a notice that the menu of the friend (Start) has the same.
+
+The new members are read by `themes/_golden-api163`.
+
 ## 4. What a theme must draw
 
 The route ids are `home library collection hidden game details search settings properties
@@ -1373,8 +1469,8 @@ A page of your own can set one as well: `Params.set(key, id)` keeps the choice `
 toggle (1.57).
 
 Under a theme's own settings stand the console's: what the console does, whatever theme is shown. Their keys are `motto`, `fact`,
-`figure`, `welcome`, `game-art`, `category-deck`, `category-wall`, `online-info`, `trailer`, `xbox-trailers`, `attract-wait` and
-`attract-style`; `Params` answers for them too, and they have one value for all themes. A theme that declares a parameter of one of
+`figure`, `welcome`, `game-art`, `category-deck`, `category-wall`, `online-info`, `trailer`, `xbox-trailers`, `attract-wait`,
+`attract-style`, `attract-change` and `attract-oled` (1.61); `Params` answers for them too, and they have one value for all themes. A theme that declares a parameter of one of
 these keys (with the same option ids) has a value of its own for it. One that changes nothing in your theme you leave out (1.49):
 
 ```toml

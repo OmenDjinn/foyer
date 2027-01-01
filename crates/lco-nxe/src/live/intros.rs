@@ -6,7 +6,7 @@ use super::*;
 use crate::film::Film;
 use lco_ext::broker::UreqTransport;
 use lco_media::{
-    facts::{files, net::Net},
+    facts::{files, net::Net, sources::Asker},
     heroes,
     intros::{self, Intro, Post},
 };
@@ -276,7 +276,8 @@ impl Live {
                 let (tx, rx) = mpsc::channel::<Job>();
                 let store = self.intros.store.get().cloned().unwrap_or_default();
                 let pics = self.intros.pictures.get().cloned().unwrap_or_default();
-                let net = self.intro_net();
+                let net = self.intro_net().map(std::sync::Arc::new);
+                let asker = net.clone().map(|n| Asker::new(n, None, None));
                 let _ = std::thread::Builder::new()
                     .name("nxe-intros".into())
                     .spawn(move || {
@@ -284,11 +285,11 @@ impl Live {
                         for j in rx {
                             match j {
                                 Job::List => {
-                                    let r = intros::catalogue(&store, net.as_ref());
+                                    let r = intros::catalogue(&store, asker.as_ref());
                                     post(move |h| h.intro_listed(r));
                                 }
                                 Job::Picture(id, at) => {
-                                    let r = picture(&pics, net.as_ref(), &at);
+                                    let r = picture(&pics, net.as_deref(), &at);
                                     post(move |h| h.intro_picture(id, r));
                                     pictures += 1;
                                     if pictures % 50 == 0 {

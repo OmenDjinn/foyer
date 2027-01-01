@@ -9,18 +9,6 @@ use crate::pages::{self, Cmd, Entry, Page, Step};
 use crate::settings;
 use crate::shell;
 
-/// The "Install all missing" of a page, where its footer has that button.
-fn offered(page: &Page) -> Option<(Cmd, Vec<&'static str>)> {
-    pages::batch(page).filter(|(_, ids)| {
-        // a page that cannot be skipped is only held up by what it needs, and by an update
-        page.skip_text.is_some()
-            || page
-                .steps()
-                .iter()
-                .any(|s| (s.required || s.older) && ids.contains(&s.id))
-    })
-}
-
 fn in_words(n: usize) -> String {
     const WORDS: [&str; 11] = [
         "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
@@ -37,6 +25,16 @@ fn button(label: &str, action: Action) -> ButtonView {
 }
 
 impl Wizard {
+    /// The "Install all missing" of a page, where its footer has that button.
+    fn offered(&self, page: &Page) -> Option<(Cmd, Vec<&'static str>)> {
+        pages::batch(page, &self.given_up(page)).filter(|(_, ids)| {
+            // a page that cannot be skipped is only held up by what it needs, and by what was switched on there
+            page.skip_text.is_some()
+                || page.wanted
+                || (page.steps().iter()).any(|s| s.required && ids.contains(&s.id))
+        })
+    }
+
     pub fn spine(&self) -> Vec<SpineEntry> {
         PAGES
             .iter()
@@ -63,9 +61,6 @@ impl Wizard {
             return if on { Mark::Done } else { Mark::Skipped };
         }
         let steps = page.steps();
-        if steps.iter().any(|s| s.older) {
-            return Mark::Number;
-        }
         let needed: Vec<&Step> = steps.into_iter().filter(|s| s.required).collect();
         let ready = !needed.is_empty() && needed.iter().all(|s| s.ready) && id != PageId::Finish;
         if ready || (needed.is_empty() && self.passed.contains(&id)) {
@@ -177,7 +172,6 @@ impl Wizard {
             } else {
                 (State::Optional, "Optional")
             };
-            let word = if step.older { "Update" } else { word };
             (state, step.word.clone().unwrap_or_else(|| word.to_owned()))
         };
         let shown = running || matches!(state, State::Missing | State::Optional | State::Hand);
@@ -256,11 +250,12 @@ impl Wizard {
             .collect()
     }
 
-    /// The words on the button that runs `ids`.
-    fn batch_label(&self, page: &Page, ids: &[&str]) -> &'static str {
-        if pages::only_updates(page, ids) {
-            "Update"
-        } else if ids.len() > 1 || matches!(self.page, PageId::YourPc | PageId::Lutris) {
+    /// The words on the button that installs what this page misses. It may take several commands, one after another.
+    fn batch_label(&self, page: &Page) -> &'static str {
+        let left = self.given_up(page);
+        let steps = page.steps().into_iter();
+        let coming = steps.filter(|s| s.all && s.runnable() && !left.contains(s.id));
+        if coming.count() > 1 || matches!(self.page, PageId::YourPc | PageId::Lutris) {
             "Install all missing"
         } else {
             "Install"
@@ -269,8 +264,9 @@ impl Wizard {
 
     fn footer(&self, page: &Page, skipped: bool) -> Footer {
         let here = self.run.on(self.page);
-        let batch = offered(page).filter(|_| !skipped);
+        let batch = self.offered(page).filter(|_| !skipped);
         let mut enabled = true;
+        let mut note = page.footer_note.clone();
         let primary = if here {
             enabled = false;
             let label = if self.run.password {
@@ -281,16 +277,23 @@ impl Wizard {
             button(label, Action::RunAll)
         } else if self.page == PageId::Finish {
             button("Open Foyer", Action::OpenFoyer)
-        } else if let Some((_, ids)) = batch {
+        } else if batch.is_some() {
             enabled = self.run.job.is_none();
-            button(self.batch_label(page, &ids), Action::RunAll)
+            button(self.batch_label(page), Action::RunAll)
         } else {
             if self.page == PageId::Lutris && self.facts.as_ref().is_some_and(|f| f.system.arch) {
                 // what cannot be had at all does not hold the user here
-                enabled = page
-                    .steps()
+                let steps = page.steps();
+                let mut open = steps
                     .iter()
-                    .all(|s| !s.required || s.ready || s.unavailable.is_some());
+                    .filter(|s| s.required && !s.ready && s.unavailable.is_none());
+                if let Some(s) = open.next() {
+                    enabled = false;
+                    if note.is_empty() {
+                        // (its row may be further down)
+                        note = format!("Still needed: {}.", s.name);
+                    }
+                }
             }
             button(page.go_on.unwrap_or("Continue"), Action::Next)
         };
@@ -300,7 +303,7 @@ impl Wizard {
                 && !skipped
                 && !here
                 && !page.steps().iter().all(|s| s.ready || s.is_test()),
-            note: page.footer_note.clone(),
+            note,
             primary,
             primary_enabled: enabled,
         }
@@ -396,14 +399,7 @@ impl Wizard {
                 .rows
                 .iter()
                 .filter_map(|r| match r.0 {
-                    "lutris.ours" => Some(
-                        match self.facts.as_ref().is_some_and(|f| f.has("lutris-git")) {
-                            true => "lutris-git",
-                            false => "lutris",
-                        },
-                    ),
-                    "pads.inputplumber" => Some("inputplumber"),
-                    "pm.ours" => Some("presentmon-linux"),
+                    pages::IP_ROW => Some("inputplumber"),
                     _ => None,
                 })
                 .filter(|old| self.facts.as_ref().is_some_and(|f| f.has(old)))
@@ -420,7 +416,24 @@ impl Wizard {
                     true,
                 );
             }
-            return if matches!(job.cmd, Cmd::Line { .. }) && !shell::uses_sudo(&line) {
+            if pages::extensions::restarts_steam(&job.cmd) {
+                return view(
+                    "Running",
+                    true,
+                    "Installing",
+                    "Steam closes and starts again for its add-on. This can take a while.",
+                    false,
+                );
+            }
+            return if matches!(job.cmd, Cmd::Parts { .. }) {
+                view(
+                    "Running",
+                    true,
+                    "Installing",
+                    "Foyer fetches it and checks it. You can leave the window open.",
+                    false,
+                )
+            } else if matches!(job.cmd, Cmd::Line { .. }) && !shell::uses_sudo(&line) {
                 view(
                     "Running",
                     true,
@@ -450,7 +463,8 @@ impl Wizard {
             .as_ref()
             .is_some_and(|p| p.steps().iter().any(|s| s.runnable()));
         let batch = page.as_ref().and_then(|p| {
-            let label = self.batch_label(p, &offered(p)?.1);
+            self.offered(p)?;
+            let label = self.batch_label(p);
             Some(format!(
                 "Press Run or {label}. Every command shows here before and while it runs."
             ))

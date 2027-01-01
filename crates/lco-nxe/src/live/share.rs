@@ -5,6 +5,7 @@ use super::*;
 use lco_core::game_halt::Witness;
 use lco_core::share::{self as sh, Recorder};
 use lco_core::ui_words::tr;
+use lco_parts::parts::RECORDER;
 use std::os::unix::process::CommandExt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -306,13 +307,16 @@ pub(super) fn run_guarded(f: impl FnOnce() -> sh::act::Done) -> sh::act::Done {
     })
 }
 
-/// The recorder program: `LCO_GSR`, else the system package's, else the one `scripts/install.sh` put in the home.
+/// The recorder program: `LCO_GSR`, else the one that was updated on its own (docs/components.md), else the system package's, else the
+/// one `scripts/install.sh` put in the home.
 pub(super) fn program() -> Option<PathBuf> {
     let env = std::env::var_os("LCO_GSR").map(PathBuf::from);
+    let part = lco_base::parts::file(RECORDER, "bin/gpu-screen-recorder");
     let home = std::env::var_os("HOME")
         .map(|h| PathBuf::from(h).join(".local/lib/lutris-console/gsr/gpu-screen-recorder"));
     let package = lco_base::installed::lib("gsr/gpu-screen-recorder");
     env.into_iter()
+        .chain(part)
         .chain(package)
         .chain(home)
         .find(|p| p.is_file())
@@ -725,6 +729,7 @@ impl Live {
             Err(e) => {
                 tracing::warn!("share: {} did not start: {e}", prog.display());
                 self.share_failed(want, sh::TOAST_FAILED);
+                self.parts_failed(RECORDER, "it did not start");
                 return;
             }
         };
@@ -774,8 +779,18 @@ impl Live {
         self.share_menu();
     }
 
+    /// Another recorder is used now: what the one before could not do is tried again. One that runs goes on as it is.
+    pub(super) fn share_try_again(self: &Rc<Live>) {
+        if self.share.failed.borrow_mut().take().is_some() {
+            self.share.restarts.set(0);
+            self.share.plain.set(false);
+            self.share_sync(self.share.away.get());
+        }
+    }
+
     /// The recorder ended on its own (or was ended by `share_stop`: then it is no longer the run). A monitor that is
-    /// not connected is swapped for the one other, when there is one; an early end with the Vulkan encoder tries the
+    /// not connected is swapped for the one other, when there is one; a screen helper of the system that it can't talk to
+    /// ends it for this game; an early end with the Vulkan encoder tries the
     /// plain one; a later one is started again after a wait, a few times, and the ring starts over; after that it is
     /// given up until the game or the settings change.
     fn share_exited(self: &Rc<Live>, pid: u32, code: Option<i32>) {
@@ -815,6 +830,12 @@ impl Live {
                 }
                 _ => self.share_failed(run.want, sh::TOAST_NO_MONITOR),
             }
+        } else if sh::helper_unknown(&tail) {
+            self.share_failed(run.want, sh::TOAST_HELPER);
+            self.parts_failed(
+                RECORDER,
+                "it does not fit the gpu-screen-recorder of this system",
+            );
         } else if retry_plain(run.vulkan, lived) {
             self.share.plain.set(true);
             self.share_spawn(run.want, false);
@@ -844,6 +865,7 @@ impl Live {
             self.share_menu();
         } else {
             self.share_failed(run.want, sh::TOAST_DIED);
+            self.parts_failed(RECORDER, "it ended by itself, again and again");
         }
     }
 
@@ -993,6 +1015,7 @@ impl Live {
                 }
                 self.share.misses.set(0);
                 *self.share.recorder.borrow_mut() = Some(Recorder::Running(st));
+                self.parts_worked(RECORDER);
             }
             None => {
                 // no answer: after a few in a row the rows say so (a clip being written is not a miss, nor is the
@@ -1192,6 +1215,7 @@ impl Live {
                 h.share.busy.set(false);
                 if d.ok {
                     h.capture_sound();
+                    h.friends.captured.set(Some(Instant::now()));
                 }
                 match d.file.as_deref().filter(|_| d.ok && h.notices_on()) {
                     Some(file) => h.capture_told(&game, &d.toast, file),
@@ -1266,6 +1290,9 @@ impl Live {
             let d = run_guarded(|| sh::act::run(&id, &ctx, None));
             post(move |h| {
                 h.share.busy.set(false);
+                if d.ok {
+                    h.friends.captured.set(Some(Instant::now()));
+                }
                 h.share_quick_told(&game, &d);
                 h.captures_refresh();
                 h.share_poll();

@@ -189,7 +189,33 @@ install_copy() {
   keep_autostart
 }
 
+# The parts that were updated or installed on their own (docs/components.md), unless another copy of Foyer goes on with them.
+# Foyer takes them out itself: some put files into the folders of games, into Steam or into the settings of Vulkan.
+uninstall_parts() {
+  parts=$data/lutris-console/components
+  if [ ! -d "$parts" ] || [ -L "$parts" ]; then return 0; fi
+  if [ -e "$HOME/.local/bin/lutris-console" ] || [ -e "${LCO_SYSTEM_BIN:-/usr/bin}/lutris-console" ]; then
+    echo "Left as it is, another Foyer uses it: $parts"
+    return 0
+  fi
+  "$here/usr/bin/lutris-console" --components leave
+  if [ $? = 3 ]; then
+    echo "Foyer stays until that is done. Then run this again." >&2
+    return 1
+  fi
+  if [ ! -d "$parts" ]; then return 0; fi
+  # it does not start here. Vulkan reads PresentMon's layer from there; a file of the user's own from before comes back
+  layer=$data/vulkan/implicit_layer.d/VkLayer_presentmon.json
+  if grep -qsF "$parts/presentmon/" "$layer"; then
+    rm -f "$layer" && echo "Removed: $layer"
+    mine=$parts/presentmon/kept-VkLayer_presentmon.json
+    if [ -f "$mine" ]; then cp "$mine" "$layer" && echo "Put back, it was yours: $layer"; fi
+  fi
+  rm -rf "$parts" && echo "Removed: $parts"
+}
+
 uninstall_copy() {
+  uninstall_parts || return 1
   for f in "$apps"/org.lutrisconsole.Console.desktop "$apps"/org.lutrisconsole.Setup.desktop \
     "$icons"/org.lutrisconsole.Console.svg "$icons"/org.lutrisconsole.Setup.svg; do
     if [ ! -e "$f" ] && [ ! -L "$f" ]; then continue; fi

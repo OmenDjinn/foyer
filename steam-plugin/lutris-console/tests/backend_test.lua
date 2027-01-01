@@ -132,7 +132,7 @@ check("report returns null with no answer", r == "null", r)
 local st = readfile(dir .. "/state.json")
 check("state.json written", st ~= nil)
 local d = json.decode(st)
-check("state.json is valid json with the plugin version", d.plugin == "0.2.0" and d.v == 1 and d.at == 1700000000000, st)
+check("state.json is valid json with the plugin version", d.plugin == "0.4.0" and d.v == 1 and d.at == 1700000000000, st)
 check("empty lists stay lists", st:find('"actions":[]', 1, true) and st:find('"running":[]', 1, true), st)
 check("no tmp left", not exists(dir .. "/state.json.tmp"))
 
@@ -144,7 +144,7 @@ check("content kept", d2.ack == "abc" and d2.actions[1].eulas[1].text == "a\nb" 
 
 -- an empty object still gives a valid state
 mod._report("{}", dir)
-check("empty object", json.decode(readfile(dir .. "/state.json")).plugin == "0.2.0")
+check("empty object", json.decode(readfile(dir .. "/state.json")).plugin == "0.4.0")
 
 local function nowms() return string.format("%d", os.time() * 1000) end
 -- the answer is handed over once and deleted
@@ -350,6 +350,33 @@ writefile(starts, "{oops")
 check("a broken file is written anew", SaveStart('{"appid":5,"start":0,"options":' .. ways .. '}') == "true" and kept_starts()["5"].start == 0)
 check("bad input is refused", SaveStart(nil) == "false" and SaveStart("zzz") == "false" and SaveStart('{"appid":"x","options":[]}') == "false"
   and SaveStart('{"appid":1}') == "false")
+
+-- friends and chat --------------------------------------------------------------------------------------
+local sdir = tmp .. "/social"
+os.execute("mkdir -p '" .. sdir .. "'")
+check("nobody asks: nothing is written for an empty payload", mod._social("", sdir) == '{"console":null,"overlay":null}' and not exists(sdir .. "/social.json"))
+check("the payload is the file", mod._social('{"rev":1,"friends":[]}', sdir) ~= "null" and readfile(sdir .. "/social.json") == '{"rev":1,"friends":[]}')
+writefile(sdir .. "/ask-console.json", '{"v":1,"at":5,"takes":[],"cmds":[]}')
+check("an ask comes back as it is, empty lists too", mod._social("", sdir) == '{"console":{"v":1,"at":5,"takes":[],"cmds":[]},"overlay":null}', mod._social("", sdir))
+check("it is not taken away", exists(sdir .. "/ask-console.json"))
+writefile(sdir .. "/ask-overlay.json", '{"v":1,"at":6}')
+check("both askers", json.decode(mod._social("", sdir)).overlay.at == 6)
+writefile(sdir .. "/ask-overlay.json", '{"v":1,"at":')
+check("a broken ask counts as none", mod._social("", sdir):sub(-15) == '"overlay":null}' and json.decode(mod._social("", sdir)).console.at == 5)
+writefile(sdir .. "/ask-overlay.json", "[1,2]")
+check("a list is no ask", mod._social("", sdir):sub(-15) == '"overlay":null}')
+writefile(sdir .. "/ask-overlay.json", '{"x":"' .. string.rep("a", 300 * 1024) .. '"}')
+check("a huge ask counts as none", mod._social("", sdir):sub(-15) == '"overlay":null}')
+check("a huge payload is refused", mod._social(string.rep("a", 5 * 1024 * 1024), sdir) == "null" and readfile(sdir .. "/social.json") == '{"rev":1,"friends":[]}')
+mod._clear_answers(sdir)
+check("another Steam's chats go at the start", not exists(sdir .. "/social.json") and exists(sdir .. "/ask-console.json"))
+check("the global one writes in the user's own directory", type(Social("")) == "string")
+do
+  local real = os.getenv
+  os.getenv = function(n) if n == "XDG_RUNTIME_DIR" then return nil end return real(n) end
+  check("without a private directory the whole part is off", Social('{"rev":1}') == "null")
+  os.getenv = real
+end
 
 os.execute("rm -rf '" .. tmp .. "'")
 print(string.format("%d checks, %d failed", count, failures))

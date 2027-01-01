@@ -3,7 +3,7 @@
 id = "nxe"
 name = "NXE"
 version = "1.0.0"
-api = "1.59"
+api = "1.63"
 entry = "theme.slint"
 complete = true
 summary = "A console dashboard of 2008: a green stage, rows that go back into the room, slates, an avatar of your own."
@@ -28,12 +28,17 @@ after_game = "home"
 
 [overlay]
 file = "overlay/overlay.slint"
+# the picture of a notice stands in a round sign, and what draws over a game cuts no circles: it comes as one
+round_notice = "all"
 # as large as the guide over a game draws them, so none is ever scaled there: a game in the rows of the guide (guide/guide-view.slint), in
 # those of the tall page, and in the question before it is stopped (components/quit-ask.slint)
 [overlay.pictures]
 tile = [29, 29]
 cover = [34, 34]
 ask = [96, 96]
+face = [36, 36]
+# (the round sign of a notice, components/toast.slint)
+notice = [39, 39]
 # (the card at the foot of a tab, guide/foot-card.slint)
 foot = [205, 96]
 
@@ -65,6 +70,13 @@ to = { right = 184, down = 411, size = 96 }
 [pictures]
 last = [420, 320]
 side = [366, 171]
+
+# the friends on Steam (1.60): a row of Home where they stand, and a page of the guide (guide/friends.slint). There is no page of the
+# dashboard for them: A on one opens the guide on the chat, as Home's friends always did here
+[friends]
+page = false
+# the messages are a part of the Friends panel: no row of their own in the guide
+messages = false
 
 [launch]
 page = true
@@ -187,6 +199,12 @@ items = ["tip:keys", "tip:guide", "tip:search", "tip:collections", "tip:sources"
     "tip:controllers", "tip:menus", "tip:pads", "tip:chords",
     "tip:launch", "tip:dlss", "tip:modes", "tip:presentmon",
     "tip:steam", "tip:away", "tip:saves", "tip:hide"]
+
+# under Home: the friends on Steam stand on the floor, those who are there first (1.60)
+[[channel]]
+id = "friends"
+label = "My Friends"
+items = ["friends"]
 
 [[channel]]
 id = "mine"
@@ -780,6 +798,24 @@ options = [{ id = "video", label = "Trailers and pictures" }, { id = "slideshow"
 help = "Trailers are only those already downloaded or your own, without sound; they keep the graphics card at work. After half an hour the screen goes black."
 
 [[param]]
+key = "attract-change"
+label = "Between games"
+kind = "select"
+default = "artwork"
+section = "Attract mode"
+options = [{ id = "blend", label = "Trailer to trailer" }, { id = "artwork", label = "Artwork first" }, { id = "black", label = "Short black" }]
+help = "How one game gives way to the next. Trailer to trailer: one runs over into the next. Artwork first: the next game's picture, then its trailer. Short black: the screen goes dark for a moment."
+
+[[param]]
+key = "attract-oled"
+label = "OLED mode"
+kind = "select"
+default = "dim"
+section = "Attract mode"
+options = [{ id = "off", label = "Off" }, { id = "corners", label = "Show, then hide" }, { id = "dim", label = "Dim and moving" }, { id = "none", label = "Nothing at all" }]
+help = "Keeps the clock and names from burning into the screen. Show, then hide: a few seconds, in another corner each time. Dim and moving: always there, never in one place. Nothing at all: only pictures."
+
+[[param]]
 key = "show-keys"
 label = "Show all keys"
 kind = "toggle"
@@ -850,6 +886,13 @@ label = "Options"
 [[hints."home/tip"]]
 key = "a"
 label = "Select"
+
+[[hints."home/friend"]]
+key = "a"
+label = "Open the chat"
+[[hints."home/friend"]]
+key = "start"
+label = "Options"
 
 [[hints."home/figure"]]
 key = "a"
@@ -1668,6 +1711,29 @@ label = "Settings"
 key = "start"
 label = "Remove"
 [[hints."extensions/list"]]
+key = "select"
+label = "Rescan"
+
+[[hints."extensions/official"]]
+key = "a"
+label = "Open"
+[[hints."extensions/official"]]
+key = "b"
+label = "Back"
+[[hints."extensions/official"]]
+key = "select"
+label = "Rescan"
+
+[[hints."extensions/official-remove"]]
+key = "a"
+label = "Open"
+[[hints."extensions/official-remove"]]
+key = "b"
+label = "Back"
+[[hints."extensions/official-remove"]]
+key = "start"
+label = "Remove"
+[[hints."extensions/official-remove"]]
 key = "select"
 label = "Rescan"
 

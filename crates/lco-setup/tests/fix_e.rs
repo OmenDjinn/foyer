@@ -222,65 +222,17 @@ fn an_upgrade_that_was_called_off_does_not_count_for_a_later_install() {
     assert_ne!(row(&format!("{up}{other}")).state, State::Ready);
 }
 
+/// A newer version is the business of Foyer's own Updates: here an older one of ours that works is there.
 #[test]
-fn a_presentmon_that_is_not_ours_is_not_called_ours() {
-    let pc = demo::done();
-    pc.delete("/var/lib/pacman/local/foyer-presentmon-0.1.0-2");
-    let mut walk = Walk::new(pc);
-    // one built by the user, in no package
-    assert_eq!(walk.row(PageId::PresentMon, "pm.ours").state, State::Ready);
-    walk.pc.package(&["presentmon-linux 0.1.0-1"]);
-    walk.look();
-    let row = walk.row(PageId::PresentMon, "pm.ours");
-    assert_ne!(row.state, State::Ready);
-    assert!(row.why.contains("remove presentmon-linux"), "{}", row.why);
-}
-
-/// An update of Foyer does not bring its packages: that is for the wizard. So it must not call an older one ready because it runs.
-#[test]
-fn an_older_package_of_ours_is_offered_again() {
-    let of = [
-        (
-            PageId::Recording,
-            "record.ours",
-            "foyer-recorder",
-            "6.2.2-3",
-        ),
-        (PageId::Extras, "x.aria2", "foyer-aria2", "1.37.0-2"),
-        (
-            PageId::Saves,
-            "saves.ludusavi",
-            "foyer-ludusavi",
-            "0.32.2-1",
-        ),
-        (PageId::Extras, "x.covers", "foyer-steamgrid", "0.3.0-4"),
-        (PageId::PresentMon, "pm.ours", "foyer-presentmon", "0.1.0-2"),
-        (PageId::Lutris, "lutris.ours", "foyer-lutris", "0.5.23-3"),
-        (
-            PageId::Controllers,
-            "pads.inputplumber",
-            "foyer-inputplumber",
-            "0.85.0-3",
-        ),
-    ];
-    for (page, id, name, now) in of {
-        let mut walk = Walk::new(demo::done());
-        assert_eq!(walk.row(page, id).state, State::Ready, "{name} {now}");
-        let (version, release) = now.rsplit_once('-').unwrap();
-        let before = release.parse::<u32>().unwrap() - 1;
-        let before = format!("{version}-{before}");
-        walk.pc.behind(name, now, &before);
-        walk.look();
-        let row = walk.row(page, id);
-        assert_ne!(row.state, State::Ready, "{name} {before}");
-        let line = row.command.unwrap_or_default();
-        assert!(line.contains("pacman -U"), "{name}: {line}");
-        assert!(line.contains(&format!("{name}-{now}")), "{name}: {line}");
-        // and one that is newer than ours is left alone
-        walk.pc.behind(name, &before, &format!("{version}-99"));
-        walk.look();
-        assert_eq!(walk.row(page, id).state, State::Ready, "{name} -99");
+fn an_older_package_of_ours_is_there() {
+    let mut walk = Walk::new(demo::updated());
+    for (page, id) in [
+        (PageId::Lutris, "lutris.pictures"),
+        (PageId::Extensions, "presentmon"),
+    ] {
+        assert_eq!(walk.row(page, id).state, State::Ready, "{id}");
     }
+    assert_eq!(walk.page(PageId::Finish).title, "Ready to play");
 }
 
 /// A PC whose user `kim` is in the groups given, without nano.
@@ -322,12 +274,12 @@ fn missing(walk: &mut Walk) -> Vec<String> {
 }
 
 #[test]
-fn opening_lutris_once_needs_no_updates_first() {
+fn the_first_start_of_lutris_needs_no_updates_first() {
     let pc = demo::done();
     pc.answer("checkupdates", 0, "linux 1 -> 2\n");
     pc.delete(".local/share/lutris/pga.db");
     let mut walk = Walk::new(pc);
-    assert_eq!(missing(&mut walk), ["Missing: Open Lutris once."]);
+    assert_eq!(missing(&mut walk), ["Missing: Lutris's first start."]);
     let view = format!("{:?}", walk.page(PageId::Finish));
     assert!(view.contains("System updates are waiting."), "{view}");
 }
@@ -357,7 +309,7 @@ fn off_arch_the_foot_of_the_lutris_page_says_what_is_missing() {
     assert_eq!(foot("0.5.23", true), "");
     assert_eq!(
         foot("0.5.23", false),
-        "Foyer shows no games until Lutris has been opened once."
+        "Foyer shows no games until Lutris has been started once."
     );
     let why = foot("0.5.14", true);
     assert!(why.ends_with("0.5.17 or newer is there."), "{why}");

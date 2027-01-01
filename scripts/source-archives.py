@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """The source archives of the changed programs, which go out beside the downloads of a release.
 
-  scripts/source-archives.py OUT_DIR
+  scripts/source-archives.py OUT_DIR          one foyer-source-<program>-<version>.tar.gz each, for a release of Foyer
+  scripts/source-archives.py OUT_DIR PART     <part>-<version>-source.tar.gz of one part, the name its sheet in
+                                              packaging/components gives (docs/components.md, "Publishing")
 
-One foyer-source-<program>-<version>.tar.gz each, of the commit its Arch package is built from, without history.
+Each is of the commit its Arch package is built from, without history. With PART only the clone of that one is needed.
 The clones are named as for packaging/arch/build.sh: FOYER_ARIA2_CLONE, FOYER_RECORDER_CLONE,
 FOYER_INPUTPLUMBER_CLONE, FOYER_LUTRIS_CLONE, FOYER_STEAMGRID_CLONE, FOYER_PRESENTMON_CLONE, FOYER_LUDUSAVI_CLONE,
 FOYER_STEAMINPUT_CLONE, and FOYER_SCSKILLER_CLONE.
@@ -14,6 +16,7 @@ this PC. A folder of /mnt is replaced by /mnt/games first. Nothing in any clone 
 """
 import gzip
 import io
+import json
 import os
 import pathlib
 import pwd
@@ -102,7 +105,8 @@ def crate(folder, url_name, at):
 def packaging(package):
     """The build file of our package and what lies beside it."""
     files = {}
-    paths = git(ROOT, "ls-files", "-z", "-co", "--exclude-standard", "--", f"packaging/arch/{package}", "packaging/arch/makepkg.conf")
+    paths = git(ROOT, "ls-files", "-z", "-co", "--exclude-standard", "--", f"packaging/arch/{package}", "packaging/arch/makepkg.conf",
+                *(["packaging/components/aria2-next.sh"] if package == "foyer-aria2" else []))
     for path in filter(None, paths.decode().split("\0")):
         source = ROOT / path
         mode = "100755" if os.access(source, os.X_OK) else "100644"
@@ -185,13 +189,12 @@ def forked(repo, package, base, title, address, base_name, words, building=None,
 
 
 def aria2():
-    # the first commit of our clone is that release as it was published; upstream does not know it
     return forked(
-        clone("ARIA2"), "foyer-aria2", "d10e697", "aria2", "https://github.com/aria2/aria2", "aria2 1.37.0",
-        ["The speed limit is a token bucket with a quick re-check, instead of the 10 s average.",
-         "A pooled TLS connection is no longer used again for another host name.",
-         "The Arch package also applies `foyer-packaging/openssl4.patch` (building against OpenSSL 4)."],
-        at="its release tarball aria2-1.37.0")
+        clone("ARIA2"), "foyer-aria2", "v3.1.5", "aria2-next", "https://github.com/AnInsomniacy/aria2-next", "aria2-next 3.1.5",
+        ["Downloads with a speed limit go at an even speed: the limit is shared out among the connections of a file.",
+         "A file whose server has no ranges fails once its tries are used up, instead of waiting for ever."],
+        at="its tag v3.1.5",
+        more="The program in the releases is built on Ubuntu 24.04 with `foyer-packaging/aria2-next.sh SOURCE OUT COMMIT`.\n")
 
 
 def recorder():
@@ -242,13 +245,18 @@ in Cargo.lock.
 
 
 def lutris():
-    return forked(
+    files, repo, full = forked(
         clone("LUTRIS"), "foyer-lutris", "b9320331c", "Lutris", "https://github.com/lutris/lutris", "Lutris v0.5.23",
         ["Uses much less memory while a game runs: the wrapper no longer imports Lutris, less game output is kept, "
          "Vulkan is asked in a short child process, smaller library and store objects, optional parts loaded when used.",
          "The game's exit code is kept, a finished game is not reported as still running, and the runner list request "
          "has a time limit.",
-         "The changes of Arch Linux's 0.5.23-2 package are in as well."])
+         "The changes of Arch Linux's 0.5.23-2 package are in as well."],
+        more="Foyer's helper, which comes with this Lutris when it is updated from within Foyer, is in `foyer-helper/`.\n")
+    for path in filter(None, git(ROOT, "ls-files", "-z", "--", "helper").decode().split("\0")):
+        mode = "100755" if os.access(ROOT / path, os.X_OK) else "100644"
+        files[f"foyer-{path}"] = (mode, (ROOT / path).read_bytes())
+    return files, repo, full
 
 
 def steamgrid():
@@ -407,7 +415,7 @@ They are not in this archive. AMD's AGS library is fetched the same way and is c
 
 
 PROGRAMS = {  # the name in the archive: (what collects it, the package that has its version)
-    "aria2": (aria2, "foyer-aria2"),
+    "aria2-next": (aria2, "foyer-aria2"),
     "gpu-screen-recorder": (recorder, "foyer-recorder"),
     "inputplumber": (inputplumber, "foyer-inputplumber"),
     "lutris": (lutris, "foyer-lutris"),
@@ -417,6 +425,50 @@ PROGRAMS = {  # the name in the archive: (what collects it, the package that has
     "steaminput-shim": (steaminput, "foyer-steaminput"),
     "scskiller": (scskiller, None),
 }
+
+# the parts that are updated on their own and whose source goes with them as an archive: the name here
+PARTS = {
+    "recorder": "gpu-screen-recorder",
+    "downloads": "aria2-next",
+    "lutris": "lutris",
+    "pictures": "lutris-steamgrid",
+    "controllers": "inputplumber",
+    "steaminput": "steaminput-shim",
+    "ludusavi": "ludusavi",
+    "scskiller": "scskiller",
+}
+
+
+def part_version(part, name, version):
+    """The version its sheet gives, which has to be the one the package has."""
+    says = json.loads((ROOT / "packaging" / "components" / f"{part}.json").read_text())["version"]
+    package = PROGRAMS[name][1]
+    have = f"{version}-{pkgbuild(package, 'pkgrel')}" if package else says
+    if says != have or not says.startswith(version):
+        die(f"{part}: its sheet says {says}, the package is {have}")
+    return says
+
+
+# where a program says its own version; those without a line here are not checked
+SAYS = {
+    "aria2-next": ("CMakeLists.txt", r"VERSION (\d+\.\d+\.\d+)"),
+    "gpu-screen-recorder": ("meson.build", r"version : '([^']+)'"),
+    "inputplumber": ("Cargo.toml", r'^version = "([^"]+)"'),
+    "lutris": ("lutris/__init__.py", r'^__version__ = "([^"]+)"'),
+    "lutris-steamgrid": ("lutris_steamgrid/__init__.py", r'^__version__ = "([^"]+)"'),
+    "presentmon-linux": ("CMakeLists.txt", r"project\(\S+ VERSION (\S+)"),
+    "ludusavi": ("Cargo.toml", r'^version = "([^"]+)"'),
+}
+
+
+def same_version(name, version, repo, commit):
+    """The folder an archive is made from can stand on another version than the package was built from."""
+    if name not in SAYS:
+        return
+    path, pattern = SAYS[name]
+    found = re.search(pattern, git(repo, "show", f"{commit}:{path}").decode(errors="replace"), re.M)
+    if not found or found.group(1) != version:
+        die(f"{name}: the package is {version}, but {path} at {commit[:8]} in {repo} says {found.group(1) if found else 'nothing'}")
 
 
 # ---- what must not go out -------------------------------------------------------------------------------------------
@@ -488,14 +540,18 @@ def pack(files, top, stamp, out):
 
 
 def main():
-    if len(sys.argv) != 2:
-        die("usage: scripts/source-archives.py OUT_DIR")
+    part = sys.argv[2] if len(sys.argv) == 3 else None
+    if len(sys.argv) not in (2, 3) or (part and part not in PARTS):
+        die(f"usage: scripts/source-archives.py OUT_DIR [{'|'.join(PARTS)}]")
     out = pathlib.Path(sys.argv[1]).resolve()
     out.mkdir(parents=True, exist_ok=True)
     made = {}
     for name, (collect, package) in PROGRAMS.items():
+        if part and name != PARTS[part]:
+            continue
         version = pkgbuild(package, "pkgver") if package else "1.4.10"
         made[name] = (version, *collect())
+        same_version(name, version, *made[name][2:])
     refused = forbidden([(repo, commit) for _, _, repo, commit in made.values()])
     bad = []
     for name, (_, files, _, _) in made.items():
@@ -516,9 +572,12 @@ def main():
     if bad:
         die("these must not go out; nothing was written:\n  " + "\n  ".join(bad))
     for name, (version, files, repo, commit) in made.items():
-        top = f"foyer-source-{name}-{version}"
-        for old in out.glob(f"foyer-source-{name}-[0-9]*.tar.gz"):
-            old.unlink()
+        if part:
+            top = f"{part}-{part_version(part, name, version)}-source"
+        else:
+            top = f"foyer-source-{name}-{version}"
+            for old in out.glob(f"foyer-source-{name}-[0-9]*.tar.gz"):
+                old.unlink()
         stamp = int(git(repo, "show", "-s", "--format=%ct", commit))
         pack(files, top, stamp, out / f"{top}.tar.gz")
         print(f"{top}.tar.gz  {len(files)} files, commit {commit[:8]}, {time.strftime('%Y-%m-%d', time.gmtime(stamp))}")

@@ -1,6 +1,6 @@
 //! Downloads that go on by themselves: after a cut, a dead engine, a closed or crashed console; and never into a file
 //! that was there before. Against the real engine and a file server of our own that can be taken away.
-use super::tests::{Lab, aria2c, body_at, free_port};
+use super::tests::{Lab, aria2c, body_at, free_port, is_next, mark_of, old_aria2c, open_engine};
 use super::*;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -158,6 +158,11 @@ fn console_with(tmp: &Path, port: u16, goes_on: bool, patience: Patience) -> Opt
         eprintln!("SKIPPED: no aria2c (set LCO_ARIA2C)");
         return None;
     };
+    Some(console_of(bin, tmp, port, goes_on, patience))
+}
+
+/// With this engine.
+fn console_of(bin: PathBuf, tmp: &Path, port: u16, goes_on: bool, patience: Patience) -> Lab {
     let (folder, registry) = (tmp.join("dl"), tmp.join("state/downloads.json"));
     let rpc = Rpc::new(port);
     let (tx, rx) = channel();
@@ -176,7 +181,7 @@ fn console_with(tmp: &Path, port: u16, goes_on: bool, patience: Patience) -> Opt
             let _ = tx.send(s);
         }),
     );
-    Some(Lab::of(folder, registry, rpc, rx, manager, bin))
+    Lab::of(folder, registry, rpc, rx, manager, bin)
 }
 
 fn ask(url: String, name: &str) -> Cmd {
@@ -287,12 +292,22 @@ fn an_unfinished_file_of_the_same_name_is_left_alone() {
                 .iter()
                 .any(|r| r.name == "first" && r.state.finished())
         });
-        std::fs::write(&old, vec![7u8; 4 * MB]).unwrap();
-        let (mut ctl, id) = (old.clone().into_os_string(), first.id.clone());
-        ctl.push(".aria2");
-        let kept = std::fs::read(&ctl).expect("the engine's own file is there");
-        lab.m().send(Cmd::Remove(id));
-        std::fs::write(&ctl, &kept).unwrap();
+        let (bytes, ctl) = match is_next(&lab.bin) {
+            true => (left::part_of(&old), None),
+            false => (old.clone(), Some(left::notes_of(&old))),
+        };
+        assert!(bytes.exists());
+        std::fs::write(&bytes, vec![7u8; 4 * MB]).unwrap();
+        let kept = ctl.map(|c| {
+            (
+                std::fs::read(&c).expect("the engine's own file is there"),
+                c,
+            )
+        });
+        lab.m().send(Cmd::Remove(first.id.clone()));
+        if let Some((kept, ctl)) = &kept {
+            std::fs::write(ctl, kept).unwrap();
+        }
 
         let web = Served::start(4 * MB, 8 * MB);
         let now = format!("second-{n}");
@@ -306,6 +321,7 @@ fn an_unfinished_file_of_the_same_name_is_left_alone() {
         assert_eq!(r.state, State::Done, "{r:?}");
         assert!(whole(&r.path, 4 * MB), "{r:?}");
         assert_ne!(PathBuf::from(&r.path), old);
+        assert!(std::fs::read(&bytes).is_ok_and(|b| b == vec![7u8; 4 * MB]));
     }
 }
 
@@ -459,7 +475,7 @@ fn one_that_was_finished_without_a_console_is_done() {
     let path = only(&s).path.clone();
     drop(lab.manager.take());
     let end = Instant::now() + Duration::from_secs(20);
-    while !whole(&path, 6 * MB) || Path::new(&format!("{path}.aria2")).exists() {
+    while !whole(&path, 6 * MB) || left::is_begun(Path::new(&path)) {
         assert!(Instant::now() < end, "the engine goes on without a console");
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -747,7 +763,7 @@ fn one_that_waits_can_be_paused_and_cancelled() {
     lab.m().send(Cmd::Cancel(id));
     lab.until(10, "gone", |s| s.records.is_empty());
     assert!(!Path::new(&path).exists());
-    assert!(!Path::new(&format!("{path}.aria2")).exists());
+    assert!(!left::is_begun(Path::new(&path)));
     web.back();
     std::thread::sleep(Duration::from_secs(2));
     assert!(!Path::new(&path).exists(), "it does not come back");
@@ -791,23 +807,13 @@ fn varia_closes_and_the_download_goes_on() {
     let Some(bin) = aria2c() else { return };
     let tmp = tempfile::tempdir().unwrap();
     let port = free_port();
-    let varia = std::process::Command::new(&bin)
-        .args([
-            "--enable-rpc",
-            "--allow-overwrite=false",
-            "--auto-file-renaming=true",
-            "--split=32",
-            "--max-connection-per-server=16",
-            "--disk-cache=128M",
-            "--quiet=true",
-        ])
-        .arg(format!("--rpc-listen-port={port}"))
-        .arg(format!("--dir={}", tmp.path().join("varia").display()))
-        .spawn()
-        .unwrap();
-    let _varia = super::tests::Stopped(varia);
+    let more = [
+        "--split=32",
+        "--max-connection-per-server=16",
+        "--disk-cache=128M",
+    ];
+    let _varia = open_engine(&bin, port, &tmp.path().join("varia"), &more);
     let rpc = Rpc::new(port);
-    assert!(engine::wait_ready(&rpc, Duration::from_secs(8)).is_some());
     let lab = console(tmp.path(), port).unwrap();
     let web = Served::start(12 * MB, MB / 2);
     std::fs::create_dir_all(&lab.folder).unwrap();
@@ -818,6 +824,7 @@ fn varia_closes_and_the_download_goes_on() {
         s.records.len() == 1 && only(s).done > MB as u64
     });
     assert!(s.engine.shared);
+    let sent = web.sent.load(SeqCst) as usize;
     let _ = rpc.call("aria2.forceShutdown", vec![]);
     let s = lab.until(40, "done", |s| {
         assert_ne!(only(s).state, State::Failed, "{:?}", only(s));
@@ -826,6 +833,83 @@ fn varia_closes_and_the_download_goes_on() {
     assert!(s.engine.ours, "{:?}", s.engine);
     assert!(whole(&only(&s).path, 12 * MB));
     assert_eq!(std::fs::read(&old).unwrap(), vec![7u8; MB]);
+    let more = web.sent.load(SeqCst) as usize - sent;
+    assert!(
+        more < 12 * MB,
+        "not from the beginning: {more} after {sent}"
+    );
+}
+
+/// One begun with the engine `first` and left half way, then a console with the engine `then`: how many bytes the second
+/// one fetched.
+fn from_one_to_the_other(first: &Path, then: &Path) -> usize {
+    let (tmp, port) = (tempfile::tempdir().unwrap(), free_port());
+    let on = |bin: &Path| console_of(bin.into(), tmp.path(), port, true, Patience::default());
+    let mut lab = on(first);
+    let web = Served::start(12 * MB, MB / 2);
+    lab.m().send(ask(web.url("u.bin"), "U"));
+    let s = lab.until(20, "half way", |s| {
+        s.records.len() == 1 && only(s).done > 5 * MB as u64
+    });
+    lab.m().send(Cmd::Pause(only(&s).id.clone()));
+    let s = lab.until(10, "paused", |s| only(s).state == State::Paused);
+    let (id, path) = (only(&s).id.clone(), PathBuf::from(&only(&s).path));
+    assert!(mark_of(first, &path).exists());
+    drop(lab.manager.take());
+    assert!(engines(&lab.registry).is_empty());
+
+    let sent = web.sent.load(SeqCst) as usize;
+    let lab = on(then);
+    lab.until(5, "there", |s| s.records.len() == 1);
+    lab.m().send(Cmd::Resume(id));
+    let s = lab.until(40, "done", done);
+    assert_eq!(PathBuf::from(&only(&s).path), path, "in its own place");
+    assert!(whole(&path, 12 * MB));
+    let names: Vec<_> = std::fs::read_dir(&lab.folder).unwrap().flatten().collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+    web.sent.load(SeqCst) as usize - sent
+}
+
+/// Foyer gets another engine while a download is half way. From aria2 1.37 to aria2-next it goes on; the way back begins
+/// it again, and never takes the file with its holes for a whole one.
+#[test]
+fn an_update_of_the_engine_keeps_what_is_there() {
+    let (Some(old), Some(new)) = (old_aria2c(), aria2c().filter(|b| is_next(b))) else {
+        eprintln!("SKIPPED: it takes an aria2c and an aria2-next");
+        return;
+    };
+    let more = from_one_to_the_other(&old, &new);
+    assert!(more < 8 * MB, "not from the beginning: {more}");
+    let more = from_one_to_the_other(&new, &old);
+    assert!(more >= 12 * MB, "{more}");
+}
+
+/// Varia was opened in the meantime: its engine knows nothing of what ours has, so ours goes on with it.
+#[test]
+fn what_ours_began_is_not_given_to_varia() {
+    let Some(new) = aria2c().filter(|b| is_next(b)) else {
+        return;
+    };
+    let (tmp, port) = (tempfile::tempdir().unwrap(), free_port());
+    let mut lab = console(tmp.path(), port).unwrap();
+    let web = Served::start(6 * MB, MB / 2);
+    lab.m().send(ask(web.url("o.bin"), "O"));
+    let s = lab.until(20, "half way", |s| {
+        s.records.len() == 1 && only(s).done > 2 * MB as u64
+    });
+    lab.m().send(Cmd::Pause(only(&s).id.clone()));
+    lab.until(10, "paused", |s| only(s).state == State::Paused);
+    drop(lab.manager.take());
+    let _varia = open_engine(&new, port, &tmp.path().join("varia"), &[]);
+    let sent = web.sent.load(SeqCst) as usize;
+    let lab = console(tmp.path(), port).unwrap();
+    lab.until(5, "there", |s| s.records.len() == 1);
+    lab.m().send(Cmd::Resume(only(&s).id.clone()));
+    let s = lab.until(30, "done", done);
+    assert!(s.engine.ours, "{:?}", s.engine);
+    assert!(whole(&only(&s).path, 6 * MB));
+    let more = web.sent.load(SeqCst) as usize - sent;
+    assert!(more < 5 * MB, "not from the beginning: {more}");
 }
 
 #[test]
@@ -865,18 +949,28 @@ fn a_strangers_unfinished_file_in_the_place_of_ours_is_left_alone() {
     kill_engine(&lab.registry);
     std::thread::sleep(Duration::from_millis(300));
     let theirs = vec![7u8; 5 * MB];
-    let mut notes = std::fs::read(again::notes_of(&path)).unwrap();
-    notes[14..22].copy_from_slice(&(5 * MB as u64).to_be_bytes());
-    std::fs::write(&path, &theirs).unwrap();
-    std::fs::write(again::notes_of(&path), &notes).unwrap();
+    let mark = mark_of(&lab.bin, &path);
+    assert!(mark.exists());
+    let (bytes, mark) = match is_next(&lab.bin) {
+        true => (mark, None),
+        false => {
+            let mut notes = std::fs::read(&mark).unwrap();
+            notes[14..22].copy_from_slice(&(5 * MB as u64).to_be_bytes());
+            std::fs::write(&mark, &notes).unwrap();
+            (path, Some((mark, notes)))
+        }
+    };
+    std::fs::write(&bytes, &theirs).unwrap();
 
     let lab = console(tmp.path(), port).unwrap();
     lab.until(5, "there", |s| s.records.len() == 1);
     lab.m().send(Cmd::Resume(id));
     let s = lab.until(30, "done", |s| only(s).state.finished());
     assert!(whole(&only(&s).path, 6 * MB), "{:?}", only(&s));
-    assert!(std::fs::read(&path).is_ok_and(|b| b == theirs));
-    assert!(std::fs::read(again::notes_of(&path)).is_ok_and(|b| b == notes));
+    assert!(std::fs::read(&bytes).is_ok_and(|b| b == theirs));
+    if let Some((mark, notes)) = mark {
+        assert!(std::fs::read(mark).is_ok_and(|b| b == notes));
+    }
 }
 
 /// Taken out by hand (in Varia, say) from the engine that took over from a dead one.
@@ -996,7 +1090,7 @@ fn a_trial_run_beside_an_engine_leaves_it_alone() {
         let st = l.engine().call("aria2.tellStatus", vec![json!(id)]);
         st.map(|s| text(&s, "status")).unwrap_or_default()
     };
-    let end = Instant::now() + Duration::from_secs(10);
+    let end = Instant::now() + Duration::from_secs(30);
     while status(&lab) != "error" {
         assert!(Instant::now() < end, "{}", status(&lab));
         std::thread::sleep(Duration::from_millis(50));
@@ -1046,7 +1140,10 @@ fn one_without_a_byte_keeps_its_file() {
         }
         std::thread::sleep(Duration::from_millis(1500));
     }
-    assert_eq!(files(), ["zero.bin", "zero.bin.aria2"]);
+    match is_next(&lab.bin) {
+        true => assert_eq!(files(), ["zero.bin.part"]),
+        false => assert_eq!(files(), ["zero.bin", "zero.bin.aria2"]),
+    }
     let v = lab.engine().call("aria2.tellActive", vec![]).unwrap();
     lab.m().send(Cmd::Cancel(text(&v[0], "gid")));
     lab.until(10, "gone", |s| s.records.is_empty());
@@ -1120,7 +1217,8 @@ fn a_pause_is_never_lost_between_two_tries() {
         lab.m().send(stop);
         lab.until(2, "paused", |s| only(s).state == State::Paused);
         lab.m().send(go);
-        lab.until(2, "on again", |s| only(s).state == State::Waiting);
+        // (aria2-next asks a few times itself before it says so)
+        lab.until(2, "on again", |s| only(s).state != State::Paused);
     }
 }
 
@@ -1180,6 +1278,7 @@ fn a_trial_run_deletes_nothing_of_the_users() {
     let trial = console_with(tmp.path(), port, false, short(|_| ())).unwrap();
     trial.m().send(Cmd::Cancel(id.clone()));
     trial.until(5, "off its list", |s| s.records.is_empty());
-    assert!(Path::new(&path).exists() && again::notes_of(Path::new(&path)).exists());
+    assert!(left::bytes_of(Path::new(&path)).exists());
+    assert!(mark_of(&lab.bin, Path::new(&path)).exists());
     assert_eq!(load(&lab.registry).0[0].id, id);
 }

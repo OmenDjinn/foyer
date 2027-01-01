@@ -1,5 +1,5 @@
-//! The way out to the pages the facts of a game come from. Only these hosts, only https, no redirects, and nothing is said
-//! about who asks. SPDX-License-Identifier: GPL-3.0-only
+//! The way out to the pages the facts of a game come from. Only these hosts and those of the part `details` in use
+//! (`lco_details`), only https, no redirects, and nothing is said about who asks. SPDX-License-Identifier: GPL-3.0-only
 use lco_ext::broker::{TokenBucket, Transport, WireReq};
 use lco_ext::registry::SourceError;
 use serde_json::Value;
@@ -8,48 +8,48 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use url::Url;
 
-/// A host, what it may be asked per second, and how many times in a row.
-const HOSTS: [(&str, f64, f64); 27] = [
+/// Foyer's own hosts, what each may be asked per second, and how many times in a row. The others are in the sheet of the part.
+const HOSTS: [(&str, f64, f64); 15] = [
     // Nexus Mods (1.31): the API and its two picture hosts
     ("api.nexusmods.com", 2.0, 6.0),
     ("staticdelivery.nexusmods.com", 4.0, 12.0),
     ("images.nexusmods.com", 4.0, 12.0),
-    ("store.steampowered.com", 0.7, 12.0),
-    ("api.steampowered.com", 2.0, 12.0),
-    ("www.protondb.com", 1.0, 6.0),
-    ("lutris.net", 1.0, 6.0),
-    ("query.wikidata.org", 0.5, 4.0),
-    ("raw.githubusercontent.com", 0.2, 2.0),
-    ("api.igdb.com", 3.0, 4.0),
+    // the token for the user's own keys of IGDB, which are said to nobody else
     ("id.twitch.tv", 0.2, 2.0),
-    ("images.igdb.com", 6.0, 24.0),
-    ("video.akamai.steamstatic.com", 2.0, 6.0),
+    // the pictures of Steam's games
     ("shared.akamai.steamstatic.com", 6.0, 40.0),
     ("clan.akamai.steamstatic.com", 6.0, 40.0),
     ("cdn.akamai.steamstatic.com", 6.0, 40.0),
-    // the Xbox store: its catalog and its trailers
-    ("displaycatalog.mp.microsoft.com", 1.0, 4.0),
-    ("cdn.trailers.xboxservices.com", 2.0, 6.0),
-    ("www.siliconera.com", 0.5, 12.0),
-    ("gamingbolt.com", 0.5, 12.0),
+    // the pictures of the user's friends, and of an achievement in a notice
+    ("avatars.fastly.steamstatic.com", 12.0, 80.0),
+    ("shared.fastly.steamstatic.com", 6.0, 40.0),
+    ("cdn.cloudflare.steamstatic.com", 6.0, 40.0),
     // the covers of what Spotify plays
     ("i.scdn.co", 6.0, 40.0),
     ("mosaic.scdn.co", 6.0, 40.0),
     ("image-cdn-ak.spotifycdn.com", 6.0, 40.0),
     ("image-cdn-fa.spotifycdn.com", 6.0, 40.0),
-    // it asks for ten seconds between two
-    ("www.gematsu.com", 0.1, 1.0),
-    // the startup intros: the list once a day, their pictures and videos
-    ("steamdeckrepo.com", 0.1, 2.0),
+    // the startup intros
     ("cdn.steamdeckrepo.com", 4.0, 16.0),
 ];
+/// How often this host may be asked. `None`: never.
+fn host(url: &Url) -> Option<(String, f64, f64)> {
+    let h = url.host_str()?;
+    let own = HOSTS.iter().find(|x| x.0 == h);
+    own.map(|x| (x.0.to_string(), x.1, x.2)).or_else(|| {
+        let set = lco_details::Set::current();
+        set.hosts.iter().find(|x| x.0 == h).cloned()
+    })
+}
 const AGENT: &str = "GameInfo/1.0";
 /// no answer that is text is larger
 const TEXT: usize = 4 << 20;
+/// but the list of all startup intros
+const LARGE: usize = 32 << 20;
 
 pub struct Net {
     transport: Arc<dyn Transport>,
-    gates: Mutex<HashMap<&'static str, Arc<TokenBucket>>>,
+    gates: Mutex<HashMap<String, Arc<TokenBucket>>>,
 }
 
 impl Net {
@@ -64,7 +64,7 @@ impl Net {
             u.scheme() == "https"
                 && u.port().is_none()
                 && u.username().is_empty()
-                && HOSTS.iter().any(|h| Some(h.0) == u.host_str())
+                && host(&u).is_some()
         })
     }
     /// When it may be asked.
@@ -75,7 +75,7 @@ impl Net {
             ));
         }
         let url = Url::parse(url).map_err(|e| SourceError::Other(e.to_string()))?;
-        let Some(host) = HOSTS.iter().find(|h| Some(h.0) == url.host_str()) else {
+        let Some(host) = host(&url) else {
             return Err(SourceError::Denied(String::new()));
         };
         let gate = self
@@ -159,9 +159,23 @@ impl Net {
     }
     /// A page as it is; the wait for its turn ends when `stop` says so.
     pub fn text(&self, url: &str, stop: &dyn Fn() -> bool) -> Result<String, SourceError> {
-        let url = self.gate(url, 12, stop)?;
-        let b = self.ask("GET", url, &[], "", TEXT)?;
-        Ok(String::from_utf8_lossy(&b).into_owned())
+        self.page(url, &[], None, true, false, stop)
+    }
+    /// A page as it is: a POST with a `body`. `patient`: it may wait longer for its turn; `large`: it may have many megabytes.
+    pub fn page(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&str>,
+        patient: bool,
+        large: bool,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<String, SourceError> {
+        let url = self.gate(url, if patient { 12 } else { 6 }, stop)?;
+        let method = if body.is_some() { "POST" } else { "GET" };
+        let max = if large { LARGE } else { TEXT };
+        let b = self.ask(method, url, headers, body.unwrap_or(""), max)?;
+        Ok(String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into()))
     }
     /// a picture or a video
     pub fn bytes(&self, url: &str, max: usize) -> Result<Vec<u8>, SourceError> {
@@ -190,7 +204,14 @@ fn reason(body: &[u8]) -> String {
             .to_string()
     };
     let mut said = vec![];
-    for k in ["message", "error", "reason", "code", "detail", "error_description"] {
+    for k in [
+        "message",
+        "error",
+        "reason",
+        "code",
+        "detail",
+        "error_description",
+    ] {
         match v.get(k) {
             Some(Value::String(s)) => said.push(plain(s)),
             Some(Value::Object(o)) => {

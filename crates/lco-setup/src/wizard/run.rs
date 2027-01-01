@@ -24,8 +24,8 @@ pub(super) struct Run {
     pub code: Option<i32>,
     /// "Install all missing" goes on on this page.
     all: Option<PageId>,
-    /// It said "Update": it goes on with updates only.
-    updates: bool,
+    /// What the first command of it that did not work said. The others go on, and this is shown at the end.
+    trouble: Option<(String, String)>,
     tried: BTreeSet<String>,
     stop_after: bool,
     /// Something was run since the window opened.
@@ -59,10 +59,6 @@ impl Run {
 
 fn own_line(step: &Step) -> String {
     step.cmd.as_ref().map(Cmd::line).unwrap_or_default()
-}
-
-fn packaged(cmd: &Cmd) -> bool {
-    !matches!(cmd, Cmd::Line { .. })
 }
 
 impl Wizard {
@@ -116,15 +112,15 @@ impl Wizard {
     }
 
     /// Restarting Steam or the controller service under a game would take the game with it.
-    fn under_a_game(&self, rows: &[&str]) -> bool {
-        rows.iter()
-            .any(|r| matches!(*r, "addon.plugin" | "pc.addon" | "pads.inputplumber"))
+    fn under_a_game(&self, job: &Job) -> bool {
+        (pages::extensions::restarts_steam(&job.cmd)
+            || job.rows.iter().any(|r| r.0 == pages::IP_ROW))
             // looked at now: the last facts may be minutes old
             && crate::facts::game_running(&crate::facts::processes(self.host.as_ref()))
     }
 
     fn start(&mut self, job: Job) -> Vec<Effect> {
-        if packaged(&job.cmd)
+        if job.cmd.packaged()
             && self
                 .facts
                 .as_ref()
@@ -139,7 +135,7 @@ impl Wizard {
             ];
         }
         let rows: Vec<&str> = job.rows.iter().map(|r| r.0).collect();
-        if self.under_a_game(&rows) {
+        if self.under_a_game(&job) {
             self.run.all = None;
             return vec![
                 Effect::Toast("A game is running. Close it, then press Run again.".into()),
@@ -194,11 +190,13 @@ impl Wizard {
         })
     }
 
-    /// Nothing but updates of what is there?
-    fn updates(&self, job: &Job) -> bool {
-        let ids: Vec<&str> = job.rows.iter().map(|r| r.0).collect();
-        self.built(job.page)
-            .is_some_and(|page| pages::only_updates(&page, &ids))
+    /// The rows that did not work a moment ago and that the page can do without: the button leaves them out.
+    pub(super) fn given_up(&self, page: &Page) -> BTreeSet<&'static str> {
+        let steps = page.steps().into_iter();
+        steps
+            .filter(|s| !s.required && self.run.failed.contains_key(s.id))
+            .map(|s| s.id)
+            .collect()
     }
 
     fn next_job(&self, id: PageId) -> Option<Job> {
@@ -206,7 +204,7 @@ impl Wizard {
             return None;
         }
         let page = self.built(id)?;
-        let (cmd, ids) = pages::batch(&page)?;
+        let (cmd, ids) = pages::batch(&page, &self.given_up(&page))?;
         let rows = ids
             .iter()
             .filter_map(|id| self.find(&page, id))
@@ -226,8 +224,7 @@ impl Wizard {
         let Some(job) = self.next_job(self.page) else {
             return Vec::new();
         };
-        // the button says "Update" then: it does that and nothing more
-        self.run.updates = self.updates(&job);
+        self.run.trouble = None;
         self.run.all = Some(self.page);
         self.run.tried.clear();
         self.start(job)
@@ -334,6 +331,7 @@ impl Wizard {
         }
         let page = self.built(job.page);
         let mut failed = false;
+        let mut needed = false;
         for (id, line) in &job.rows {
             let step = page.as_ref().and_then(|p| self.find(p, id));
             // some rows leave the page once their work is done
@@ -364,6 +362,7 @@ impl Wizard {
                 }
             } else {
                 failed = true;
+                needed |= step.as_ref().is_some_and(|s| s.required);
                 let word = match code {
                     0 => "Not ready",
                     130 => "Stopped",
@@ -379,14 +378,20 @@ impl Wizard {
             Some((head, text)) => (head.into(), text),
             None => self.outcome(code, failed, &job),
         });
-        let go_on = !failed && code == 0 && !self.run.stop_after && self.run.all == Some(job.page);
-        if go_on
-            && let Some(next) = self.next_job(job.page)
-            && (!self.run.updates || self.updates(&next))
-        {
-            // never the same line twice in one go
-            if !self.run.tried.contains(&next.cmd.line()) {
+        // what the page can do without does not hold up the rest of it
+        let all = self.run.all == Some(job.page) && !self.run.stop_after && code != 130;
+        if all && !needed && (failed || code == 0) {
+            if failed && self.run.trouble.is_none() {
+                self.run.trouble = self.run.result.clone();
+            }
+            if let Some(next) = self.next_job(job.page)
+                // never the same line twice in one go
+                && !self.run.tried.contains(&next.cmd.line())
+            {
                 return self.start(next);
+            }
+            if let Some(first) = self.run.trouble.take() {
+                self.run.result = Some(first);
             }
         }
         self.run.all = None;
@@ -410,7 +415,7 @@ impl Wizard {
                 "It ran, and the test still fails".to_owned(),
                 "Read the last lines above, fix what they say, then press Run again.",
             ),
-            n if updates && packaged(&job.cmd) && job.page != PageId::YourPc => (
+            n if updates && job.cmd.packaged() && job.page != PageId::YourPc => (
                 format!("It did not finish (code {n})"),
                 "Install System updates on page 1 first, then press Run again.",
             ),
@@ -425,10 +430,12 @@ impl Wizard {
     /// The window is about to close: `Some` = the question to ask first (something is being installed).
     pub fn closing(&self) -> Option<String> {
         let job = self.run.job.as_ref().filter(|_| self.run.code.is_none())?;
-        Some(if packaged(&job.cmd) {
-            "Something is still being installed. Closing now can leave it half done.".into()
-        } else {
-            "A command is still running. Closing now stops it.".into()
-        })
+        Some(
+            if job.cmd.packaged() || pages::extensions::restarts_steam(&job.cmd) {
+                "Something is still being installed. Closing now can leave it half done.".into()
+            } else {
+                "A command is still running. Closing now stops it.".into()
+            },
+        )
     }
 }

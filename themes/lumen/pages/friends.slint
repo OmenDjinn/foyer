@@ -1,0 +1,164 @@
+// The friends on Steam, over the whole screen: four beside each other, those who are there first; the messages; who asks to be a friend; and one
+// chat. The app keeps the part, the cursor and the chat, and says what the keys do (the global `Friends`).
+import { Friend, Friends, Lco, Motion, Nav } from "@lco/api.slint";
+import { Look } from "../components/look.slint";
+import { Panel, Sheet } from "../components/sheet.slint";
+import { T, Lines } from "../components/type.slint";
+import { Icon } from "../components/icon.slint";
+import { Ring } from "../components/ring.slint";
+import { Touch } from "../components/parts.slint";
+import { Tabs } from "../components/tabs.slint";
+import { Chat, ChatHead, NoList, Person, Together, Unread } from "../components/friend.slint";
+import { Here } from "../components/state.slint";
+
+/// One person: 376 x 132.
+component Card inherits Rectangle {
+    in property <Friend> it;
+    in property <bool> on;
+    callback came();
+    callback pressed();
+    callback options();
+    property <bool> gone: root.it.state == "offline" && root.it.when-text == "";
+    // two lines stand in the middle as three do
+    property <string> third: root.it.when-text != "" ? root.it.when-text : root.it.asked != "" ? root.it.asked : root.it.detail;
+    // "Last online 9 months ago" is too long for one line: the time, which the app keeps together, goes under it
+    property <bool> two: root.gone && whole.preferred-width > 7 * whole.font-size;
+    property <length> down: root.third == "" && !root.two ? 14 * Look.u : 0px;
+    whole := T { visible: false; text: root.it.line; size: 22; }
+    border-radius: Look.corner * Look.u;
+    background: root.on ? #1b2230 : #0e1218;
+    accessible-role: list-item;
+    accessible-label: root.it.name + ". " + root.it.line + (root.it.unread > 0 ? ". " + root.it.unread : "");
+    accessible-item-selected: root.on;
+    accessible-action-default => { root.pressed(); }
+    Person { x: 20 * Look.u; y: (parent.height - self.height) / 2; size: 84; who: root.it; ground: root.on ? #1b2230 : #0e1218; }
+    side := HorizontalLayout {
+        x: parent.width - self.width - 16 * Look.u; y: 14 * Look.u; width: self.preferred-width; height: 34 * Look.u; spacing: 10 * Look.u;
+        if root.it.joins || root.it.invites : VerticalLayout { alignment: center; Icon { name: "gamepad"; size: 30; ink: root.it.invites ? Look.good : Look.ink-3; } }
+        if root.it.unread > 0 : VerticalLayout { alignment: center; Unread { number: root.it.unread; } }
+        if root.it.favourite && root.it.unread == 0 : VerticalLayout { alignment: center; Icon { name: "star"; size: 22; ink: root.gone ? Look.ink-3 : Look.sun; } }
+    }
+    T { x: 124 * Look.u; y: 20 * Look.u + root.down; width: Math.max(0px, side.x - self.x - 10 * Look.u); height: 40 * Look.u; text: root.it.name; size: 27; bold: root.on ? 500 : 300; color: root.gone ? Look.ink-2 : Look.ink; }
+    if !root.two : T { x: 124 * Look.u; y: 57 * Look.u + root.down; width: parent.width - self.x - 16 * Look.u; height: 30 * Look.u; size: 22; color: root.gone ? Look.ink-3 : Look.ink-2; text: root.it.typing ? Lco.tr("Typing...") : root.it.line; }
+    if root.two : Lines { x: 124 * Look.u; y: 57 * Look.u + root.down; width: Math.min(parent.width - self.x - 16 * Look.u, 7 * self.font-size); height: 62 * Look.u; size: 22; color: Look.ink-3; text: root.it.line; }
+    T { x: 124 * Look.u; y: 86 * Look.u; width: parent.width - self.x - 16 * Look.u; height: 30 * Look.u; size: 22; color: root.it.asked != "" && root.it.when-text == "" ? Look.good : Look.ink-3; text: root.third; }
+    Ring { on: root.on; corner: Look.corner; }
+    Touch {
+        came => { root.came(); }
+        clicked => { root.pressed(); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.options(); } }
+    }
+}
+
+export component Screen inherits Sheet {
+    route: "home";
+    page: "friends";
+    // (what the keys do is said by the app here, whatever the place)
+    zone: "grid";
+    own-back: true;
+    own-shoulder: true;
+    own-search: true;
+    title: Friends.chat-open ? "" : Lco.tr("Friends");
+    line: Friends.online-text;
+    foot-shade: root.listed;
+    property <bool> listed: Friends.state == "ready" && !Friends.chat-open;
+
+    left => { Friends.key("left"); }
+    right => { Friends.key("right"); }
+    up => { Friends.key("up"); }
+    down => { Friends.key("down"); }
+    shoulder(d) => { Friends.key(d < 0 ? "lb" : "rb"); }
+    wheel(d) => { if (Friends.chat-open || Friends.asking) { Friends.key(d < 0 ? "up" : "down"); } else if (root.n > 0) { Friends.select(Math.clamp(Friends.cursor + d * root.columns, 0, root.n - 1)); } }
+    activate => { Friends.key("activate"); }
+    secondary => { Friends.key("secondary"); }
+    tertiary => { Friends.key("tertiary"); }
+    options => { root.menu(); }
+    back => { Friends.key("back"); }
+    /// the menu of a friend stands beside their card
+    function menu() {
+        if (Friends.chat-open) { Here.ask(460, 1460, 160); }
+        else if (Friends.cursor >= 0) {
+            let x = Look.left + Math.mod(Friends.cursor, root.columns) * 400;
+            Here.ask(x, x + 376, 262 + root.line-y(Friends.cursor) - root.top);
+        }
+        Friends.key("start");
+    }
+
+    // ---- the grid: it goes by whole lines, so that nothing is cut through under the tabs
+    property <int> n: Friends.items.length;
+    property <int> columns: Math.max(1, Friends.columns);
+    property <float> pitch: 156;
+    property <float> room: 1080 - 262 - 92;
+    property <float> top: 0;
+    property <duration> glide: 0ms;
+    property <float> scroll: root.top;
+    animate scroll { duration: root.glide; easing: cubic-bezier(0.22, 0.8, 0.24, 1); }
+    pure function line-y(i: int) -> float { return Math.floor(i / root.columns) * root.pitch; }
+    function settle(d: duration) {
+        let y = root.line-y(Math.max(0, Friends.cursor));
+        let whole = Math.floor((root.room + 24) / root.pitch) * root.pitch;
+        let most = Math.max(0, Math.ceil(root.n / root.columns) * root.pitch - whole);
+        root.glide = d;
+        root.top = Math.clamp(y < root.top ? y : y + root.pitch > root.top + whole ? y + root.pitch - whole : root.top, 0, most);
+    }
+    property <int> at: Friends.cursor;
+    property <int> part: Friends.tab;
+    changed at => { root.settle(Motion.dur(260)); }
+    changed n => { root.settle(0ms); }
+    changed part => { root.top = 0; root.settle(0ms); }
+    init => { root.settle(0ms); }
+    property <int> slots: Math.min(root.n, (Math.ceil((root.height - Look.oy) / Look.u / root.pitch) + 1) * root.columns);
+    property <int> base: Math.clamp(Math.floor(root.scroll / root.pitch) * root.columns, 0, Math.max(0, root.n - 1));
+
+    if root.listed : Tabs {
+        x: Look.ox + Look.left * Look.u - self.lead;
+        y: Look.oy + 166 * Look.u;
+        width: 1200 * Look.u + 2 * self.lead;
+        count: Friends.tabs.length;
+        // (how many are there stands beside the title)
+        name(i) => { return Friends.tabs[i] + (Friends.tab-kinds[i] != "friends" && Friends.tab-notes[i] != "" ? "  " + Friends.tab-notes[i] : ""); }
+        current: Friends.tab;
+        pressed(i) => { Friends.set-tab(i); }
+    }
+    if root.listed && root.n > 0 : T { x: Look.ox + 1448 * Look.u; y: Look.oy + 172 * Look.u; width: 300 * Look.u; height: 48 * Look.u; text: Friends.position-text; size: 24; color: Look.ink-3; horizontal-alignment: right; }
+    if root.listed : Rectangle {
+        // (the light round a card reaches out of it)
+        y: Look.oy + 252 * Look.u;
+        height: root.height - self.y;
+        clip: true;
+        for k in Math.min(root.slots, root.n - root.base) : Card {
+            property <int> i: root.base + k;
+            x: Look.ox + (Look.left + Math.mod(self.i, root.columns) * 400) * Look.u;
+            y: (10 + root.line-y(self.i) - root.scroll) * Look.u;
+            width: 376 * Look.u;
+            height: 132 * Look.u;
+            it: Friends.items[self.i];
+            on: self.i == Friends.cursor && root.on-top && !Friends.asking;
+            came => { if (root.on-top && !Friends.asking) { Friends.select(self.i); } }
+            pressed => { Friends.select(self.i); Friends.act("open"); }
+            options => { Friends.select(self.i); root.menu(); }
+        }
+    }
+    if root.listed && root.n == 0 : Lines { x: Look.ox + 460 * Look.u; y: Look.oy + 470 * Look.u; width: 1000 * Look.u; text: Friends.empty-text; size: 30; color: Look.ink-2; horizontal-alignment: center; }
+    if Friends.state == "ready" && Friends.chat-open : Rectangle {
+        x: Look.ox + 460 * Look.u; y: Look.oy + 84 * Look.u; width: 1000 * Look.u; height: 890 * Look.u;
+        ChatHead { y: 0px; width: parent.width; ground: Look.night; }
+        Rectangle { y: 84 * Look.u; height: 2 * Look.u; background: Look.line; }
+        Chat { y: 98 * Look.u; height: parent.height - self.y; on: root.on-top && !Friends.asking; }
+    }
+    if Friends.state != "ready" : NoList { x: Look.ox + 460 * Look.u; y: Look.oy + 380 * Look.u; width: 1000 * Look.u; on: root.on-top; }
+    // ---- the card about playing together, over what stood there
+    shade := Rectangle {
+        property <bool> there: Friends.state == "ready" && Friends.asking;
+        opacity: self.there ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: Motion.dur(160); easing: ease-out; }
+        background: #02040ab8;
+        // a press beside it closes it
+        TouchArea { enabled: shade.there; clicked => { Friends.key("back"); } }
+        Panel {
+            x: Look.ox + 520 * Look.u; width: 880 * Look.u; height: card.height + 80 * Look.u; y: Look.oy + (1030 * Look.u - self.height) / 2;
+            card := Together { x: 40 * Look.u; y: 44 * Look.u; width: parent.width - 80 * Look.u; on: shade.there && root.on-top; }
+        }
+    }
+}

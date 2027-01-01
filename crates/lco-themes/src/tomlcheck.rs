@@ -90,6 +90,8 @@ const HOST_READ_KEYS: &[&str] = &[
     "xbox-trailers",
     "attract-wait",
     "attract-style",
+    "attract-change",
+    "attract-oled",
 ];
 
 /// The `[[param]]` keys the sources of a chain read through `Params.*(...)` with a literal key, and
